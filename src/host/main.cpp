@@ -80,7 +80,7 @@ RunEnd run(int argc, char** argv, kamata::host::live::LaunchFiles& files) {
     return {kRaceExitError, policy.showDialogs};
   }
   if (policy.playerFiles) live::clearUpdateLeftovers(policy.showDialogs);
-  assets::configureModCars(files.root.folder / "mods");   // RR2 project: mod cars beside the exe (assets/mod_car.h)
+  kamata::assets::configureModCars(files.root.folder / "mods");   // RR2 project: mod cars beside the exe (assets/mod_car.h)
   // kamata.exe.old and .new of the last update; after one, a box names the version now installed (host/live/update_launch.h)
   live::UpdateCheck updateCheck;   // asks GitHub for the latest release on its own thread while the disc is set up; answered just before the run starts (host/live/update_launch.h)
   updateCheck.start(run, policy, files.settings);
