@@ -22,8 +22,13 @@ jobs:
           set VSLANG=1033
           cmake --preset msvc-release -DKAMATA_DXC="%DXC%"
       - name: Build kamata.exe
-        shell: cmd
-        run: cmake --build --preset msvc-release --target kamata
+        shell: pwsh
+        run: |
+          cmake --build --preset msvc-release --target kamata 2>&1 | Tee-Object -FilePath build.log
+          if ($LASTEXITCODE -ne 0) {
+            Select-String -Path build.log -Pattern ' error |error C|error LNK|FAILED:' | Select-Object -First 25 | ForEach-Object { Write-Output ("::error::" + $_.Line.Trim()) }
+            exit 1
+          }
       - name: Collect
         shell: pwsh
         run: |
