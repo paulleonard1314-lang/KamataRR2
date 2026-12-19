@@ -38,4 +38,10 @@ core::Outcome<MenuModel> modelOfMenuChoice(const PlayerMenu& menu);
 // (`validateSelection`). Fails when the records do not hold the cars.
 core::Outcome<GridEntries> gridEntries(const RaceSelection& selection, std::span<const std::uint8_t> classTable);
 
+// RR2 project: the model car `n` of the race is drawn as: a player's mod car (`PlayerMenu::modCar`, or for the first player the pack of `mods/test_car.txt`) as its mod model
+// (`assets::kFirstModCarModel` + its number), any other car as its entry's model. The sim keeps the entry's model.
+std::int32_t drawnModelOf(const RaceSelection& selection, const GridEntries& entries, std::size_t n);
+// The mod car (its number in `assets::modCars`) car `n` is drawn as, or -1.
+std::int32_t drawnModCarOf(const RaceSelection& selection, std::size_t n);
+
 }  // namespace kamata::load

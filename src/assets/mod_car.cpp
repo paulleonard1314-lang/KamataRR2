@@ -1,6 +1,7 @@
 #include "assets/mod_car.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iterator>
@@ -8,7 +9,9 @@
 namespace kamata::assets {
 namespace {
 
-std::unique_ptr<ModCarPack> g_testCar;
+std::vector<ModCarPack> g_cars;
+std::int32_t g_test = -1;
+std::int32_t g_chosen = -1;
 
 class Reader {
  public:
@@ -95,29 +98,85 @@ core::Outcome<ModCarPack> readModCarPack(const std::filesystem::path& file) {
   return Result::success(std::move(pack));
 }
 
-void configureModCars(const std::filesystem::path& modsFolder) {
-  g_testCar.reset();
-  std::ifstream list(modsFolder / "test_car.txt");
-  if (!list) return;
-  std::string name;
-  std::getline(list, name);
-  while (!name.empty() && (name.back() == '\r' || name.back() == ' ' || name.back() == '\t')) name.pop_back();
-  while (!name.empty() && (name.front() == ' ' || name.front() == '\t')) name.erase(name.begin());
-  if (name.empty()) return;
+namespace {
+
+std::string trimmed(std::string text) {
+  while (!text.empty() && (text.back() == '\r' || text.back() == '\n' || text.back() == ' ' || text.back() == '\t')) text.pop_back();
+  std::size_t from = 0;
+  while (from < text.size() && (text[from] == ' ' || text[from] == '\t')) ++from;
+  return text.substr(from);
+}
+
+// car.txt: `name = FIERA`, `team = SHOOTAWAY`, `base_row = 0` (lines starting with ';' or '#' are comments).
+void readMenuFacts(const std::filesystem::path& file, ModCarPack& pack) {
+  pack.displayName = pack.name;
+  std::ifstream in(file);
+  std::string line;
+  while (std::getline(in, line)) {
+    line = trimmed(line);
+    if (line.empty() || line[0] == ';' || line[0] == '#') continue;
+    const std::size_t eq = line.find('=');
+    if (eq == std::string::npos) continue;
+    const std::string key = trimmed(line.substr(0, eq)), value = trimmed(line.substr(eq + 1));
+    if (key == "name") pack.displayName = value;
+    else if (key == "team") pack.team = value;
+    else if (key == "base_row") pack.baseRow = std::atoi(value.c_str());
+  }
+}
+
+std::int32_t loadPack(const std::filesystem::path& modsFolder, const std::string& name) {
+  for (std::size_t k = 0; k < g_cars.size(); ++k)
+    if (g_cars[k].name == name) return static_cast<std::int32_t>(k);
+  if (g_cars.size() >= 16) {
+    std::fprintf(stderr, "kamata: mod car %s: only 16 mod cars are taken\n", name.c_str());
+    return -1;
+  }
   auto pack = readModCarPack(modsFolder / "cars" / name / "car.kmc");
   if (!pack.ok()) {
     std::fprintf(stderr, "kamata: mod car %s: %s\n", name.c_str(), pack.error.c_str());
-    return;
+    return -1;
   }
-  g_testCar = std::make_unique<ModCarPack>(std::move(pack.value));
-  std::printf("mods: the first player's car is drawn as the mod car %s (base model %d)\n", name.c_str(), g_testCar->baseModel);
+  readMenuFacts(modsFolder / "cars" / name / "car.txt", pack.value);
+  g_cars.push_back(std::move(pack.value));
+  return static_cast<std::int32_t>(g_cars.size() - 1);
 }
 
-const ModCarPack* testModCar() { return g_testCar.get(); }
+}  // namespace
+
+void configureModCars(const std::filesystem::path& modsFolder) {
+  g_cars.clear();
+  g_test = -1;
+  if (std::ifstream list{modsFolder / "cars.txt"}) {
+    std::string line;
+    while (std::getline(list, line)) {
+      line = trimmed(line);
+      if (line.empty() || line[0] == ';' || line[0] == '#') continue;
+      loadPack(modsFolder, line);
+    }
+  }
+  if (std::ifstream test{modsFolder / "test_car.txt"}) {
+    std::string name;
+    std::getline(test, name);
+    name = trimmed(name);
+    if (!name.empty()) g_test = loadPack(modsFolder, name);
+  }
+  for (std::size_t k = 0; k < g_cars.size(); ++k)
+    std::printf("mods: car %zu is %s (%s, %s), base model %d, base row %d\n", k, g_cars[k].name.c_str(), g_cars[k].displayName.c_str(), g_cars[k].team.c_str(), g_cars[k].baseModel, g_cars[k].baseRow);
+  if (g_test >= 0) std::printf("mods: the first player's car is drawn as the mod car %s (test_car.txt)\n", g_cars[static_cast<std::size_t>(g_test)].name.c_str());
+}
+
+const std::vector<ModCarPack>& modCars() { return g_cars; }
+void setChosenModCar(std::int32_t k) { g_chosen = modCar(k) != nullptr ? k : -1; }
+std::int32_t chosenModCar() { return g_chosen; }
+const ModCarPack* modCar(std::int32_t k) { return k >= 0 && static_cast<std::size_t>(k) < g_cars.size() ? &g_cars[static_cast<std::size_t>(k)] : nullptr; }
+std::int32_t testModCarIndex() { return g_test; }
+const ModCarPack* testModCar() { return modCar(g_test); }
+const ModCarPack* modCarOfModel(std::int32_t model) { return isModCarModel(model) ? modCar(model - kFirstModCarModel) : nullptr; }
 
 std::int32_t baseModelOf(std::int32_t model) {
   if (!isModCarModel(model)) return model;
-  return g_testCar ? g_testCar->baseModel : 0;
+  const ModCarPack* pack = modCarOfModel(model);
+  return pack ? pack->baseModel : 0;
 }
 
 }  // namespace kamata::assets

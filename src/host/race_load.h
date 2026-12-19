@@ -108,7 +108,7 @@ core::Outcome<FlowScreensLoad> loadFlowScreens(const std::filesystem::path& disc
 
 // Which car model each pool car is drawn as: its entry's model (the paint is in the renderer's textures, docs/behaviour/view.md 8, so the facts carry no tint). Fails for a model the facts
 // cannot hold.
-core::Outcome<std::array<CarAppearance, sim::kMaxRaceCars>> carAppearance(const load::GridEntries& entries, std::int32_t playerCount = 0);   // playerCount: a mod test car (assets/mod_car.h) draws the first player's car
+core::Outcome<std::array<CarAppearance, sim::kMaxRaceCars>> carAppearance(const load::GridEntries& entries, const load::RaceSelection* selection = nullptr);   // selection: the players' mod cars (load::drawnModelOf)
 
 // D82: a car's model has two sources, the mesh the picture draws (`CarAppearance::model`, from the grid entry) and the model block the simulation's data was loaded from (`SimData::carModels[i]`, which gives the
 // draw frame's centre shift and wheel anchors; `SimData::carModelNumbers[i]` is the disc model number it was loaded from). A disagreement would put the body and the wheels off the mesh and nothing else would see it.

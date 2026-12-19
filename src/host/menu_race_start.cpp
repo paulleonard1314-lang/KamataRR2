@@ -1,5 +1,7 @@
 #include "host/menu_race_start.h"
 
+#include "assets/mod_car.h"
+
 #include <algorithm>
 
 #include "career/rules/recorded_start.h"
@@ -110,6 +112,9 @@ void applyRecord(RaceStart& start, const career::Record& record) {
 // Every mode's race comes through the car select, so every one takes it (D1421: until playtest 6 the race was the class-0 car whatever the player chose).
 core::Status applyChosenCar(RaceStart& start, const career::Record& record, const MenuCarRows& cars) {
   const int row = record.selected_car;
+  // RR2 project: the mod car the car select chose races as the record's row (its pack's base row) and is drawn as itself (load::PlayerMenu::modCar).
+  const assets::ModCarPack* mod = assets::modCar(assets::chosenModCar());
+  start.selection.players[0].modCar = (mod != nullptr && mod->baseRow == row) ? assets::chosenModCar() : -1;
   if (row < 0 || static_cast<std::size_t>(row) >= cars.size()) return core::failed("the record's car " + std::to_string(row) + " is no row of the car table");
   load::PlayerMenu& player = start.selection.players[0];
   player.carClass = cars[static_cast<std::size_t>(row)][ui::menu::kit::ext::exe::kCarRowClass];

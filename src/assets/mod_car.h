@@ -39,7 +39,11 @@ struct ModCarPicture {
 };
 
 struct ModCarPack {
-  std::string name;
+  std::string name;        // the pack's folder
+  // The menu's facts (car.txt beside car.kmc, `key = value` lines): the name the menus show, its team, and the car table row of the game the car borrows its class, variant,
+  // engine and sounds from (its physics: milestone M2).
+  std::string displayName, team;
+  std::int32_t baseRow = 0;
   std::int32_t baseModel = 0;   // the game's model whose level tables and part layout the pack follows
   // The car's own measures for the sim, in metres in the body's frame (as the body file's record, sim/car_model_record.h): the wheels' anchors (0 and 1 the front pair,
   // -x first) and the body's sides and reaches. They replace the menu car's for the car the pack draws, so the wheels turn where the pack's arches are.
@@ -51,13 +55,27 @@ struct ModCarPack {
 
 core::Outcome<ModCarPack> readModCarPack(const std::filesystem::path& file);
 
-// Reads `mods/test_car.txt` under `modsFolder` (the folder beside the exe) and the pack it names. A missing file is no mod; a pack that cannot be read is reported on stderr
-// and leaves no mod.
+// Reads `mods/cars.txt` under `modsFolder` (the folder beside the exe: one pack folder a line, the order of the menus) and `mods/test_car.txt` (a pack that draws the first
+// player's car whatever the menu chose: the M1 hook). A missing file is no mod; a pack that cannot be read is reported on stderr and left out.
 void configureModCars(const std::filesystem::path& modsFolder);
 
-// The pack the first player's car is drawn with, or null.
+// The mod cars, in the menus' order; car k is drawn as model kFirstModCarModel + k and stands in the menus as the row kFirstModCarRow + k.
+inline constexpr std::int32_t kFirstModCarRow = 0x40;
+const std::vector<ModCarPack>& modCars();
+const ModCarPack* modCar(std::int32_t k);
+inline bool isModCarRow(std::int32_t row) { return row >= kFirstModCarRow && row < kFirstModCarRow + static_cast<std::int32_t>(modCars().size()); }
+
+// The mod car the menus' car select chose for the first player (its number in `modCars`), or -1. Kept beside the record, not in it: the record's `selected_car` holds the
+// pack's base row, so every rule of the game that reads it sees a car of the game; the race draws this car over it.
+void setChosenModCar(std::int32_t k);
+std::int32_t chosenModCar();
+
+// The mod car the first player's car is drawn with by `mods/test_car.txt` (its number in `modCars`), or -1.
+std::int32_t testModCarIndex();
 const ModCarPack* testModCar();
 
+// The pack of a mod car's model number, or null.
+const ModCarPack* modCarOfModel(std::int32_t model);
 // The model a mod car's model number stands for in the game's tables (its pack's base model); any other model is itself.
 std::int32_t baseModelOf(std::int32_t model);
 inline bool isModCarModel(std::int32_t model) { return model >= kFirstModCarModel; }

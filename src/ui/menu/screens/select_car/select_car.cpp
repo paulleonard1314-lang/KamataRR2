@@ -2,6 +2,7 @@
 
 #include <cstring>
 
+#include "assets/mod_car.h"
 #include "career/rules/course_kind.h"
 
 #include "ui/menu/kit/ext/car_scene.h"
@@ -50,7 +51,14 @@ constexpr Site kCancelMusicStop = 0x26A00C, kCancelMusicQuery = 0x26A014, kCance
 int asInt(std::uint32_t v) { return static_cast<std::int32_t>(v); }
 std::uint32_t asWord(int v) { return static_cast<std::uint32_t>(v); }
 
-std::uint32_t carHalf(MenuKit& kit, int car, int column) { return kit.exeHalf(kCarTable + asWord(car) * 12u + asWord(column) * 2u); }
+// RR2 project: a mod car stands in the lists as its own row (assets::kFirstModCarRow + its number); it reads its pack's base row for everything but the model, which is its own.
+int baseRowOf(int car) { return assets::isModCarRow(car) ? assets::modCar(car - assets::kFirstModCarRow)->baseRow : car; }
+std::uint32_t carHalf(MenuKit& kit, int car, int column) {
+  if (assets::isModCarRow(car) && column == 0) return asWord(assets::kFirstModCarModel + (car - assets::kFirstModCarRow));
+  return kit.exeHalf(kCarTable + asWord(baseRowOf(car)) * 12u + asWord(column) * 2u);
+}
+// The game's model a car's tables are read by (a mod car's: its pack's base model).
+std::uint32_t tableModelOf(std::uint32_t model) { return asWord(assets::baseModelOf(static_cast<std::int32_t>(model))); }
 
 // The lists `0x2694D0` builds every call (0x1E30B20, 0x1E30B58): the cars of the models that the player may choose and the cars of the variants. Their counts are 0x1E30B50 and 0x1E30B88.
 struct CarLists {
@@ -78,6 +86,11 @@ CarLists buildLists(MenuKit& kit, std::uint32_t mode) {
         addA(car);
         addB(car);
       }
+    }
+    // RR2 project: the mod cars, always open (the starting cars of the mod), after the game's own.
+    for (std::size_t k = 0; k < assets::modCars().size() && lists.countA < kMaxList && lists.countB < kMaxList; ++k) {
+      addA(assets::kFirstModCarRow + static_cast<int>(k));
+      addB(assets::kFirstModCarRow + static_cast<int>(k));
     }
   } else if (side == 1) {
     const int limit = mode == 0 ? 1 : 2;
@@ -190,7 +203,7 @@ void listStep(MenuKit& kit, CarState& s, const CarLists& lists) {
   s.listSel = kit.word(word::kSelH);
   const int place = asInt(s.listSel);
   if (counter > 0x10D) {
-    kit.word(word::kTextId) = modelOf(kit, lists.a[place]) + 1;
+    kit.word(word::kTextId) = tableModelOf(modelOf(kit, lists.a[place])) + 1;
     kit.listNav(kListNav, lists.countA, 3, 0, 3);
     const bool confirmed = kit.listConfirm(kListConfirm, 0) != 0;
     const std::uint32_t colourSel = s.colourSel;
@@ -234,7 +247,7 @@ void listStep(MenuKit& kit, CarState& s, const CarLists& lists) {
   // The drawing takes the car the step saw before the cursor moved (`0x333F34`): its nameplate byte, model and class row.
   const int shown = lists.a[place];
   const std::uint32_t model = modelOf(kit, shown);
-  select_car::drawCarScreen(kit, s, lists.a, asInt(kit.exeByte(0x304B9B + model * 0x18)), asInt(model), asInt(carHalf(kit, shown, 1)), lists.countA, 1);
+  select_car::drawCarScreen(kit, s, lists.a, asInt(kit.exeByte(0x304B9B + tableModelOf(model) * 0x18)), asInt(model), asInt(carHalf(kit, shown, 1)), lists.countA, 1);
 }
 
 // The models of the list that share the chosen car's place: how many colours it comes in (`variants`) and where the car stands in the second list (`at`), as cases 8, 9 and 10 count them.
@@ -275,9 +288,12 @@ void colourStep(MenuKit& kit, CarState& s, const CarLists& lists) {
   const int shown = shownCar(s, lists, v);
   const std::uint32_t cls = carHalf(kit, shown, 1);
   select_car::drawCarScreen(kit, s, lists.a, asInt(kit.exeByte(0x304D93 + cls * 0x2E)), place, asInt(cls), v.count, 2);
-  record.selected_car = static_cast<std::int16_t>(lists.a[place] + asInt(s.colourSel));
-  kit.word(word::kTextId) = asWord(shown + 0x16);
-  record.new_car_notice = static_cast<std::int8_t>(static_cast<std::int8_t>(record.car_state[static_cast<std::size_t>(lists.a[place + asInt(s.colourSel)])]) < 2 ? 0 : -1);
+  // RR2 project: a mod car is recorded as its pack's base row (every rule of the game reads a car of the game) and chosen beside the record (assets::setChosenModCar).
+  const int chosen = lists.a[place] + asInt(s.colourSel);
+  assets::setChosenModCar(assets::isModCarRow(chosen) ? chosen - assets::kFirstModCarRow : -1);
+  record.selected_car = static_cast<std::int16_t>(baseRowOf(chosen));
+  kit.word(word::kTextId) = asWord(baseRowOf(shown) + 0x16);
+  record.new_car_notice = static_cast<std::int8_t>(static_cast<std::int8_t>(record.car_state[static_cast<std::size_t>(baseRowOf(lists.a[place + asInt(s.colourSel)]))]) < 2 ? 0 : -1);
   if (kit.listCancel(kColourCancel, 0) != 0) {
     kit.word(word::kSelH) = s.listSel;
     --flag;
@@ -426,6 +442,15 @@ void resetCarLoad(MenuKit& kit, CarState& s) {
 
 // Flag 3: the car models of the first list, one a step.
 void stepCarModels(MenuKit& kit, CarState& s, const CarLists& lists) {
+  // RR2 project: a mod car reads no file of the disc (its pack is in memory): its step is the next car's, and its load takes no slot of the three tables (eight cars each).
+  if (assets::isModCarRow(lists.a[s.loopIndex])) {
+    ++s.loopIndex;
+    if (s.loopIndex == static_cast<std::uint32_t>(lists.countA)) {
+      s.loopIndex = 0;
+      ++kit.word(word::kFlag);
+    }
+    return;
+  }
   std::uint32_t model = carHalf(kit, lists.a[s.loopIndex], 0);
   std::uint32_t second = kit.record().emblem_index;
   std::uint32_t third = kit.record().emblem_variant;

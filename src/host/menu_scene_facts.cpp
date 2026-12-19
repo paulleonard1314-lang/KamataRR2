@@ -188,8 +188,12 @@ std::optional<MenuCarPlan> menuCarPlan(const view::MenuCallFrame& frame) {
     if (request.kind != view::kindOf(view::MenuSceneKind::CarListSet)) continue;
     MenuCarPlan plan;
     plan.courseGroup = request.words[set::kCourseGroup];
-    const std::size_t count = request.words[set::kCount] < set::kMost ? request.words[set::kCount] : set::kMost;
-    for (std::size_t i = 0; i < count; ++i) plan.rows.push_back(request.words[set::kFirstRow + i]);
+    // RR2 project: a list longer than six cars (the mod cars after the game's) comes in more requests of six, in order; the game's own lists are one.
+    for (const view::MenuSceneRequest& part : frame.scenes) {
+      if (part.kind != view::kindOf(view::MenuSceneKind::CarListSet)) continue;
+      const std::size_t count = part.words[set::kCount] < set::kMost ? part.words[set::kCount] : set::kMost;
+      for (std::size_t i = 0; i < count && plan.rows.size() < view::kMaxCars; ++i) plan.rows.push_back(part.words[set::kFirstRow + i]);
+    }
     plan.colours = paintOf(frame);
     plan.style = styleOf(frame);   // D1464: the list's six cars carry the team's number, style and wheel type (`0x2694D0`'s load of each)
     for (const view::MenuSceneRequest& engines : frame.scenes) {

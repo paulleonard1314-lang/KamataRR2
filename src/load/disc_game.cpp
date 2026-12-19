@@ -41,8 +41,10 @@ core::Outcome<LoadedRace> DiscGame::raceData(const RaceSelection& selection) {
   if (!race.ok()) return race;
   // The mod test car (assets/mod_car.h) draws the first player's car: its wheels' anchors and its body's sides and reaches replace the menu car's, so the wheels turn in its
   // arches (the rest of the physics stays the menu car's).
-  if (const assets::ModCarPack* mod = assets::testModCar(); mod != nullptr && selection.playerCount > 0) {
-    sim::CarModel& model = race.value.data->carModels[0];
+  for (std::size_t p = 0; p < 2; ++p) {
+    const assets::ModCarPack* mod = assets::modCar(drawnModCarOf(selection, p));
+    if (mod == nullptr) continue;
+    sim::CarModel& model = race.value.data->carModels[p];
     for (std::size_t w = 0; w < 4; ++w) {
       model.anchors[w].x = mod->anchors[w][0];
       model.anchors[w].y = mod->anchors[w][1];
@@ -170,7 +172,7 @@ core::Outcome<assets::RenderAssets> DiscGame::renderAssets(const RaceSelection& 
   for (std::int32_t n = 0; n < selection.carCount; ++n) {
     const CarEntry& car = entries[static_cast<std::size_t>(n)];
     assets::RaceCarRequest request;
-    request.model = (n == 0 && selection.playerCount > 0 && assets::testModCar() != nullptr) ? assets::kFirstModCarModel : car.model;   // the mod test car (assets/mod_car.h)
+    request.model = drawnModelOf(selection, entries, static_cast<std::size_t>(n));   // a mod car (assets/mod_car.h) or the entry's model
     request.bodyVariant = car.bodyVariant;
     request.partSet = car.partSet;   // the wheel type (issue #29)
     request.colour = car.colour;

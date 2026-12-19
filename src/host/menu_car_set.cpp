@@ -1,5 +1,7 @@
 #include "host/menu_car_set.h"
 
+#include "assets/mod_car.h"
+
 #include <algorithm>
 #include <string>
 #include <utility>
@@ -134,10 +136,22 @@ view::LightFacts sceneLightOf(const std::array<float, 8>& w) {
 // Each slot's shape from its model's measures (`sim::buildCarGeometry`).
 core::Outcome<MenuCarShape> shapeOf(assets::GameFiles& game, std::int32_t model) {
   using Result = core::Outcome<MenuCarShape>;
-  const auto body = game.archive().readUnpacked(load::bodyEntryOf(game.release().geometry, model));
+  const auto body = game.archive().readUnpacked(load::bodyEntryOf(game.release().geometry, assets::baseModelOf(model)));
   if (!body.ok()) return Result::failure("the body file of car model " + std::to_string(model) + ": " + body.error);
-  const auto measures = load::loadCarModel(body.value);
+  auto measures = load::loadCarModel(body.value);
   if (!measures.ok()) return Result::failure("the measures of car model " + std::to_string(model) + ": " + measures.error);
+  // RR2 project: a mod car stands on its pack's own wheels (as in a race, load/disc_game.cpp).
+  if (const assets::ModCarPack* mod = assets::modCarOfModel(model)) {
+    for (std::size_t w = 0; w < 4; ++w) {
+      measures.value.anchors[w].x = mod->anchors[w][0];
+      measures.value.anchors[w].y = mod->anchors[w][1];
+      measures.value.anchors[w].z = mod->anchors[w][2];
+    }
+    measures.value.sideFirst = mod->sideFirst;
+    measures.value.sideSecond = mod->sideSecond;
+    measures.value.reachRear = mod->reachRear;
+    measures.value.reachFront = mod->reachFront;
+  }
   const sim::BuiltCar built = sim::buildCarGeometry(measures.value, sim::kGameCarBuildConstants, 0);
   MenuCarShape shape;
   shape.model = static_cast<std::uint8_t>(model);
@@ -194,7 +208,9 @@ core::Status MenuCarSet::addCars(assets::GameFiles& game, const assets::Executab
   for (std::size_t i = 0; i < plan_.rows.size(); ++i) {
     const std::uint32_t row = plan_.rows[i];
     assets::RaceCarRequest request;
-    request.model = reader.u16(release.menu.tables.carTable + row * kCarRowBytes);
+    // RR2 project: a mod car's row (assets::kFirstModCarRow + its number) is its mod model.
+    request.model = assets::isModCarRow(static_cast<std::int32_t>(row)) ? assets::kFirstModCarModel + static_cast<std::int32_t>(row) - assets::kFirstModCarRow
+                                                                        : reader.u16(release.menu.tables.carTable + row * kCarRowBytes);
     // K8 U5, issue #29, D1464: every car takes the team's look for a model under 12 (`0x2694D0` and `0x274240` load a special car with style and wheel type 0, and paint no number on it: `0x22BC28` is
     // called for a model under 12 only). A number under 0 is taken as 0 (a car under 12 must carry one: its file's number packets name no data), and a style or wheel type past 0 to 2 as 0: only a
     // hand-edited save holds one, and the menus never fail for a save's byte (a race's load refuses it, `menu_race_start.cpp`).

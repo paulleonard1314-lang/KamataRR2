@@ -152,11 +152,11 @@ core::Outcome<FlowScreensLoad> loadFlowScreens(const std::filesystem::path& disc
   return Result::success(std::move(out));
 }
 
-core::Outcome<std::array<CarAppearance, sim::kMaxRaceCars>> carAppearance(const load::GridEntries& entries, std::int32_t playerCount) {
+core::Outcome<std::array<CarAppearance, sim::kMaxRaceCars>> carAppearance(const load::GridEntries& entries, const load::RaceSelection* selection) {
   using Result = core::Outcome<std::array<CarAppearance, sim::kMaxRaceCars>>;
   std::array<CarAppearance, sim::kMaxRaceCars> out{};
   for (std::size_t i = 0; i < out.size(); ++i) {
-    const std::int32_t model = (i == 0 && playerCount > 0 && assets::testModCar() != nullptr) ? assets::kFirstModCarModel : entries[i].model;
+    const std::int32_t model = selection != nullptr ? load::drawnModelOf(*selection, entries, i) : entries[i].model;
     if (model < 0 || model > 255) return Result::failure("car " + std::to_string(i) + " is model " + std::to_string(model) + ", which the view's facts cannot hold");
     out[i].model = static_cast<std::uint8_t>(model);
   }

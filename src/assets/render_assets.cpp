@@ -339,7 +339,7 @@ core::Status prepareRenderCar(GameFiles& game, const ExecutableImage& image, con
   const GeometryRelease& geometry = release.geometry;
   const std::string car = "car " + std::to_string(index) + " (model " + std::to_string(request.model) + ")";
   if (isModCarModel(request.model)) {
-    const ModCarPack* mod = testModCar();
+    const ModCarPack* mod = modCarOfModel(request.model);
     if (mod == nullptr) return core::failed(car + ": a mod car model with no mod car loaded");
     if (mod->baseModel < 0 || mod->baseModel >= geometry.carModels) return core::failed(car + ": the mod car's base model " + std::to_string(mod->baseModel) + " is not one of the disc's");
     if (assets.carModels.count(request.model) == 0) {

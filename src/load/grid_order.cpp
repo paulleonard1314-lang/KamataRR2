@@ -1,5 +1,7 @@
 #include "load/grid_order.h"
 
+#include "assets/mod_car.h"
+
 #include <string>
 
 #include "core/byte_io.h"
@@ -108,6 +110,18 @@ core::Outcome<GridEntries> gridEntries(const RaceSelection& selection, std::span
   }
   if (selection.mode == core::RaceMode::GrandPrix && selection.group < kFirstUnrearrangedGroup && selection.carCount > 0) giveCarsThePlayersVariant(entries, selection.carCount);
   return Result::success(entries);
+}
+
+std::int32_t drawnModCarOf(const RaceSelection& selection, std::size_t n) {
+  if (static_cast<std::int32_t>(n) >= selection.playerCount || n >= selection.players.size()) return -1;
+  const std::int32_t chosen = selection.players[n].modCar;
+  if (assets::modCar(chosen) != nullptr) return chosen;
+  return n == 0 ? assets::testModCarIndex() : -1;
+}
+
+std::int32_t drawnModelOf(const RaceSelection& selection, const GridEntries& entries, std::size_t n) {
+  const std::int32_t mod = drawnModCarOf(selection, n);
+  return mod >= 0 ? assets::kFirstModCarModel + mod : entries[n].model;
 }
 
 }  // namespace kamata::load

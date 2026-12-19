@@ -8,6 +8,9 @@
 #include "ui/menu/kit/ext/runner_support.h"
 #include "ui/menu/kit/ext/u1b_primitives.h"
 #include "ui/menu/screens/select_car/select_car.h"
+
+#include "assets/mod_car.h"
+#include "ui/menu/kit/text_ref.h"
 #include "ui/menu/screens/select_car/select_car_state.h"
 
 namespace kamata::ui::menu::select_car {
@@ -191,11 +194,13 @@ bool cameraStep(MenuKit& kit, CarState& s, std::uint32_t counter, int p2, int p5
 // The 2D part of the header and the list for modes 2 and 3 (the class's data), mode 1 (the car's data) is in `carData`.
 void carData(MenuKit& kit, std::uint32_t colour, std::uint32_t counter, int model, int cls) {
   using Arg = FormatArg;
-  const std::uint32_t nameAddress = 0x304B90 + asWord(model) * 0x18;
+  // RR2 project: a mod car shows its own name (its pack's) and its base model's measures.
+  const assets::ModCarPack* mod = assets::modCarOfModel(model);
+  const std::uint32_t nameAddress = 0x304B90 + asWord(assets::baseModelOf(model)) * 0x18;
   kit.colourSave(kSaveCar, 0, 0xF3);
   const float fade = kit.gauge(kGaugeCar, asInt(counter) - 0x10E, 0x40, 0x7F);
   kit.colourFade(kFadeCar, 0xF3, fadeStep(127.0f - fade));
-  letters3d(kit, kLettersCar, exeRef(nameAddress), 0xB300, 200.0f, 50.0f, gp(kit, 0x8EE0));
+  letters3d(kit, kLettersCar, mod != nullptr ? runtimeText(kit.context().frame, mod->displayName) : exeRef(nameAddress), 0xB300, 200.0f, 50.0f, gp(kit, 0x8EE0));
   kit.colourRestore(kRestoreCar, 0, 0xF3);
   kit.text(kTextLength, 5, 0xB4, 0x3C, formatted(kit, 0x32C4E0, {Arg::number(asInt(kit.exeHalf(nameAddress + 0x10)))}), colour);
   kit.text(kTextWidth, 5, 0xBD, 0x46, formatted(kit, 0x32C4F8, {Arg::number(asInt(kit.exeHalf(nameAddress + 0x12)))}), colour);
@@ -363,11 +368,14 @@ float nameHalfWidth(MenuKit& kit, std::uint32_t address, float scale) {
 
 void planRequests(MenuKit& kit, const CarState& s, const int* listA, int countA, const int* engines, int engineCount) {
   // K8 R1 (D1460): the cars the host loads for the list (an addition to the requests, no call of the game's).
-  std::uint32_t words[8] = {asWord(countA), s.course};
+  // RR2 project: past six cars (the mod cars after the game's) the list goes in more requests of six, which the host joins in order (host/menu_scene_facts.cpp).
   const int most = static_cast<int>(view::car_set_word::kMost);
-  for (int i = 0; i < countA && i < most; ++i) words[view::car_set_word::kFirstRow + static_cast<std::size_t>(i)] = asWord(listA[i]);
-  if (countA > most) words[view::car_set_word::kCount] = asWord(most);
-  runner::sceneWords(kit, car::kSceneListSet, kSiteAddition, {words[0], words[1], words[2], words[3], words[4], words[5], words[6], words[7]});
+  for (int first = 0; first == 0 || first < countA; first += most) {
+    const int here = countA - first < most ? countA - first : most;
+    std::uint32_t words[8] = {asWord(here < 0 ? 0 : here), s.course};
+    for (int i = 0; i < here; ++i) words[view::car_set_word::kFirstRow + static_cast<std::size_t>(i)] = asWord(listA[first + i]);
+    runner::sceneWords(kit, car::kSceneListSet, kSiteAddition, {words[0], words[1], words[2], words[3], words[4], words[5], words[6], words[7]});
+  }
   runner::teamPaint(kit, kSiteAddition);   // the paint of the list's cars: the player's team colours
   // Playtest 2.4: the engines of case 4's loads, so that the host's set holds them before the colour page shows one.
   const int mostEngines = static_cast<int>(view::car_engine_set_word::kMost);
@@ -377,6 +385,7 @@ void planRequests(MenuKit& kit, const CarState& s, const int* listA, int countA,
 }
 
 void drawEnginePage(MenuKit& kit, CarState& s, int place, int model, int cls, int gear) {
+  model = assets::baseModelOf(model);   // RR2 project: a mod car's engine page is its base model's
   const std::uint32_t nameAddress = 0x304B90 + asWord(model) * 0x18;
   std::uint32_t& counter = kit.word(word::kCounter);
   counter += 1;
@@ -471,6 +480,7 @@ void drawCarScreen(MenuKit& kit, CarState& s, const int* listA, int p1, int p2, 
         for (int line = 0; line < 2; ++line) {
           std::uint32_t text;
           auto nameOf = [&](int place) {
+            if (assets::isModCarRow(listA[place])) return formatted(kit, 0x333EE0, {Arg::text(runtimeText(kit.context().frame, assets::modCar(listA[place] - assets::kFirstModCarRow)->displayName))});
             const std::uint32_t model = kit.exeHalf(0x304A48 + asWord(listA[place]) * 12u);
             return formatted(kit, 0x333EE0, {Arg::text(exeRef(0x304B90 + model * 0x18))});
           };

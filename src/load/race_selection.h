@@ -23,6 +23,9 @@ struct PlayerMenu {
   // +0xF0: the four colours of the player's own paint (three words each, 16 bytes apart), used when `colour` is negative (docs/formats/CAR_PAINT.md 2). They come from
   // the front end and are neither on the disc nor in the loader's images.
   std::array<std::array<std::int32_t, 3>, 4> ownColours{};
+  // RR2 project (ours, not the game's): the mod car the menu chose (its number in `assets::modCars`), drawn over the class and variant above, which give its physics; -1 for
+  // a car of the game. Not in the replay's words: a replay of a mod car's race shows the car of its class.
+  std::int32_t modCar = -1;
 };
 
 struct RaceSelection {
