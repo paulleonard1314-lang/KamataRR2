@@ -1,0 +1,37 @@
+name: build-windows
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Find DXC
+        shell: pwsh
+        run: |
+          $dxc = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\dxc.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          "DXC=$($dxc.FullName)" | Out-File -Append $env:GITHUB_ENV
+          Write-Host "dxc: $($dxc.FullName)"
+      - name: Configure
+        shell: cmd
+        run: |
+          set VSLANG=1033
+          cmake --preset msvc-release -DKAMATA_DXC="%DXC%"
+      - name: Build kamata.exe
+        shell: cmd
+        run: cmake --build --preset msvc-release --target kamata
+      - name: Collect
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item local/build/msvc-release/src/host/kamata.exe out/
+          Get-ChildItem local/build/msvc-release/src/host -Filter *.dll | Copy-Item -Destination out/
+          git rev-parse --short HEAD | Out-File out/COMMIT.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kamata-rr2-${{ github.sha }}
+          path: out/
