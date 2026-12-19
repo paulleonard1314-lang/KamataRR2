@@ -281,6 +281,18 @@ geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarMod
   const geometry::Material glassMaterial = templateMaterial(base.body, 1, 8, glassType);   // the glass's: environment-mapped, blended by the picture's alpha
   const geometry::Material headMaterial = templateMaterial(base.body, 0, 10, headType);    // the head lamps': the colour of the car's table
   const geometry::Material tailMaterial = templateMaterial(base.body, 0, 11, tailType);    // the tail and brake lamps'
+  // The glass is drawn over the cabin by its picture's alpha (RR2's glass texels: alpha 178), as the paint's blend states (source over), with no alpha test; the base's glass block (type 8) is opaque.
+  geometry::Material glassOver = glassMaterial;
+  glassOver.blend = bodyMaterial.blend;
+  glassOver.primitive.blended = true;
+  glassOver.textureHasAlpha = true;
+  glassOver.alphaTest.enabled = false;
+  // The cabin and black details (kind 6) and the tyre's rubber (kind 7) are drawn as RR5 draws its trim and tyres: block type 4, lit, no reflection, opaque.
+  std::uint8_t trimType = 4, rubberType = 4;
+  geometry::Material trimMaterial = templateMaterial(base.body, 0, 4, trimType);
+  trimMaterial.blend = glassMaterial.blend;
+  trimMaterial.alphaTest.enabled = false;
+  const geometry::Material rubberMaterial = templateMaterial(base.wheels, 0, 4, rubberType);
   geometry::Material untextured = bodyMaterial;
   untextured.primitive.textured = false;
   geometry::CarModel model;
@@ -295,9 +307,9 @@ geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarMod
     made.mesh.vertices = part.vertices;
     made.mesh.indices = part.indices;
     for (const ModCarPart::Range& range : part.ranges) {
-      static constexpr std::size_t kKinds = 6;
-      const geometry::Material* materials[kKinds] = {&bodyMaterial, &wheelMaterial, &fixedMaterial, &glassMaterial, &headMaterial, &tailMaterial};
-      const std::uint8_t types[kKinds] = {bodyType, wheelType, fixedType, glassType, headType, tailType};
+      static constexpr std::size_t kKinds = 8;
+      const geometry::Material* materials[kKinds] = {&bodyMaterial, &wheelMaterial, &fixedMaterial, &glassOver, &headMaterial, &tailMaterial, &trimMaterial, &rubberMaterial};
+      const std::uint8_t types[kKinds] = {bodyType, wheelType, fixedType, glassType, headType, tailType, trimType, rubberType};
       const std::size_t kind = range.kind < kKinds ? range.kind : 0;
       geometry::Material material = *materials[kind];
       if (range.texture < 0) material.primitive.textured = false;

@@ -39,7 +39,7 @@ core::Outcome<ModCarPack> readModCarPack(const std::filesystem::path& file) {
   if (!in) return Result::failure("cannot open " + file.string());
   const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   Reader r(bytes);
-  if (bytes.size() < 4 || std::memcmp(bytes.data(), "KMC3", 4) != 0) return Result::failure(file.string() + " is not a car pack of this version (KMC3): convert it again");
+  if (bytes.size() < 4 || std::memcmp(bytes.data(), "KMC4", 4) != 0) return Result::failure(file.string() + " is not a car pack of this version (KMC4): convert it again");
   (void)r.get<std::uint32_t>();
   ModCarPack pack;
   pack.name = file.parent_path().filename().string();
@@ -88,7 +88,7 @@ core::Outcome<ModCarPack> readModCarPack(const std::filesystem::path& file) {
       range.count = r.get<std::uint32_t>();
       range.texture = r.get<std::int32_t>();
       range.kind = r.get<std::uint32_t>();
-      if (range.kind > 5) return Result::failure(file.string() + ": part " + std::to_string(i) + " has a range of kind " + std::to_string(range.kind));
+      if (range.kind > 7) return Result::failure(file.string() + ": part " + std::to_string(i) + " has a range of kind " + std::to_string(range.kind));
       if (range.first + range.count > indices || range.texture >= static_cast<std::int32_t>(pictures)) return Result::failure(file.string() + ": part " + std::to_string(i) + " has a range outside it");
       part.ranges.push_back(range);
     }
