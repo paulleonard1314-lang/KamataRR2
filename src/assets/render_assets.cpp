@@ -9,6 +9,7 @@
 #include "assets/geometry/car_draw_parts.h"
 #include "assets/geometry/course_redraw_texture.h"
 #include "assets/geometry/course_texture_requests.h"
+#include "assets/mod_car.h"
 #include "assets/render_assets_build.h"
 #include "assets/texture/course_texture_variant_maker.h"
 #include "assets/scenery_models.h"
@@ -231,7 +232,97 @@ struct PreparedCar {
   std::string name;  // "car 3 (model 8)", for the messages
   CarChainSet chains;
   RenderCar car;
+  const ModCarPack* mod = nullptr;   // a mod car (RR2 project): its pictures come from the pack, not from chains
 };
+
+// ---- Mod cars (RR2 project) ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+// A mod car's geometry in the part layout of its base model: every slot the base's sets have is filled (the pack's part, or one degenerate triangle with no texture), and the
+// pack's ranges draw with the base's own materials (the shell's first textured range for the body, the wheel's for the wheels and the fixed pieces) and the pack's pictures as keys.
+// The first textured range of block type `wantType` (6: a normal, the environment pass; 4: a normal), in part `preferred` first, then in any part; else any textured range.
+geometry::Material templateMaterial(const std::vector<geometry::CarPart>& parts, std::size_t preferred, std::uint8_t wantType, std::uint8_t& blockType) {
+  for (std::size_t pass = 0; pass < 3; ++pass) {
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+      if (pass == 0 && i != preferred) continue;
+      for (const geometry::CarRange& range : parts[i].mesh.ranges) {
+        if (!range.draw.material.primitive.textured || (pass < 2 && range.blockType != wantType)) continue;
+        blockType = range.blockType;
+        return range.draw.material;
+      }
+    }
+  }
+  blockType = 4;
+  return geometry::Material{};
+}
+
+geometry::CarPart degeneratePart(const geometry::Material& untextured) {
+  geometry::CarPart part;
+  part.mesh.vertices.resize(3);
+  for (auto& v : part.mesh.vertices) for (float& c : v.colour) c = 1.0f;
+  part.mesh.indices = {0, 1, 2};
+  part.mesh.ranges.push_back({{0, 3, untextured}, 4});
+  return part;
+}
+
+geometry::TextureKey modKey(const geometry::TextureKey& like, const ModCarPack& pack, std::int32_t picture) {
+  geometry::TextureKey key = like;
+  key.base = static_cast<std::uint16_t>(kModTextureBase + picture);
+  auto log2 = [](std::uint32_t n) { std::uint8_t l = 0; while ((1u << l) < n) ++l; return l; };
+  key.widthLog2 = log2(pack.pictures[static_cast<std::size_t>(picture)].width);
+  key.heightLog2 = log2(pack.pictures[static_cast<std::size_t>(picture)].height);
+  return key;
+}
+
+geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarModel& base) {
+  std::uint8_t bodyType = 4, wheelType = 4, fixedType = 4;
+  const geometry::Material bodyMaterial = templateMaterial(base.body, 0, 6, bodyType);     // the shell's: environment-mapped paint
+  const geometry::Material wheelMaterial = templateMaterial(base.wheels, 0, 6, wheelType);  // the wheel's: blended by the texture's alpha (the tyre's cut-out)
+  const geometry::Material fixedMaterial = templateMaterial(base.body, 6, 4, fixedType);   // the fixed piece's (brake)
+  geometry::Material untextured = bodyMaterial;
+  untextured.primitive.textured = false;
+  geometry::CarModel model;
+  model.shadow = base.shadow;
+  model.trails = base.trails;
+  model.body.assign(base.body.size(), degeneratePart(untextured));
+  model.wheels.assign(base.wheels.size(), degeneratePart(untextured));
+  for (const ModCarPart& part : pack.parts) {
+    std::vector<geometry::CarPart>& set = part.wheelSet ? model.wheels : model.body;
+    if (part.index >= set.size()) continue;
+    geometry::CarPart made;
+    made.mesh.vertices = part.vertices;
+    made.mesh.indices = part.indices;
+    for (const ModCarPart::Range& range : part.ranges) {
+      geometry::Material material = part.kind == 1 ? wheelMaterial : part.kind == 2 ? fixedMaterial : bodyMaterial;
+      if (range.texture < 0) material.primitive.textured = false;
+      else material.texture = modKey(material.texture, pack, range.texture);
+      made.mesh.ranges.push_back({{range.first, range.count, material}, part.kind == 1 ? wheelType : part.kind == 2 ? fixedType : bodyType});
+    }
+    set[part.index] = std::move(made);
+  }
+  return model;
+}
+
+// A mod car's levels: every state its parts draw with holds every key its parts name, read from the pack's pictures.
+core::Status makeModCarLevels(const ModCarPack& pack, const geometry::CarModel& model, std::int32_t modelNumber, const RenderAssets& assets, CarPictures& pictures, RenderCar& out) {
+  for (unsigned level = 0; level < geometry::kCarLodLevels; ++level) {
+    const auto keysOfState = keysByState(assets, model, static_cast<unsigned>(modelNumber), level);
+    if (!keysOfState.ok()) return core::failed("mod car " + pack.name + ", level " + std::to_string(level) + ": " + keysOfState.error);
+    for (const auto& [state, keys] : keysOfState.value) {
+      RenderCarState made;
+      made.chainsPlayed = state;
+      for (const geometry::TextureKey& key : keys) {
+        const std::size_t picture = static_cast<std::size_t>(key.base - kModTextureBase);
+        if (key.base < kModTextureBase || picture >= pack.pictures.size()) return core::failed("mod car " + pack.name + " names a picture it does not hold");
+        RenderTexture texture;
+        texture.width = pack.pictures[picture].width;
+        texture.height = pack.pictures[picture].height;
+        texture.levels.push_back(pack.pictures[picture].rgba);
+        made.textures.emplace(key, internCarTexture(pictures.textures, pictures.byHash, std::move(texture)));
+      }
+      out.levels[level].push_back(std::move(made));
+    }
+  }
+  return core::done();
+}
 
 // One car of the grid, up to its chains: its model's geometry (once per model), its texture file painted and the chains of its bundles. Reads the disc, so one car after the other.
 core::Status prepareRenderCar(GameFiles& game, const ExecutableImage& image, const CoursePack* pack, std::size_t index, const RaceCarRequest& request, RenderAssets& assets,
@@ -239,6 +330,27 @@ core::Status prepareRenderCar(GameFiles& game, const ExecutableImage& image, con
   const ReleaseInfo& release = game.release();
   const GeometryRelease& geometry = release.geometry;
   const std::string car = "car " + std::to_string(index) + " (model " + std::to_string(request.model) + ")";
+  if (isModCarModel(request.model)) {
+    const ModCarPack* mod = testModCar();
+    if (mod == nullptr) return core::failed(car + ": a mod car model with no mod car loaded");
+    if (mod->baseModel < 0 || mod->baseModel >= geometry.carModels) return core::failed(car + ": the mod car's base model " + std::to_string(mod->baseModel) + " is not one of the disc's");
+    if (assets.carModels.count(request.model) == 0) {
+      const auto body = game.archive().readUnpacked(geometry.firstCarEntry + std::size_t{geometry.entriesPerCar} * static_cast<std::size_t>(mod->baseModel));
+      if (!body.ok()) return core::failed(car + ": the base model's body file: " + body.error);
+      auto base = geometry::liftCarModel(geometry::FileView::stored(body.value));
+      if (!base.ok()) return core::failed(car + ": the base model's geometry: " + base.error);
+      geometry::CarModel model = modCarGeometry(*mod, base.value);
+      addMaterials(assets.materials, model.body);
+      addMaterials(assets.materials, model.wheels);
+      assets.carModels.emplace(request.model, std::move(model));
+    }
+    out.name = car + " (mod " + mod->name + ")";
+    out.mod = mod;
+    out.car.model = request.model;
+    out.car.bodyVariant = 0;
+    out.car.partSet = 0;
+    return core::done();
+  }
   if (request.model < 0 || request.model >= geometry.carModels) return core::failed(car + ": the disc has " + std::to_string(geometry.carModels) + " models");
   if (request.bodyVariant < 0 || request.bodyVariant >= kCarBodyVariants) {
     return core::failed(car + ": the body variant " + std::to_string(request.bodyVariant) + " is not 0 to " + std::to_string(kCarBodyVariants - 1));
@@ -293,7 +405,8 @@ core::Status makeRenderCars(std::vector<PreparedCar>& prepared, RenderAssets& as
     for (std::size_t k = 0; k < count; ++k) blocks.push_back({k, k + 1});
     core::runBlocks(blocks, [&](std::size_t, const core::IndexRange& block) {
       PreparedCar& car = prepared[first + block.begin];
-      made[block.begin] = makeCarLevels(car.chains, assets.carModels.at(car.car.model), car.car.model, car.name, assets, pictures[block.begin], car.car);
+      made[block.begin] = car.mod != nullptr ? makeModCarLevels(*car.mod, assets.carModels.at(car.car.model), car.car.model, assets, pictures[block.begin], car.car)
+                                             : makeCarLevels(car.chains, assets.carModels.at(car.car.model), car.car.model, car.name, assets, pictures[block.begin], car.car);
     });
     for (std::size_t k = 0; k < count; ++k) {
       if (!made[k].ok()) return made[k];

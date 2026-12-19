@@ -1,4 +1,6 @@
 #include "load/disc_game.h"
+
+#include "assets/mod_car.h"
 #include "core/race_mode.h"
 
 #include "assets/hud/hud_art_build.h"
@@ -154,7 +156,7 @@ core::Outcome<assets::RenderAssets> DiscGame::renderAssets(const RaceSelection& 
   for (std::int32_t n = 0; n < selection.carCount; ++n) {
     const CarEntry& car = entries[static_cast<std::size_t>(n)];
     assets::RaceCarRequest request;
-    request.model = car.model;
+    request.model = (n == 0 && selection.playerCount > 0 && assets::testModCar() != nullptr) ? assets::kFirstModCarModel : car.model;   // the mod test car (assets/mod_car.h)
     request.bodyVariant = car.bodyVariant;
     request.partSet = car.partSet;   // the wheel type (issue #29)
     request.colour = car.colour;

@@ -155,7 +155,7 @@ core::Outcome<PreparedRace> prepareFrom(RaceSource source, const RaceOptions& op
     if (options.rtDebugMaterials) race.materials = std::move(table.value);
   }
 
-  const auto appearance = carAppearance(loaded.value.entries);
+  const auto appearance = carAppearance(loaded.value.entries, race.source.start().selection.playerCount);
   if (!appearance.ok()) return Result::failure(appearance.error);
   const RaceStart& start = race.source.start();
   sim::RaceConfig config = start.config;

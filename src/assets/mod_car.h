@@ -1,0 +1,59 @@
+#pragma once
+// Cars added by a mod (RR2 project, not part of the original game): a car pack `mods/cars/<name>/car.kmc` beside the exe, made by the RR2 converter. A pack holds the car's
+// meshes already in the units and frames of the game's car parts (1/16 m, y down, +z forward, the body from the rear axle, each wheel in its own frame), the part slots it fills
+// in the layout of a base model of the game (whose level tables it is drawn with) and its textures as RGBA.
+//
+// Test hook (milestone M1): `mods/test_car.txt` names one pack; the first player's car of every race is drawn with it (its physics stay those of the car chosen in the menu).
+// No original car is changed or removed.
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "assets/geometry/mesh.h"
+#include "core/outcome.h"
+
+namespace kamata::assets {
+
+// The model numbers the mod cars are drawn as: past every model of the game's tables (the car table names models up to 20).
+inline constexpr std::int32_t kFirstModCarModel = 40;
+inline constexpr std::uint16_t kModTextureBase = 0xF000;   // the texture keys of a pack's pictures: this plus the picture's number
+
+struct ModCarPart {
+  bool wheelSet = false;      // false: the body set
+  std::uint8_t kind = 0;      // 0 body, 1 wheel, 2 fixed piece at a wheel
+  std::uint16_t index = 0;    // the slot in the set
+  std::vector<geometry::CarVertex> vertices;
+  std::vector<std::uint32_t> indices;
+  struct Range { std::uint32_t first = 0, count = 0; std::int32_t texture = -1; };
+  std::vector<Range> ranges;
+};
+
+struct ModCarPicture {
+  std::uint32_t width = 0, height = 0;
+  std::vector<std::uint32_t> rgba;   // red in the low byte, as RenderTexture holds it
+};
+
+struct ModCarPack {
+  std::string name;
+  std::int32_t baseModel = 0;   // the game's model whose level tables and part layout the pack follows
+  std::vector<ModCarPicture> pictures;
+  std::vector<ModCarPart> parts;
+};
+
+core::Outcome<ModCarPack> readModCarPack(const std::filesystem::path& file);
+
+// Reads `mods/test_car.txt` under `modsFolder` (the folder beside the exe) and the pack it names. A missing file is no mod; a pack that cannot be read is reported on stderr
+// and leaves no mod.
+void configureModCars(const std::filesystem::path& modsFolder);
+
+// The pack the first player's car is drawn with, or null.
+const ModCarPack* testModCar();
+
+// The model a mod car's model number stands for in the game's tables (its pack's base model); any other model is itself.
+std::int32_t baseModelOf(std::int32_t model);
+inline bool isModCarModel(std::int32_t model) { return model >= kFirstModCarModel; }
+
+}  // namespace kamata::assets

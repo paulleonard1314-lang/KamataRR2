@@ -8,6 +8,7 @@
 #include <string_view>
 #include <vector>
 
+#include "assets/mod_car.h"
 #include "host/apply_settings.h"
 #include "host/kamata_version.h"
 #include "host/launch_policy.h"
@@ -78,7 +79,9 @@ RunEnd run(int argc, char** argv, kamata::host::live::LaunchFiles& files) {
     std::fprintf(stderr, "kamata: %s\n", settled.error.c_str());
     return {kRaceExitError, policy.showDialogs};
   }
-  if (policy.playerFiles) live::clearUpdateLeftovers(policy.showDialogs);   // kamata.exe.old and .new of the last update; after one, a box names the version now installed (host/live/update_launch.h)
+  if (policy.playerFiles) live::clearUpdateLeftovers(policy.showDialogs);
+  assets::configureModCars(files.root.folder / "mods");   // RR2 project: mod cars beside the exe (assets/mod_car.h)
+  // kamata.exe.old and .new of the last update; after one, a box names the version now installed (host/live/update_launch.h)
   live::UpdateCheck updateCheck;   // asks GitHub for the latest release on its own thread while the disc is set up; answered just before the run starts (host/live/update_launch.h)
   updateCheck.start(run, policy, files.settings);
   applyPlayerSettings(run, files.settings, line.value.given, live::vendorUpscalersBuilt());   // kamata.ini where the command line said nothing, in a run played by hand (host/apply_settings.h)

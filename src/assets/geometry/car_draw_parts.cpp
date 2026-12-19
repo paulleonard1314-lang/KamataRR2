@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "assets/car_extra_hinges.h"
+#include "assets/mod_car.h"
 
 namespace kamata::assets {
 namespace {
@@ -66,6 +67,13 @@ std::vector<CarDrawnPart> turntableSweepParts(unsigned model) {
 }
 
 std::vector<CarDrawnPart> carDrawnParts(const geometry::CarLodTables& tables, unsigned model, unsigned level) {
+  // A mod car (RR2 project) is drawn with its base model's list, less the parts the pack does not make: the hub faces (the wheel is whole), the environment piece and the
+  // underbody (the glass is in the pack's shell).
+  if (isModCarModel(static_cast<std::int32_t>(model))) {
+    std::vector<CarDrawnPart> list = carDrawnParts(tables, static_cast<unsigned>(baseModelOf(static_cast<std::int32_t>(model))), level);
+    std::erase_if(list, [](const CarDrawnPart& d) { return d.role == CarPartRole::HubFace || d.role == CarPartRole::EnvironmentPiece || d.role == CarPartRole::Underbody; });
+    return list;
+  }
   const auto id = [&](CarLodRow row) { return static_cast<unsigned>(tables.id(row, level)); };
   const std::vector<CarChainRef> chains = carLodChains(tables, level);
   const ListShape shape = shapeOf(chains);

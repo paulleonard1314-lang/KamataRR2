@@ -1,5 +1,7 @@
 #include "host/race_load.h"
 
+#include "assets/mod_car.h"
+
 #include <string>
 #include <utility>
 
@@ -150,11 +152,11 @@ core::Outcome<FlowScreensLoad> loadFlowScreens(const std::filesystem::path& disc
   return Result::success(std::move(out));
 }
 
-core::Outcome<std::array<CarAppearance, sim::kMaxRaceCars>> carAppearance(const load::GridEntries& entries) {
+core::Outcome<std::array<CarAppearance, sim::kMaxRaceCars>> carAppearance(const load::GridEntries& entries, std::int32_t playerCount) {
   using Result = core::Outcome<std::array<CarAppearance, sim::kMaxRaceCars>>;
   std::array<CarAppearance, sim::kMaxRaceCars> out{};
   for (std::size_t i = 0; i < out.size(); ++i) {
-    const std::int32_t model = entries[i].model;
+    const std::int32_t model = (i == 0 && playerCount > 0 && assets::testModCar() != nullptr) ? assets::kFirstModCarModel : entries[i].model;
     if (model < 0 || model > 255) return Result::failure("car " + std::to_string(i) + " is model " + std::to_string(model) + ", which the view's facts cannot hold");
     out[i].model = static_cast<std::uint8_t>(model);
   }
@@ -164,6 +166,7 @@ core::Outcome<std::array<CarAppearance, sim::kMaxRaceCars>> carAppearance(const 
 core::Status checkCarModelsAgree(const std::array<CarAppearance, sim::kMaxRaceCars>& appearance, const sim::SimData& data, std::int32_t carCount) {
   if (carCount < 0 || carCount > sim::kMaxRaceCars) return core::failed("the race's car count " + std::to_string(carCount) + " is outside the pool of " + std::to_string(sim::kMaxRaceCars));
   for (std::size_t i = 0; i < static_cast<std::size_t>(carCount); ++i) {
+    if (assets::isModCarModel(appearance[i].model)) continue;   // a mod car is drawn over the body chosen in the menu (assets/mod_car.h)
     if (appearance[i].model != data.carModelNumbers[i]) {
       return core::failed("car " + std::to_string(i) + " is drawn as model " + std::to_string(appearance[i].model) + " but its body and anchors were loaded from model " + std::to_string(data.carModelNumbers[i]));
     }
