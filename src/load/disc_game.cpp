@@ -39,6 +39,20 @@ core::Outcome<LoadedRace> DiscGame::raceData(const RaceSelection& selection) {
   using Result = core::Outcome<LoadedRace>;
   auto race = loadRaceData(release(), image_, selection, archiveEntryReader(*files_));
   if (!race.ok()) return race;
+  // The mod test car (assets/mod_car.h) draws the first player's car: its wheels' anchors and its body's sides and reaches replace the menu car's, so the wheels turn in its
+  // arches (the rest of the physics stays the menu car's).
+  if (const assets::ModCarPack* mod = assets::testModCar(); mod != nullptr && selection.playerCount > 0) {
+    sim::CarModel& model = race.value.data->carModels[0];
+    for (std::size_t w = 0; w < 4; ++w) {
+      model.anchors[w].x = mod->anchors[w][0];
+      model.anchors[w].y = mod->anchors[w][1];
+      model.anchors[w].z = mod->anchors[w][2];
+    }
+    model.sideFirst = mod->sideFirst;
+    model.sideSecond = mod->sideSecond;
+    model.reachRear = mod->reachRear;
+    model.reachFront = mod->reachFront;
+  }
   auto pad = loadPadData(image_);
   if (!pad.ok()) return Result::failure("the pad driver's tables: " + pad.error);
   race.value.data->pad = std::move(pad.value);

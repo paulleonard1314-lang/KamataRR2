@@ -36,11 +36,16 @@ core::Outcome<ModCarPack> readModCarPack(const std::filesystem::path& file) {
   if (!in) return Result::failure("cannot open " + file.string());
   const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   Reader r(bytes);
-  if (bytes.size() < 4 || std::memcmp(bytes.data(), "KMC1", 4) != 0) return Result::failure(file.string() + " is not a car pack (KMC1)");
+  if (bytes.size() < 4 || std::memcmp(bytes.data(), "KMC2", 4) != 0) return Result::failure(file.string() + " is not a car pack of this version (KMC2): convert it again");
   (void)r.get<std::uint32_t>();
   ModCarPack pack;
   pack.name = file.parent_path().filename().string();
   pack.baseModel = static_cast<std::int32_t>(r.get<std::uint32_t>());
+  for (auto& anchor : pack.anchors) for (float& c : anchor) c = r.get<float>();
+  pack.sideFirst = r.get<float>();
+  pack.sideSecond = r.get<float>();
+  pack.reachRear = r.get<float>();
+  pack.reachFront = r.get<float>();
   const std::uint32_t pictures = r.get<std::uint32_t>();
   if (pictures > 256) return Result::failure(file.string() + ": " + std::to_string(pictures) + " pictures");
   for (std::uint32_t i = 0; i < pictures && r.ok(); ++i) {

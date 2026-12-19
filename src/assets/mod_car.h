@@ -39,6 +39,10 @@ struct ModCarPicture {
 struct ModCarPack {
   std::string name;
   std::int32_t baseModel = 0;   // the game's model whose level tables and part layout the pack follows
+  // The car's own measures for the sim, in metres in the body's frame (as the body file's record, sim/car_model_record.h): the wheels' anchors (0 and 1 the front pair,
+  // -x first) and the body's sides and reaches. They replace the menu car's for the car the pack draws, so the wheels turn where the pack's arches are.
+  float anchors[4][3]{};
+  float sideFirst = 0, sideSecond = 0, reachRear = 0, reachFront = 0;
   std::vector<ModCarPicture> pictures;
   std::vector<ModCarPart> parts;
 };
