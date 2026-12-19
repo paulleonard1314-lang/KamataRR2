@@ -23,11 +23,13 @@ inline constexpr std::uint16_t kModTextureBase = 0xF000;   // the texture keys o
 
 struct ModCarPart {
   bool wheelSet = false;      // false: the body set
-  std::uint8_t kind = 0;      // 0 body, 1 wheel, 2 fixed piece at a wheel
+  std::uint8_t kind = 0;      // the part's: 0 body, 1 wheel, 2 fixed piece at a wheel, 3 glass
   std::uint16_t index = 0;    // the slot in the set
   std::vector<geometry::CarVertex> vertices;
   std::vector<std::uint32_t> indices;
-  struct Range { std::uint32_t first = 0, count = 0; std::int32_t texture = -1; };
+  // A range's kind picks the base model's material it draws with: 0 paint (block type 6), 1 wheel, 2 fixed piece, 3 glass (type 8, the glass pass), 4 head lamp (type 10)
+  // and 5 tail and brake lamp (type 11): the lamps take their colour from the car's table, which the race lights.
+  struct Range { std::uint32_t first = 0, count = 0; std::int32_t texture = -1; std::uint32_t kind = 0; };
   std::vector<Range> ranges;
 };
 

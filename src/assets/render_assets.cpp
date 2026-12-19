@@ -277,6 +277,10 @@ geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarMod
   const geometry::Material bodyMaterial = templateMaterial(base.body, 0, 6, bodyType);     // the shell's: environment-mapped paint
   const geometry::Material wheelMaterial = templateMaterial(base.wheels, 0, 6, wheelType);  // the wheel's: blended by the texture's alpha (the tyre's cut-out)
   const geometry::Material fixedMaterial = templateMaterial(base.body, 6, 4, fixedType);   // the fixed piece's (brake)
+  std::uint8_t glassType = 8, headType = 10, tailType = 11;
+  const geometry::Material glassMaterial = templateMaterial(base.body, 1, 8, glassType);   // the glass's: environment-mapped, blended by the picture's alpha
+  const geometry::Material headMaterial = templateMaterial(base.body, 0, 10, headType);    // the head lamps': the colour of the car's table
+  const geometry::Material tailMaterial = templateMaterial(base.body, 0, 11, tailType);    // the tail and brake lamps'
   geometry::Material untextured = bodyMaterial;
   untextured.primitive.textured = false;
   geometry::CarModel model;
@@ -291,10 +295,14 @@ geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarMod
     made.mesh.vertices = part.vertices;
     made.mesh.indices = part.indices;
     for (const ModCarPart::Range& range : part.ranges) {
-      geometry::Material material = part.kind == 1 ? wheelMaterial : part.kind == 2 ? fixedMaterial : bodyMaterial;
+      static constexpr std::size_t kKinds = 6;
+      const geometry::Material* materials[kKinds] = {&bodyMaterial, &wheelMaterial, &fixedMaterial, &glassMaterial, &headMaterial, &tailMaterial};
+      const std::uint8_t types[kKinds] = {bodyType, wheelType, fixedType, glassType, headType, tailType};
+      const std::size_t kind = range.kind < kKinds ? range.kind : 0;
+      geometry::Material material = *materials[kind];
       if (range.texture < 0) material.primitive.textured = false;
       else material.texture = modKey(material.texture, pack, range.texture);
-      made.mesh.ranges.push_back({{range.first, range.count, material}, part.kind == 1 ? wheelType : part.kind == 2 ? fixedType : bodyType});
+      made.mesh.ranges.push_back({{range.first, range.count, material}, types[kind]});
     }
     set[part.index] = std::move(made);
   }
