@@ -273,6 +273,42 @@ geometry::TextureKey modKey(const geometry::TextureKey& like, const ModCarPack& 
   key.heightLog2 = log2(pack.pictures[static_cast<std::size_t>(picture)].height);
   return key;
 }
+// RR2 project: a mod car's light-trail ribbons (and the ray-traced rear lights the renderer hangs on them, rt_lights) on its own tail lamps. The base's records keep their channels and
+// colours; each takes the span across the mod's tail lamps (its body part 0's ranges of the tail block type, 11) on its own side of the car, at the lamps' middle height and rearmost reach.
+// A base record on a side where the mod has no tail lamp keeps its points. (The base's points sat where the base's lamps are: one of a mod's lamps lit, the other not; Paul's playtest.)
+std::vector<geometry::TrailRecord> modTrailsOf(const std::vector<geometry::TrailRecord>& baseTrails, const std::vector<geometry::CarPart>& body) {
+  constexpr std::uint8_t kTailType = 11;
+  struct Span { bool any = false; float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f}; };
+  Span side[2];   // 0: x below 0, 1: x above 0
+  if (!body.empty()) {
+    const geometry::CarMesh& mesh = body[0].mesh;
+    for (const geometry::CarRange& range : mesh.ranges) {
+      if (range.blockType != kTailType) continue;
+      for (std::uint32_t i = range.draw.firstIndex; i < range.draw.firstIndex + range.draw.indexCount && i < mesh.indices.size(); ++i) {
+        const geometry::CarVertex& v = mesh.vertices[mesh.indices[i]];
+        Span& s = side[v.position[0] > 0.0f ? 1 : 0];
+        s.any = true;
+        for (int k = 0; k < 3; ++k) { s.lo[k] = std::min(s.lo[k], v.position[k]); s.hi[k] = std::max(s.hi[k], v.position[k]); }
+      }
+    }
+  }
+  std::vector<geometry::TrailRecord> out = baseTrails;
+  for (geometry::TrailRecord& record : out) {
+    const Span& s = side[record.a[0] + record.b[0] > 0.0f ? 1 : 0];
+    if (!s.any) continue;
+    // the rear: the end of the lamps' z reach the base's own points lie nearer to
+    const float baseZ = (record.a[2] + record.b[2]) * 0.5f;
+    const float z = std::fabs(baseZ - s.lo[2]) < std::fabs(baseZ - s.hi[2]) ? s.lo[2] : s.hi[2];
+    const float y = (s.lo[1] + s.hi[1]) * 0.5f;
+    const bool aInner = std::fabs(record.a[0]) < std::fabs(record.b[0]);
+    const float inner = std::fabs(s.lo[0]) < std::fabs(s.hi[0]) ? s.lo[0] : s.hi[0];
+    const float outer = std::fabs(s.lo[0]) < std::fabs(s.hi[0]) ? s.hi[0] : s.lo[0];
+    record.a = {aInner ? inner : outer, y, z};
+    record.b = {aInner ? outer : inner, y, z};
+  }
+  return out;
+}
+
 
 geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarModel& base) {
   std::uint8_t bodyType = 4, wheelType = 4, fixedType = 4;
@@ -321,6 +357,7 @@ geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarMod
     }
     set[part.index] = std::move(made);
   }
+  model.trails = modTrailsOf(base.trails, model.body);
   return model;
 }
 
