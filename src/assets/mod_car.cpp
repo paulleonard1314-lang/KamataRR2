@@ -43,7 +43,8 @@ core::Outcome<ModCarPack> readModCarPack(const std::filesystem::path& file) {
   if (!in) return Result::failure("cannot open " + file.string());
   const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   Reader r(bytes);
-  if (bytes.size() < 4 || std::memcmp(bytes.data(), "KMC6", 4) != 0) return Result::failure(file.string() + " is not a car pack of this version (KMC6): convert it again");
+  const bool seven = bytes.size() >= 4 && std::memcmp(bytes.data(), "KMC7", 4) == 0;
+  if (bytes.size() < 4 || (!seven && std::memcmp(bytes.data(), "KMC6", 4) != 0)) return Result::failure(file.string() + " is not a car pack of this version (KMC6 or KMC7): convert it again");
   (void)r.get<std::uint32_t>();
   ModCarPack pack;
   pack.name = file.parent_path().filename().string();
@@ -60,6 +61,7 @@ core::Outcome<ModCarPack> readModCarPack(const std::filesystem::path& file) {
     h.piece = r.get<std::uint32_t>();
     for (float& c : h.point) c = r.get<float>();
     h.scale = r.get<float>();
+    if (seven) h.fixedTurn = r.get<float>();   // KMC7: the hinge's fixed turn about y, after the lamp's about x (the game's extra piece frame)
     if (h.piece < 2) pack.hinges.push_back(h);
   }
   const std::uint32_t pictures = r.get<std::uint32_t>();

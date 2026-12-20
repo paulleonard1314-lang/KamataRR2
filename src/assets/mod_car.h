@@ -72,6 +72,7 @@ struct ModCarPack {
     std::uint32_t piece = 0;
     float point[3]{};
     float scale = 1.0f;
+    float fixedTurn = 0.0f;   // KMC7: turned about y by this after the lamp's turn about x (RR2's lids lie in boxes turned on the hood)
   };
   std::vector<Hinge> hinges;
   std::vector<ModCarPicture> pictures;

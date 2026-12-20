@@ -282,10 +282,10 @@ core::Status addCars(SceneBuilder& builder, const assets::RenderAssets& assets, 
     for (const assets::CarExtraHinge& hinge : assets.carExtraHinges) {
       if (hinge.model == model) car.hinges[hinge.piece] = {true, hingeTurnOf(hinge.turn), hinge.hinge, hinge.hasFixedTurn, hinge.fixedTurn};
     }
-    // RR2 project: a mod car's pop-up lamps turn at its pack's hinges (no fixed turn), by the lamp turn times the pack's scale.
+    // RR2 project: a mod car's pop-up lamps turn at its pack's hinges, by the lamp turn times the pack's scale, then by the hinge's fixed turn about y (KMC7).
     if (const assets::ModCarPack* mod = assets::modCarOfModel(model); mod != nullptr) {
       for (const assets::ModCarPack::Hinge& h : mod->hinges) {
-        if (h.piece < car.hinges.size()) car.hinges[h.piece] = {true, CarHingeTurn::Lamp, {h.point[0], h.point[1], h.point[2]}, false, 0.0f, h.scale};
+        if (h.piece < car.hinges.size()) car.hinges[h.piece] = {true, CarHingeTurn::Lamp, {h.point[0], h.point[1], h.point[2]}, h.fixedTurn != 0.0f, h.fixedTurn, h.scale};
       }
     }
     for (const geo::TrailRecord& record : assets.carModels.at(model).trails) car.trails.push_back({record.channel, record.a, record.b, record.colourA, record.colourB});
