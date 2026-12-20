@@ -22,6 +22,7 @@ namespace kamata::assets {
 // The model numbers the mod cars are drawn as: past every model of the game's tables (the car table names models up to 20).
 inline constexpr std::int32_t kFirstModCarModel = 40;
 inline constexpr std::uint16_t kModTextureBase = 0xF000;   // the texture keys of a pack's pictures: this plus the picture's number
+inline constexpr std::uint16_t kModGlassKey = 0xFFFF;      // the palette field of a glass range's key (kind 3): the glass's own texture, hidden in the underbody's first call apart from the picture's other users
 
 struct ModCarPart {
   bool wheelSet = false;      // false: the body set

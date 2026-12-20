@@ -505,12 +505,15 @@ geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarMod
   glassOver.primitive.blended = true;
   glassOver.textureHasAlpha = true;
   glassOver.alphaTest.enabled = false;
-  // The cabin and black details (kind 6) and the tyre's rubber (kind 7) are drawn as RR5 draws its trim and tyres: block type 4, lit, no reflection, opaque.
+  // The cabin and black details (kind 6) and the tyre's rubber (kind 7) are drawn as RR5 draws its trim and tyres: block type 4, lit, no reflection.
   std::uint8_t trimType = 4, rubberType = 4;
   geometry::Material trimMaterial = templateMaterial(base.body, 0, 4, trimType);
-  trimMaterial.blend = bodyMaterial.blend;   // source over (its texels are opaque): the glass pass's call of the underbody draws the cabin's texels at alpha 0, leaving the picture as it is
+  trimMaterial.blend = bodyMaterial.blend;   // source over: the glass pass's call of the underbody draws the cabin's texels at alpha 0, leaving the picture as it is
   trimMaterial.primitive.blended = true;
   trimMaterial.alphaTest.enabled = false;
+  // RR2 project: the trim reads its picture's alpha (RR2's cut-out pieces: the exhaust tips, the tow hooks, the fog lamps' rims), so the texels RR2 left transparent around a piece are not drawn
+  // (the car pass's test fails them at alpha 0 and the blend adds nothing). Without it the alpha was one and the whole quad showed, with the colour the transparent texels keep (Paul's playtest).
+  trimMaterial.textureHasAlpha = true;
   const geometry::Material rubberMaterial = templateMaterial(base.wheels, 0, 4, rubberType);
   geometry::Material untextured = bodyMaterial;
   untextured.primitive.textured = false;
@@ -533,6 +536,7 @@ geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarMod
       geometry::Material material = *materials[kind];
       if (range.texture < 0) material.primitive.textured = false;
       else material.texture = modKey(material.texture, pack, range.texture);
+      if (kind == 3 && material.primitive.textured) material.texture.paletteBase = kModGlassKey;   // the glass's own key: only its texels are hidden in the underbody's first call (makeModCarLevels)
       made.mesh.ranges.push_back({{range.first, range.count, material}, types[kind]});
     }
     set[part.index] = std::move(made);
@@ -545,12 +549,13 @@ geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarMod
 core::Status makeModCarLevels(const ModCarPack& pack, const std::array<std::uint8_t, 3>& paint, const geometry::CarModel& model, std::int32_t modelNumber, const RenderAssets& assets, CarPictures& pictures, RenderCar& out) {
   // The window glass as the game's (car-draw-passes 9): in the underbody's slots with the cabin, which the draw calls twice: first before the bodies (the glass's texels are then at alpha 0: nothing of
   // them is drawn) and last in the glass pass (the cabin's texels at alpha 0 there, the glass's its own): so the glass is drawn as the game's glass, over every body.
-  std::vector<bool> glassPicture(pack.pictures.size(), false), cabinPicture(pack.pictures.size(), false);
+  // RR2 project: the glass is hidden by its own key (kModGlassKey, modCarGeometry), not by its picture: a picture the glass shares with the body's pieces (the lamps, the trim's cut-out pieces)
+  // keeps its alpha for them in that call, and the glass's texels are never hidden as the cabin's.
+  std::vector<bool> cabinPicture(pack.pictures.size(), false);
   for (const ModCarPart& part : pack.parts) {
     if (part.wheelSet || (part.index != 1 && part.index != 3)) continue;
     for (const ModCarPart::Range& r : part.ranges) {
       if (r.texture < 0 || static_cast<std::size_t>(r.texture) >= pack.pictures.size()) continue;
-      if (r.kind == 3) glassPicture[static_cast<std::size_t>(r.texture)] = true;
       if (r.kind == 6) cabinPicture[static_cast<std::size_t>(r.texture)] = true;
     }
   }
@@ -573,7 +578,8 @@ core::Status makeModCarLevels(const ModCarPack& pack, const std::array<std::uint
         texture.width = pack.pictures[picture].width;
         texture.height = pack.pictures[picture].height;
         texture.levels.push_back(pack.pictures[picture].rgba);
-        const bool hidden = (firstUnderbody && state == *firstUnderbody && glassPicture[picture]) || (glassState && state == *glassState && cabinPicture[picture]);
+        const bool glassKey = key.paletteBase == kModGlassKey;
+        const bool hidden = (firstUnderbody && state == *firstUnderbody && glassKey) || (glassState && state == *glassState && !glassKey && cabinPicture[picture]);
         if (hidden) for (std::uint32_t& px : texture.levels[0]) px &= 0x00FFFFFFu;
         if (const std::vector<std::uint8_t>& mask = pack.pictures[picture].paintMask; mask.size() == texture.levels[0].size()) {
           for (std::size_t i = 0; i < mask.size(); ++i) {   // RR2's paint: the base palette plus the mask times the colour (rts.py's rgba)
