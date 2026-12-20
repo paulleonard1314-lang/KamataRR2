@@ -208,8 +208,8 @@ core::Status MenuCarSet::addCars(assets::GameFiles& game, const assets::Executab
   for (std::size_t i = 0; i < plan_.rows.size(); ++i) {
     const std::uint32_t row = plan_.rows[i];
     assets::RaceCarRequest request;
-    // RR2 project: a mod car's row (assets::kFirstModCarRow + its number) is its mod model.
-    request.model = assets::isModCarRow(static_cast<std::int32_t>(row)) ? assets::kFirstModCarModel + static_cast<std::int32_t>(row) - assets::kFirstModCarRow
+    // RR2 project: a mod family's row is its pack's mod model.
+    request.model = assets::isModCarRow(static_cast<std::int32_t>(row)) ? assets::kFirstModCarModel + assets::modPackOfRow(static_cast<std::int32_t>(row))
                                                                         : reader.u16(release.menu.tables.carTable + row * kCarRowBytes);
     // K8 U5, issue #29, D1464: every car takes the team's look for a model under 12 (`0x2694D0` and `0x274240` load a special car with style and wheel type 0, and paint no number on it: `0x22BC28` is
     // called for a model under 12 only). A number under 0 is taken as 0 (a car under 12 must carry one: its file's number packets name no data), and a style or wheel type past 0 to 2 as 0: only a

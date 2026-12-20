@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <sstream>
 #include <iterator>
 
 namespace kamata::assets {
@@ -118,6 +119,8 @@ std::string trimmed(std::string text) {
 }
 
 std::vector<ModLogo> g_logos;
+std::vector<ModFamily> g_families;
+std::int32_t g_chosenRow = -1;
 std::int32_t g_rivals = 1;
 std::int32_t g_logoSprite = -1;
 
@@ -167,8 +170,8 @@ void readMenuFacts(const std::filesystem::path& file, ModCarPack& pack) {
 std::int32_t loadPack(const std::filesystem::path& modsFolder, const std::string& name) {
   for (std::size_t k = 0; k < g_cars.size(); ++k)
     if (g_cars[k].name == name) return static_cast<std::int32_t>(k);
-  if (g_cars.size() >= 58) {   // the car select list holds 64: the game's six and these
-    std::fprintf(stderr, "kamata: mod car %s: only 58 mod cars are taken\n", name.c_str());
+  if (g_cars.size() >= 80) {   // the car select list holds 64: the game's six and these
+    std::fprintf(stderr, "kamata: mod car %s: only 80 mod cars are taken\n", name.c_str());
     return -1;
   }
   auto pack = readModCarPack(modsFolder / "cars" / name / "car.kmc");
@@ -186,6 +189,7 @@ std::int32_t loadPack(const std::filesystem::path& modsFolder, const std::string
 void configureModCars(const std::filesystem::path& modsFolder) {
   g_cars.clear();
   g_logos.clear();
+  g_chosenRow = -1;
   g_rivals = 1;
   if (std::ifstream options{modsFolder / "options.txt"}) {
     std::string line;
@@ -198,12 +202,26 @@ void configureModCars(const std::filesystem::path& modsFolder) {
     }
   }
   g_test = -1;
+  g_families.clear();
   if (std::ifstream list{modsFolder / "cars.txt"}) {
     std::string line;
     while (std::getline(list, line)) {
       line = trimmed(line);
       if (line.empty() || line[0] == ';' || line[0] == '#') continue;
-      loadPack(modsFolder, line);
+      ModFamily family;
+      std::vector<std::string> names;
+      std::string word;
+      std::istringstream words(line.substr(0, line.find("after")));
+      while (words >> word) names.push_back(word);
+      if (const std::size_t at = line.find("after"); at != std::string::npos) {
+        const std::size_t eq = line.find('=', at);
+        if (eq != std::string::npos) family.after = std::atoi(line.c_str() + eq + 1);
+      }
+      if (names.empty()) continue;
+      for (std::size_t c = 0; c < 3; ++c) family.packs[c] = loadPack(modsFolder, names[std::min(c, names.size() - 1)]);
+      if (family.packs[0] < 0) continue;
+      for (std::size_t c = 1; c < 3; ++c) if (family.packs[c] < 0) family.packs[c] = family.packs[0];
+      g_families.push_back(family);
     }
   }
   if (std::ifstream test{modsFolder / "test_car.txt"}) {
@@ -225,8 +243,17 @@ std::int32_t modMakerSprite(std::int32_t maker) {
   const std::int32_t k = maker - kModMakerFirst;
   return g_logoSprite >= 0 && k >= 0 && static_cast<std::size_t>(k) < g_logos.size() ? g_logoSprite + k : -1;
 }
-void setChosenModCar(std::int32_t k) { g_chosen = modCar(k) != nullptr ? k : -1; }
-std::int32_t chosenModCar() { return g_chosen; }
+const std::vector<ModFamily>& modFamilies() { return g_families; }
+std::int32_t modPackOfRow(std::int32_t row) { return isModCarRow(row) ? g_families[static_cast<std::size_t>(modFamilyOfRow(row))].packs[modColumnOfRow(row)] : -1; }
+const ModCarPack* modCarOfRow(std::int32_t row) { return modCar(modPackOfRow(row)); }
+std::int32_t modBaseRowOfRow(std::int32_t row) {
+  if (!isModCarRow(row)) return -1;
+  const ModCarPack* standard = modCar(g_families[static_cast<std::size_t>(modFamilyOfRow(row))].packs[0]);
+  return standard != nullptr ? standard->baseRow + modColumnOfRow(row) : -1;
+}
+void setChosenModRow(std::int32_t row) { g_chosenRow = isModCarRow(row) ? row : -1; }
+std::int32_t chosenModRow() { return g_chosenRow; }
+std::int32_t chosenModCar() { return modPackOfRow(g_chosenRow); }
 const ModCarPack* modCar(std::int32_t k) { return k >= 0 && static_cast<std::size_t>(k) < g_cars.size() ? &g_cars[static_cast<std::size_t>(k)] : nullptr; }
 std::int32_t testModCarIndex() { return g_test; }
 const ModCarPack* testModCar() { return modCar(g_test); }

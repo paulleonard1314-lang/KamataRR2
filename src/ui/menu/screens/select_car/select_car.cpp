@@ -51,10 +51,10 @@ constexpr Site kCancelMusicStop = 0x26A00C, kCancelMusicQuery = 0x26A014, kCance
 int asInt(std::uint32_t v) { return static_cast<std::int32_t>(v); }
 std::uint32_t asWord(int v) { return static_cast<std::uint32_t>(v); }
 
-// RR2 project: a mod car stands in the lists as its own row (assets::kFirstModCarRow + its number); it reads its pack's base row for everything but the model, which is its own.
-int baseRowOf(int car) { return assets::isModCarRow(car) ? assets::modCar(car - assets::kFirstModCarRow)->baseRow : car; }
+// RR2 project: a mod family's row (assets::modRowOf) reads its base row (the standard pack's plus its column: the game's Standard, Extra, Oval) for everything but the model, which is its pack's.
+int baseRowOf(int car) { return assets::isModCarRow(car) ? assets::modBaseRowOfRow(car) : car; }
 std::uint32_t carHalf(MenuKit& kit, int car, int column) {
-  if (assets::isModCarRow(car) && column == 0) return asWord(assets::kFirstModCarModel + (car - assets::kFirstModCarRow));
+  if (assets::isModCarRow(car) && column == 0) return asWord(assets::kFirstModCarModel + assets::modPackOfRow(car));
   return kit.exeHalf(kCarTable + asWord(baseRowOf(car)) * 12u + asWord(column) * 2u);
 }
 // The game's model a car's tables are read by (a mod car's: its pack's base model).
@@ -67,6 +67,12 @@ struct CarLists {
   int countA = 0;
   int countB = 0;
 };
+
+// RR2 project: whether a mod family is open (its `after`: a Grand Prix class of the game won at least once).
+bool familyOpen(const career::Record& record, std::size_t f) {
+  const int after = assets::modFamilies()[f].after;
+  return after <= 0 || (static_cast<std::size_t>(after - 1) < record.gp_wins.size() && record.gp_wins[static_cast<std::size_t>(after - 1)] > 0);
+}
 
 CarLists buildLists(MenuKit& kit, std::uint32_t mode) {
   CarLists lists;
@@ -87,10 +93,11 @@ CarLists buildLists(MenuKit& kit, std::uint32_t mode) {
         addB(car);
       }
     }
-    // RR2 project: the mod cars, always open (the starting cars of the mod), after the game's own.
-    for (std::size_t k = 0; k < assets::modCars().size() && lists.countA < kMaxList && lists.countB < kMaxList; ++k) {
-      addA(assets::kFirstModCarRow + static_cast<int>(k));
-      addB(assets::kFirstModCarRow + static_cast<int>(k));
+    // RR2 project: the mod families' Standard rows, after the game's own: a family opens once the Grand Prix class its `after` names has been won (open in mode 0, as the game's cars).
+    for (std::size_t f = 0; f < assets::modFamilies().size() && lists.countA < kMaxList && lists.countB < kMaxList; ++f) {
+      if (mode != 0 && !familyOpen(record, f)) continue;
+      addA(assets::modRowOf(static_cast<int>(f), 0));
+      addB(assets::modRowOf(static_cast<int>(f), 0));
     }
   } else if (side == 1) {
     const int limit = mode == 0 ? 1 : 2;
@@ -111,6 +118,29 @@ CarLists buildLists(MenuKit& kit, std::uint32_t mode) {
       } else {
         if (column == 1) addA(index);
         addB(index);
+      }
+    }
+    // RR2 project: the mod families' Extra and Oval rows, by the same rules on the states of their base rows (the game's Extra and Oval of the same car).
+    for (std::size_t f = 0; f < assets::modFamilies().size() && lists.countA < kMaxList - 1 && lists.countB < kMaxList - 1; ++f) {
+      if (mode != 0 && !familyOpen(record, f)) continue;
+      for (int column = 1; column < 3; ++column) {
+        const int row = assets::modRowOf(static_cast<int>(f), column);
+        const int base = assets::modBaseRowOfRow(row);
+        if (base < 0 || base >= 0x12 || stateOf(base) < limit) continue;
+        if (narrow || mode == 4) {
+          if (mode == 0 && classValue == 4) {
+            if (column == 2) {
+              addA(row);
+              addB(row);
+            }
+          } else if (column == 1) {
+            addA(row);
+            addB(row);
+          }
+        } else {
+          if (column == 1) addA(row);
+          addB(row);
+        }
       }
     }
   } else if (side == 2) {
@@ -207,8 +237,8 @@ void listStep(MenuKit& kit, CarState& s, const CarLists& lists) {
     // RR2 project: a mod car with a description shows it (assets::kModCarTextFirst + its index), a page every seven seconds, round again after the last.
     static int modTextTicks = 0;
     static int modTextPlace = -1;
-    if (assets::isModCarRow(lists.a[place]) && assets::modCarText(assets::kModCarTextFirst + asWord(lists.a[place] - assets::kFirstModCarRow)) != nullptr) {
-      kit.word(word::kTextId) = assets::kModCarTextFirst + asWord(lists.a[place] - assets::kFirstModCarRow);
+    if (assets::isModCarRow(lists.a[place]) && assets::modCarText(assets::kModCarTextFirst + asWord(assets::modPackOfRow(lists.a[place]))) != nullptr) {
+      kit.word(word::kTextId) = assets::kModCarTextFirst + asWord(assets::modPackOfRow(lists.a[place]));
       if (modTextPlace != place) modTextTicks = 0;
       if (++modTextTicks >= 420) {
         modTextTicks = 0;
@@ -260,7 +290,7 @@ void listStep(MenuKit& kit, CarState& s, const CarLists& lists) {
   const int shown = lists.a[place];
   const std::uint32_t model = modelOf(kit, shown);
   // RR2 project: a mod car's maker (its pack's nameplate, `maker =`) in place of its base model's.
-  const assets::ModCarPack* shownMod = assets::isModCarRow(shown) ? assets::modCar(shown - assets::kFirstModCarRow) : nullptr;
+  const assets::ModCarPack* shownMod = assets::modCarOfRow(shown);
   const int plate = shownMod != nullptr && shownMod->maker >= 0 ? shownMod->maker : asInt(kit.exeByte(0x304B9B + tableModelOf(model) * 0x18));
   select_car::drawCarScreen(kit, s, lists.a, plate, asInt(model), asInt(carHalf(kit, shown, 1)), lists.countA, 1);
 }
@@ -303,9 +333,9 @@ void colourStep(MenuKit& kit, CarState& s, const CarLists& lists) {
   const int shown = shownCar(s, lists, v);
   const std::uint32_t cls = carHalf(kit, shown, 1);
   select_car::drawCarScreen(kit, s, lists.a, asInt(kit.exeByte(0x304D93 + cls * 0x2E)), place, asInt(cls), v.count, 2);
-  // RR2 project: a mod car is recorded as its pack's base row (every rule of the game reads a car of the game) and chosen beside the record (assets::setChosenModCar).
+  // RR2 project: a mod car is recorded as its pack's base row (every rule of the game reads a car of the game) and chosen beside the record (assets::setChosenModRow).
   const int chosen = lists.a[place] + asInt(s.colourSel);
-  assets::setChosenModCar(assets::isModCarRow(chosen) ? chosen - assets::kFirstModCarRow : -1);
+  assets::setChosenModRow(chosen);
   record.selected_car = static_cast<std::int16_t>(baseRowOf(chosen));
   kit.word(word::kTextId) = asWord(baseRowOf(shown) + 0x16);
   record.new_car_notice = static_cast<std::int8_t>(static_cast<std::int8_t>(record.car_state[static_cast<std::size_t>(baseRowOf(lists.a[place + asInt(s.colourSel)]))]) < 2 ? 0 : -1);

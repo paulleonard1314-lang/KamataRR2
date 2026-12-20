@@ -495,7 +495,7 @@ void drawCarScreen(MenuKit& kit, CarState& s, const int* listA, int p1, int p2, 
         for (int line = 0; line < 2; ++line) {
           std::uint32_t text;
           auto nameOf = [&](int place) {
-            if (assets::isModCarRow(listA[place])) return formatted(kit, 0x333EE0, {Arg::text(runtimeText(kit.context().frame, assets::modCar(listA[place] - assets::kFirstModCarRow)->displayName))});
+            if (assets::isModCarRow(listA[place])) return formatted(kit, 0x333EE0, {Arg::text(runtimeText(kit.context().frame, assets::modCarOfRow(listA[place])->displayName))});
             const std::uint32_t model = kit.exeHalf(0x304A48 + asWord(listA[place]) * 12u);
             return formatted(kit, 0x333EE0, {Arg::text(exeRef(0x304B90 + model * 0x18))});
           };

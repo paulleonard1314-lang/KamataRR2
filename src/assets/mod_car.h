@@ -84,16 +84,32 @@ core::Outcome<ModCarPack> readModCarPack(const std::filesystem::path& file);
 // player's car whatever the menu chose: the M1 hook). A missing file is no mod; a pack that cannot be read is reported on stderr and left out.
 void configureModCars(const std::filesystem::path& modsFolder);
 
-// The mod cars, in the menus' order; car k is drawn as model kFirstModCarModel + k and stands in the menus as the row kFirstModCarRow + k.
-inline constexpr std::int32_t kFirstModCarRow = 0x40;
+// The mod cars (packs); car k is drawn as model kFirstModCarModel + k.
 const std::vector<ModCarPack>& modCars();
 const ModCarPack* modCar(std::int32_t k);
-inline bool isModCarRow(std::int32_t row) { return row >= kFirstModCarRow && row < kFirstModCarRow + static_cast<std::int32_t>(modCars().size()); }
 
-// The mod car the menus' car select chose for the first player (its number in `modCars`), or -1. Kept beside the record, not in it: the record's `selected_car` holds the
-// pack's base row, so every rule of the game that reads it sees a car of the game; the race draws this car over it.
-void setChosenModCar(std::int32_t k);
-std::int32_t chosenModCar();
+// The menus' families (mods/cars.txt, a line each: `standard extra oval [after = N]`, three packs; one name: the same pack for the three): as the game's cars, three rows each, the
+// Standard, Extra and Oval classes. Family f stands in the menus as the rows kFirstModCarRow + 3f + column; a row races as the standard pack's base row plus its column (the game's
+// Standard, Extra and Oval engines) and is drawn as its column's pack. `after = N`: the family opens once the game's Grand Prix class N (1 to 6) has been won (record.gp_wins).
+struct ModFamily {
+  std::int32_t packs[3] = {-1, -1, -1};
+  std::int32_t after = 0;
+};
+inline constexpr std::int32_t kFirstModCarRow = 0x40;
+const std::vector<ModFamily>& modFamilies();
+inline bool isModCarRow(std::int32_t row) { return row >= kFirstModCarRow && row < kFirstModCarRow + 3 * static_cast<std::int32_t>(modFamilies().size()); }
+inline std::int32_t modFamilyOfRow(std::int32_t row) { return isModCarRow(row) ? (row - kFirstModCarRow) / 3 : -1; }
+inline std::int32_t modColumnOfRow(std::int32_t row) { return isModCarRow(row) ? (row - kFirstModCarRow) % 3 : -1; }
+inline std::int32_t modRowOf(std::int32_t family, std::int32_t column) { return kFirstModCarRow + 3 * family + column; }
+std::int32_t modPackOfRow(std::int32_t row);           // the pack a row is drawn as, or -1
+const ModCarPack* modCarOfRow(std::int32_t row);
+std::int32_t modBaseRowOfRow(std::int32_t row);        // the game's row it races as, or -1
+
+// The row the menus' car select chose for the first player (a mod row), or -1. Kept beside the record, not in it: the record's `selected_car` holds the row's base row, so every
+// rule of the game that reads it sees a car of the game; the race draws the row's pack over it.
+void setChosenModRow(std::int32_t row);
+std::int32_t chosenModRow();
+std::int32_t chosenModCar();   // the chosen row's pack, or -1
 
 // The mod car the first player's car is drawn with by `mods/test_car.txt` (its number in `modCars`), or -1.
 std::int32_t testModCarIndex();
