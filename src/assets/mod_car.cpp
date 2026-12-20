@@ -315,18 +315,27 @@ std::int32_t claimModWin(std::int32_t row) {
   const std::size_t i = static_cast<std::size_t>(row - kFirstModCarRow);
   const std::size_t f = i / 3;
   const std::size_t c = i % 3;
-  const bool fresh = g_rowStates[i] < 2;
+  // The car the win opens, for the new car turntable: the next RR2 class's (first), else the next column's; -1 when nothing new opened. (The first class's Standard cars start at 2, so the winner's own
+  // state says nothing about what the win opened.)
+  std::int32_t opened = -1, openedColumn = -1;
   g_rowStates[i] = 2;
-  if (c < 2) g_rowStates[i + 1] = std::max(g_rowStates[i + 1], 1);
+  if (c < 2 && g_rowStates[i + 1] < 1) {
+    g_rowStates[i + 1] = 1;
+    openedColumn = row + 1;
+  }
   // the next RR2 class's family in the same place (the n-th family of this class opens the n-th of the next)
   std::size_t place = 0;
   for (std::size_t g = 0; g < f; ++g) place += g_families[g].rr2Class == g_families[f].rr2Class ? 1 : 0;
   for (std::size_t g = 0, n = 0; g < g_families.size(); ++g) {
     if (g_families[g].rr2Class != g_families[f].rr2Class + 1) continue;
-    if (n++ == place) g_rowStates[g * 3] = std::max(g_rowStates[g * 3], 1);
+    if (n++ != place) continue;
+    if (g_rowStates[g * 3] < 1) {
+      g_rowStates[g * 3] = 1;
+      opened = kFirstModCarRow + static_cast<std::int32_t>(g * 3);
+    }
   }
   saveProgress();
-  return fresh ? row : -1;
+  return opened >= 0 ? opened : openedColumn;
 }
 
 void setNewCarModRow(std::int32_t row) { g_newCarRow = isModCarRow(row) ? row : -1; }
