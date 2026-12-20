@@ -58,6 +58,18 @@ struct ModCarPack {
   std::vector<ModCarPart> parts;
 };
 
+// A maker's logo a mod adds (mods/logos/<NAME>.klg: 'KLG1', width, height, the offset it is drawn at, RGBA): `maker = NAME` in a car.txt names it. The host appends each to the menus'
+// sprites (host/menu_data.cpp); the car select draws a mod maker kModMakerFirst + k as the sprite modMakerSprite(k).
+struct ModLogo {
+  std::string name;
+  std::int32_t width = 0, height = 0, x = 0, y = 0;
+  std::vector<std::uint8_t> rgba;
+};
+inline constexpr std::int32_t kModMakerFirst = 0x40;
+const std::vector<ModLogo>& modLogos();
+void setModMakerSpriteBase(std::int32_t firstSprite);
+std::int32_t modMakerSprite(std::int32_t maker);   // the menus' sprite of a mod maker (kModMakerFirst + k), or -1
+
 // The information line's text ids of the mod cars' descriptions: this plus the car's index (ui/menu/kit/info_line.cpp expands them from `modCarText`).
 inline constexpr std::uint32_t kModCarTextFirst = 0x7000;
 // The description of the text id `id` (kModCarTextFirst + k), or null: not a mod car's, or the car has none.

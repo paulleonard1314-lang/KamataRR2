@@ -117,6 +117,33 @@ std::string trimmed(std::string text) {
   return text.substr(from);
 }
 
+std::vector<ModLogo> g_logos;
+std::int32_t g_logoSprite = -1;
+
+// `maker = 3` (a nameplate of the game) or `maker = AGE` (the logo mods/logos/AGE.klg, read once): the car's maker, -1 when the logo cannot be read.
+std::int32_t makerOf(const std::filesystem::path& modsFolder, const std::string& value) {
+  if (!value.empty() && value[0] >= '0' && value[0] <= '9') return std::atoi(value.c_str());
+  for (std::size_t k = 0; k < g_logos.size(); ++k)
+    if (g_logos[k].name == value) return kModMakerFirst + static_cast<std::int32_t>(k);
+  std::ifstream in(modsFolder / "logos" / (value + ".klg"), std::ios::binary);
+  std::vector<std::uint8_t> b((std::istreambuf_iterator<char>(in)), {});
+  ModLogo logo;
+  logo.name = value;
+  if (b.size() >= 20 && std::memcmp(b.data(), "KLG1", 4) == 0) {
+    std::int32_t h[4];
+    std::memcpy(h, b.data() + 4, 16);
+    logo.width = h[0], logo.height = h[1], logo.x = h[2], logo.y = h[3];
+    const std::size_t n = std::size_t(logo.width) * std::size_t(logo.height) * 4;
+    if (logo.width > 0 && logo.height > 0 && logo.width <= 512 && logo.height <= 512 && b.size() >= 20 + n) {
+      logo.rgba.assign(b.begin() + 20, b.begin() + 20 + static_cast<std::ptrdiff_t>(n));
+      g_logos.push_back(std::move(logo));
+      return kModMakerFirst + static_cast<std::int32_t>(g_logos.size() - 1);
+    }
+  }
+  std::fprintf(stderr, "kamata: mod maker logo %s: mods/logos/%s.klg is missing or damaged\n", value.c_str(), value.c_str());
+  return -1;
+}
+
 // car.txt: `name = FIERA`, `team = SHOOTAWAY`, `base_row = 0`, `maker = 0` (the nameplate), `description = ...` (lines starting with ';' or '#' are comments).
 void readMenuFacts(const std::filesystem::path& file, ModCarPack& pack) {
   pack.displayName = pack.name;
@@ -131,7 +158,7 @@ void readMenuFacts(const std::filesystem::path& file, ModCarPack& pack) {
     if (key == "name") pack.displayName = value;
     else if (key == "team") pack.team = value;
     else if (key == "base_row") pack.baseRow = std::atoi(value.c_str());
-    else if (key == "maker") pack.maker = std::atoi(value.c_str());
+    else if (key == "maker") pack.maker = makerOf(file.parent_path().parent_path().parent_path(), value);
     else if (key == "description") pack.description = value;
   }
 }
@@ -157,6 +184,7 @@ std::int32_t loadPack(const std::filesystem::path& modsFolder, const std::string
 
 void configureModCars(const std::filesystem::path& modsFolder) {
   g_cars.clear();
+  g_logos.clear();
   g_test = -1;
   if (std::ifstream list{modsFolder / "cars.txt"}) {
     std::string line;
@@ -178,6 +206,12 @@ void configureModCars(const std::filesystem::path& modsFolder) {
 }
 
 const std::vector<ModCarPack>& modCars() { return g_cars; }
+const std::vector<ModLogo>& modLogos() { return g_logos; }
+void setModMakerSpriteBase(std::int32_t firstSprite) { g_logoSprite = firstSprite; }
+std::int32_t modMakerSprite(std::int32_t maker) {
+  const std::int32_t k = maker - kModMakerFirst;
+  return g_logoSprite >= 0 && k >= 0 && static_cast<std::size_t>(k) < g_logos.size() ? g_logoSprite + k : -1;
+}
 void setChosenModCar(std::int32_t k) { g_chosen = modCar(k) != nullptr ? k : -1; }
 std::int32_t chosenModCar() { return g_chosen; }
 const ModCarPack* modCar(std::int32_t k) { return k >= 0 && static_cast<std::size_t>(k) < g_cars.size() ? &g_cars[static_cast<std::size_t>(k)] : nullptr; }

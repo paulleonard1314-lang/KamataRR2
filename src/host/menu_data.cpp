@@ -1,5 +1,7 @@
 #include "host/menu_data.h"
 
+#include "assets/mod_car.h"
+
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -55,6 +57,22 @@ core::Outcome<std::unique_ptr<MenuData>> MenuData::make(const std::filesystem::p
   auto art = assets::buildMenuArt(*data->game, data->image, threads, std::move(stop));
   if (!art.ok()) return Result::failure("the menus' pictures: " + art.error);
   data->art = std::move(art.value);
+  // RR2 project: the mod makers' logos (assets::modLogos), as sprites past the game's table, each its own sheet.
+  assets::setModMakerSpriteBase(static_cast<std::int32_t>(data->art.sprites.size()));
+  for (const assets::ModLogo& logo : assets::modLogos()) {
+    assets::RgbaSheet sheet;
+    sheet.width = static_cast<std::uint32_t>(logo.width);
+    sheet.height = static_cast<std::uint32_t>(logo.height);
+    sheet.rgba = logo.rgba;
+    assets::MenuSprite sprite;
+    sprite.record.x = static_cast<std::int16_t>(logo.x);
+    sprite.record.y = static_cast<std::int16_t>(logo.y);
+    sprite.record.width = static_cast<std::int16_t>(logo.width);
+    sprite.record.height = static_cast<std::int16_t>(logo.height);
+    sprite.pictures.push_back({-1, static_cast<std::int32_t>(data->art.sheets.size())});
+    data->art.sheets.push_back(std::move(sheet));
+    data->art.sprites.push_back(std::move(sprite));
+  }
   auto tables = MenuTables::make(data->image, data->game->release());
   if (!tables.ok()) return Result::failure(tables.error);
   data->tables = std::move(tables.value);

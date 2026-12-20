@@ -481,7 +481,8 @@ void drawCarScreen(MenuKit& kit, CarState& s, const int* listA, int p1, int p2, 
     std::uint32_t colour;
     if (counter < 0x14E) colour = (counter - 0x10E) * 0x2000000u + kit.colour(kColourFadeA, 0xFB) + 0x80000000u;
     else colour = kit.colour(kColourFadeB, 0xFB);
-    kit.sprite(kSpriteNameplate, p1 + 0x11, -10, 6, 0xFFFFFF, 1, colour);
+    const std::int32_t modSprite = p1 >= assets::kModMakerFirst ? assets::modMakerSprite(p1) : -1;   // RR2 project: a mod maker's logo (assets::modLogos)
+    if (p1 < assets::kModMakerFirst || modSprite >= 0) kit.sprite(kSpriteNameplate, modSprite >= 0 ? modSprite : p1 + 0x11, -10, 6, 0xFFFFFF, 1, colour);
     kit.sprite(kSpriteBar, 0x1D, 0, 0, 0xFFFFFF, 1, colour);
     const std::uint32_t c88 = kit.colour(kColour88, 0x88);
     const std::uint32_t c89 = kit.colour(kColour89a, 0x89);
