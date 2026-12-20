@@ -19,6 +19,7 @@ struct SceneCarHinge {
   std::array<float, 3> hinge{};
   bool hasFixedTurn = false;
   float fixedTurn = 0.0f;
+  float scale = 1.0f;   // RR2 project: a mod car's pop-up lamp turns by the lamp turn times this (its own swing over the base model's)
 };
 inline constexpr std::size_t kCarHinges = 2;   // the most a model has (the two lamps of the models 4 and 5)
 

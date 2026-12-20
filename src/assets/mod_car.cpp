@@ -40,7 +40,7 @@ core::Outcome<ModCarPack> readModCarPack(const std::filesystem::path& file) {
   if (!in) return Result::failure("cannot open " + file.string());
   const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   Reader r(bytes);
-  if (bytes.size() < 4 || std::memcmp(bytes.data(), "KMC5", 4) != 0) return Result::failure(file.string() + " is not a car pack of this version (KMC5): convert it again");
+  if (bytes.size() < 4 || std::memcmp(bytes.data(), "KMC6", 4) != 0) return Result::failure(file.string() + " is not a car pack of this version (KMC6): convert it again");
   (void)r.get<std::uint32_t>();
   ModCarPack pack;
   pack.name = file.parent_path().filename().string();
@@ -50,6 +50,15 @@ core::Outcome<ModCarPack> readModCarPack(const std::filesystem::path& file) {
   pack.sideSecond = r.get<float>();
   pack.reachRear = r.get<float>();
   pack.reachFront = r.get<float>();
+  const std::uint32_t hinges = r.get<std::uint32_t>();   // KMC6: the extra pieces' hinges (the pop-up lamps)
+  if (hinges > 2) return Result::failure(file.string() + ": " + std::to_string(hinges) + " hinges");
+  for (std::uint32_t i = 0; i < hinges && r.ok(); ++i) {
+    ModCarPack::Hinge h;
+    h.piece = r.get<std::uint32_t>();
+    for (float& c : h.point) c = r.get<float>();
+    h.scale = r.get<float>();
+    if (h.piece < 2) pack.hinges.push_back(h);
+  }
   const std::uint32_t pictures = r.get<std::uint32_t>();
   if (pictures > 256) return Result::failure(file.string() + ": " + std::to_string(pictures) + " pictures");
   for (std::uint32_t i = 0; i < pictures && r.ok(); ++i) {

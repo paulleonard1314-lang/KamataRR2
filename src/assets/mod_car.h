@@ -54,6 +54,14 @@ struct ModCarPack {
   // -x first) and the body's sides and reaches. They replace the menu car's for the car the pack draws, so the wheels turn where the pack's arches are.
   float anchors[4][3]{};
   float sideFirst = 0, sideSecond = 0, reachRear = 0, reachFront = 0;
+  // The extra pieces' hinges (RR2's pop-up lamps, drawn in the base model's extra slots: base model 4, Solare): the piece (0 the left, 1 the right), its point in the body's frame (mesh units)
+  // and the scale of the game's lamp turn (the car's status amount) the piece turns by about x.
+  struct Hinge {
+    std::uint32_t piece = 0;
+    float point[3]{};
+    float scale = 1.0f;
+  };
+  std::vector<Hinge> hinges;
   std::vector<ModCarPicture> pictures;
   std::vector<ModCarPart> parts;
 };

@@ -67,8 +67,9 @@ std::uint64_t mixTexture(std::uint64_t h, const SceneTexture& texture) {
 std::uint64_t mixCar(std::uint64_t h, const SceneCar& car) {
   const auto& [model, hinges, levels, shadow, trails, wheelRadius] = car;
   for (const SceneCarHinge& one : hinges) {
-    const auto& [present, turn, hinge, hasFixedTurn, fixedTurn] = one;
+    const auto& [present, turn, hinge, hasFixedTurn, fixedTurn, scale] = one;
     h = mixValue(mixValue(mixValue(mixValue(mixValue(mixValue(mixValue(h, present), turn), hinge[0]), hinge[1]), hinge[2]), hasFixedTurn), fixedTurn);
+    if (scale != 1.0f) h = mixValue(h, scale);   // RR2 project: a mod car's lamp scale (1 for every game car: their hashes stay as they were)
   }
   h = mixValue(mixValue(h, model), wheelRadius);
   h = mixValue(h, static_cast<std::uint64_t>(trails.size()));

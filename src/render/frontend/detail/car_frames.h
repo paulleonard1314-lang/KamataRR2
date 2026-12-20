@@ -26,7 +26,7 @@ inline core::Mat4 wheelWorld(const view::CarFacts& car, unsigned wheel, bool spi
 // then about y by the fixed turn, `0x2CA720`; a steering piece: about y by minus the steering, then about x by the fixed turn), carried by the car's matrix, with the hinge's point through that matrix as its place.
 inline core::Mat4 extraPieceWorld(const core::Mat4& carFrame, const SceneCarHinge& hinge, const view::ExtraPieceFacts& facts) {
   const bool lamp = hinge.turn == CarHingeTurn::Lamp;
-  core::Mat4 local = lamp ? core::turnedAboutX(facts.lampTurn) : core::turnedAboutY(0.0f - facts.steering);   // (the game's negation: zero less the angle, so no steering is a turn by plus zero)
+  core::Mat4 local = lamp ? core::turnedAboutX(facts.lampTurn * hinge.scale) : core::turnedAboutY(0.0f - facts.steering);   // (the game's negation: zero less the angle, so no steering is a turn by plus zero)
   if (hinge.hasFixedTurn) local = core::rotateRows(lamp ? core::rotationY(hinge.fixedTurn) : core::rotationX(hinge.fixedTurn), local);
   return concat(concat(local, translation(hinge.hinge[0], hinge.hinge[1], hinge.hinge[2])), carFrame);
 }
