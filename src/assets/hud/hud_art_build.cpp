@@ -3,6 +3,11 @@
 #include <cstdio>
 #include <iterator>
 #include <map>
+#include <algorithm>
+#include <cmath>
+#include <set>
+#include "assets/course_pack.h"
+#include "assets/mod_course.h"
 #include <string>
 #include <utility>
 
@@ -223,6 +228,73 @@ core::Status cutSprites(const std::vector<HudSprite>& table, const HudRelease& r
 
 }  // namespace
 
+// RR2 project: a mod course's own map in the course map's sprites (the sheets read from the map's memory): its road's line, white over a dark shadow, fitted into each sprite's
+// rectangle (a margin of 4 pixels), and the markers' row made to match (`HudMapMarkerRow`: the car's simulation x and z, the nodes' units, over the scale, from the row's
+// origin). The style is a choice (white 3 pixels wide, the shadow 2 pixels down and right).
+static void drawModCourseMap(const ModCourse& mod, const KnownSheets& known, HudArt& art) {
+  const auto pack = parseCoursePack(modCoursePackFor(mod, 0), 0);
+  if (!pack.ok() || pack.value.nodes.size() < 3) return;
+  std::vector<std::pair<float, float>> road;
+  float x0 = 1e30f, x1 = -1e30f, z0 = 1e30f, z1 = -1e30f;
+  for (const auto& node : pack.value.nodes) {
+    road.emplace_back(node.point[0], node.point[2]);
+    x0 = std::min(x0, node.point[0]); x1 = std::max(x1, node.point[0]);
+    z0 = std::min(z0, node.point[2]); z1 = std::max(z1, node.point[2]);
+  }
+  std::set<std::int32_t> mapSheets;
+  for (const auto& [key, sheet] : known) if (key.first == Memory::Map) mapSheets.insert(sheet);
+  bool rowSet = false;
+  for (const HudArtSprite& sprite : art.sprites) {
+    if (sprite.sheet < 0 || !mapSheets.count(sprite.sheet) || sprite.width < 16 || sprite.height < 16) continue;
+    HudSheet& sheet = art.sheets[static_cast<std::size_t>(sprite.sheet)];
+    const float margin = 4.0f;
+    const float w = static_cast<float>(sprite.width) - 2 * margin, h = static_cast<float>(sprite.height) - 2 * margin;
+    const float scale = std::max((x1 - x0) / w, (z1 - z0) / h);
+    if (!(scale > 0.0f)) continue;
+    const float mx = margin + (w - (x1 - x0) / scale) / 2, my = margin + (h - (z1 - z0) / scale) / 2;
+    const auto px = [&](float x) { return (x - x0) / scale + mx; };
+    const auto py = [&](float z) { return (z1 - z) / scale + my; };
+    // clear the sprite's rectangle, then stamp the shadow and the line
+    for (std::int32_t y = 0; y < sprite.height; ++y)
+      for (std::int32_t x = 0; x < sprite.width; ++x) {
+        const std::size_t at = (static_cast<std::size_t>(sprite.v + y) * sheet.width + static_cast<std::size_t>(sprite.u + x)) * 4;
+        if (at + 3 < sheet.rgba.size()) sheet.rgba[at + 3] = 0;
+      }
+    const auto stamp = [&](float cx, float cy, float radius, std::uint8_t grey, std::uint8_t alpha) {
+      for (std::int32_t y = static_cast<std::int32_t>(cy - radius - 1); y <= static_cast<std::int32_t>(cy + radius + 1); ++y)
+        for (std::int32_t x = static_cast<std::int32_t>(cx - radius - 1); x <= static_cast<std::int32_t>(cx + radius + 1); ++x) {
+          if (x < 0 || y < 0 || x >= sprite.width || y >= sprite.height) continue;
+          const float d = std::hypot(static_cast<float>(x) + 0.5f - cx, static_cast<float>(y) + 0.5f - cy);
+          if (d > radius) continue;
+          const std::size_t at = (static_cast<std::size_t>(sprite.v + y) * sheet.width + static_cast<std::size_t>(sprite.u + x)) * 4;
+          if (at + 3 >= sheet.rgba.size()) continue;
+          sheet.rgba[at] = sheet.rgba[at + 1] = sheet.rgba[at + 2] = grey;
+          sheet.rgba[at + 3] = std::max(sheet.rgba[at + 3], alpha);
+        }
+    };
+    for (int layer = 0; layer < 2; ++layer) {
+      const float off = layer == 0 ? 2.0f : 0.0f;
+      for (std::size_t i = 0; i < road.size(); ++i) {
+        const auto& a = road[i];
+        const auto& b = road[(i + 1) % road.size()];
+        const float ax = px(a.first) + off, ay = py(a.second) + off, bx = px(b.first) + off, by = py(b.second) + off;
+        const int steps = std::max(1, static_cast<int>(std::hypot(bx - ax, by - ay) * 2));
+        for (int k = 0; k <= steps; ++k) {
+          const float t = static_cast<float>(k) / static_cast<float>(steps);
+          if (layer == 0) stamp(ax + (bx - ax) * t, ay + (by - ay) * t, 1.8f, 40, 200);
+          else stamp(ax + (bx - ax) * t, ay + (by - ay) * t, 1.5f, 255, 255);
+        }
+      }
+    }
+    if (!rowSet) {
+      art.mapMarkers.scale = scale;
+      art.mapMarkers.dx = sprite.x + static_cast<std::int32_t>(mx - x0 / scale);
+      art.mapMarkers.dy = sprite.y + static_cast<std::int32_t>(my + z1 / scale);
+      rowSet = true;
+    }
+  }
+}
+
 core::Outcome<HudArt> buildHudArt(GameFiles& game, const ExecutableImage& image, std::int32_t kind, std::uint32_t mapIndex, std::uint32_t rankEntry) {
   using Result = core::Outcome<HudArt>;
   const HudRelease& release = game.release().hud;
@@ -281,6 +353,7 @@ core::Outcome<HudArt> buildHudArt(GameFiles& game, const ExecutableImage& image,
   if (const core::Status sign = readHudSign(image, release, art, rankEntry); !sign.ok()) return Result::failure(sign.error);
   if (const core::Status panel = readHudSignPanelArt(memories, image, release, art, known); !panel.ok()) return Result::failure(panel.error);
   if (const core::Status cut = cutSprites(table.value, release, memories, art, known); !cut.ok()) return Result::failure(cut.error);
+  if (const ModCourse* mod = activeModCourse()) drawModCourseMap(*mod, known, art);
   return Result::success(std::move(art));
 }
 
