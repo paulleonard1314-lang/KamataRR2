@@ -184,6 +184,7 @@ struct SceneBlinkStrips {
   std::vector<SceneVertex> vertices;    // world; the colour is the frame's (white at the blink's alpha)
   std::vector<std::int16_t> phase;      // for each vertex: its strip's blink phase, 0 to 59
   std::vector<std::uint32_t> indices;   // triangles over `vertices`; the three vertices of a triangle are of one strip
+  bool steady = false;                  // RR2 project: a mod course's lamps (program 0x61): a light for the RT bake only, never drawn as a blinking strip (the block draws it)
 };
 
 struct SceneBlockLamps {

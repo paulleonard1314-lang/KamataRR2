@@ -149,6 +149,15 @@ void configureModCourses(const std::filesystem::path& modsFolder) {
       course.intro.push_back(shot);
     }
   }
+  if (std::ifstream tunnels{dir / "tunnels.txt"}) {
+    std::string line;
+    while (std::getline(tunnels, line)) {
+      std::istringstream in{line};
+      std::uint32_t a = 0, b = 0;
+      if (line.empty() || line[0] == ';') continue;
+      if (in >> a >> b) course.tunnels.emplace_back(a, b);
+    }
+  }
   std::printf("mods: course %s (%zu pictures, %zu blocks, %zu flyover shots), raced in place of every course\n", folder.c_str(), course.pictures.size(), course.blocks.size(), course.intro.size());
   g_course = std::move(course);
 }

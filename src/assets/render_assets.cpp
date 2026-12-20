@@ -216,6 +216,26 @@ core::Status applyModCourseScene(const ModCourse& mod, RenderAssets& assets) {
         }
       }
     }
+    // RR2 project: the lamps (KCS flag 32: RR2's additive light pictures, the tunnels' strips among them) are also pass 3's steady light strips (program 0x61, Kamata's own: never
+    // drawn there, they are drawn with the block; the RT bake lights the course from them as from RR5's blinking strips)
+    {
+      geometry::PassGeometry& lamps = cb.passes[3];
+      for (const ModCourseRange& range : block.ranges) {
+        if ((range.flags & 32u) == 0 || range.count == 0 || range.picture < 0) continue;
+        geometry::Material material = *blended;
+        material.texture = keyOf(material, range.picture);
+        material.textureHasAlpha = true;
+        const auto first = static_cast<std::uint32_t>(lamps.mesh.indices.size());
+        for (std::uint32_t i = range.first; i < range.first + range.count; ++i) {
+          geometry::CourseVertex v = block.vertices[block.indices[i]];
+          v.colour[3] = 0.0f;   // the blink phase 0 (the lift's alpha over 128)
+          lamps.mesh.indices.push_back(static_cast<std::uint32_t>(lamps.mesh.vertices.size()));
+          lamps.mesh.vertices.push_back(v);
+        }
+        lamps.order.push_back({geometry::BatchKind::Strips, 0x61, static_cast<std::uint32_t>(lamps.mesh.ranges.size())});
+        lamps.mesh.ranges.push_back({first, range.count, material});
+      }
+    }
     made.blocks.push_back(std::move(cb));
   }
   assets.course.geometry = std::move(made);

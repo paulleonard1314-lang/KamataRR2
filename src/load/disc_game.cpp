@@ -5,6 +5,7 @@
 #include "assets/course_pack.h"
 #include "sim/draw_select_course.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include "core/race_mode.h"
 
@@ -160,8 +161,66 @@ core::Status applyModCourseView(const assets::ModCourse& mod, std::uint32_t grou
       }
       return runs;
     };
-    light.runsA = runsOf(light.runsA[0]);
-    light.runsB = runsOf(light.runsB[0]);
+    // RR2 project: the open road takes the RR5 course's most used record, the mod's tunnels the record with the weakest directions (a tunnel's light has no sun) [choice]
+    std::vector<std::size_t> uses(256, 0);
+    for (std::size_t i = 0; i + 1 < light.runsA.size(); i += 2) uses[light.runsA[i]] += light.runsA[i + 1];
+    std::uint8_t open = light.runsA[0], covered = light.runsA[0];
+    float weakest = 1e30f;
+    for (std::size_t r = 0; r < uses.size(); ++r) {
+      if (uses[r] == 0) continue;
+      if (uses[r] > uses[open]) open = static_cast<std::uint8_t>(r);
+      if (r < light.directions.size()) {
+        const core::Mat4& m = light.directions[r];
+        float sum = 0;
+        for (const core::Vec4& row : m.row) sum += std::fabs(row.x) + std::fabs(row.y) + std::fabs(row.z);
+        if (sum < weakest) { weakest = sum; covered = static_cast<std::uint8_t>(r); }
+      }
+    }
+    std::vector<bool> tunnel(n, false);
+    for (const auto& [a, b] : mod.tunnels)
+      for (std::uint32_t k = a; k != b && k < n; k = (k + 1) % static_cast<std::uint32_t>(n)) tunnel[k] = true;
+    const auto runsByTunnel = [&]() {
+      std::vector<std::uint8_t> runs;
+      for (std::size_t k = 0; k < n;) {
+        const std::uint8_t record = tunnel[k] ? covered : open;
+        std::size_t len = 0;
+        while (k + len < n && len < 255 && (tunnel[k + len] ? covered : open) == record) ++len;
+        runs.push_back(record);
+        runs.push_back(static_cast<std::uint8_t>(len));
+        k += len;
+      }
+      return runs;
+    };
+    if (!mod.tunnels.empty()) {
+      light.runsA = runsByTunnel();
+      light.runsB = light.runsA;
+    } else {
+      light.runsA = runsOf(open);
+      light.runsB = runsOf(open);
+    }
+    // the cars' reflection: the tunnel's strips (mode 1) in the tunnels, the RR5 tables' most used other mode elsewhere; one table, repeated for every surface word
+    if (!draw.reflection.empty()) {
+      std::array<std::size_t, sim::kMaxReflectionMode + 1> modeUse{};
+      for (const sim::ReflectionRow& row : draw.reflection.rows)
+        if (row.mode <= sim::kMaxReflectionMode && row.mode != 1) modeUse[row.mode] += static_cast<std::size_t>(std::max(0.0f, row.end - row.start));
+      std::uint32_t outside = 2;
+      for (std::uint32_t m = 0; m <= sim::kMaxReflectionMode; ++m) if (m != 1 && modeUse[m] > modeUse[outside]) outside = m;
+      std::vector<sim::ReflectionRow> table;
+      for (std::size_t k = 0; k < n;) {
+        const std::uint32_t mode = tunnel[k] ? 1u : outside;
+        std::size_t e = k;
+        while (e < n && (tunnel[e] ? 1u : outside) == mode) ++e;
+        table.push_back({static_cast<float>(k), static_cast<float>(e == n ? n + 1 : e), mode});
+        k = e;
+      }
+      const std::size_t groups = draw.reflection.first.size();
+      draw.reflection.rows.clear();
+      draw.reflection.first.clear();
+      for (std::size_t g = 0; g < groups; ++g) {
+        draw.reflection.first.push_back(static_cast<std::uint32_t>(draw.reflection.rows.size()));
+        draw.reflection.rows.insert(draw.reflection.rows.end(), table.begin(), table.end());
+      }
+    }
     for (auto& station : light.stations) station.assign((n + 1) / 2, 0);
     light.nodeCount = static_cast<std::uint32_t>(n);
   }

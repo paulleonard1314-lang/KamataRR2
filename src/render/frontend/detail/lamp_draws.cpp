@@ -162,6 +162,7 @@ core::Status addBlinkStrips(CommandStream& stream, const Scene& scene, const vie
   for (std::size_t phase = 0; phase < alphaOf.size(); ++phase) alphaOf[phase] = stripAlpha(blink, static_cast<std::int32_t>(phase), raceTicks);
   for (std::uint16_t b = 0; b < course.blockCount; ++b) {
     for (const SceneBlinkStrips& batch : scene.courseLamps[course.blocks[b].block].strips) {
+      if (batch.steady) continue;   // RR2 project: a mod course's lamp, drawn with its block (a light for the RT bake only)
       if (effects.vertices.size() + batch.vertices.size() > kMaxEffectVertices || effects.indices.size() + batch.indices.size() > kMaxEffectIndices)
         return core::failed("the course's blinking strips need more effect geometry than a frame holds");
       const auto firstVertex = static_cast<std::uint32_t>(effects.vertices.size());

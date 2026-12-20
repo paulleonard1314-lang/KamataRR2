@@ -227,13 +227,15 @@ core::Status addBlinkStrips(SceneBuilder& builder, const geo::PassGeometry& glar
   constexpr std::int32_t kBlinkPeriod = 60;
   const SceneMesh lifted = toSceneMesh(glarePass.mesh);
   for (const geo::BatchRef& batch : glarePass.order) {
-    if (batch.kind != geo::BatchKind::Strips || batch.program != kBlinkProgram) continue;
+    constexpr std::uint16_t kSteadyProgram = 0x61;   // RR2 project: a mod course's steady lamps (assets/render_assets.cpp)
+    if (batch.kind != geo::BatchKind::Strips || (batch.program != kBlinkProgram && batch.program != kSteadyProgram)) continue;
     if (batch.item >= glarePass.mesh.ranges.size()) return core::failed("the pass's batch order names strip range " + std::to_string(batch.item) + ", and the pass has " + std::to_string(glarePass.mesh.ranges.size()));
     const geo::DrawRange& range = glarePass.mesh.ranges[batch.item];
     if (range.indexCount == 0) continue;
     auto context = materialContextOf(range.material, true, textures);
     if (!context.ok()) return core::failed(context.error);
     SceneBlinkStrips strips;
+    strips.steady = batch.program == kSteadyProgram;
     strips.material = builder.addMaterial(convertBlinkStripMaterial(range.material, context.value));
     std::uint32_t low = lifted.indices[range.firstIndex], high = low;
     for (std::uint32_t i = range.firstIndex; i < range.firstIndex + range.indexCount; ++i) {
