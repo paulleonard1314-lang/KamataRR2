@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <sstream>
 #include <iterator>
 #include <optional>
 
@@ -127,7 +128,28 @@ void configureModCourses(const std::filesystem::path& modsFolder) {
     std::fprintf(stderr, "kamata: mod course %s: scene.kcs: %s; left out\n", folder.c_str(), error.c_str());
     return;
   }
-  std::printf("mods: course %s (%zu pictures, %zu blocks), raced in place of every course\n", folder.c_str(), course.pictures.size(), course.blocks.size());
+  if (std::ifstream intro{dir / "intro.txt"}) {
+    // shot <ticks> <eye kind> <target kind> <node hint> then 8 numbers for the start (eye x y z focal, target x y z roll) and 8 for the end
+    std::string line;
+    while (std::getline(intro, line)) {
+      std::istringstream in{line};
+      std::string word;
+      if (!(in >> word) || word != "shot") continue;
+      ModIntroShot shot;
+      int eyeKind = 2, targetKind = 2;
+      in >> shot.ticks >> eyeKind >> targetKind >> shot.nodeHint;
+      for (float& v : shot.from) in >> v;
+      for (float& v : shot.to) in >> v;
+      if (!in || shot.ticks <= 1 || eyeKind < 0 || eyeKind > 2 || targetKind < 0 || targetKind > 2) {
+        std::fprintf(stderr, "kamata: mod course %s: intro.txt: a line that does not read: %s\n", folder.c_str(), line.c_str());
+        continue;
+      }
+      shot.eyeKind = static_cast<std::uint8_t>(eyeKind);
+      shot.targetKind = static_cast<std::uint8_t>(targetKind);
+      course.intro.push_back(shot);
+    }
+  }
+  std::printf("mods: course %s (%zu pictures, %zu blocks, %zu flyover shots), raced in place of every course\n", folder.c_str(), course.pictures.size(), course.blocks.size(), course.intro.size());
   g_course = std::move(course);
 }
 

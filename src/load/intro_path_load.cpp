@@ -1,5 +1,7 @@
 #include "load/intro_path_load.h"
 
+#include "assets/mod_course.h"
+
 #include <bit>
 #include <string>
 #include <tuple>
@@ -78,6 +80,29 @@ core::Outcome<sim::IntroPath> loadIntroPath(const assets::CameraPath& path) {
     made.duration = entry.duration;
     made.endFrame = entry.endFrame;
     out.shots.push_back(made);
+  }
+  // RR2 project: a mod course's own flyover (intro.txt) in place of the RR5 course's; its length then is the mod's (both the clock and the camera read this path)
+  if (const assets::ModCourse* mod = assets::activeModCourse(); mod != nullptr && !mod->intro.empty()) {
+    out.shots.clear();
+    std::int32_t end = 0;
+    const auto point = [](const float* v) { return core::Vec4{v[0], v[1], v[2], v[3]}; };
+    for (const assets::ModIntroShot& s : mod->intro) {
+      sim::IntroEntry made;
+      made.duration = s.ticks;
+      end += s.ticks;
+      made.endFrame = end;
+      made.shot.moving = true;
+      made.shot.nodeHint = s.nodeHint;
+      for (sim::IntroKeyframe* key : {&made.shot.from, &made.shot.to}) {
+        key->eyeKind = static_cast<sim::IntroPointKind>(s.eyeKind);
+        key->targetKind = static_cast<sim::IntroPointKind>(s.targetKind);
+      }
+      made.shot.from.eye = point(s.from);
+      made.shot.from.target = point(s.from + 4);
+      made.shot.to.eye = point(s.to);
+      made.shot.to.target = point(s.to + 4);
+      out.shots.push_back(made);
+    }
   }
   return Result::success(std::move(out));
 }
