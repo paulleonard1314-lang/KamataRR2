@@ -43,10 +43,11 @@ core::Outcome<sim::SoundData> soundTablesOf(load::DiscGame& game, const RaceStar
       if (at < 0 || static_cast<std::size_t>(at) >= entries.size() || static_cast<std::size_t>(at) >= data->carBodies.size()) continue;
       const std::int32_t mod = load::drawnModCarOf(selection, entries, static_cast<std::size_t>(at));
       const assets::ModCarPack* pack = assets::modCar(mod);
-      if (pack == nullptr || pack->engineSound < 0) continue;
+      const std::int32_t sound = pack == nullptr ? -1 : car >= sim::kSoundPlayerRecords && pack->engineSoundAi >= 0 ? pack->engineSoundAi : pack->engineSound;
+      if (sound < 0) continue;
       const std::uint32_t spec = data->carBodies[static_cast<std::size_t>(at)].spec;
       if (!sim::isSpecRef(spec)) continue;
-      request.engineCars[car].modCar = mod;
+      request.engineCars[car].modSound = sound;
       request.engineCars[car].simRedline = sim::engineOf(*data, spec).redline;
     }
   }

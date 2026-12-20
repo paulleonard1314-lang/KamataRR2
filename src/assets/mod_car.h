@@ -59,6 +59,8 @@ struct ModCarPack {
   float power = 1.0f;
   // `engine_sound = fiera_0`: the car's own engine sound (mods/engines/fiera_0.kme, `ModEngineSound`), its index in `modEngineSounds`; -1: the base car's.
   std::int32_t engineSound = -1;
+  // `engine_sound_ai = fiera_0_com`: the sound when a computer drives the car (RR2's lighter sounds of its computer cars); -1: `engineSound`.
+  std::int32_t engineSoundAi = -1;
   std::int32_t baseModel = 0;   // the game's model whose level tables and part layout the pack follows
   // The car's own measures for the sim, in metres in the body's frame (as the body file's record, sim/car_model_record.h): the wheels' anchors (0 and 1 the front pair,
   // -x first) and the body's sides and reaches. They replace the menu car's for the car the pack draws, so the wheels turn where the pack's arches are.

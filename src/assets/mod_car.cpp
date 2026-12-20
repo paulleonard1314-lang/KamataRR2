@@ -270,6 +270,7 @@ void readMenuFacts(const std::filesystem::path& file, ModCarPack& pack) {
     else if (key == "redline") pack.redline = static_cast<float>(std::atof(value.c_str()));
     else if (key == "power") pack.power = static_cast<float>(std::atof(value.c_str()));
     else if (key == "engine_sound") pack.engineSound = loadEngineSound(file.parent_path().parent_path().parent_path(), value);
+    else if (key == "engine_sound_ai") pack.engineSoundAi = loadEngineSound(file.parent_path().parent_path().parent_path(), value);
   }
 }
 

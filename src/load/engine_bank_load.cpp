@@ -183,11 +183,11 @@ core::Status loadEngineBanks(const assets::ExecutableImage& image, const SoundLo
     const std::string who = "car " + std::to_string(car) + " (model " + std::to_string(pick.model) + ", class " + std::to_string(pick.carClass) + ")";
     // RR2 project: a mod car with its own engine sound: an engine number of its own (one for each sound and red line), its bank made from the sound's layers and its groups from the base
     // engine's first tone. A car whose base row has no bank, or past the numbers there are, keeps the base engine's sound.
-    if (const assets::ModCarPack* mod = assets::modCar(request.engineCars[car].modCar); mod != nullptr && request.engineCars[car].simRedline > 0.0f && row.bank >= 0 && row.engine >= 0) {
-      if (const assets::ModEngineSound* sound = assets::modEngineSound(mod->engineSound); sound != nullptr) {
+    if (const std::int32_t modSound = request.engineCars[car].modSound; modSound >= 0 && request.engineCars[car].simRedline > 0.0f && row.bank >= 0 && row.engine >= 0) {
+      if (const assets::ModEngineSound* sound = assets::modEngineSound(modSound); sound != nullptr) {
         std::int32_t number = -1;
         for (const ModEngineMade& m : modMade)
-          if (m.sound == mod->engineSound && m.redline == request.engineCars[car].simRedline) number = m.number;
+          if (m.sound == modSound && m.redline == request.engineCars[car].simRedline) number = m.number;
         if (number < 0 && kModEngineFirst + static_cast<std::int32_t>(modMade.size()) <= kModEngineLast &&
             nextModGroup + sound->samples.size() <= data.groups.size()) {
           const auto group = templateGroupOf(static_cast<std::uint32_t>(row.bank), readEntry);
@@ -196,14 +196,14 @@ core::Status loadEngineBanks(const assets::ExecutableImage& image, const SoundLo
           const std::uint32_t first = nextModGroup;
           for (std::size_t t = 0; t < sound->samples.size(); ++t) {
             sim::SoundGroup g = group.value;
-            g.sample = {static_cast<std::uint16_t>(assets::kModSoundBankFirst + static_cast<std::uint32_t>(mod->engineSound)), static_cast<std::uint16_t>(t)};
+            g.sample = {static_cast<std::uint16_t>(assets::kModSoundBankFirst + static_cast<std::uint32_t>(modSound)), static_cast<std::uint16_t>(t)};
             g.baseNote = 60 << 8;   // the sample plays at its own rate at the note 60 (the converter's)
             data.groups[first + t] = g;
           }
           nextModGroup += static_cast<std::uint32_t>(sound->samples.size());
           data.engineBankOf[static_cast<std::size_t>(number)] = static_cast<std::int16_t>(data.engineBanks.size());
           data.engineBanks.push_back(modBankOf(*sound, request.engineCars[car].simRedline, static_cast<std::int32_t>(first)));
-          modMade.push_back({mod->engineSound, request.engineCars[car].simRedline, number});
+          modMade.push_back({modSound, request.engineCars[car].simRedline, number});
         }
         if (number >= 0) {
           data.engineSounds.carOverride[car] = 1;

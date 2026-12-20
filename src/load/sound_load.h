@@ -23,9 +23,8 @@ namespace kamata::load {
 struct EngineCarSound {
   bool active = false;
   std::uint8_t model = 0, carClass = 0;
-  // RR2 project: the mod car the car is drawn as when it has an engine sound of its own (assets::ModCarPack::engineSound), else -1, and its engine's red line (the sim's revs the sound's
-  // `maxRev` stands for).
-  std::int32_t modCar = -1;
+  // RR2 project: the engine sound of its own the car has (a mod car's: assets::modEngineSound), else -1, and its engine's red line (the sim's revs the sound's `maxRev` stands for).
+  std::int32_t modSound = -1;
   float simRedline = 0.0f;
 };
 
