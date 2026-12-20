@@ -25,6 +25,11 @@ std::size_t MixerStreams::heldBytes() const {
 std::unique_ptr<audio::StreamFeed> MixerStreams::open(std::uint32_t key, std::uint32_t channels) const {
   const auto found = entries_.find(key);
   if (found != entries_.end()) return audio::openDecodedStream(found->second, channels);   // the feed shares the bytes: nothing is copied on the thread that renders
+  if (const assets::ModTrack* track = key < kPackageClipKeyBase ? assets::modTrackOfEntry(key) : nullptr; track != nullptr) {   // RR2 project: a mod track not held: read now
+    auto bytes = assets::readModTrack(*track);
+    if (bytes.empty()) return nullptr;
+    return audio::openDecodedStream(std::make_shared<const std::vector<std::uint8_t>>(std::move(bytes)), channels);
+  }
   if (reader_ == nullptr || key >= kClipKeyBase) return nullptr;                             // a clip's key is held or it is not there; an archive entry's is read from the disc
   if (isPackageClipKey(key)) {                                                               // a range of the bound package, read from the disc likewise
     if (!hasPackage_) return nullptr;
@@ -65,6 +70,12 @@ core::Outcome<SoundAssets> loadSoundAssets(assets::GameFiles& game, const SoundW
     if (!bank.ok()) return Result::failure(name + bank.error);
     if (bank.value.shape != assets::SoundBankEntryShape::Samples) return Result::failure(name + "the entry has no samples");
     out.banks.add(entry, std::move(bank.value.samples));
+  }
+  for (const std::uint32_t entry : wants.modTracks) {   // RR2 project: the race's mod track, held whole (read here, on the loader's thread)
+    if (const assets::ModTrack* track = assets::modTrackOfEntry(entry); track != nullptr) {
+      auto bytes = assets::readModTrack(*track);
+      if (!bytes.empty()) out.streams.add(entry, std::move(bytes));
+    }
   }
   if (game.source()) {   // the music: read from the disc as it plays, by a game of the reader's own, opened here on the loader's thread and handed over with the assets
     auto reader = std::make_shared<ArchiveStreamReader>(*game.source());

@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "assets/mod_car.h"
 #include "assets/r5_pack.h"
 #include "assets/sound/sound_table.h"
 #include "core/race_mode.h"
@@ -140,6 +141,11 @@ core::Status loadSharedSoundTables(const assets::ExecutableImage& image, sim::So
   auto streams = loadStreamExtents(image);
   if (!streams.ok()) return core::failed("the streams: " + streams.error);
   data.streams = std::move(streams.value);
+  // RR2 project: the mod tracks' streams, at the ids from assets::kModStreamIdFirst (their extents: the sectors the sim's reads count; the host plays the files).
+  if (!assets::modTracks().empty()) {
+    data.streams.resize(static_cast<std::size_t>(assets::kModStreamIdFirst - 1), sim::StreamExtent{0, 0});
+    for (const assets::ModTrack& track : assets::modTracks()) data.streams.push_back({0, static_cast<std::int32_t>((track.bytes + 2047) / 2048)});
+  }
   data.streamOptions = defaultStreamOptions();
   auto levels = loadRampLevels(image);
   if (!levels.ok()) return core::failed("the sound ramps' levels: " + levels.error);

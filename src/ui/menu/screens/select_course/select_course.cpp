@@ -1,3 +1,4 @@
+#include "assets/mod_car.h"
 #include "ui/menu/screens/select_course/select_course.h"
 
 #include <array>
@@ -117,10 +118,13 @@ std::uint32_t soundTitle(MenuKit& kit, std::int32_t number) {
 }
 
 // ---- 0x24EA68: the music choice ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+// RR2 project: the mod tracks (assets::modTracks) follow the game's: the choices unlocked + 2 on.
+int modTrackCount() { return static_cast<int>(assets::modTracks().size()); }
+
 void musicChoice(MenuKit& kit, CourseCard& card) {
   std::uint32_t& selection = kit.word(word::kSelH);
   const int unlocked = static_cast<int>(kit.record().list_unlock_level);
-  if (kit.word(word::kSubMode) < 2 && kit.listNav(kMusicNav, unlocked + 2, 1, 0, 0)) kit.word(word::kTimer18) = 0;
+  if (kit.word(word::kSubMode) < 2 && kit.listNav(kMusicNav, unlocked + 2 + modTrackCount(), 1, 0, 0)) kit.word(word::kTimer18) = 0;
   const std::uint16_t pressed = kit.pads().pad[0].pressed;
   if ((pressed & kPadUp) == 0 || selection == 1) {
     if ((pressed & kPadDown) != 0 && selection != 0) {
@@ -143,7 +147,8 @@ void musicChoice(MenuKit& kit, CourseCard& card) {
       return;
     }
   }
-  card.musicEntry = soundEntry(kit, number) - 6;
+  if (number > unlocked && number - unlocked - 1 < modTrackCount()) card.musicEntry = assets::kModStreamIdFirst + (number - unlocked - 1) - 6;   // a mod track: its stream id less 6
+  else card.musicEntry = soundEntry(kit, number) - 6;
   runner::setPrefixHalf(kit, 0x1E2D15A, selection);
 }
 
@@ -153,6 +158,9 @@ std::uint32_t trackText(MenuKit& kit, std::uint32_t choice) {
   if (choice == 0) return exeText(kTextAll);
   if (choice == 1) return exeText(kTextRandom);
   const int n = asInt(choice) - 1;
+  const int unlocked = static_cast<int>(kit.record().list_unlock_level);
+  if (n > unlocked && n - unlocked - 1 < modTrackCount())
+    return runtimeText(kit.context().frame, std::to_string(n) + ". " + assets::modTracks()[static_cast<std::size_t>(n - unlocked - 1)].title);
   return u1b::bufferText(kit.context().frame, kFormatTrack, {u1b::FormatArg::number(n), u1b::FormatArg::text(exeText(soundTitle(kit, n)))});
 }
 
@@ -164,7 +172,7 @@ void caption(MenuKit& kit) {
   const int t = asInt(timer);
   int direction, x;
   ++timer;
-  if (selection == previous - 1 || selection == previous + static_cast<std::uint32_t>(unlocked) + 1) {
+  if (selection == previous - 1 || selection == previous + static_cast<std::uint32_t>(unlocked + modTrackCount()) + 1) {
     direction = 1;
     x = toInt(kit.gauge(kCapGaugeForward, t, 0xC, 0x280)) - 0x140;
   } else {

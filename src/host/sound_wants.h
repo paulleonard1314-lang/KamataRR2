@@ -29,6 +29,8 @@ struct SoundWants {
   // The sound driver's reverb modes (RSPU2DRV.IRX, docs/formats/SOUND_DRIVER.md): wanted by default, by every load that plays sound; a test with made-up files opts out. Without them the mixer has
   // no reverb and reports every depth it is given.
   bool reverbModes = true;
+  // RR2 project: the mod tracks the run may play (stream entries, assets::modTrackOfEntry), held whole so that their start reads no file.
+  std::vector<std::uint32_t> modTracks;
 };
 
 // The banks of every group in use (a group whose sample names a bank other than the archive's first entry; the unused records are zero), each once, in order; the clips in the order of `data.clips`.

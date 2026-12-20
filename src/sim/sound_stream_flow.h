@@ -23,6 +23,8 @@ inline constexpr std::size_t kMusicSlotLeft = 0, kMusicSlotRight = 1;
 inline constexpr std::int32_t kMusicRampOfId23 = 4, kMusicRampFaded = 3, kMusicRampOfCue = 0, kMusicRampDefault = 2;
 // The full scale of the options' words and of a ramp's level: what the music's level is for the ids that have no option, and where the fade of id 0x17 starts.
 inline constexpr std::int32_t kFullLevelWord = 0xFFFF;
+// RR2 project: the stream ids of the mod tracks (assets::kModStreamIdFirst) and their level word (choice: near the middle of the game's race tracks' levels, 0xA4E4 to 0xFFFF).
+inline constexpr std::int32_t kModTrackStreamId = 0x800, kModTrackLevel = 0xC800;
 
 namespace stream_flow_detail {
 
@@ -46,6 +48,7 @@ inline std::int32_t levelOfId(const StreamState& s, std::int32_t id) {
   if (id == 0x26) return s.cueLevel;
   if (id == 0x27 || id == 0x29) return s.trackLevels[1];
   if (id == 0x28) return s.trackLevels[4];
+  if (id >= kModTrackStreamId) return kModTrackLevel;   // RR2 project: a mod track (assets::kModStreamIdFirst on)
   return kFullLevelWord;
 }
 

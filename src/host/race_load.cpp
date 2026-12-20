@@ -11,6 +11,7 @@
 #include "load/disc_game.h"
 #include "load/grid_order.h"
 #include "sim/car_sound_identity.h"
+#include "sim/race_music_ids.h"
 
 namespace kamata::host {
 
@@ -135,7 +136,12 @@ core::Outcome<RaceLoad> loadRace(const std::filesystem::path& disc, const RaceSt
 
   // The banks, streams and clips the sound tables name, in memory for the mixer.
   if (parts.soundAssets) {
-    auto sound = loadSoundAssets(game.value->files(), soundWantsOf(out.data->sound));
+    SoundWants wants = soundWantsOf(out.data->sound);
+    if (start.config.trackChoice >= 0) {   // RR2 project: the race's track, when it is a mod track (stream id 6 + the choice)
+      const std::uint32_t entry = static_cast<std::uint32_t>(sim::kRaceTrackFirstId + start.config.trackChoice - 1);
+      if (assets::modTrackOfEntry(entry) != nullptr) wants.modTracks.push_back(entry);
+    }
+    auto sound = loadSoundAssets(game.value->files(), wants);
     if (!sound.ok()) return Result::failure("the sound: " + sound.error);
     out.sound = std::move(sound.value);
   }

@@ -13,6 +13,7 @@ namespace {
 
 std::vector<ModCarPack> g_cars;
 std::vector<ModEngineSound> g_engineSounds;
+std::vector<ModTrack> g_tracks;
 std::int32_t g_test = -1;
 std::int32_t g_chosen = -1;
 
@@ -296,6 +297,26 @@ std::int32_t loadPack(const std::filesystem::path& modsFolder, const std::string
 void configureModCars(const std::filesystem::path& modsFolder) {
   g_cars.clear();
   g_engineSounds.clear();
+  g_tracks.clear();
+  if (std::ifstream music{modsFolder / "music.txt"}) {
+    std::string line;
+    while (std::getline(music, line)) {
+      line = trimmed(line);
+      const std::size_t eq = line.find('=');
+      if (line.empty() || line[0] == ';' || line[0] == '#' || eq == std::string::npos) continue;
+      ModTrack track;
+      track.file = modsFolder / "music" / trimmed(line.substr(0, eq));
+      track.title = trimmed(line.substr(eq + 1));
+      std::error_code error;
+      track.bytes = std::filesystem::file_size(track.file, error);
+      if (error || track.bytes < 0x800 || track.bytes % 0x200 != 0) {
+        std::fprintf(stderr, "kamata: mod music %s: missing or not a stream of whole rows; left out\n", track.file.string().c_str());
+        continue;
+      }
+      g_tracks.push_back(std::move(track));
+    }
+    std::printf("mods: %zu music tracks\n", g_tracks.size());
+  }
   g_logos.clear();
   g_chosenRow = -1;
   g_rivals = 1;
@@ -349,6 +370,15 @@ void configureModCars(const std::filesystem::path& modsFolder) {
 }
 
 const std::vector<ModCarPack>& modCars() { return g_cars; }
+const std::vector<ModTrack>& modTracks() { return g_tracks; }
+const ModTrack* modTrackOfEntry(std::uint32_t entry) {
+  const std::uint32_t first = static_cast<std::uint32_t>(kModStreamIdFirst - 1);
+  return entry >= first && entry - first < g_tracks.size() ? &g_tracks[entry - first] : nullptr;
+}
+std::vector<std::uint8_t> readModTrack(const ModTrack& track) {
+  std::ifstream in(track.file, std::ios::binary);
+  return std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), {});
+}
 const ModEngineSound* modEngineSound(std::int32_t index) { return index >= 0 && static_cast<std::size_t>(index) < g_engineSounds.size() ? &g_engineSounds[static_cast<std::size_t>(index)] : nullptr; }
 const std::vector<ModLogo>& modLogos() { return g_logos; }
 std::int32_t modRivals() { return g_rivals; }

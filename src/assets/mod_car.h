@@ -108,6 +108,20 @@ const ModEngineSound* modEngineSound(std::int32_t index);
 // The sound banks the mod engine sounds' samples stand in the race's tables as (group.sample.bank): this plus the sound's index (no archive entry is so high).
 inline constexpr std::uint32_t kModSoundBankFirst = 0xF000;
 
+// Extra music (mods/music.txt, a line each: `file.kms = TITLE`; the files in mods/music): streams in the game's format (two channels of the sample blocks interleaved in runs of 0x100 bytes,
+// 48000 a second), offered by the course card after the game's tracks. Track m is the stream id kModStreamIdFirst + m (archive entry kModStreamIdFirst - 1 + m: past the disc's).
+struct ModTrack {
+  std::string title;
+  std::filesystem::path file;
+  std::uint64_t bytes = 0;
+};
+const std::vector<ModTrack>& modTracks();
+inline constexpr std::int32_t kModStreamIdFirst = 0x800;
+// The track of a stream entry (id - 1), or null.
+const ModTrack* modTrackOfEntry(std::uint32_t entry);
+// The bytes of a track's file (read whole; empty when it cannot be read).
+std::vector<std::uint8_t> readModTrack(const ModTrack& track);
+
 // M3: the computer cars drawn as mod cars (mods/options.txt `rivals = mix | all | off`; mix when unsaid): 0 off, 1 mix (about half), 2 all.
 std::int32_t modRivals();
 
