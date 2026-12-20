@@ -1,3 +1,5 @@
+#include <algorithm>
+#include "view/view_facts.h"
 // The select car screen's drawing, `0x266F40(param_1 .. param_5)` (docs/behaviour/menus/select_car.md 3): the title in 3D letters, the car's data and the list's neighbours (2D through the kit), the camera of the list and the
 // 3D parts as scene requests (the floor's tiles, the platforms, the cars). Mode 1 the list, 2 the colour choice, 3 the gearbox choice. The same function draws the three; the step functions call it last.
 #include <bit>
@@ -290,10 +292,12 @@ void listCars(MenuKit& kit, CarState& s, const int* listA, int count, int select
     const bool visible = i == selection ||
                          ((-1.0f < yaw || yaw < -2.0f) && (yaw < 1.0f || 2.0f < yaw) && (cz <= place || yaw < -1.0f || 1.0f < yaw) && (place <= cz || (yaw < 2.0f && -2.0f < yaw)));
     if (!visible) continue;
+    const int slot = i - s.window;   // RR2 project: the host holds the window from s.window (planRequests)
+    if (slot < 0 || slot >= static_cast<int>(view::kMaxCars)) continue;
     if (static_cast<std::uint32_t>(selection - i + 2) < 5)
-      runner::sceneWords(kit, car::kSceneListCar, kSiteListCar, {asWord(i), bits(place), i == selection ? 0u : 0xFFFFFFFFu, 0, bits(gp(kit, 0x8F88)), bits(gp(kit, 0x8F8C)), asWord(listA[i])});
+      runner::sceneWords(kit, car::kSceneListCar, kSiteListCar, {asWord(slot), bits(place), i == selection ? 0u : 0xFFFFFFFFu, 0, bits(gp(kit, 0x8F88)), bits(gp(kit, 0x8F8C)), asWord(listA[i])});
     if (static_cast<std::uint32_t>(selection - i + 1) < 3)
-      runner::sceneWords(kit, car::kSceneListCar, kSiteReflection, {asWord(i), bits(place), i == selection ? 0u : 0xFFFFFFFFu, 1, bits(gp(kit, 0x8F88)), bits(gp(kit, 0x8F8C)), asWord(listA[i])});
+      runner::sceneWords(kit, car::kSceneListCar, kSiteReflection, {asWord(slot), bits(place), i == selection ? 0u : 0xFFFFFFFFu, 1, bits(gp(kit, 0x8F88)), bits(gp(kit, 0x8F8C)), asWord(listA[i])});
   }
 }
 
@@ -337,8 +341,10 @@ void scene(MenuKit& kit, CarState& s, const int* listA, int p2, int p3, int coun
   for (int i = 0; i < count; ++i) {
     if (static_cast<std::uint32_t>(selection - i + 2) >= 5) continue;
     const int place = mode == 1 ? i : i + p2 - 2;
+    const int slot = mode == 1 ? i - s.window : i;   // RR2 project: the list's platforms by the host's window (planRequests)
+    if (slot < 0 || slot >= static_cast<int>(view::kMaxCars)) continue;
     kit.colour(kPlatformColour, 0x75);
-    runner::sceneWords(kit, car::kScenePlatform, kSitePlatform, {asWord(i), bits(static_cast<float>(place) * 200.0f + -1800.0f), bits(gp(kit, 0x8F84)), asWord(selection)});
+    runner::sceneWords(kit, car::kScenePlatform, kSitePlatform, {asWord(slot), bits(static_cast<float>(place) * 200.0f + -1800.0f), bits(gp(kit, 0x8F84)), asWord(selection)});
   }
   if (sub == 0 && car::pulseFade(kit, s.pulse, s.pulseFalling)) sub = 1;
   if (mode == 1) {
@@ -366,7 +372,15 @@ float nameHalfWidth(MenuKit& kit, std::uint32_t address, float scale) {
 
 }  // namespace
 
-void planRequests(MenuKit& kit, const CarState& s, const int* listA, int countA, const int* engines, int engineCount) {
+void planRequests(MenuKit& kit, CarState& s, const int* listA, int countA, const int* engines, int engineCount) {
+  // RR2 project: a list longer than the cars the host holds (view::kMaxCars, the race's pool) is held a window at a time, round the list's cursor; the window moves only when the cursor's
+  // drawn neighbours (two each side) would leave it, to the cursor less half the window.
+  const int hold = static_cast<int>(view::kMaxCars);
+  const int sel = asInt(s.listSel);
+  if (countA <= hold) s.window = 0;
+  else if (sel - 2 < s.window || sel + 2 >= s.window + hold) s.window = std::clamp(sel - hold / 2, 0, countA - hold);
+  listA += s.window;
+  countA = std::min(countA - s.window, hold);
   // K8 R1 (D1460): the cars the host loads for the list (an addition to the requests, no call of the game's).
   // RR2 project: past six cars (the mod cars after the game's) the list goes in more requests of six, which the host joins in order (host/menu_scene_facts.cpp).
   const int most = static_cast<int>(view::car_set_word::kMost);

@@ -36,6 +36,7 @@ struct ModCarPart {
 struct ModCarPicture {
   std::uint32_t width = 0, height = 0;
   std::vector<std::uint32_t> rgba;   // red in the low byte, as RenderTexture holds it
+  std::vector<std::uint8_t> paintMask;   // empty, or a byte a texel: how much of the car's paint colour adds to the texel (0 none, 255 all)
 };
 
 struct ModCarPack {

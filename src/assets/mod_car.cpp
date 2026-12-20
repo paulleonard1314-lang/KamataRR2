@@ -39,7 +39,7 @@ core::Outcome<ModCarPack> readModCarPack(const std::filesystem::path& file) {
   if (!in) return Result::failure("cannot open " + file.string());
   const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   Reader r(bytes);
-  if (bytes.size() < 4 || std::memcmp(bytes.data(), "KMC4", 4) != 0) return Result::failure(file.string() + " is not a car pack of this version (KMC4): convert it again");
+  if (bytes.size() < 4 || std::memcmp(bytes.data(), "KMC5", 4) != 0) return Result::failure(file.string() + " is not a car pack of this version (KMC5): convert it again");
   (void)r.get<std::uint32_t>();
   ModCarPack pack;
   pack.name = file.parent_path().filename().string();
@@ -55,9 +55,19 @@ core::Outcome<ModCarPack> readModCarPack(const std::filesystem::path& file) {
     ModCarPicture p;
     p.width = r.get<std::uint32_t>();
     p.height = r.get<std::uint32_t>();
+    const std::uint32_t flags = r.get<std::uint32_t>();   // bit 0: a paint mask follows the texels (a byte a texel, the run padded to 4 bytes)
     if (p.width == 0 || p.height == 0 || p.width > 4096 || p.height > 4096 || !r.left(std::size_t{p.width} * p.height * 4)) return Result::failure(file.string() + ": picture " + std::to_string(i) + " is damaged");
     p.rgba.resize(std::size_t{p.width} * p.height);
     for (auto& texel : p.rgba) texel = r.get<std::uint32_t>();
+    if ((flags & 1u) != 0) {
+      const std::size_t n = std::size_t{p.width} * p.height;
+      if (!r.left((n + 3) / 4 * 4)) return Result::failure(file.string() + ": picture " + std::to_string(i) + "'s paint mask is damaged");
+      p.paintMask.resize(n);
+      for (std::size_t k = 0; k < (n + 3) / 4; ++k) {
+        const std::uint32_t w = r.get<std::uint32_t>();
+        for (std::size_t b = 0; b < 4 && k * 4 + b < n; ++b) p.paintMask[k * 4 + b] = static_cast<std::uint8_t>(w >> (8 * b));
+      }
+    }
     pack.pictures.push_back(std::move(p));
   }
   const std::uint32_t parts = r.get<std::uint32_t>();
@@ -129,8 +139,8 @@ void readMenuFacts(const std::filesystem::path& file, ModCarPack& pack) {
 std::int32_t loadPack(const std::filesystem::path& modsFolder, const std::string& name) {
   for (std::size_t k = 0; k < g_cars.size(); ++k)
     if (g_cars[k].name == name) return static_cast<std::int32_t>(k);
-  if (g_cars.size() >= 16) {
-    std::fprintf(stderr, "kamata: mod car %s: only 16 mod cars are taken\n", name.c_str());
+  if (g_cars.size() >= 58) {   // the car select list holds 64: the game's six and these
+    std::fprintf(stderr, "kamata: mod car %s: only 58 mod cars are taken\n", name.c_str());
     return -1;
   }
   auto pack = readModCarPack(modsFolder / "cars" / name / "car.kmc");

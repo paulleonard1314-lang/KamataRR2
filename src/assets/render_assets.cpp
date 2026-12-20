@@ -233,6 +233,7 @@ struct PreparedCar {
   CarChainSet chains;
   RenderCar car;
   const ModCarPack* mod = nullptr;   // a mod car (RR2 project): its pictures come from the pack, not from chains
+  std::array<std::uint8_t, 3> modPaint{};   // the mod car's paint: the car's first colour, added where its pictures' paint masks say (RR2's paint)
 };
 
 // ---- Mod cars (RR2 project) ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -322,7 +323,7 @@ geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarMod
 }
 
 // A mod car's levels: every state its parts draw with holds every key its parts name, read from the pack's pictures.
-core::Status makeModCarLevels(const ModCarPack& pack, const geometry::CarModel& model, std::int32_t modelNumber, const RenderAssets& assets, CarPictures& pictures, RenderCar& out) {
+core::Status makeModCarLevels(const ModCarPack& pack, const std::array<std::uint8_t, 3>& paint, const geometry::CarModel& model, std::int32_t modelNumber, const RenderAssets& assets, CarPictures& pictures, RenderCar& out) {
   for (unsigned level = 0; level < geometry::kCarLodLevels; ++level) {
     const auto keysOfState = keysByState(assets, model, static_cast<unsigned>(modelNumber), level);
     if (!keysOfState.ok()) return core::failed("mod car " + pack.name + ", level " + std::to_string(level) + ": " + keysOfState.error);
@@ -336,6 +337,15 @@ core::Status makeModCarLevels(const ModCarPack& pack, const geometry::CarModel& 
         texture.width = pack.pictures[picture].width;
         texture.height = pack.pictures[picture].height;
         texture.levels.push_back(pack.pictures[picture].rgba);
+        if (const std::vector<std::uint8_t>& mask = pack.pictures[picture].paintMask; mask.size() == texture.levels[0].size()) {
+          for (std::size_t i = 0; i < mask.size(); ++i) {   // RR2's paint: the base palette plus the mask times the colour (rts.py's rgba)
+            if (mask[i] == 0) continue;
+            std::uint32_t& px = texture.levels[0][i];
+            std::uint32_t out = px & 0xFF000000u;
+            for (unsigned c = 0; c < 3; ++c) out |= std::min<std::uint32_t>(255, ((px >> (8 * c)) & 0xFF) + mask[i] * paint[c] / 255u) << (8 * c);
+            px = out;
+          }
+        }
         made.textures.emplace(key, internCarTexture(pictures.textures, pictures.byHash, std::move(texture)));
       }
       out.levels[level].push_back(std::move(made));
@@ -366,6 +376,12 @@ core::Status prepareRenderCar(GameFiles& game, const ExecutableImage& image, con
     }
     out.name = car + " (mod " + mod->name + ")";
     out.mod = mod;
+    // The paint, as the game's cars take theirs: the caller's own colours, or the course pack's table row of the base model's.
+    CarColours colours = request.ownColours;
+    if (request.colour >= 0 && pack != nullptr) {
+      if (const auto entry = carColourEntry(mod->baseModel, 0, request.colour); entry.ok()) colours = pack->colours[entry.value];
+    }
+    out.modPaint = colours[0];
     out.car.model = request.model;
     out.car.bodyVariant = 0;
     out.car.partSet = 0;
@@ -425,7 +441,7 @@ core::Status makeRenderCars(std::vector<PreparedCar>& prepared, RenderAssets& as
     for (std::size_t k = 0; k < count; ++k) blocks.push_back({k, k + 1});
     core::runBlocks(blocks, [&](std::size_t, const core::IndexRange& block) {
       PreparedCar& car = prepared[first + block.begin];
-      made[block.begin] = car.mod != nullptr ? makeModCarLevels(*car.mod, assets.carModels.at(car.car.model), car.car.model, assets, pictures[block.begin], car.car)
+      made[block.begin] = car.mod != nullptr ? makeModCarLevels(*car.mod, car.modPaint, assets.carModels.at(car.car.model), car.car.model, assets, pictures[block.begin], car.car)
                                              : makeCarLevels(car.chains, assets.carModels.at(car.car.model), car.car.model, car.name, assets, pictures[block.begin], car.car);
     });
     for (std::size_t k = 0; k < count; ++k) {
