@@ -16,7 +16,11 @@ enum class PauseChoice : std::uint8_t { None, Resume, Retire, Quit, SoundPage };
 
 inline constexpr std::int32_t kFirstMusicWord = -1, kLastMusicWord = 13;   // the menu's music word: -1 none, then the race tracks
 
-constexpr bool isMusicWord(std::int32_t word) { return word >= kFirstMusicWord && word <= kLastMusicWord; }   // (a word that comes from disc data is checked with this, never handed to `resumeWithMusic`)
+// RR2 project: the mod tracks' words (the course card's: assets::kModStreamIdFirst less the race tracks' first id, 6, then one a track), up to kModMusicWordCount of them
+inline constexpr std::int32_t kFirstModMusicWord = 0x800 - 6, kModMusicWordCount = 190;
+constexpr bool isModMusicWord(std::int32_t word) { return word >= kFirstModMusicWord && word < kFirstModMusicWord + kModMusicWordCount; }
+
+constexpr bool isMusicWord(std::int32_t word) { return (word >= kFirstMusicWord && word <= kLastMusicWord) || isModMusicWord(word); }   // (a word that comes from disc data is checked with this, never handed to `resumeWithMusic`)
 
 // The choice, and a Resume's word. The fields are private so that no other pair exists: a choice other than Resume never carries a word (`{Retire, word 5}` would encode as a Resume), and a word is always a track the game has.
 // Made by `PauseInput(PauseChoice)` (no word), `resumeWithMusic` (a Resume with its word) and `decodePauseInput`. Compared as a pair (`==`), or by `choice()`.
@@ -40,24 +44,31 @@ class PauseInput {
 
 // A Resume that carries the menu's music word: a contract for the code that makes it (-1 to 13); a word read from the disc is `isMusicWord`-checked first.
 constexpr PauseInput resumeWithMusic(std::int32_t word) {
-  if (!isMusicWord(word)) core::contractViolation("the pause menu's music word is -1 to 13");
+  if (!isMusicWord(word)) core::contractViolation("the pause menu's music word is -1 to 13 or a mod track's");
   PauseInput input(PauseChoice::Resume);
   input.word_ = word;
   return input;
 }
 
-// The replay's byte: the choice (0 to 4), or 32 + word + 1 for a Resume that carries its word.
+// The replay's byte: the choice (0 to 4), or 32 + word + 1 for a Resume that carries its word (RR2 project: 64 + m for the mod track m).
 inline constexpr std::uint8_t kResumeWithWordBase = 32;
+inline constexpr std::uint8_t kResumeWithModWordBase = 64;
 
 constexpr std::uint8_t encodePauseInput(const PauseInput& input) {
+  if (input.musicWord() && isModMusicWord(*input.musicWord())) return static_cast<std::uint8_t>(kResumeWithModWordBase + (*input.musicWord() - kFirstModMusicWord));
   return input.musicWord() ? static_cast<std::uint8_t>(kResumeWithWordBase + (*input.musicWord() + 1)) : static_cast<std::uint8_t>(input.choice());
 }
 
 // The input a recorded byte names, or nothing for a byte that is none (the replay's tick record; as `decodePadSample` does for a pad record).
 constexpr std::optional<PauseInput> decodePauseInput(std::uint8_t byte) {
   if (byte <= static_cast<std::uint8_t>(PauseChoice::SoundPage)) return PauseInput(static_cast<PauseChoice>(byte));
+  if (byte >= kResumeWithModWordBase) {
+    const std::int32_t mod = kFirstModMusicWord + (static_cast<std::int32_t>(byte) - kResumeWithModWordBase);
+    if (isModMusicWord(mod)) return resumeWithMusic(mod);
+    return std::nullopt;
+  }
   const std::int32_t word = static_cast<std::int32_t>(byte) - kResumeWithWordBase - 1;
-  if (isMusicWord(word)) return resumeWithMusic(word);
+  if (word >= kFirstMusicWord && word <= kLastMusicWord) return resumeWithMusic(word);
   return std::nullopt;
 }
 

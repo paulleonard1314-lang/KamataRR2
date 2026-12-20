@@ -37,7 +37,17 @@ int main() {
   CHECK(isMusicWord(-1) && isMusicWord(13) && !isMusicWord(-2) && !isMusicWord(14) && !isMusicWord(0x7FFFFFFF));
   // Every other byte is no input: the gap between the choices and the words, and everything past the last word.
   for (int byte = 5; byte < 32; ++byte) CHECK(!decodePauseInput(static_cast<std::uint8_t>(byte)));
-  for (int byte = 32 + kLastMusicWord + 2; byte < 256; ++byte) CHECK(!decodePauseInput(static_cast<std::uint8_t>(byte)));
+  for (int byte = 32 + kLastMusicWord + 2; byte < kResumeWithModWordBase; ++byte) CHECK(!decodePauseInput(static_cast<std::uint8_t>(byte)));
+  // RR2 project: the mod tracks' words ride in the bytes 64 on (64 + m), and the words are checked as the game's are
+  for (std::int32_t m = 0; m < kModMusicWordCount; ++m) {
+    const PauseInput input = resumeWithMusic(kFirstModMusicWord + m);
+    const std::uint8_t byte = encodePauseInput(input);
+    CHECK(byte == kResumeWithModWordBase + m);
+    const auto back = decodePauseInput(byte);
+    CHECK(back && *back == input && back->musicWord() == kFirstModMusicWord + m);
+  }
+  for (int byte = kResumeWithModWordBase + kModMusicWordCount; byte < 256; ++byte) CHECK(!decodePauseInput(static_cast<std::uint8_t>(byte)));
+  CHECK(!isMusicWord(kFirstModMusicWord - 1) && !isMusicWord(kFirstModMusicWord + kModMusicWordCount));
   if (g_failures != 0) {
     std::printf("%d check(s) failed\n", g_failures);
     return 1;

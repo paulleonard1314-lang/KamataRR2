@@ -39,7 +39,7 @@ static sim::PauseInput gamePauseChoice(RacePause& pause, const RaceSession& sess
     case RacePause::Kind::Exit:
       if (answer.code == 0) {   // the resume carries the menu's music word (the simulation copies it when the sound page was shown); the word comes from the pause's data, so it is checked here
         if (!sim::isMusicWord(answer.musicChoice)) {
-          failure.set("the pause's sound page left the music word " + std::to_string(answer.musicChoice) + ", which is no track of the game (-1 to 13)");
+          failure.set("the pause's sound page left the music word " + std::to_string(answer.musicChoice) + ", which is no track of the game (-1 to 13) nor of the mods");
           return sim::PauseChoice::None;   // (the run ends with the failure: no resume is given)
         }
         return sim::resumeWithMusic(answer.musicChoice);

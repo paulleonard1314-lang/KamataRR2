@@ -58,7 +58,7 @@ void PlayerStage::load(const RaceStart& start) {
 // (a track picked on the pause's sound page is the Retry's).
 // The word comes from the pause's data (the sound page), so it is checked where it is used: a word that is no track of the game fails the restart (the sim only checks the track is not negative).
 core::Status PlayerStage::reload() {
-  if (!sim::isMusicWord(music_.get())) return core::failed("the music word " + std::to_string(music_.get()) + " is no track of the game (-1 none, 0 to 13)");
+  if (!sim::isMusicWord(music_.get())) return core::failed("the music word " + std::to_string(music_.get()) + " is no track of the game (-1 none, 0 to 13) nor of the mods");
   RaceStart start(current_->source().start());
   start.config.trackChoice = music_.get();
   launch(start);
