@@ -41,8 +41,8 @@ core::Outcome<LoadedRace> DiscGame::raceData(const RaceSelection& selection) {
   if (!race.ok()) return race;
   // The mod test car (assets/mod_car.h) draws the first player's car: its wheels' anchors and its body's sides and reaches replace the menu car's, so the wheels turn in its
   // arches (the rest of the physics stays the menu car's).
-  for (std::size_t p = 0; p < 2; ++p) {
-    const assets::ModCarPack* mod = assets::modCar(drawnModCarOf(selection, p));
+  for (std::size_t p = 0; p < static_cast<std::size_t>(selection.carCount) && p < race.value.entries.size(); ++p) {   // the players' and (M3) the computer cars drawn as mod cars
+    const assets::ModCarPack* mod = assets::modCar(drawnModCarOf(selection, race.value.entries, p));
     if (mod == nullptr) continue;
     sim::CarModel& model = race.value.data->carModels[p];
     for (std::size_t w = 0; w < 4; ++w) {

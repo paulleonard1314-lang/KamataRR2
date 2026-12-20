@@ -41,7 +41,10 @@ core::Outcome<GridEntries> gridEntries(const RaceSelection& selection, std::span
 // RR2 project: the model car `n` of the race is drawn as: a player's mod car (`PlayerMenu::modCar`, or for the first player the pack of `mods/test_car.txt`) as its mod model
 // (`assets::kFirstModCarModel` + its number), any other car as its entry's model. The sim keeps the entry's model.
 std::int32_t drawnModelOf(const RaceSelection& selection, const GridEntries& entries, std::size_t n);
-// The mod car (its number in `assets::modCars`) car `n` is drawn as, or -1.
+// The mod car (its number in `assets::modCars`) car `n` is drawn as, or -1: a player's choice; a computer car (M3) one of the mod cars whose base model is the entry's,
+// as `assets::modRivals` says, picked from the race's choice alone (the same race draws the same cars, replays included) and each mod car once while others are left.
+std::int32_t drawnModCarOf(const RaceSelection& selection, const GridEntries& entries, std::size_t n);
+// A player's mod car only (no computer car), or -1.
 std::int32_t drawnModCarOf(const RaceSelection& selection, std::size_t n);
 
 }  // namespace kamata::load

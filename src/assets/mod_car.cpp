@@ -118,6 +118,7 @@ std::string trimmed(std::string text) {
 }
 
 std::vector<ModLogo> g_logos;
+std::int32_t g_rivals = 1;
 std::int32_t g_logoSprite = -1;
 
 // `maker = 3` (a nameplate of the game) or `maker = AGE` (the logo mods/logos/AGE.klg, read once): the car's maker, -1 when the logo cannot be read.
@@ -185,6 +186,17 @@ std::int32_t loadPack(const std::filesystem::path& modsFolder, const std::string
 void configureModCars(const std::filesystem::path& modsFolder) {
   g_cars.clear();
   g_logos.clear();
+  g_rivals = 1;
+  if (std::ifstream options{modsFolder / "options.txt"}) {
+    std::string line;
+    while (std::getline(options, line)) {
+      line = trimmed(line);
+      const std::size_t eq = line.find('=');
+      if (line.empty() || line[0] == ';' || line[0] == '#' || eq == std::string::npos) continue;
+      const std::string key = trimmed(line.substr(0, eq)), value = trimmed(line.substr(eq + 1));
+      if (key == "rivals") g_rivals = value == "off" ? 0 : value == "all" ? 2 : 1;
+    }
+  }
   g_test = -1;
   if (std::ifstream list{modsFolder / "cars.txt"}) {
     std::string line;
@@ -207,6 +219,7 @@ void configureModCars(const std::filesystem::path& modsFolder) {
 
 const std::vector<ModCarPack>& modCars() { return g_cars; }
 const std::vector<ModLogo>& modLogos() { return g_logos; }
+std::int32_t modRivals() { return g_rivals; }
 void setModMakerSpriteBase(std::int32_t firstSprite) { g_logoSprite = firstSprite; }
 std::int32_t modMakerSprite(std::int32_t maker) {
   const std::int32_t k = maker - kModMakerFirst;

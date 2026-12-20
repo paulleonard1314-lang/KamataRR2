@@ -70,6 +70,9 @@ const std::vector<ModLogo>& modLogos();
 void setModMakerSpriteBase(std::int32_t firstSprite);
 std::int32_t modMakerSprite(std::int32_t maker);   // the menus' sprite of a mod maker (kModMakerFirst + k), or -1
 
+// M3: the computer cars drawn as mod cars (mods/options.txt `rivals = mix | all | off`; mix when unsaid): 0 off, 1 mix (about half), 2 all.
+std::int32_t modRivals();
+
 // The information line's text ids of the mod cars' descriptions: this plus the car's index (ui/menu/kit/info_line.cpp expands them from `modCarText`).
 inline constexpr std::uint32_t kModCarTextFirst = 0x7000;
 // The description of the text id `id` (kModCarTextFirst + k), or null: not a mod car's, or the car has none.

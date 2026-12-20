@@ -1,5 +1,7 @@
 #include "load/grid_order.h"
 
+#include <vector>
+
 #include "assets/mod_car.h"
 
 #include <string>
@@ -119,8 +121,35 @@ std::int32_t drawnModCarOf(const RaceSelection& selection, std::size_t n) {
   return n == 0 ? assets::testModCarIndex() : -1;
 }
 
+std::int32_t drawnModCarOf(const RaceSelection& selection, const GridEntries& entries, std::size_t n) {
+  if (static_cast<std::int32_t>(n) < selection.playerCount) return drawnModCarOf(selection, n);
+  if (assets::modRivals() == 0 || static_cast<std::int32_t>(n) >= selection.carCount || n >= entries.size()) return -1;
+  // The race's seed: the choice that makes it (mode, class, round, course, direction), so the race and its replays draw the same cars.
+  std::uint32_t seed = 2166136261u;
+  for (const std::int32_t v : {static_cast<std::int32_t>(selection.mode), selection.classWord, selection.menuClass, selection.menuRound, selection.group, selection.courseSub, selection.reverse ? 1 : 0, selection.difficulty}) seed = (seed ^ static_cast<std::uint32_t>(v)) * 16777619u;
+  std::vector<bool> used(assets::modCars().size(), false);
+  std::int32_t pick = -1;
+  for (std::size_t car = static_cast<std::size_t>(selection.playerCount); car <= n; ++car) {
+    std::uint32_t h = (seed ^ static_cast<std::uint32_t>(car * 0x9E3779B9u)) * 2654435761u;
+    h ^= h >> 15;
+    pick = -1;
+    if (assets::modRivals() == 1 && (h & 1u) == 0) continue;   // mix: about half the computer cars keep the game's
+    std::vector<std::int32_t> fits, fresh;
+    for (std::size_t k = 0; k < assets::modCars().size(); ++k) {
+      if (assets::modCars()[k].baseModel != entries[car].model) continue;
+      fits.push_back(static_cast<std::int32_t>(k));
+      if (!used[k]) fresh.push_back(static_cast<std::int32_t>(k));
+    }
+    const std::vector<std::int32_t>& from = fresh.empty() ? fits : fresh;
+    if (from.empty()) continue;
+    pick = from[(h >> 1) % from.size()];
+    used[static_cast<std::size_t>(pick)] = true;
+  }
+  return pick;
+}
+
 std::int32_t drawnModelOf(const RaceSelection& selection, const GridEntries& entries, std::size_t n) {
-  const std::int32_t mod = drawnModCarOf(selection, n);
+  const std::int32_t mod = drawnModCarOf(selection, entries, n);
   return mod >= 0 ? assets::kFirstModCarModel + mod : entries[n].model;
 }
 
