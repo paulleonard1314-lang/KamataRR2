@@ -9,6 +9,8 @@
 #include "host/flow_music.h"
 #include "load/car_sound_records.h"
 #include "load/disc_game.h"
+#include "load/grid_order.h"
+#include "sim/car_sound_identity.h"
 
 namespace kamata::host {
 
@@ -25,13 +27,29 @@ namespace {
 
 // The sound tables of the race `start` names, made by the loader the original runs before the race (K4 Q2). The cars' engines the loader loads banks for come from the words the original's 0x217528 reads (the
 // players' menu words, the line-up's models: docs/behaviour/car-sound.md 4.6).
-core::Outcome<sim::SoundData> soundTablesOf(load::DiscGame& game, const RaceStart& start, const load::GridEntries& entries) {
+core::Outcome<sim::SoundData> soundTablesOf(load::DiscGame& game, const RaceStart& start, const load::GridEntries& entries, const sim::SimData* data) {
   using Result = core::Outcome<sim::SoundData>;
   const load::RaceSelection& selection = start.selection;
   const auto records = load::carSoundRecordsOf(selection, entries);
   if (!records.ok()) return Result::failure("the cars' sound records: " + records.error);
   load::SoundLoadRequest request{selection.mode, selection.courseSub, static_cast<std::int32_t>(start.config.rampWord), soundLoadFrameWord(start, selection.mode)};
   request.engineCars = records.value.cars;
+  // RR2 project: the cars drawn as mod cars with an engine sound of their own, and the red line of the engine each is built from (the sound's revs are scaled to it). The sound's records
+  // hold the players first and the computer cars from the third (sim::kSoundPlayerRecords); the line-up holds the computer cars after the players.
+  if (data != nullptr) {
+    for (std::size_t car = 0; car < request.engineCars.size(); ++car) {
+      const std::int32_t at = car < sim::kSoundPlayerRecords ? static_cast<std::int32_t>(car) : selection.playerCount + static_cast<std::int32_t>(car - sim::kSoundPlayerRecords);
+      if (car < sim::kSoundPlayerRecords && static_cast<std::int32_t>(car) >= selection.playerCount) continue;
+      if (at < 0 || static_cast<std::size_t>(at) >= entries.size() || static_cast<std::size_t>(at) >= data->carBodies.size()) continue;
+      const std::int32_t mod = load::drawnModCarOf(selection, entries, static_cast<std::size_t>(at));
+      const assets::ModCarPack* pack = assets::modCar(mod);
+      if (pack == nullptr || pack->engineSound < 0) continue;
+      const std::uint32_t spec = data->carBodies[static_cast<std::size_t>(at)].spec;
+      if (!sim::isSpecRef(spec)) continue;
+      request.engineCars[car].modCar = mod;
+      request.engineCars[car].simRedline = sim::engineOf(*data, spec).redline;
+    }
+  }
   request.difficulty = selection.difficulty;
   request.rangeSelector = records.value.rangeSelector;
   auto tables = game.soundData(request);
@@ -93,7 +111,7 @@ core::Outcome<RaceLoad> loadRace(const std::filesystem::path& disc, const RaceSt
   lap(out.times.raceData, kAfterData);
 
   if (parts.carSound) {
-    auto tables = soundTablesOf(*game.value, start, out.entries);
+    auto tables = soundTablesOf(*game.value, start, out.entries, out.data.get());
     if (!tables.ok()) return Result::failure(tables.error);
     out.data->sound = std::move(tables.value);
   }
@@ -139,7 +157,7 @@ core::Outcome<FlowScreensLoad> loadFlowScreens(const std::filesystem::path& disc
   if (!game.ok()) return Result::failure("the disc: " + game.error);
   auto race = game.value->raceData(start.selection);   // (only for its line-up, which the sound tables read)
   if (!race.ok()) return Result::failure("the loader: " + race.error);
-  auto tables = soundTablesOf(*game.value, start, race.value.entries);
+  auto tables = soundTablesOf(*game.value, start, race.value.entries, race.value.data.get());
   if (!tables.ok()) return Result::failure(tables.error);
   FlowScreensLoad out;
   auto hud = game.value->hudArt(start.selection, hudKind);

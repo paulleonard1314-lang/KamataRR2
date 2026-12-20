@@ -126,6 +126,13 @@ core::Outcome<sim::SoundData> loadSoundData(const assets::ExecutableImage& image
   auto cars = loadCarSoundData(image);
   if (!cars.ok()) return Result::failure("the cars' sound: " + cars.error);
   data.cars = std::move(cars.value);
+  // RR2 project: a mod engine sounds as loud as the base engine it stands in for (the game's table of percents has nothing at the mod numbers).
+  for (std::size_t car = 0; car < sim::kEngineCars; ++car) {
+    if (data.engineSounds.carOverride[car] == 0) continue;
+    const std::int32_t number = data.engineSounds.carRows[car].engine, base = data.engineSounds.carBaseEngine[car];
+    if (number >= 0 && static_cast<std::size_t>(number) < sim::kEngineNumbers && base >= 0 && static_cast<std::size_t>(base) < sim::kEngineNumbers)
+      data.cars.enginePercents[static_cast<std::size_t>(number)] = data.cars.enginePercents[static_cast<std::size_t>(base)];
+  }
   return Result::success(std::move(data));
 }
 

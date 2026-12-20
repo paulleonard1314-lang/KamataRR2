@@ -5,6 +5,7 @@
 //
 // Test hook (milestone M1): `mods/test_car.txt` names one pack; the first player's car of every race is drawn with it (its physics stay those of the car chosen in the menu).
 // No original car is changed or removed.
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -13,6 +14,7 @@
 #include <vector>
 
 #include "assets/geometry/mesh.h"
+#include "assets/sound/sound_sample.h"
 #include "core/outcome.h"
 
 namespace kamata::assets {
@@ -55,6 +57,8 @@ struct ModCarPack {
   std::int32_t engineCc = 0;
   float redline = 0.0f;
   float power = 1.0f;
+  // `engine_sound = fiera_0`: the car's own engine sound (mods/engines/fiera_0.kme, `ModEngineSound`), its index in `modEngineSounds`; -1: the base car's.
+  std::int32_t engineSound = -1;
   std::int32_t baseModel = 0;   // the game's model whose level tables and part layout the pack follows
   // The car's own measures for the sim, in metres in the body's frame (as the body file's record, sim/car_model_record.h): the wheels' anchors (0 and 1 the front pair,
   // -x first) and the body's sides and reaches. They replace the menu car's for the car the pack draws, so the wheels turn where the pack's arches are.
@@ -83,6 +87,24 @@ inline constexpr std::int32_t kModMakerFirst = 0x40;
 const std::vector<ModLogo>& modLogos();
 void setModMakerSpriteBase(std::int32_t firstSprite);
 std::int32_t modMakerSprite(std::int32_t maker);   // the menus' sprite of a mod maker (kModMakerFirst + k), or -1
+
+// A mod car's own engine sound (mods/engines/<name>.kme: 'KME1'): its samples (PCM at the mixer's rate, looped) and the layers RR5's engine sound plays them by (sim/engine_bank.h): for each,
+// the set (0 off the throttle, 1 on it), the part (0 to 15), the sample (`tone`), and the two curves of 12 points. The curves' revs are per mille of `redRev` (the sound's own red line); the
+// loader turns them into the revs of the car's engine (its red line is the sound's `maxRev`). The pitch curve is in 128ths of a note over `pitchNote` (`pitchSpan` 128), the note 60 the sample's own rate.
+struct ModEngineLayer {
+  std::int32_t set = 0, part = 0, tone = 0;
+  std::int16_t pitchNote = 60, pitchSpan = 128;
+  std::array<std::int16_t, 12> pitchRevs{}, pitchValues{}, volumeRevs{}, volumeValues{};
+};
+struct ModEngineSound {
+  std::string name;
+  float redRev = 0, maxRev = 0;
+  std::vector<SoundSample> samples;
+  std::vector<ModEngineLayer> layers;
+};
+const ModEngineSound* modEngineSound(std::int32_t index);
+// The sound banks the mod engine sounds' samples stand in the race's tables as (group.sample.bank): this plus the sound's index (no archive entry is so high).
+inline constexpr std::uint32_t kModSoundBankFirst = 0xF000;
 
 // M3: the computer cars drawn as mod cars (mods/options.txt `rivals = mix | all | off`; mix when unsaid): 0 off, 1 mix (about half), 2 all.
 std::int32_t modRivals();

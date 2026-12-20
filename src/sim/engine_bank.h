@@ -64,6 +64,11 @@ struct EngineSoundRow {
 struct EngineSoundTables {
   using Rows = std::array<std::array<EngineSoundRow, kEngineClasses>, kEngineModels>;
   Rows players{}, others{};
+  // RR2 project: a car with an engine sound of its own (a mod car's, load::loadEngineBanks) has its row here in place of the tables': the base row's numbers with the mod engine's number; and the
+  // number of the base row's engine (whose volume percent the mod engine takes).
+  std::array<std::uint8_t, kEngineCars> carOverride{};
+  std::array<EngineSoundRow, kEngineCars> carRows{};
+  std::array<std::int32_t, kEngineCars> carBaseEngine{};
 
   bool operator==(const EngineSoundTables&) const = default;
 };
@@ -72,6 +77,7 @@ struct EngineSoundTables {
 // 0x299540 keeps them there). A record that holds others is not one the loader made: `SimFault`, where the original would read past its table.
 inline const EngineSoundRow& engineSoundRow(const EngineSoundTables& tables, std::int32_t car, std::uint8_t model, std::uint8_t carClass) {
   if (model >= kEngineModels || carClass >= kEngineClasses) throw SimFault("car sound: a car's model or class is outside the engine rows");
+  if (car >= 0 && static_cast<std::size_t>(car) < kEngineCars && tables.carOverride[static_cast<std::size_t>(car)] != 0) return tables.carRows[static_cast<std::size_t>(car)];
   return (car < 2 ? tables.players : tables.others)[model][carClass];
 }
 

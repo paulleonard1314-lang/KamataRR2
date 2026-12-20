@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "assets/file_system.h"
+#include "assets/mod_car.h"
 #include "assets/r5_pack.h"
 #include "assets/sound/reverb_modes.h"
 #include "assets/sound/sound_bank.h"
@@ -52,6 +53,12 @@ core::Outcome<SoundAssets> loadSoundAssets(assets::GameFiles& game, const SoundW
   }
   for (const std::uint32_t entry : wants.banks) {
     const std::string name = "sound bank " + std::to_string(entry) + ": ";
+    if (entry >= assets::kModSoundBankFirst) {   // RR2 project: a mod car's engine sound (mods/engines), decoded at the mods' load
+      const assets::ModEngineSound* sound = assets::modEngineSound(static_cast<std::int32_t>(entry - assets::kModSoundBankFirst));
+      if (sound == nullptr) return Result::failure(name + "no mod engine sound has this number");
+      out.banks.add(entry, sound->samples);
+      continue;
+    }
     auto bytes = game.archive().readUnpacked(entry);
     if (!bytes.ok()) return Result::failure(name + bytes.error);
     auto bank = assets::readSoundBankEntry(bytes.value);

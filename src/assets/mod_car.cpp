@@ -12,6 +12,7 @@ namespace kamata::assets {
 namespace {
 
 std::vector<ModCarPack> g_cars;
+std::vector<ModEngineSound> g_engineSounds;
 std::int32_t g_test = -1;
 std::int32_t g_chosen = -1;
 
@@ -192,6 +193,62 @@ void loadProgress(const std::filesystem::path& file) {
   }
 }
 
+// mods/engines/<name>.kme (KME1): red rev, max rev (f32 each); the samples (u32 frames, i32 loop start or -1, the frames as i16, padded to 4 bytes); the layers (i32 set, part, tone;
+// i16 pitch note, pitch span, then 48 i16: the pitch curve's revs and values, the volume curve's revs and values).
+std::int32_t loadEngineSound(const std::filesystem::path& modsFolder, const std::string& name) {
+  for (std::size_t k = 0; k < g_engineSounds.size(); ++k)
+    if (g_engineSounds[k].name == name) return static_cast<std::int32_t>(k);
+  std::ifstream in(modsFolder / "engines" / (name + ".kme"), std::ios::binary);
+  std::vector<std::uint8_t> b((std::istreambuf_iterator<char>(in)), {});
+  std::size_t at = 4;
+  bool bad = b.size() < 16 || std::memcmp(b.data(), "KME1", 4) != 0;
+  const auto take = [&](void* out, std::size_t n) {
+    if (bad || at + n > b.size()) { bad = true; return; }
+    std::memcpy(out, b.data() + at, n);
+    at += n;
+  };
+  ModEngineSound sound;
+  sound.name = name;
+  take(&sound.redRev, 4);
+  take(&sound.maxRev, 4);
+  std::uint32_t count = 0;
+  take(&count, 4);
+  for (std::uint32_t i = 0; i < count && !bad && count < 64; ++i) {
+    std::uint32_t frames = 0;
+    std::int32_t loop = -1;
+    take(&frames, 4);
+    take(&loop, 4);
+    if (bad || frames > 4'000'000) { bad = true; break; }
+    SoundSample sample;
+    sample.frames.resize(frames);
+    take(sample.frames.data(), frames * 2u);
+    at += (frames * 2u) % 4u;
+    if (loop >= 0 && static_cast<std::uint32_t>(loop) < frames) sample.loopStart = static_cast<std::uint32_t>(loop);
+    sound.samples.push_back(std::move(sample));
+  }
+  take(&count, 4);
+  for (std::uint32_t i = 0; i < count && !bad && count <= 32; ++i) {
+    ModEngineLayer layer;
+    take(&layer.set, 4);
+    take(&layer.part, 4);
+    take(&layer.tone, 4);
+    take(&layer.pitchNote, 2);
+    take(&layer.pitchSpan, 2);
+    take(layer.pitchRevs.data(), 24);
+    take(layer.pitchValues.data(), 24);
+    take(layer.volumeRevs.data(), 24);
+    take(layer.volumeValues.data(), 24);
+    if (layer.set < 0 || layer.set > 1 || layer.part < 0 || layer.part > 15 || layer.tone < 0 || static_cast<std::size_t>(layer.tone) >= sound.samples.size()) bad = true;
+    sound.layers.push_back(layer);
+  }
+  if (bad || sound.layers.empty() || sound.redRev <= 0 || sound.maxRev <= 0) {
+    std::fprintf(stderr, "kamata: mod engine sound %s: not a KME1 file this reads; the car keeps its base car's sound\n", name.c_str());
+    return -1;
+  }
+  g_engineSounds.push_back(std::move(sound));
+  return static_cast<std::int32_t>(g_engineSounds.size() - 1);
+}
+
 // car.txt: `name = FIERA`, `team = SHOOTAWAY`, `base_row = 0`, `maker = 0` (the nameplate), `description = ...` (lines starting with ';' or '#' are comments).
 void readMenuFacts(const std::filesystem::path& file, ModCarPack& pack) {
   pack.displayName = pack.name;
@@ -212,6 +269,7 @@ void readMenuFacts(const std::filesystem::path& file, ModCarPack& pack) {
     else if (key == "engine_cc") pack.engineCc = std::atoi(value.c_str());
     else if (key == "redline") pack.redline = static_cast<float>(std::atof(value.c_str()));
     else if (key == "power") pack.power = static_cast<float>(std::atof(value.c_str()));
+    else if (key == "engine_sound") pack.engineSound = loadEngineSound(file.parent_path().parent_path().parent_path(), value);
   }
 }
 
@@ -236,6 +294,7 @@ std::int32_t loadPack(const std::filesystem::path& modsFolder, const std::string
 
 void configureModCars(const std::filesystem::path& modsFolder) {
   g_cars.clear();
+  g_engineSounds.clear();
   g_logos.clear();
   g_chosenRow = -1;
   g_rivals = 1;
@@ -289,6 +348,7 @@ void configureModCars(const std::filesystem::path& modsFolder) {
 }
 
 const std::vector<ModCarPack>& modCars() { return g_cars; }
+const ModEngineSound* modEngineSound(std::int32_t index) { return index >= 0 && static_cast<std::size_t>(index) < g_engineSounds.size() ? &g_engineSounds[static_cast<std::size_t>(index)] : nullptr; }
 const std::vector<ModLogo>& modLogos() { return g_logos; }
 std::int32_t modRivals() { return g_rivals; }
 void setModMakerSpriteBase(std::int32_t firstSprite) { g_logoSprite = firstSprite; }
