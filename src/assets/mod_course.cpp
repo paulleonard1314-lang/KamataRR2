@@ -240,6 +240,25 @@ void selectModCourseFor(std::int32_t group, std::int32_t sub) {
   g_course = loadModCourse(g_modsFolder, at->second);
 }
 
+std::vector<std::pair<std::int32_t, std::int32_t>> modMoverKinds(const ModCourse& course) {
+  std::vector<std::pair<std::int32_t, std::int32_t>> kinds;
+  const auto add = [&](std::int32_t part, std::int32_t second) {
+    const std::pair<std::int32_t, std::int32_t> kind{part, second};
+    if (kinds.size() < 0x14 && std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) kinds.push_back(kind);
+  };
+  for (const ModMovingObject& o : course.movers) {
+    if (o.cycle.empty()) add(o.part, (o.second >= 0 && static_cast<std::size_t>(o.second) < course.propParts.size()) ? o.second : -1);
+    else for (const std::int32_t p : o.cycle) add(p, -1);
+  }
+  return kinds;
+}
+
+std::int32_t modKindType(const ModCourse& course, std::int32_t part, std::int32_t second) {
+  const auto kinds = modMoverKinds(course);
+  const auto at = std::find(kinds.begin(), kinds.end(), std::pair<std::int32_t, std::int32_t>{part, second});
+  return at == kinds.end() ? -1 : static_cast<std::int32_t>(at - kinds.begin());
+}
+
 const ModCourse* activeModCourse() { return g_course ? &*g_course : nullptr; }
 
 std::vector<std::uint8_t> modCoursePackFor(const ModCourse& course, std::uint32_t group) {
