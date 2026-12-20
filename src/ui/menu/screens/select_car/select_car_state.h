@@ -1,4 +1,5 @@
 #pragma once
+#include "assets/mod_car.h"
 // What the select car screen keeps (its pool: the game's globals of this screen) and the one drawing function `0x266F40` it shares between its steps. Private to the screen's files.
 #include <cstdint>
 #include <cstring>
@@ -44,6 +45,6 @@ void drawCarScreen(MenuKit& kit, CarState& s, const int* listA, int p1, int p2, 
 void planRequests(MenuKit& kit, CarState& s, const int* listA, int countA, const int* engines, int engineCount);
 
 // The engine page `0x268BD8(place, model, class, gearbox)`: the car's name, its engine and gearbox, the camera and the car as requests.
-void drawEnginePage(MenuKit& kit, CarState& s, int place, int model, int cls, int gear);
+void drawEnginePage(MenuKit& kit, CarState& s, int place, int model, int cls, int gear, const assets::ModCarPack* mod = nullptr);
 
 }  // namespace kamata::ui::menu::select_car

@@ -299,6 +299,12 @@ struct Variants {
   int at = 0;
 };
 
+// RR2 project: the nameplate of the engine pages for the row `row`: a mod row's pack's maker (its logo), else the class's.
+int modPlateOr(int row, int plate) {
+  const assets::ModCarPack* mod = assets::isModCarRow(row) ? assets::modCarOfRow(row) : nullptr;
+  return mod != nullptr && mod->maker >= 0 ? mod->maker : plate;
+}
+
 Variants variantsOf(MenuKit& kit, const CarLists& lists, int place) {
   Variants v;
   const std::uint32_t side = runner::prefixHalf(kit, kClassSideAddress);
@@ -330,7 +336,7 @@ void colourStep(MenuKit& kit, CarState& s, const CarLists& lists) {
   }
   const int shown = shownCar(s, lists, v);
   const std::uint32_t cls = carHalf(kit, shown, 1);
-  select_car::drawCarScreen(kit, s, lists.a, asInt(kit.exeByte(0x304D93 + cls * 0x2E)), place, asInt(cls), v.count, 2);
+  select_car::drawCarScreen(kit, s, lists.a, modPlateOr(lists.a[place] + asInt(s.colourSel), asInt(kit.exeByte(0x304D93 + cls * 0x2E))), place, asInt(cls), v.count, 2);
   // RR2 project: a mod car is recorded as its pack's base row (every rule of the game reads a car of the game) and chosen beside the record (assets::setChosenModRow).
   const int chosen = lists.a[place] + asInt(s.colourSel);
   assets::setChosenModRow(chosen);
@@ -378,7 +384,7 @@ void gearboxStep(MenuKit& kit, CarState& s, const CarLists& lists) {
   kit.sprite(kGearSprite, 0x6E, 0x185, asInt(kit.word(word::kSelV)) * 0x44 + 0x70, 0xFFFFFF, 1, colour);
   const int shown = shownCar(s, lists, v);
   const std::uint32_t cls = carHalf(kit, shown, 1);
-  select_car::drawCarScreen(kit, s, lists.a, asInt(kit.exeByte(0x304D93 + cls * 0x2E)), place, asInt(cls), v.count, 3);
+  select_car::drawCarScreen(kit, s, lists.a, modPlateOr(lists.a[place] + asInt(s.colourSel), asInt(kit.exeByte(0x304D93 + cls * 0x2E))), place, asInt(cls), v.count, 3);
   kit.word(word::kTextId) = asWord(static_cast<std::int8_t>(kit.exeByte(0x304DAC + cls * 0x2E)) * 2 + asInt(s.paint[2]) + 0x31);
 }
 
@@ -418,7 +424,8 @@ void enginePageStep(MenuKit& kit, CarState& s, const CarLists& lists) {
     }
   }
   const std::uint32_t cls = carHalf(kit, shownCar(s, lists, v), 1);
-  select_car::drawEnginePage(kit, s, place, asInt(modelOf(kit, lists.a[place])), asInt(cls), static_cast<std::int8_t>(kit.record().car_select_choice));
+  select_car::drawEnginePage(kit, s, place, asInt(modelOf(kit, lists.a[place])), asInt(cls), static_cast<std::int8_t>(kit.record().car_select_choice),
+                             assets::isModCarRow(lists.a[place]) ? assets::modCarOfRow(lists.a[place] + asInt(s.colourSel)) : nullptr);
   kit.word(word::kTextId) = 0x41;
 }
 

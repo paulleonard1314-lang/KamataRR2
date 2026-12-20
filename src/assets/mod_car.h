@@ -54,6 +54,8 @@ struct ModCarPack {
   // Its own engine (car.txt): `engine = V6 3.0 TWIN TURBO` (the turntable's engine name), `engine_cc = 2997`, and the sim's: `redline = 9000` (the engine's top revs: the base engine's torque
   // curve and shift points stretched to it, the torque scaled so the power at a speed stays the base's), `power = 1.02` (the torque times this). Unsaid: the base engine's.
   std::string engineName;
+  // `engine_code = AS-60V12`: the engine's code in the game's style (KA-18FT), which the colour, gearbox and engine pages show in place of the base car's engine.
+  std::string engineCode;
   std::int32_t engineCc = 0;
   float redline = 0.0f;
   float power = 1.0f;

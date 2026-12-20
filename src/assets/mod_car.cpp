@@ -269,6 +269,7 @@ void readMenuFacts(const std::filesystem::path& file, ModCarPack& pack) {
     else if (key == "maker") pack.maker = makerOf(file.parent_path().parent_path().parent_path(), value);
     else if (key == "description") pack.description = value;
     else if (key == "engine") pack.engineName = value;
+    else if (key == "engine_code") pack.engineCode = value;
     else if (key == "engine_cc") pack.engineCc = std::atoi(value.c_str());
     else if (key == "redline") pack.redline = static_cast<float>(std::atof(value.c_str()));
     else if (key == "power") pack.power = static_cast<float>(std::atof(value.c_str()));

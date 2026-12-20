@@ -217,13 +217,14 @@ void carData(MenuKit& kit, std::uint32_t colour, std::uint32_t counter, int mode
 }
 
 // The class's data of the colour and the gearbox choices (modes 2 and 3): the class's name in 3D letters, its three bars, the engine label and the neighbouring classes' names.
-void classData(MenuKit& kit, std::uint32_t counter, int cls, int count, int selection) {
+void classData(MenuKit& kit, std::uint32_t counter, int cls, int count, int selection, const assets::ModCarPack* mod) {
   using Arg = FormatArg;
   const std::uint32_t row = asWord(cls) * 0x2E;
   kit.colourSave(kSaveClass, 0, 0xF3);
   const float fade = kit.gauge(kGaugeClass, asInt(counter) - 0x10E, 0x40, 0x7F);
   kit.colourFade(kFadeClass, 0xF3, fadeStep(127.0f - fade));
-  letters3d(kit, kLettersClass, exeRef(0x304D89 + row), 0xB300, 200.0f, 50.0f, gp(kit, 0x8EE4));
+  // RR2 project: a mod car's own engine (its code, `engine_code`) in place of the class's
+  letters3d(kit, kLettersClass, mod != nullptr && !mod->engineCode.empty() ? runtimeText(kit.context().frame, mod->engineCode) : exeRef(0x304D89 + row), 0xB300, 200.0f, 50.0f, gp(kit, 0x8EE4));
   kit.colourRestore(kRestoreClass, 0, 0xF3);
   static constexpr Site kColours[3] = {kColourClassBar1, kColourClassBar2, kColourClassBar3};
   static constexpr Site kFills[3] = {kFillClassBar1, kFillClassBar2, kFillClassBar3};
@@ -357,6 +358,18 @@ void scene(MenuKit& kit, CarState& s, const int* listA, int p2, int p3, int coun
 }
 
 // `0x2596B8(name, 0)`: the half width of a name in the 3D letters' own advance, negated (the loop starts at the second character and runs through the terminator).
+// RR2 project: the same for a name of the pack's (ASCII).
+float nameHalfWidthOf(MenuKit& kit, const std::string& name, float scale) {
+  const KitTables& tables = kit.context().tables;
+  float sum = 0.0f;
+  for (std::size_t at = 1;; ++at) {
+    const std::uint32_t c = at < name.size() ? static_cast<std::uint8_t>(name[at]) : 0;
+    sum = sum + (tables.profileAdvance[static_cast<std::uint8_t>(c - 0x21)] + 90.0f) * scale * 0.0625f;
+    if (c == 0) break;
+  }
+  return -sum * 0.5f;
+}
+
 float nameHalfWidth(MenuKit& kit, std::uint32_t address, float scale) {
   const KitTables& tables = kit.context().tables;
   float sum = 0.0f;
@@ -398,14 +411,16 @@ void planRequests(MenuKit& kit, CarState& s, const int* listA, int countA, const
   runner::sceneWords(kit, car::kSceneEngineSet, kSiteAddition, {e[0], e[1], e[2], e[3], e[4], e[5], e[6]});
 }
 
-void drawEnginePage(MenuKit& kit, CarState& s, int place, int model, int cls, int gear) {
-  model = assets::baseModelOf(model);   // RR2 project: a mod car's engine page is its base model's
+void drawEnginePage(MenuKit& kit, CarState& s, int place, int model, int cls, int gear, const assets::ModCarPack* mod) {
+  model = assets::baseModelOf(model);   // RR2 project: a mod car's engine page is its base model's, with the pack's name
   const std::uint32_t nameAddress = 0x304B90 + asWord(model) * 0x18;
+  const bool own = mod != nullptr && !mod->displayName.empty();
+  const std::uint32_t title = own ? runtimeText(kit.context().frame, mod->displayName) : exeRef(nameAddress);
   std::uint32_t& counter = kit.word(word::kCounter);
   counter += 1;
-  letters3d(kit, kEngineLetters, exeRef(nameAddress), 0xB300, 40.0f, 63.0f, gp(kit, 0x8FA4));
-  letters3d(kit, kEngineLettersBig, exeRef(nameAddress), 0xB600, 42.0f, 65.0f, gp(kit, 0x8FA4));
-  const int width = static_cast<int>(nameHalfWidth(kit, nameAddress, gp(kit, 0x8FA4)));   // the letters' scale is the cursor's z, which the page set from this constant
+  letters3d(kit, kEngineLetters, title, 0xB300, 40.0f, 63.0f, gp(kit, 0x8FA4));
+  letters3d(kit, kEngineLettersBig, title, 0xB600, 42.0f, 65.0f, gp(kit, 0x8FA4));
+  const int width = static_cast<int>(own ? nameHalfWidthOf(kit, mod->displayName, gp(kit, 0x8FA4)) : nameHalfWidth(kit, nameAddress, gp(kit, 0x8FA4)));   // the letters' scale is the cursor's z, which the page set from this constant
   const std::uint32_t c1 = kit.colour(kEngineColourA, 0xF3);
   const std::uint32_t c2 = kit.colour(kEngineColourB, 0xF6);
   gradientLine(kit, kEngineLine, 0x1C, 0x41, width * -2 + 0x80, 0x41, c1, c2, 0xFFFFFF);
@@ -514,7 +529,9 @@ void drawCarScreen(MenuKit& kit, CarState& s, const int* listA, int p1, int p2, 
         }
       }
     } else {
-      classData(kit, counter, p3, count, selection);
+      // RR2 project: the colour and gearbox pages of a mod row show its pack's engine (the row and the colour chosen)
+      const assets::ModCarPack* mod = assets::isModCarRow(listA[p2]) ? assets::modCarOfRow(listA[p2] + static_cast<int>(s.colourSel)) : nullptr;
+      classData(kit, counter, p3, count, selection, mod);
     }
   }
   if (!cameraStep(kit, s, counter, p2, mode, selection)) return;
