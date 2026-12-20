@@ -187,6 +187,9 @@ core::Status applyModCourseScene(const ModCourse& mod, RenderAssets& assets) {
         else material.texture = keyOf(material, range.picture);
         // the block's own wrap (KCS flags 4: u held at the picture's edge, 8: v held; else repeat), from the RR2 model's TWRAP: the base course's template wrap
         // left repeating pictures clamped, stretched into streaks [his screenshot]
+        // the picture's alpha counts on blended and cut-out ranges (the RR2 blends and tests with the texel's alpha [measured: GE TFUNC with alpha]); the base course's
+        // template can carry it off, and then a skyline board's clear sky drew solid [his screenshot: a dark slab floating through a building]
+        material.textureHasAlpha = (range.flags & 3u) != 0;
         material.wrap = geometry::Wrap{(range.flags & 4u) ? geometry::WrapMode::Clamp : geometry::WrapMode::Repeat,
                                        (range.flags & 8u) ? geometry::WrapMode::Clamp : geometry::WrapMode::Repeat};
         pass.order.push_back({geometry::BatchKind::Strips, 0, static_cast<std::uint32_t>(pass.mesh.ranges.size())});
