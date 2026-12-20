@@ -168,7 +168,6 @@ core::Status applyModCourseView(const assets::ModCourse& mod, std::uint32_t grou
     float weakest = 1e30f;
     for (std::size_t r = 0; r < uses.size(); ++r) {
       if (uses[r] == 0) continue;
-      if (uses[r] > uses[open]) open = static_cast<std::uint8_t>(r);
       if (r < light.directions.size()) {
         const core::Mat4& m = light.directions[r];
         float sum = 0;
@@ -176,6 +175,10 @@ core::Status applyModCourseView(const assets::ModCourse& mod, std::uint32_t grou
         if (sum < weakest) { weakest = sum; covered = static_cast<std::uint8_t>(r); }
       }
     }
+    // the open road: the most used record of the others (the record with the sun) [his screenshot: outdoors the car lost its reflection and its shadow]
+    std::size_t openUses = 0;
+    for (std::size_t r = 0; r < uses.size(); ++r)
+      if (uses[r] > openUses && (r != covered || openUses == 0)) { open = static_cast<std::uint8_t>(r); openUses = uses[r]; }
     std::vector<bool> tunnel(n, false);
     for (const auto& [a, b] : mod.tunnels)
       for (std::uint32_t k = a; k != b && k < n; k = (k + 1) % static_cast<std::uint32_t>(n)) tunnel[k] = true;
@@ -202,9 +205,9 @@ core::Status applyModCourseView(const assets::ModCourse& mod, std::uint32_t grou
     if (!draw.reflection.empty()) {
       std::array<std::size_t, sim::kMaxReflectionMode + 1> modeUse{};
       for (const sim::ReflectionRow& row : draw.reflection.rows)
-        if (row.mode <= sim::kMaxReflectionMode && row.mode != 1) modeUse[row.mode] += static_cast<std::size_t>(std::max(0.0f, row.end - row.start));
-      std::uint32_t outside = 2;
-      for (std::uint32_t m = 0; m <= sim::kMaxReflectionMode; ++m) if (m != 1 && modeUse[m] > modeUse[outside]) outside = m;
+        if (row.mode <= sim::kMaxReflectionMode && row.mode >= 2) modeUse[row.mode] += static_cast<std::size_t>(std::max(0.0f, row.end - row.start));
+      std::uint32_t outside = 2;   // the open road's sky (2 or 3): mode 0 left the car without a map outdoors [his screenshot]
+      if (modeUse[3] > modeUse[2]) outside = 3;
       std::vector<sim::ReflectionRow> table;
       for (std::size_t k = 0; k < n;) {
         const std::uint32_t mode = tunnel[k] ? 1u : outside;
