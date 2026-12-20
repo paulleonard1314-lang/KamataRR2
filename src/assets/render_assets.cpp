@@ -194,6 +194,23 @@ core::Status applyModCourseScene(const ModCourse& mod, RenderAssets& assets) {
                                        (range.flags & 8u) ? geometry::WrapMode::Clamp : geometry::WrapMode::Repeat};
         pass.order.push_back({geometry::BatchKind::Strips, 0, static_cast<std::uint32_t>(pass.mesh.ranges.size())});
         pass.mesh.ranges.push_back({range.first, range.count, material});
+        // RR2 project: glass (KCS flag 16: the RR2 windows' picture, tracks/glass.py) gets the RR5 windows' moving sheen: a redraw of the range with the course's reflection
+        // picture (program 0xA0), its point the range's middle, its coordinates the corners' positions on a plane (choice: 100 units across the picture in u, along x + z;
+        // 50 in v, along y; the eye's units, 16 to the metre)
+        if ((range.flags & 16u) != 0 && p == 0 && range.count > 0 && assets.courseTextures.find(assets.course.redrawTexture)) {   // (only when the base course's reflection picture is loaded)
+          geometry::RedrawBatch redraw;
+          redraw.redraws = static_cast<std::int32_t>(pass.order.size() - 1);
+          double mid[3] = {0, 0, 0};
+          const std::uint32_t first = block.indices[range.first];
+          for (std::uint32_t k = 0; k < range.count; ++k) {
+            const geometry::CourseVertex& v = block.vertices[first + k];
+            for (int c = 0; c < 3; ++c) mid[c] += v.position[c];
+            redraw.uv.push_back({(v.position[0] + v.position[2]) / 1600.0f, v.position[1] / 800.0f});
+          }
+          for (int c = 0; c < 3; ++c) redraw.position[c] = static_cast<float>(mid[c] / range.count);
+          pass.order.push_back({geometry::BatchKind::Redraw, 0xA0, static_cast<std::uint32_t>(pass.redraws.size())});
+          pass.redraws.push_back(std::move(redraw));
+        }
         if (range.picture >= 0 && !assets.courseTextures.find(material.texture)) {
           assets.courseTextures.add(material.texture, CourseTexture{{mod.pictures[static_cast<std::size_t>(range.picture)]}});
         }
