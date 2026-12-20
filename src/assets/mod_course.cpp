@@ -1,0 +1,145 @@
+#include "assets/mod_course.h"
+
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <iterator>
+#include <optional>
+
+namespace kamata::assets {
+namespace {
+
+std::optional<ModCourse> g_course;
+
+std::string trimmed(const std::string& s) {
+  const std::size_t a = s.find_first_not_of(" \t\r\n");
+  if (a == std::string::npos) return {};
+  return s.substr(a, s.find_last_not_of(" \t\r\n") - a + 1);
+}
+
+std::vector<std::uint8_t> readAll(const std::filesystem::path& file) {
+  std::ifstream in(file, std::ios::binary);
+  if (!in) return {};
+  return {std::istreambuf_iterator<char>(in), {}};
+}
+
+struct Reader {
+  const std::vector<std::uint8_t>& bytes;
+  std::size_t at = 0;
+  bool ok = true;
+  template <class T>
+  T get() {
+    T v{};
+    if (at + sizeof(T) > bytes.size()) { ok = false; return v; }
+    std::memcpy(&v, bytes.data() + at, sizeof(T));
+    at += sizeof(T);
+    return v;
+  }
+  void raw(void* to, std::size_t n) {
+    if (at + n > bytes.size()) { ok = false; return; }
+    std::memcpy(to, bytes.data() + at, n);
+    at += n;
+  }
+};
+
+// KCS1 (tracks/mkscene.py): the pictures' palettes are RGBA bytes with 255 opaque; the game's words have 0x80 opaque (`expandGameColour` takes them back up).
+bool readScene(const std::filesystem::path& file, ModCourse& out, std::string& error) {
+  const std::vector<std::uint8_t> bytes = readAll(file);
+  if (bytes.size() < 12 || std::memcmp(bytes.data(), "KCS1", 4) != 0) { error = "not a KCS1 scene"; return false; }
+  Reader r{bytes, 4};
+  const auto pictures = r.get<std::uint32_t>();
+  const auto blocks = r.get<std::uint32_t>();
+  for (std::uint32_t p = 0; p < pictures && r.ok; ++p) {
+    CpuTexture t;
+    t.width = r.get<std::uint16_t>();
+    t.height = r.get<std::uint16_t>();
+    t.indexed = true;
+    for (std::uint32_t& c : t.palette) {
+      std::uint8_t rgba[4];
+      r.raw(rgba, 4);
+      const std::uint32_t a = (static_cast<std::uint32_t>(rgba[3]) * 0x80 + 127) / 255;
+      c = rgba[0] | (rgba[1] << 8) | (rgba[2] << 16) | (a << 24);
+    }
+    t.indices.resize(static_cast<std::size_t>(t.width) * t.height);
+    r.raw(t.indices.data(), t.indices.size());
+    r.at = (r.at + 3) & ~std::size_t{3};
+    if (t.width == 0 || t.height == 0) { error = "picture " + std::to_string(p) + " is empty"; return false; }
+    out.pictures.push_back(std::move(t));
+  }
+  for (std::uint32_t b = 0; b < blocks && r.ok; ++b) {
+    ModCourseBlock block;
+    for (float& c : block.centre) c = r.get<float>();
+    const auto nv = r.get<std::uint32_t>(), ni = r.get<std::uint32_t>(), nr = r.get<std::uint32_t>();
+    if (!r.ok || nv > 10'000'000 || ni > 30'000'000 || nr > 1'000'000) { error = "block " + std::to_string(b) + " has impossible counts"; return false; }
+    block.vertices.resize(nv);
+    for (geometry::CourseVertex& v : block.vertices) {
+      float f[9];
+      r.raw(f, sizeof f);
+      std::memcpy(v.position, f, 12);
+      std::memcpy(v.colour, f + 3, 16);
+      std::memcpy(v.uv, f + 7, 8);
+    }
+    block.indices.resize(ni);
+    r.raw(block.indices.data(), ni * 4);
+    for (std::uint32_t i = 0; i < nr; ++i) {
+      ModCourseRange range;
+      range.first = r.get<std::uint32_t>();
+      range.count = r.get<std::uint32_t>();
+      range.picture = r.get<std::int32_t>();
+      range.flags = r.get<std::uint32_t>();
+      if (range.first + range.count > ni || range.picture >= static_cast<std::int32_t>(pictures)) { error = "block " + std::to_string(b) + " has a range out of its triangles or pictures"; return false; }
+      block.ranges.push_back(range);
+    }
+    for (std::uint32_t i : block.indices) {
+      if (i >= nv) { error = "block " + std::to_string(b) + " names a vertex it does not have"; return false; }
+    }
+    out.blocks.push_back(std::move(block));
+  }
+  if (!r.ok) { error = "the scene ends early"; return false; }
+  return true;
+}
+
+}  // namespace
+
+void configureModCourses(const std::filesystem::path& modsFolder) {
+  g_course.reset();
+  std::string folder;
+  if (std::ifstream options{modsFolder / "options.txt"}) {
+    std::string line;
+    while (std::getline(options, line)) {
+      line = trimmed(line);
+      const std::size_t eq = line.find('=');
+      if (line.empty() || line[0] == ';' || line[0] == '#' || eq == std::string::npos) continue;
+      if (trimmed(line.substr(0, eq)) == "test_course") folder = trimmed(line.substr(eq + 1));
+    }
+  }
+  if (folder.empty() || folder == "off") return;
+  ModCourse course;
+  course.folder = folder;
+  const std::filesystem::path dir = modsFolder / "courses" / folder;
+  course.pack = readAll(dir / "course.pack");
+  if (course.pack.size() < 0x30) {
+    std::fprintf(stderr, "kamata: mod course %s: no course.pack; left out\n", folder.c_str());
+    return;
+  }
+  std::string error;
+  if (!readScene(dir / "scene.kcs", course, error)) {
+    std::fprintf(stderr, "kamata: mod course %s: scene.kcs: %s; left out\n", folder.c_str(), error.c_str());
+    return;
+  }
+  std::printf("mods: course %s (%zu pictures, %zu blocks), raced in place of every course\n", folder.c_str(), course.pictures.size(), course.blocks.size());
+  g_course = std::move(course);
+}
+
+const ModCourse* activeModCourse() { return g_course ? &*g_course : nullptr; }
+
+std::vector<std::uint8_t> modCoursePackFor(const ModCourse& course, std::uint32_t group) {
+  std::vector<std::uint8_t> pack = course.pack;
+  // the section table: u32 count, then the sections' offsets; the flags section (the 8th) starts with the group word
+  std::uint32_t flagsAt = 0;
+  if (pack.size() >= 4 + 8 * 4) std::memcpy(&flagsAt, pack.data() + 4 + 7 * 4, 4);
+  if (flagsAt + 4 <= pack.size()) std::memcpy(pack.data() + flagsAt, &group, 4);
+  return pack;
+}
+
+}  // namespace kamata::assets

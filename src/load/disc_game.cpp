@@ -1,6 +1,11 @@
 #include "load/disc_game.h"
 
 #include "assets/mod_car.h"
+#include "assets/mod_course.h"
+#include "assets/course_pack.h"
+#include "sim/draw_select_course.h"
+#include <algorithm>
+#include <cmath>
 #include "core/race_mode.h"
 
 #include "assets/hud/hud_art_build.h"
@@ -110,6 +115,66 @@ core::Outcome<sim::SoundData> DiscGame::soundData(const SoundLoadRequest& reques
   return loadSoundData(image_, request, archiveEntryReader(*files_));
 }
 
+namespace {
+
+// RR2 project: the view's data of a mod course (assets/mod_course.h), made over the chosen course's: the visibility lists from the mod's blocks (every list of a section the
+// nearest blocks to the section's middle node, up to the 255 a list holds, the same for the eight headings: choice), the light tables cut to the mod's node count (the
+// first record for every node, no stations), the fog's first keyframe for the whole lap, and no scenery events (the course's are placed on its own nodes).
+core::Status applyModCourseView(const assets::ModCourse& mod, std::uint32_t group, sim::ViewData& view) {
+  const auto pack = assets::parseCoursePack(assets::modCoursePackFor(mod, group == 2 ? 0 : group), group == 2 ? 0 : group);
+  if (!pack.ok()) return core::failed("the mod course " + mod.folder + ": " + pack.error);
+  const std::size_t n = pack.value.nodes.size();
+  sim::DrawData& draw = view.draw;
+  draw.nodeShift = 0;
+  const std::size_t sections = (n + static_cast<std::size_t>(sim::kNodesPerSection) - 1) / static_cast<std::size_t>(sim::kNodesPerSection);
+  draw.visibility.assign(sections * sim::kVisibilityOctants, {});
+  std::vector<std::pair<float, std::uint16_t>> near(mod.blocks.size());
+  for (std::size_t sec = 0; sec < sections; ++sec) {
+    const auto& p = pack.value.nodes[std::min(n - 1, sec * static_cast<std::size_t>(sim::kNodesPerSection) + static_cast<std::size_t>(sim::kNodesPerSection) / 2)].point;
+    for (std::size_t b = 0; b < mod.blocks.size(); ++b) {
+      const float dx = mod.blocks[b].centre[0] - p[0], dy = mod.blocks[b].centre[1] - p[1], dz = mod.blocks[b].centre[2] - p[2];
+      near[b] = {std::sqrt(dx * dx + dy * dy + dz * dz), static_cast<std::uint16_t>(b)};
+    }
+    std::sort(near.begin(), near.end());
+    sim::VisibilityList list;
+    const std::size_t count = std::min<std::size_t>(near.size(), 255);
+    for (std::size_t i = 0; i < count; ++i) list.blocks.push_back(near[i].second);
+    list.count = static_cast<std::uint32_t>(count);
+    list.countView1 = list.countView23 = static_cast<std::uint8_t>(std::min<std::size_t>(count, 160));
+    std::size_t nearCount = 0;
+    while (nearCount < count && near[nearCount].first < 120.0f) ++nearCount;
+    list.nearOther = list.nearView1 = static_cast<std::uint8_t>(std::min<std::size_t>(nearCount, 255));
+    for (std::size_t o = 0; o < sim::kVisibilityOctants; ++o) draw.visibility[sec * sim::kVisibilityOctants + o] = list;
+  }
+  sim::LightData& light = draw.light;
+  if (light.nodeCount != 0 && !light.runsA.empty() && !light.runsB.empty()) {
+    const auto runsOf = [&](std::uint8_t record) {
+      std::vector<std::uint8_t> runs;
+      for (std::size_t left = n; left > 0;) {
+        const std::size_t len = std::min<std::size_t>(left, 255);
+        runs.push_back(record);
+        runs.push_back(static_cast<std::uint8_t>(len));
+        left -= len;
+      }
+      return runs;
+    };
+    light.runsA = runsOf(light.runsA[0]);
+    light.runsB = runsOf(light.runsB[0]);
+    for (auto& station : light.stations) station.assign((n + 1) / 2, 0);
+    light.nodeCount = static_cast<std::uint32_t>(n);
+  }
+  if (draw.fog.keys.size() > 1) {
+    sim::FogKey only = draw.fog.keys[1];
+    only.key = 0;
+    draw.fog.keys.resize(1);
+    draw.fog.keys.push_back(only);
+  }
+  view.scenery = {};
+  return core::done();
+}
+
+}  // namespace
+
 core::Outcome<sim::ViewData> DiscGame::viewData(const RaceSelection& selection) {
   using Result = core::Outcome<sim::ViewData>;
   const auto course = assets::courseIndexOf(release(), selection.group, selection.courseSub);
@@ -158,6 +223,9 @@ core::Outcome<sim::ViewData> DiscGame::viewData(const RaceSelection& selection) 
   view.intro = std::move(intro.value);
   view.demo = std::move(demo.value);
   view.draw = std::move(draw.value);
+  if (const assets::ModCourse* mod = assets::activeModCourse(); mod != nullptr) {
+    if (const core::Status made = applyModCourseView(*mod, static_cast<std::uint32_t>(selection.group), view); !made.ok()) return Result::failure(made.error);
+  }
   return Result::success(std::move(view));
 }
 

@@ -11,6 +11,7 @@
 #include "assets/geometry/course_redraw_texture.h"
 #include "assets/geometry/course_texture_requests.h"
 #include "assets/mod_car.h"
+#include "assets/mod_course.h"
 #include "assets/render_assets_build.h"
 #include "assets/texture/course_texture_variant_maker.h"
 #include "assets/scenery_models.h"
@@ -137,6 +138,64 @@ core::Status liftRenderCourse(GameFiles& game, std::size_t courseEntryIndex, uns
   if (!variants.ok()) return core::failed("the animated textures: " + variants.error);
   assets.courseVariants = std::move(variants.value);
   assets.courseTextures = std::move(textures.value);   // indexed: the renderer expands each in the rectangle its draws sample (docs/status/k8/memory.md P1)
+  return core::done();
+}
+
+// RR2 project: a mod course's scenery in place of the disc course's blocks and props (assets/mod_course.h). The sky stays the course's. The materials are the course's own:
+// the first opaque, cut-out and blended textured strip materials of its blocks (an opaque one stands in for a missing other), each with the mod picture's key; a block's
+// opaque and cut-out ranges go to pass 0, its blended ones to pass 1 (drawn after: the course's own passes' order). The pictures join the course's textures under keys
+// above every address the course's memory has (`kModCourseTextureBase`).
+core::Status applyModCourseScene(const ModCourse& mod, RenderAssets& assets) {
+  std::optional<geometry::Material> opaque, cut, blended;
+  for (const geometry::CourseBlock& block : assets.course.geometry.blocks) {
+    for (unsigned p = 0; p < 2; ++p) {
+      for (const geometry::DrawRange& range : block.passes[p].mesh.ranges) {
+        const geometry::Material& m = range.material;
+        if (!m.primitive.textured) continue;
+        if (m.primitive.blended && !m.alphaTest.enabled) { if (!blended) blended = m; }
+        else if (m.alphaTest.enabled) { if (!cut) cut = m; }
+        else if (!opaque) opaque = m;
+      }
+    }
+  }
+  if (!opaque) opaque = cut ? cut : blended;
+  if (!opaque) return core::failed("the mod course " + mod.folder + ": the base course has no textured material to take");
+  if (!cut) cut = opaque;
+  if (!blended) blended = opaque;
+  auto log2 = [](std::uint32_t n) { std::uint8_t l = 0; while ((1u << l) < n) ++l; return l; };
+  const auto keyOf = [&](const geometry::Material& like, std::int32_t picture) {
+    geometry::TextureKey key = like.texture;
+    key.base = static_cast<std::uint16_t>(kModCourseTextureBase + picture);
+    key.widthLog2 = log2(mod.pictures[static_cast<std::size_t>(picture)].width);
+    key.heightLog2 = log2(mod.pictures[static_cast<std::size_t>(picture)].height);
+    key.paletteBase = static_cast<std::uint16_t>(kModCourseTextureBase + picture);
+    key.paletteOffset = 0;
+    return key;
+  };
+  geometry::CourseGeometry made;
+  made.sky = std::move(assets.course.geometry.sky);
+  for (const ModCourseBlock& block : mod.blocks) {
+    geometry::CourseBlock cb;
+    for (unsigned p = 0; p < 2; ++p) {
+      geometry::PassGeometry& pass = cb.passes[p];
+      pass.mesh.vertices = block.vertices;
+      pass.mesh.indices = block.indices;
+      for (const ModCourseRange& range : block.ranges) {
+        if ((range.flags & 1u) != (p == 1 ? 1u : 0u)) continue;
+        geometry::Material material = (range.flags & 1u) ? *blended : (range.flags & 2u) ? *cut : *opaque;
+        if (range.picture < 0) material.primitive.textured = false;
+        else material.texture = keyOf(material, range.picture);
+        pass.order.push_back({geometry::BatchKind::Strips, 0, static_cast<std::uint32_t>(pass.mesh.ranges.size())});
+        pass.mesh.ranges.push_back({range.first, range.count, material});
+        if (range.picture >= 0 && !assets.courseTextures.find(material.texture)) {
+          assets.courseTextures.add(material.texture, CourseTexture{{mod.pictures[static_cast<std::size_t>(range.picture)]}});
+        }
+      }
+    }
+    made.blocks.push_back(std::move(cb));
+  }
+  assets.course.geometry = std::move(made);
+  assets.course.props = {};
   return core::done();
 }
 
@@ -571,10 +630,14 @@ core::Outcome<RenderAssets> buildRenderAssets(GameFiles& game, const ExecutableI
   }
   RenderAssets assets;
   if (const core::Status course = liftRenderCourse(game, courseEntryIndex, threads, assets); !course.ok()) return core::Outcome<RenderAssets>::failure(course.error);
+  const ModCourse* modCourse = activeModCourse();   // RR2 project: a mod course's scenery in place of the course's (assets/mod_course.h)
+  if (modCourse != nullptr) {
+    if (const core::Status made = applyModCourseScene(*modCourse, assets); !made.ok()) return core::Outcome<RenderAssets>::failure(made.error);
+  }
   addCourseMaterials(assets);
   const auto placements = readPropPlacements(image, release, courseGroup);
   if (!placements.ok()) return failure("the props' places", placements.error);
-  assets.course.propPlacements = placements.value;
+  if (modCourse == nullptr) assets.course.propPlacements = placements.value;
   const auto packFile = game.archive().readUnpacked(release.entries.coursePackFirst + courseGroup);
   if (!packFile.ok()) return failure("the course pack", packFile.error);
   const auto pack = parseCoursePack(packFile.value, courseGroup);

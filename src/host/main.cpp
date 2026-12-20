@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "assets/mod_car.h"
+#include "assets/mod_course.h"
 #include "host/apply_settings.h"
 #include "host/kamata_version.h"
 #include "host/launch_policy.h"
@@ -81,6 +82,7 @@ RunEnd run(int argc, char** argv, kamata::host::live::LaunchFiles& files) {
   }
   if (policy.playerFiles) live::clearUpdateLeftovers(policy.showDialogs);
   kamata::assets::configureModCars(files.root.folder / "mods");   // RR2 project: mod cars beside the exe (assets/mod_car.h)
+  kamata::assets::configureModCourses(files.root.folder / "mods");   // RR2 project: a mod course raced in place of every course (assets/mod_course.h)
   // kamata.exe.old and .new of the last update; after one, a box names the version now installed (host/live/update_launch.h)
   live::UpdateCheck updateCheck;   // asks GitHub for the latest release on its own thread while the disc is set up; answered just before the run starts (host/live/update_launch.h)
   updateCheck.start(run, policy, files.settings);

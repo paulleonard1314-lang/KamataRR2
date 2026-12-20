@@ -1,3 +1,4 @@
+#include "assets/mod_course.h"
 #include "load/race_data_load.h"
 
 #include <vector>
@@ -116,9 +117,14 @@ core::Status loadCarModels(const assets::GeometryRelease& cars, const GridEntrie
 
 // The course pack of the group and the course the direction makes of it.
 core::Status loadCourseAndStart(const assets::ExecutableImage& image, const assets::EntryNumbers& entries, const RaceSelection& selection, const EntryReader& readEntry, sim::SimData& data) {
-  const auto group = static_cast<std::uint32_t>(selection.group);
-  const auto bytes = readNamed(readEntry, entries.coursePackFirst + group, "the course pack");
+  auto group = static_cast<std::uint32_t>(selection.group);
+  auto bytes = readNamed(readEntry, entries.coursePackFirst + group, "the course pack");
   if (!bytes.ok()) return core::failed(bytes.error);
+  // RR2 project: a mod course's own pack (assets/mod_course.h), read as a group of the disc's: the race's, or 0 for group 2, whose own pack has a node shift a mod's has not
+  if (const assets::ModCourse* mod = assets::activeModCourse(); mod != nullptr) {
+    if (group == 2) group = 0;
+    bytes.value = assets::modCoursePackFor(*mod, group);
+  }
   const auto pack = assets::parseCoursePack(bytes.value, group);
   if (!pack.ok()) return named("the course pack", pack.error);
   auto course = loadCourse(pack.value, {group, selection.reverse}, image);

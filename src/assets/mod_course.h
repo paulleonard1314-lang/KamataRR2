@@ -1,0 +1,48 @@
+#pragma once
+// RR2 project: mod courses (the Ridge Racers 2 courses, converted by the project's tracks/ tools). A mod course is a folder under mods/courses with
+//   course.pack  the course as the sim reads it: RR5's own pack layout (R5.ALL 253 + group; assets/course_pack), made from RR2's road;
+//   scene.kcs    its scenery: KCS1 (tracks/mkscene.py): indexed pictures, and blocks of world-space triangles in ranges of one picture each.
+// Everything else a race reads of its course (the sky, the fog, the light, the sounds, the HUD map, the flyover) stays the chosen RR5 course's: the race keeps
+// its group and takes the mod's road and scenery in place of the disc's. For now a mod course is raced by mods/options.txt `test_course = <folder>` (every race).
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include "assets/geometry/mesh.h"
+#include "assets/texture/cpu_texture.h"
+
+namespace kamata::assets {
+
+struct ModCourseRange {
+  std::uint32_t first = 0;
+  std::uint32_t count = 0;
+  std::int32_t picture = -1;
+  std::uint32_t flags = 0;   // 1 blended, 2 cut out by alpha
+};
+
+struct ModCourseBlock {
+  float centre[3] = {};
+  std::vector<geometry::CourseVertex> vertices;
+  std::vector<std::uint32_t> indices;
+  std::vector<ModCourseRange> ranges;
+};
+
+struct ModCourse {
+  std::string folder;
+  std::vector<std::uint8_t> pack;        // course.pack as the file holds it (its group word is set per race: `modCoursePackFor`)
+  std::vector<CpuTexture> pictures;      // indexed, game colour words (alpha 0x80 opaque)
+  std::vector<ModCourseBlock> blocks;
+};
+
+// The synthetic block address the mod course's pictures take in their texture keys (above every address the course's memory has).
+inline constexpr std::uint16_t kModCourseTextureBase = 0xE000;
+
+// Reads mods/options.txt `test_course` under `modsFolder` and that course's files (a course that does not read is reported and left out).
+void configureModCourses(const std::filesystem::path& modsFolder);
+// The mod course every race takes, or null.
+const ModCourse* activeModCourse();
+// The mod's pack with its group word (the flags section's first word, which the loader checks against the race's group) set to `group`.
+std::vector<std::uint8_t> modCoursePackFor(const ModCourse& course, std::uint32_t group);
+
+}  // namespace kamata::assets
