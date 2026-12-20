@@ -109,6 +109,8 @@ namespace {
 std::filesystem::path g_modsFolder;
 std::map<std::pair<std::int32_t, std::int32_t>, std::string> g_courseOf;   // options.txt `course_<group>_<sub> = <folder>`
 bool g_testCourse = false;
+bool g_rr2GrandPrix = false;   // options.txt `rr2_grand_prix = on`
+std::string g_forced;          // the course a race start named (the RR2 Grand Prix's round), over the mapping
 
 std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, const std::string& folder) {
   ModCourse course;
@@ -223,6 +225,7 @@ void configureModCourses(const std::filesystem::path& modsFolder) {
       if (line.empty() || line[0] == ';' || line[0] == '#' || eq == std::string::npos) continue;
       const std::string key = trimmed(line.substr(0, eq)), value = trimmed(line.substr(eq + 1));
       if (key == "test_course") folder = value;
+      if (key == "rr2_grand_prix") g_rr2GrandPrix = value == "on" || value == "1" || value == "true";
       int group = 0, sub = 0;
       if (std::sscanf(key.c_str(), "course_%d_%d", &group, &sub) == 2 && !value.empty() && value != "off") g_courseOf[{group, sub}] = value;
     }
@@ -232,8 +235,13 @@ void configureModCourses(const std::filesystem::path& modsFolder) {
   g_testCourse = g_course.has_value();
 }
 
-void selectModCourseFor(std::int32_t group, std::int32_t sub) {
+void selectModCourseFor(std::int32_t group, std::int32_t sub, bool demo) {
   if (g_testCourse) return;   // test_course: every race takes it
+  if (demo) { g_course.reset(); return; }   // the attract demo's recorded driving is the RR5 course's
+  if (!g_forced.empty()) {
+    if (!g_course || g_course->folder != g_forced) g_course = loadModCourse(g_modsFolder, g_forced);
+    return;
+  }
   const auto at = g_courseOf.find({group, sub});
   if (at == g_courseOf.end()) { g_course.reset(); return; }
   if (g_course && g_course->folder == at->second) return;
@@ -257,6 +265,20 @@ std::int32_t modKindType(const ModCourse& course, std::int32_t part, std::int32_
   const auto kinds = modMoverKinds(course);
   const auto at = std::find(kinds.begin(), kinds.end(), std::pair<std::int32_t, std::int32_t>{part, second});
   return at == kinds.end() ? -1 : static_cast<std::int32_t>(at - kinds.begin());
+}
+
+void forceModCourse(const std::string& folder) { g_forced = folder; }
+
+// RR2 project: the RR2 Grand Prix (options.txt `rr2_grand_prix = on`). Its courses in the RR4 order, each with the RR5 time of day nearest the RR2 course's own light (0 day, 1 evening, 2 night):
+// Helter Skelter and Wonder Hill by day (Wonder Hill's overcast has no RR5 time of its own), Phantomile, Out of Blue, Heaven and Hell and Shooting Hoops in the evening, Brightest Nite and Edge
+// of the Earth at night (the owner's list). The rounds take them in turn; the oval's class (2) keeps its RR5 rounds (a checkpoint race).
+std::optional<ModGrandPrixRound> rr2GrandPrixRound(std::uint32_t classId, std::uint32_t round) {
+  if (!g_rr2GrandPrix || g_testCourse || classId == 2) return std::nullopt;
+  static const std::pair<const char*, std::int32_t> kCourses[] = {{"helterskelter", 0}, {"wonderhill", 0}, {"phantomile", 1}, {"outofblue", 1},
+                                                                  {"heavenandhell", 1}, {"shootinghoops", 1}, {"brightestnite", 2}, {"edgeoftheearth", 2}};
+  const auto& [folder, sub] = kCourses[(classId * 4 + round) % 8];
+  if (!std::filesystem::exists(g_modsFolder / "courses" / folder / "course.pack")) return std::nullopt;
+  return ModGrandPrixRound{folder, sub};
 }
 
 const ModCourse* activeModCourse() { return g_course ? &*g_course : nullptr; }

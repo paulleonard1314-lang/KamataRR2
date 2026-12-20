@@ -1,3 +1,4 @@
+#include "assets/mod_course.h"
 #include "host/menu_race_start.h"
 
 #include "assets/mod_car.h"
@@ -48,8 +49,18 @@ std::uint32_t grandPrixFinalWord(std::uint32_t classId, std::uint32_t round) { r
 core::Outcome<RaceStart> grandPrixStart(const MenuRaceChoice& choice) {
   using Result = core::Outcome<RaceStart>;
   if (choice.classId > kLargestClass || choice.round > kLargestRound) return Result::failure("the menus chose a Grand Prix class " + std::to_string(choice.classId) + " round " + std::to_string(choice.round) + ": the game has classes 0 to 5 and rounds 0 to 3");
-  auto start = startAt("grand-prix", {.classWord = static_cast<std::int32_t>(choice.classId), .group = static_cast<std::int32_t>(choice.course), .sub = static_cast<std::int32_t>(choice.timeOfDay),
-                                      .reverse = choice.reverse != 0, .laps = static_cast<int>(choice.laps)});
+  ModePlace place{.classWord = static_cast<std::int32_t>(choice.classId), .group = static_cast<std::int32_t>(choice.course), .sub = static_cast<std::int32_t>(choice.timeOfDay),
+                  .reverse = choice.reverse != 0, .laps = static_cast<int>(choice.laps)};
+  // RR2 project: the RR2 Grand Prix's round raced on its RR2 course, forward, at the RR5 time of day nearest the course's own light; group 2 (the first round's) lends its light tables
+  if (const auto rr2 = assets::rr2GrandPrixRound(choice.classId, choice.round)) {
+    place.group = 2;
+    place.sub = rr2->sub;
+    place.reverse = false;
+    assets::forceModCourse(rr2->folder);
+  } else {
+    assets::forceModCourse({});
+  }
+  auto start = startAt("grand-prix", place);
   if (!start.ok()) return start;
   load::RaceSelection& s = start.value.selection;
   s.menuClass = static_cast<std::int32_t>(choice.classId);
@@ -67,6 +78,7 @@ core::Outcome<RaceStart> grandPrixStart(const MenuRaceChoice& choice) {
 // opponent's row (Duel `0x282A00`), fixed ones for the 99 Trial (`0x2836F8`) and Pac-Man (`0x2839E0`). The laps are the runner's (the Free Run writes none: its recording's 3; the 99 Trial's are its entry's 99).
 core::Outcome<RaceStart> otherModeStart(core::RaceMode mode, const MenuRaceChoice& choice) {
   using Result = core::Outcome<RaceStart>;
+  assets::forceModCourse({});
   const ModePlace chosen{.classWord = 0, .group = static_cast<std::int32_t>(choice.course), .sub = static_cast<std::int32_t>(choice.timeOfDay), .reverse = choice.reverse != 0, .laps = static_cast<int>(choice.laps)};
   switch (mode) {
     case core::RaceMode::Duel: {   // +0xC is the opponent (the payload's class word); 4 is Battle Royal
@@ -173,6 +185,7 @@ core::Outcome<RaceStart> raceStartOfVs(const ui::menu::kit::ext::vs::RaceChoice&
   if (!lapsInRange(choice.laps)) return Result::failure("the VS menu chose " + std::to_string(choice.laps) + " laps");
   const RaceModeEntry* entry = entryOf(choice.carRace ? "two-players-cars" : "two-players");
   if (entry == nullptr) return Result::failure("the host has no two-player race");
+  assets::forceModCourse({});
   RaceStart start = raceStartOfModeAt(*entry, {.classWord = static_cast<std::int32_t>(choice.opponents), .group = static_cast<std::int32_t>(choice.course),
                                                 .sub = static_cast<std::int32_t>(choice.timeOfDay), .reverse = choice.reverse != 0, .laps = static_cast<int>(choice.laps)});
   applyRecord(start, record);

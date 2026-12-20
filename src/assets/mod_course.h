@@ -9,6 +9,7 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -78,7 +79,15 @@ inline constexpr std::uint16_t kModCourseTextureBase = 0xE000;
 // Reads mods/options.txt `test_course` under `modsFolder` and that course's files (a course that does not read is reported and left out).
 void configureModCourses(const std::filesystem::path& modsFolder);
 // Before a race: the mod course options.txt names for the race's course (`course_<group>_<sub> = <folder>`), loaded and made the active one (none: no mod course); test_course overrides.
-void selectModCourseFor(std::int32_t group, std::int32_t sub);
+void selectModCourseFor(std::int32_t group, std::int32_t sub, bool demo = false);
+// The course a race start names (the RR2 Grand Prix's round), over options.txt's mapping; an empty name clears it.
+void forceModCourse(const std::string& folder);
+struct ModGrandPrixRound {
+  std::string folder;
+  std::int32_t sub = 0;   // the RR5 time of day the round is raced at (its light, its sky)
+};
+// The RR2 Grand Prix's course of a class's round (options.txt `rr2_grand_prix = on`); none when it is off or the round keeps its RR5 course.
+std::optional<ModGrandPrixRound> rr2GrandPrixRound(std::uint32_t classId, std::uint32_t round);
 // The mod course the race takes, or null.
 const ModCourse* activeModCourse();
 // The mod's pack with its group word (the flags section's first word, which the loader checks against the race's group) set to `group`.

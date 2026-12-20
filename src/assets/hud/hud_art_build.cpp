@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <algorithm>
 #include <cmath>
 #include <set>
@@ -231,7 +232,7 @@ core::Status cutSprites(const std::vector<HudSprite>& table, const HudRelease& r
 // RR2 project: a mod course's own map in the course map's sprites (the sheets read from the map's memory): its road's line, white over a dark shadow, fitted into each sprite's
 // rectangle (a margin of 4 pixels), and the markers' row made to match (`HudMapMarkerRow`: the car's simulation x and z, the nodes' units, over the scale, from the row's
 // origin). The style is a choice (white 3 pixels wide, the shadow 2 pixels down and right).
-static void drawModCourseMap(const ModCourse& mod, const KnownSheets& known, HudArt& art) {
+static void drawModCourseMap(const ModCourse& mod, const KnownSheets& known, HudArt& art, const CoursePack* original) {
   const auto pack = parseCoursePack(modCoursePackFor(mod, 0), 0);
   if (!pack.ok() || pack.value.nodes.size() < 3) return;
   std::vector<std::pair<float, float>> road;
@@ -254,6 +255,27 @@ static void drawModCourseMap(const ModCourse& mod, const KnownSheets& known, Hud
     const float mx = margin + (w - (x1 - x0) / scale) / 2, my = margin + (h - (z1 - z0) / scale) / 2;
     const auto px = [&](float x) { return (x - x0) / scale + mx; };
     const auto py = [&](float z) { return (z1 - z) / scale + my; };
+    // Where the sprite's pixels land on the screen (in the marker row's pixels): the original map's road, placed by the original row from the RR5 course's nodes, against where its picture
+    // has pixels (the top-left corners matched: the picture's shadow falls down and right) [inferido: the screen place of a map sprite is its call's, which the art does not hold]
+    std::int32_t offX = sprite.x, offY = sprite.y;
+    if (original != nullptr && !original->nodes.empty()) {
+      std::int32_t ox0 = sprite.width, oy0 = sprite.height;
+      for (std::int32_t y = 0; y < sprite.height; ++y)
+        for (std::int32_t x = 0; x < sprite.width; ++x) {
+          const std::size_t at = (static_cast<std::size_t>(sprite.v + y) * sheet.width + static_cast<std::size_t>(sprite.u + x)) * 4;
+          if (at + 3 < sheet.rgba.size() && sheet.rgba[at + 3] > 0) { ox0 = std::min(ox0, x); oy0 = std::min(oy0, y); }
+        }
+      float sx0 = 1e30f, sy0 = 1e30f;
+      for (const auto& node : original->nodes) {
+        sx0 = std::min(sx0, static_cast<float>(art.mapMarkers.dx) + node.point[0] / art.mapMarkers.scale);
+        sy0 = std::min(sy0, static_cast<float>(art.mapMarkers.dy) - node.point[2] / art.mapMarkers.scale);
+      }
+      if (ox0 < sprite.width) {
+        offX = static_cast<std::int32_t>(std::lround(sx0)) - ox0 - 1;   // (the road's centre runs a pixel or so inside the picture's edge)
+        offY = static_cast<std::int32_t>(std::lround(sy0)) - oy0 - 1;
+        std::printf("mods: course map sprite at (%d, %d) on the screen (the art's %d, %d)\n", offX, offY, sprite.x, sprite.y);
+      }
+    }
     // clear the sprite's rectangle, then stamp the shadow and the line
     for (std::int32_t y = 0; y < sprite.height; ++y)
       for (std::int32_t x = 0; x < sprite.width; ++x) {
@@ -288,8 +310,8 @@ static void drawModCourseMap(const ModCourse& mod, const KnownSheets& known, Hud
     }
     if (!rowSet) {
       art.mapMarkers.scale = scale;
-      art.mapMarkers.dx = sprite.x + static_cast<std::int32_t>(mx - x0 / scale);
-      art.mapMarkers.dy = sprite.y + static_cast<std::int32_t>(my + z1 / scale);
+      art.mapMarkers.dx = offX + static_cast<std::int32_t>(mx - x0 / scale);
+      art.mapMarkers.dy = offY + static_cast<std::int32_t>(my + z1 / scale);
       rowSet = true;
     }
   }
@@ -353,7 +375,13 @@ core::Outcome<HudArt> buildHudArt(GameFiles& game, const ExecutableImage& image,
   if (const core::Status sign = readHudSign(image, release, art, rankEntry); !sign.ok()) return Result::failure(sign.error);
   if (const core::Status panel = readHudSignPanelArt(memories, image, release, art, known); !panel.ok()) return Result::failure(panel.error);
   if (const core::Status cut = cutSprites(table.value, release, memories, art, known); !cut.ok()) return Result::failure(cut.error);
-  if (const ModCourse* mod = activeModCourse()) drawModCourseMap(*mod, known, art);
+  if (const ModCourse* mod = activeModCourse()) {
+    std::optional<CoursePack> original;
+    if (const auto file = game.archive().readUnpacked(game.release().entries.coursePackFirst + mapIndex); file.ok()) {
+      if (auto parsed = parseCoursePack(file.value, mapIndex); parsed.ok()) original = std::move(parsed.value);
+    }
+    drawModCourseMap(*mod, known, art, original ? &*original : nullptr);
+  }
   return Result::success(std::move(art));
 }
 

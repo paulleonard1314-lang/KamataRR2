@@ -1,6 +1,7 @@
 #include "assets/render_assets.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <optional>
 #include <cmath>
 #include <set>
@@ -175,6 +176,8 @@ core::Status applyModCourseScene(const ModCourse& mod, RenderAssets& assets) {
   };
   geometry::CourseGeometry made;
   made.sky = std::move(assets.course.geometry.sky);
+  const bool sheenLoaded = assets.courseTextures.find(assets.course.redrawTexture) != nullptr;
+  std::size_t glassBatches = 0;
   for (const ModCourseBlock& block : mod.blocks) {
     geometry::CourseBlock cb;
     for (unsigned p = 0; p < 2; ++p) {
@@ -199,7 +202,8 @@ core::Status applyModCourseScene(const ModCourse& mod, RenderAssets& assets) {
         // RR2 project: glass (KCS flag 16: the RR2 windows' picture, tracks/glass.py) gets the RR5 windows' moving sheen: a redraw of the range with the course's reflection
         // picture (program 0xA0), its point the range's middle, its coordinates the corners' positions on a plane (choice: 100 units across the picture in u, along x + z;
         // 50 in v, along y; the eye's units, 16 to the metre)
-        if ((range.flags & 16u) != 0 && p == 0 && range.count > 0 && assets.courseTextures.find(assets.course.redrawTexture)) {   // (only when the base course's reflection picture is loaded)
+        if ((range.flags & 16u) != 0 && range.count > 0 && sheenLoaded) {   // (either pass: RR2's windows are often its blended overlays)
+          ++glassBatches;   // (only when the base course's reflection picture is loaded)
           geometry::RedrawBatch redraw;
           redraw.redraws = static_cast<std::int32_t>(pass.order.size() - 1);
           double mid[3] = {0, 0, 0};
@@ -242,6 +246,7 @@ core::Status applyModCourseScene(const ModCourse& mod, RenderAssets& assets) {
   }
   assets.course.geometry = std::move(made);
   assets.course.props = {};
+  std::printf("mods: course %s: %zu glass batches with the windows' sheen%s\n", mod.folder.c_str(), glassBatches, sheenLoaded ? "" : " (the base course's sheen picture is not loaded: none)");
   return core::done();
 }
 
