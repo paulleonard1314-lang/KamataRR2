@@ -2,7 +2,9 @@
 // menus shows one line of text that describes the selected item: the text comes from the game's text bank (a text id the screen stores in the word `0x1E3083C`), is expanded into a buffer of glyph codes (the record's
 // name, numbers and other texts are substituted), and typed out a glyph per 16 counts. Each glyph typed is one call of the 16 by 16 glyph primitive.
 #include <algorithm>
+#include <optional>
 
+#include "assets/mod_car.h"
 #include "career/codec.h"
 #include "ui/menu/kit/menu_kit.h"
 
@@ -155,6 +157,55 @@ void expand(const MenuKit& kit, const TextBank& bank, InfoLine& s, const career:
   }
 }
 
+// RR2 project: a mod car's description (assets::modCarText), as the codes of the game's texts: each character its glyph (the executable's character table, as the record's name is
+// expanded), the words wrapped by the glyphs' advances within the line's width, two lines a page (the page end code between pages). The other ids are the game's bank's.
+class ModTextBank final : public TextBank {
+ public:
+  ModTextBank(const MenuKit& kit, const TextBank& base, std::uint32_t id, const std::string& text) : base_(base), id_(id) {
+    constexpr std::uint32_t kWidth = kRightMargin - kPenX - 0x10;
+    const auto codeOf = [&](char c) { return asHalf(kit.exeHalf(kCharGlyphTable + static_cast<std::uint32_t>((static_cast<unsigned char>(c) - 0x20) * 4)) + kGlyphBase); };
+    const auto advance = [&](std::uint16_t code) { return code < kWideGlyph ? static_cast<std::uint32_t>(kit.exeHalf(kAdvanceTable + (code - kGlyphBase) * 2u)) : 0x10u; };
+    std::uint32_t x = 0, line = 0;
+    std::size_t at = 0;
+    while (at < text.size()) {
+      while (at < text.size() && text[at] == ' ') ++at;
+      std::size_t end = at;
+      while (end < text.size() && text[end] != ' ') ++end;
+      if (end == at) break;
+      std::vector<std::uint16_t> word;
+      std::uint32_t width = 0;
+      for (std::size_t k = at; k < end; ++k) {
+        const char c = text[k] >= 0x20 && text[k] < 0x7F ? text[k] : '?';
+        word.push_back(codeOf(c));
+        width += advance(word.back());
+      }
+      const std::uint32_t space = x == 0 ? 0 : advance(codeOf(' '));
+      if (x != 0 && x + space + width > kWidth) {
+        ++line;
+        codes_.push_back(line % 2 == 0 ? kEndOfPage : kNewLine);
+        x = 0;
+      } else if (x != 0) {
+        codes_.push_back(codeOf(' '));
+        x += space;
+      }
+      codes_.insert(codes_.end(), word.begin(), word.end());
+      x += width;
+      at = end;
+    }
+    codes_.push_back(0);
+  }
+  std::uint32_t count() const override { return std::max(base_.count(), id_ + 1); }
+  std::uint16_t half(std::uint32_t id, std::uint32_t index) const override {
+    if (id != id_) return base_.half(id, index);
+    return index < codes_.size() ? codes_[index] : 0;
+  }
+
+ private:
+  const TextBank& base_;
+  std::uint32_t id_;
+  std::vector<std::uint16_t> codes_;
+};
+
 }  // namespace
 
 void MenuKit::layoutBlock(Site site, std::uint32_t pointer) {
@@ -188,6 +239,11 @@ void MenuKit::infoLine(Site site, std::uint32_t textId) {
   const TextBank* bank = context_.tables.textBank;
   InfoLine& s = state_.kit.info;
   std::uint16_t id = asHalf(textId);
+  std::optional<ModTextBank> modBank;
+  if (const std::string* text = assets::modCarText(id); text != nullptr && bank != nullptr) {
+    modBank.emplace(*this, *bank, id, *text);
+    bank = &*modBank;
+  }
 
   if (s.lineOffset != s.mirror || s.lastId != id) {   // a new text (or page): start again
     if (s.lastId != id) {

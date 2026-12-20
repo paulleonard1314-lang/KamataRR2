@@ -107,7 +107,7 @@ std::string trimmed(std::string text) {
   return text.substr(from);
 }
 
-// car.txt: `name = FIERA`, `team = SHOOTAWAY`, `base_row = 0` (lines starting with ';' or '#' are comments).
+// car.txt: `name = FIERA`, `team = SHOOTAWAY`, `base_row = 0`, `maker = 0` (the nameplate), `description = ...` (lines starting with ';' or '#' are comments).
 void readMenuFacts(const std::filesystem::path& file, ModCarPack& pack) {
   pack.displayName = pack.name;
   std::ifstream in(file);
@@ -121,6 +121,8 @@ void readMenuFacts(const std::filesystem::path& file, ModCarPack& pack) {
     if (key == "name") pack.displayName = value;
     else if (key == "team") pack.team = value;
     else if (key == "base_row") pack.baseRow = std::atoi(value.c_str());
+    else if (key == "maker") pack.maker = std::atoi(value.c_str());
+    else if (key == "description") pack.description = value;
   }
 }
 
@@ -161,7 +163,7 @@ void configureModCars(const std::filesystem::path& modsFolder) {
     if (!name.empty()) g_test = loadPack(modsFolder, name);
   }
   for (std::size_t k = 0; k < g_cars.size(); ++k)
-    std::printf("mods: car %zu is %s (%s, %s), base model %d, base row %d\n", k, g_cars[k].name.c_str(), g_cars[k].displayName.c_str(), g_cars[k].team.c_str(), g_cars[k].baseModel, g_cars[k].baseRow);
+    std::printf("mods: car %zu is %s (%s, %s), base model %d, base row %d, maker %d, description %zu chars\n", k, g_cars[k].name.c_str(), g_cars[k].displayName.c_str(), g_cars[k].team.c_str(), g_cars[k].baseModel, g_cars[k].baseRow, g_cars[k].maker, g_cars[k].description.size());
   if (g_test >= 0) std::printf("mods: the first player's car is drawn as the mod car %s (test_car.txt)\n", g_cars[static_cast<std::size_t>(g_test)].name.c_str());
 }
 
@@ -172,6 +174,12 @@ const ModCarPack* modCar(std::int32_t k) { return k >= 0 && static_cast<std::siz
 std::int32_t testModCarIndex() { return g_test; }
 const ModCarPack* testModCar() { return modCar(g_test); }
 const ModCarPack* modCarOfModel(std::int32_t model) { return isModCarModel(model) ? modCar(model - kFirstModCarModel) : nullptr; }
+
+const std::string* modCarText(std::uint32_t id) {
+  if (id < kModCarTextFirst) return nullptr;
+  const ModCarPack* pack = modCar(static_cast<std::int32_t>(id - kModCarTextFirst));
+  return pack != nullptr && !pack->description.empty() ? &pack->description : nullptr;
+}
 
 std::int32_t baseModelOf(std::int32_t model) {
   if (!isModCarModel(model)) return model;

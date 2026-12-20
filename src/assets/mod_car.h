@@ -44,6 +44,10 @@ struct ModCarPack {
   // engine and sounds from (its physics: milestone M2).
   std::string displayName, team;
   std::int32_t baseRow = 0;
+  // `maker = N`: the maker's nameplate the car select shows (the index the game's model record holds at +0xB; -1, the default, the base model's).
+  std::int32_t maker = -1;
+  // `description = ...`: the information line's text for the car (plain ASCII, word-wrapped into pages of two lines); empty: the base model's.
+  std::string description;
   std::int32_t baseModel = 0;   // the game's model whose level tables and part layout the pack follows
   // The car's own measures for the sim, in metres in the body's frame (as the body file's record, sim/car_model_record.h): the wheels' anchors (0 and 1 the front pair,
   // -x first) and the body's sides and reaches. They replace the menu car's for the car the pack draws, so the wheels turn where the pack's arches are.
@@ -52,6 +56,11 @@ struct ModCarPack {
   std::vector<ModCarPicture> pictures;
   std::vector<ModCarPart> parts;
 };
+
+// The information line's text ids of the mod cars' descriptions: this plus the car's index (ui/menu/kit/info_line.cpp expands them from `modCarText`).
+inline constexpr std::uint32_t kModCarTextFirst = 0x7000;
+// The description of the text id `id` (kModCarTextFirst + k), or null: not a mod car's, or the car has none.
+const std::string* modCarText(std::uint32_t id);
 
 core::Outcome<ModCarPack> readModCarPack(const std::filesystem::path& file);
 

@@ -204,6 +204,18 @@ void listStep(MenuKit& kit, CarState& s, const CarLists& lists) {
   const int place = asInt(s.listSel);
   if (counter > 0x10D) {
     kit.word(word::kTextId) = tableModelOf(modelOf(kit, lists.a[place])) + 1;
+    // RR2 project: a mod car with a description shows it (assets::kModCarTextFirst + its index), a page every seven seconds, round again after the last.
+    static int modTextTicks = 0;
+    static int modTextPlace = -1;
+    if (assets::isModCarRow(lists.a[place]) && assets::modCarText(assets::kModCarTextFirst + asWord(lists.a[place] - assets::kFirstModCarRow)) != nullptr) {
+      kit.word(word::kTextId) = assets::kModCarTextFirst + asWord(lists.a[place] - assets::kFirstModCarRow);
+      if (modTextPlace != place) modTextTicks = 0;
+      if (++modTextTicks >= 420) {
+        modTextTicks = 0;
+        if (!kit.infoNextPage()) kit.state().kit.info.lineOffset = 0;
+      }
+    }
+    modTextPlace = place;
     kit.listNav(kListNav, lists.countA, 3, 0, 3);
     const bool confirmed = kit.listConfirm(kListConfirm, 0) != 0;
     const std::uint32_t colourSel = s.colourSel;
@@ -247,7 +259,10 @@ void listStep(MenuKit& kit, CarState& s, const CarLists& lists) {
   // The drawing takes the car the step saw before the cursor moved (`0x333F34`): its nameplate byte, model and class row.
   const int shown = lists.a[place];
   const std::uint32_t model = modelOf(kit, shown);
-  select_car::drawCarScreen(kit, s, lists.a, asInt(kit.exeByte(0x304B9B + tableModelOf(model) * 0x18)), asInt(model), asInt(carHalf(kit, shown, 1)), lists.countA, 1);
+  // RR2 project: a mod car's maker (its pack's nameplate, `maker =`) in place of its base model's.
+  const assets::ModCarPack* shownMod = assets::isModCarRow(shown) ? assets::modCar(shown - assets::kFirstModCarRow) : nullptr;
+  const int plate = shownMod != nullptr && shownMod->maker >= 0 ? shownMod->maker : asInt(kit.exeByte(0x304B9B + tableModelOf(model) * 0x18));
+  select_car::drawCarScreen(kit, s, lists.a, plate, asInt(model), asInt(carHalf(kit, shown, 1)), lists.countA, 1);
 }
 
 // The models of the list that share the chosen car's place: how many colours it comes in (`variants`) and where the car stands in the second list (`at`), as cases 8, 9 and 10 count them.
