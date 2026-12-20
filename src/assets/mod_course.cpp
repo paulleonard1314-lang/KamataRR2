@@ -1,5 +1,6 @@
 #include "assets/mod_course.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -184,6 +185,14 @@ void configureModCourses(const std::filesystem::path& modsFolder) {
         ModMovingObject o;
         in >> o.motion >> o.part >> o.second >> o.spinAxis >> o.pivot[0] >> o.pivot[1] >> o.pivot[2];
         if (in && o.part >= 0 && static_cast<std::size_t>(o.part) < course.propParts.size()) course.movers.push_back(o);
+      } else if (word == "screen") {
+        ModMovingObject o;
+        o.motion = -1;
+        in >> o.interval;
+        std::int32_t part = 0;
+        while (in >> part) if (part >= 0 && static_cast<std::size_t>(part) < course.propParts.size()) o.cycle.push_back(part);
+        if (!o.cycle.empty() && o.interval > 0) { o.part = o.cycle[0]; course.movers.push_back(o); }
+        current = nullptr;
       } else if (current != nullptr) {
         std::istringstream all{line};
         std::array<float, 12> f{};
@@ -195,6 +204,25 @@ void configureModCourses(const std::filesystem::path& modsFolder) {
   }
   std::printf("mods: course %s (%zu pictures, %zu blocks, %zu flyover shots), raced in place of every course\n", folder.c_str(), course.pictures.size(), course.blocks.size(), course.intro.size());
   g_course = std::move(course);
+}
+
+std::vector<std::pair<std::int32_t, std::int32_t>> modMoverKinds(const ModCourse& course) {
+  std::vector<std::pair<std::int32_t, std::int32_t>> kinds;
+  const auto add = [&](std::int32_t part, std::int32_t second) {
+    const std::pair<std::int32_t, std::int32_t> kind{part, second};
+    if (kinds.size() < 0x14 && std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) kinds.push_back(kind);
+  };
+  for (const ModMovingObject& o : course.movers) {
+    if (o.cycle.empty()) add(o.part, (o.second >= 0 && static_cast<std::size_t>(o.second) < course.propParts.size()) ? o.second : -1);
+    else for (const std::int32_t p : o.cycle) add(p, -1);
+  }
+  return kinds;
+}
+
+std::int32_t modKindType(const ModCourse& course, std::int32_t part, std::int32_t second) {
+  const auto kinds = modMoverKinds(course);
+  const auto at = std::find(kinds.begin(), kinds.end(), std::pair<std::int32_t, std::int32_t>{part, second});
+  return at == kinds.end() ? -1 : static_cast<std::int32_t>(at - kinds.begin());
 }
 
 const ModCourse* activeModCourse() { return g_course ? &*g_course : nullptr; }

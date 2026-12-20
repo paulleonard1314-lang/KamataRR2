@@ -55,6 +55,8 @@ struct ModMovingObject {
   std::int32_t second = -1;
   std::int32_t spinAxis = -1;
   float pivot[3] = {};
+  std::vector<std::int32_t> cycle;   // a still object (motion -1) showing these parts one at a time, `interval` ticks each (the big screens)
+  std::int32_t interval = 0;
 };
 
 struct ModCourse {
@@ -79,7 +81,10 @@ void configureModCourses(const std::filesystem::path& modsFolder);
 const ModCourse* activeModCourse();
 // The mod's pack with its group word (the flags section's first word, which the loader checks against the race's group) set to `group`.
 std::vector<std::uint8_t> modCoursePackFor(const ModCourse& course, std::uint32_t group);
-// The scenery type the course's moving object `object` (`ModCourse::movers`) is drawn as (assets/render_assets.cpp `applyModMovers`), or -1.
-std::int32_t modMoverType(const ModCourse& course, std::size_t object);
+// The kinds of moving object, in the order they are the scenery types 0 and up (assets/render_assets.cpp `applyModMovers`): each a part and a second part (-1: none); a still object's
+// pictures are a kind each. At most 0x14 (the game's types).
+std::vector<std::pair<std::int32_t, std::int32_t>> modMoverKinds(const ModCourse& course);
+// The scenery type of a kind, or -1.
+std::int32_t modKindType(const ModCourse& course, std::int32_t part, std::int32_t second);
 
 }  // namespace kamata::assets

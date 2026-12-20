@@ -298,16 +298,12 @@ core::Status applyModMovers(const ModCourse& mod, RenderAssets& assets) {
     }
     return part;
   };
-  std::vector<std::pair<std::int32_t, std::int32_t>> kinds;
-  for (const ModMovingObject& o : mod.movers) {
-    const std::pair<std::int32_t, std::int32_t> kind{o.part, o.second};
-    if (std::find(kinds.begin(), kinds.end(), kind) != kinds.end()) continue;
-    if (kinds.size() >= 0x14) break;
-    kinds.push_back(kind);
+  const auto kinds = modMoverKinds(mod);
+  for (std::size_t k = 0; k < kinds.size(); ++k) {
     RenderSceneryType type;
-    type.type = static_cast<std::uint32_t>(kinds.size() - 1);
+    type.type = static_cast<std::uint32_t>(k);
     type.firstPart = static_cast<std::uint32_t>(assets.scenery.parts.size());
-    for (const std::int32_t p : {o.part, o.second}) {
+    for (const std::int32_t p : {kinds[k].first, kinds[k].second}) {
       if (p < 0 || static_cast<std::size_t>(p) >= mod.propParts.size()) continue;
       assets.scenery.parts.push_back(partOf(mod.propParts[static_cast<std::size_t>(p)], type.textures));
       ++type.parts;
@@ -316,18 +312,6 @@ core::Status applyModMovers(const ModCourse& mod, RenderAssets& assets) {
   }
   addMaterials(assets.materials, assets.scenery.parts);
   return core::done();
-}
-
-// The scenery type a mod course's moving object is drawn as (its pair of parts' place in `applyModMovers`), or -1.
-std::int32_t modMoverType(const ModCourse& mod, std::size_t object) {
-  std::vector<std::pair<std::int32_t, std::int32_t>> kinds;
-  for (std::size_t i = 0; i < mod.movers.size(); ++i) {
-    const std::pair<std::int32_t, std::int32_t> kind{mod.movers[i].part, mod.movers[i].second};
-    auto at = std::find(kinds.begin(), kinds.end(), kind);
-    if (at == kinds.end()) { if (kinds.size() >= 0x14) return -1; kinds.push_back(kind); at = kinds.end() - 1; }
-    if (i == object) return static_cast<std::int32_t>(at - kinds.begin());
-  }
-  return -1;
 }
 
 void addCourseMaterials(RenderAssets& assets) {

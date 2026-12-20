@@ -482,13 +482,29 @@ ViewAdapter::ViewAdapter(const ViewAdapterSetup& setup)
 // its light and its generation: the slot's counter, which goes up whenever the slot holds a new object or an object whose animation did not step on from the last tick (it started over, or the pool was cleared), so that the
 // interpolation never blends two objects or a loop's last pose with its first.
 // RR2 project: a mod course's moving objects (assets/mod_course.h) at `ticks`: each on its path (the frames a `ticksPerFrame` apart, blended, looping; a new loop is a cut), its second part spun
-// about its axis through its pivot two turns a second [choice], drawn as the scenery type `assets::modMoverType` names. Their poses are rows (row 3 the place), as a car's.
+// about its axis through its pivot two turns a second [choice], drawn as the scenery type of its kind (`assets::modKindType`). Their poses are rows (row 3 the place), as a car's.
 static void appendModMovers(std::uint32_t ticks, view::SceneryFacts& out) {
   const assets::ModCourse* mod = assets::activeModCourse();
   if (mod == nullptr) return;
   for (std::size_t i = 0; i < mod->movers.size() && out.count < view::kMaxSceneryObjects; ++i) {
     const assets::ModMovingObject& o = mod->movers[i];
-    const std::int32_t type = assets::modMoverType(*mod, i);
+    if (!o.cycle.empty()) {   // a still object showing its pictures in turn (the big screens): the identity pose
+      const std::size_t shown = (ticks / static_cast<std::uint32_t>(o.interval)) % o.cycle.size();
+      const std::int32_t type = assets::modKindType(*mod, o.cycle[shown], -1);
+      if (type < 0) continue;
+      view::SceneryObjectFacts& facts = out.objects[out.count++];
+      facts = {};
+      facts.slot = static_cast<std::uint8_t>(i);
+      facts.type = static_cast<std::uint8_t>(type);
+      facts.generation = static_cast<view::CutGeneration>(ticks / static_cast<std::uint32_t>(o.interval)) + 1;   // a new picture is a new object (its part count never changes between them)
+      facts.partCount = 1;
+      core::Mat4 identity{};
+      identity.row[0] = {1, 0, 0, 0}; identity.row[1] = {0, 1, 0, 0}; identity.row[2] = {0, 0, 1, 0}; identity.row[3] = {0, 0, 0, 1};
+      facts.parts[0] = identity;
+      continue;
+    }
+    const bool hasSecond = o.second >= 0 && static_cast<std::size_t>(o.second) < mod->propParts.size();
+    const std::int32_t type = assets::modKindType(*mod, o.part, hasSecond ? o.second : -1);
     if (type < 0) continue;
     const assets::ModMotion* motion = nullptr;
     for (const assets::ModMotion& m : mod->motions) if (m.id == o.motion) motion = &m;
@@ -510,7 +526,7 @@ static void appendModMovers(std::uint32_t ticks, view::SceneryFacts& out) {
     facts.slot = static_cast<std::uint8_t>(i);
     facts.type = static_cast<std::uint8_t>(type);
     facts.generation = loop + 1;
-    const bool second = o.second >= 0 && static_cast<std::size_t>(o.second) < mod->propParts.size();
+    const bool second = hasSecond;
     facts.partCount = second ? 2 : 1;
     facts.parts[0] = pose;
     if (second) {
