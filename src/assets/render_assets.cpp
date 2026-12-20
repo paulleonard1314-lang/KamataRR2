@@ -1,6 +1,7 @@
 #include "assets/render_assets.h"
 
 #include <algorithm>
+#include <optional>
 #include <cmath>
 #include <set>
 #include <string>
@@ -291,7 +292,8 @@ geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarMod
   // The cabin and black details (kind 6) and the tyre's rubber (kind 7) are drawn as RR5 draws its trim and tyres: block type 4, lit, no reflection, opaque.
   std::uint8_t trimType = 4, rubberType = 4;
   geometry::Material trimMaterial = templateMaterial(base.body, 0, 4, trimType);
-  trimMaterial.blend = glassMaterial.blend;
+  trimMaterial.blend = bodyMaterial.blend;   // source over (its texels are opaque): the glass pass's call of the underbody draws the cabin's texels at alpha 0, leaving the picture as it is
+  trimMaterial.primitive.blended = true;
   trimMaterial.alphaTest.enabled = false;
   const geometry::Material rubberMaterial = templateMaterial(base.wheels, 0, 4, rubberType);
   geometry::Material untextured = bodyMaterial;
@@ -324,7 +326,24 @@ geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarMod
 
 // A mod car's levels: every state its parts draw with holds every key its parts name, read from the pack's pictures.
 core::Status makeModCarLevels(const ModCarPack& pack, const std::array<std::uint8_t, 3>& paint, const geometry::CarModel& model, std::int32_t modelNumber, const RenderAssets& assets, CarPictures& pictures, RenderCar& out) {
+  // The window glass as the game's (car-draw-passes 9): in the underbody's slots with the cabin, which the draw calls twice: first before the bodies (the glass's texels are then at alpha 0: nothing of
+  // them is drawn) and last in the glass pass (the cabin's texels at alpha 0 there, the glass's its own): so the glass is drawn as the game's glass, over every body.
+  std::vector<bool> glassPicture(pack.pictures.size(), false), cabinPicture(pack.pictures.size(), false);
+  for (const ModCarPart& part : pack.parts) {
+    if (part.wheelSet || (part.index != 1 && part.index != 3)) continue;
+    for (const ModCarPart::Range& r : part.ranges) {
+      if (r.texture < 0 || static_cast<std::size_t>(r.texture) >= pack.pictures.size()) continue;
+      if (r.kind == 3) glassPicture[static_cast<std::size_t>(r.texture)] = true;
+      if (r.kind == 6) cabinPicture[static_cast<std::size_t>(r.texture)] = true;
+    }
+  }
   for (unsigned level = 0; level < geometry::kCarLodLevels; ++level) {
+    std::optional<unsigned> firstUnderbody, glassState;
+    for (const CarDrawnPart& drawn : carDrawnParts(assets.carLod, static_cast<unsigned>(modelNumber), level)) {
+      if (drawn.role != CarPartRole::Underbody) continue;
+      if (drawn.glassProper) glassState = drawn.chainsPlayed;
+      else if (!firstUnderbody) firstUnderbody = drawn.chainsPlayed;
+    }
     const auto keysOfState = keysByState(assets, model, static_cast<unsigned>(modelNumber), level);
     if (!keysOfState.ok()) return core::failed("mod car " + pack.name + ", level " + std::to_string(level) + ": " + keysOfState.error);
     for (const auto& [state, keys] : keysOfState.value) {
@@ -337,6 +356,8 @@ core::Status makeModCarLevels(const ModCarPack& pack, const std::array<std::uint
         texture.width = pack.pictures[picture].width;
         texture.height = pack.pictures[picture].height;
         texture.levels.push_back(pack.pictures[picture].rgba);
+        const bool hidden = (firstUnderbody && state == *firstUnderbody && glassPicture[picture]) || (glassState && state == *glassState && cabinPicture[picture]);
+        if (hidden) for (std::uint32_t& px : texture.levels[0]) px &= 0x00FFFFFFu;
         if (const std::vector<std::uint8_t>& mask = pack.pictures[picture].paintMask; mask.size() == texture.levels[0].size()) {
           for (std::size_t i = 0; i < mask.size(); ++i) {   // RR2's paint: the base palette plus the mask times the colour (rts.py's rgba)
             if (mask[i] == 0) continue;
