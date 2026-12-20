@@ -185,6 +185,10 @@ core::Status applyModCourseScene(const ModCourse& mod, RenderAssets& assets) {
         geometry::Material material = (range.flags & 1u) ? *blended : (range.flags & 2u) ? *cut : *opaque;
         if (range.picture < 0) material.primitive.textured = false;
         else material.texture = keyOf(material, range.picture);
+        // the block's own wrap (KCS flags 4: u held at the picture's edge, 8: v held; else repeat), from the RR2 model's TWRAP: the base course's template wrap
+        // left repeating pictures clamped, stretched into streaks [his screenshot]
+        material.wrap = geometry::Wrap{(range.flags & 4u) ? geometry::WrapMode::Clamp : geometry::WrapMode::Repeat,
+                                       (range.flags & 8u) ? geometry::WrapMode::Clamp : geometry::WrapMode::Repeat};
         pass.order.push_back({geometry::BatchKind::Strips, 0, static_cast<std::uint32_t>(pass.mesh.ranges.size())});
         pass.mesh.ranges.push_back({range.first, range.count, material});
         if (range.picture >= 0 && !assets.courseTextures.find(material.texture)) {

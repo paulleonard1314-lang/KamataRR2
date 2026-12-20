@@ -18,7 +18,7 @@ struct ModCourseRange {
   std::uint32_t first = 0;
   std::uint32_t count = 0;
   std::int32_t picture = -1;
-  std::uint32_t flags = 0;   // 1 blended, 2 cut out by alpha
+  std::uint32_t flags = 0;   // 1 blended, 2 cut out by alpha, 4 u clamped, 8 v clamped (else repeat)
 };
 
 struct ModCourseBlock {
