@@ -2,6 +2,8 @@
 // original's calls (jal address plus 8): the status report's are proved by W7, the garage's branches by W15d.
 #include "ui/menu/kit/ext/turntable.h"
 
+#include "assets/mod_car.h"
+
 #include "ui/menu/kit/ext/car_table.h"
 #include "ui/menu/kit/ext/resource_load.h"
 #include "ui/menu/kit/ext/runner_support.h"
@@ -47,7 +49,8 @@ void ensureMusic(MenuKit& kit, Site query, Site start, int track) {
 void scene(MenuKit& kit, Site site, Phase phase, std::uint32_t frame, std::uint32_t pose) {
   kit.sceneRequest(kSceneTurntable, site);
   const career::Record& record = kit.record();
-  kit.context().frame.scenes.back().words = {phase, frame, asWord(record.selected_car), selectedCarHalf(kit, car_table::kModelColumn), selectedCarHalf(kit, car_table::kEngineColumn), pose, asWord(record.colour_slot),
+  const std::uint32_t row = assets::newCarModRow() >= 0 ? asWord(assets::newCarModRow()) : asWord(record.selected_car);   // RR2 project: a mod car's win shows its row
+  kit.context().frame.scenes.back().words = {phase, frame, row, selectedCarHalf(kit, car_table::kModelColumn), selectedCarHalf(kit, car_table::kEngineColumn), pose, asWord(record.colour_slot),
                                              asWord(record.emblem_index)};
 }
 
@@ -57,7 +60,7 @@ void sceneSet(MenuKit& kit) {
   const std::uint32_t state = kit.word(word::kState);
   const std::uint32_t garageDemo = state >= kGarageCarLoad && state <= kGarageEngineBack ? 1u : 0u;
   runner::sceneWords(kit, view::kindOf(view::MenuSceneKind::TurntableSet), kSiteAddition,
-                     {asWord(kit.record().selected_car), selectedCarHalf(kit, car_table::kModelColumn), selectedCarHalf(kit, car_table::kEngineColumn), garageDemo});
+                     {assets::newCarModRow() >= 0 && garageDemo == 0 ? asWord(assets::newCarModRow()) : asWord(kit.record().selected_car), selectedCarHalf(kit, car_table::kModelColumn), selectedCarHalf(kit, car_table::kEngineColumn), garageDemo});
   runner::teamPaint(kit, kSiteAddition);
 }
 
@@ -188,6 +191,7 @@ void drive(MenuKit& kit, Steps& steps) {
       sub = 2;
     } else {
       kit.record().new_car_notice = 0;
+      assets::setNewCarModRow(-1);   // RR2 project: the mod car's turntable is done
       ++state;
       sub = 0;
       if (soundAt(kit, kOutQueryB, kSoundPlaying, {}) == 1) soundAt(kit, kOutStopB, kSoundStop, {});

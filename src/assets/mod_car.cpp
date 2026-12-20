@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "assets/mod_car.h"
 
 #include <cstdio>
@@ -129,6 +130,9 @@ std::string trimmed(std::string text) {
 
 std::vector<ModLogo> g_logos;
 std::vector<ModFamily> g_families;
+std::vector<std::int32_t> g_rowStates;   // by family * 3 + column
+std::filesystem::path g_progressFile;
+std::int32_t g_newCarRow = -1;
 std::int32_t g_chosenRow = -1;
 std::int32_t g_rivals = 1;
 std::int32_t g_logoSprite = -1;
@@ -157,6 +161,37 @@ std::int32_t makerOf(const std::filesystem::path& modsFolder, const std::string&
   return -1;
 }
 
+std::string rowKey(std::size_t family, std::int32_t column) {
+  const ModCarPack& standard = g_cars[static_cast<std::size_t>(g_families[family].packs[0])];
+  return standard.name + " " + std::to_string(column);
+}
+
+void saveProgress() {
+  if (g_progressFile.empty()) return;
+  std::ofstream out(g_progressFile);
+  out << "; RR2 mod: the families' progression (standard pack, column 0 Standard / 1 Extra / 2 Oval, state 0 locked / 1 available / 2 won)\n";
+  for (std::size_t f = 0; f < g_families.size(); ++f)
+    for (std::int32_t c = 0; c < 3; ++c) out << rowKey(f, c) << " " << g_rowStates[f * 3 + static_cast<std::size_t>(c)] << "\n";
+}
+
+void loadProgress(const std::filesystem::path& file) {
+  g_progressFile = file;
+  g_rowStates.assign(g_families.size() * 3, 0);
+  for (std::size_t f = 0; f < g_families.size(); ++f)
+    if (g_families[f].rr2Class <= 1) g_rowStates[f * 3] = 2;
+  std::ifstream in(file);
+  std::string line;
+  while (std::getline(in, line)) {
+    if (line.empty() || line[0] == ';') continue;
+    std::istringstream words(line);
+    std::string name;
+    std::int32_t column = 0, state = 0;
+    if (!(words >> name >> column >> state) || column < 0 || column > 2) continue;
+    for (std::size_t f = 0; f < g_families.size(); ++f)
+      if (g_cars[static_cast<std::size_t>(g_families[f].packs[0])].name == name) g_rowStates[f * 3 + static_cast<std::size_t>(column)] = std::clamp(state, 0, 2);
+  }
+}
+
 // car.txt: `name = FIERA`, `team = SHOOTAWAY`, `base_row = 0`, `maker = 0` (the nameplate), `description = ...` (lines starting with ';' or '#' are comments).
 void readMenuFacts(const std::filesystem::path& file, ModCarPack& pack) {
   pack.displayName = pack.name;
@@ -173,6 +208,10 @@ void readMenuFacts(const std::filesystem::path& file, ModCarPack& pack) {
     else if (key == "base_row") pack.baseRow = std::atoi(value.c_str());
     else if (key == "maker") pack.maker = makerOf(file.parent_path().parent_path().parent_path(), value);
     else if (key == "description") pack.description = value;
+    else if (key == "engine") pack.engineName = value;
+    else if (key == "engine_cc") pack.engineCc = std::atoi(value.c_str());
+    else if (key == "redline") pack.redline = static_cast<float>(std::atof(value.c_str()));
+    else if (key == "power") pack.power = static_cast<float>(std::atof(value.c_str()));
   }
 }
 
@@ -220,11 +259,15 @@ void configureModCars(const std::filesystem::path& modsFolder) {
       ModFamily family;
       std::vector<std::string> names;
       std::string word;
-      std::istringstream words(line.substr(0, line.find("after")));
+      std::istringstream words(line.substr(0, std::min(line.find("after"), line.find("class"))));
       while (words >> word) names.push_back(word);
       if (const std::size_t at = line.find("after"); at != std::string::npos) {
         const std::size_t eq = line.find('=', at);
         if (eq != std::string::npos) family.after = std::atoi(line.c_str() + eq + 1);
+      }
+      if (const std::size_t at = line.find("class"); at != std::string::npos) {
+        const std::size_t eq = line.find('=', at);
+        if (eq != std::string::npos) family.rr2Class = std::atoi(line.c_str() + eq + 1);
       }
       if (names.empty()) continue;
       for (std::size_t c = 0; c < 3; ++c) family.packs[c] = loadPack(modsFolder, names[std::min(c, names.size() - 1)]);
@@ -233,6 +276,7 @@ void configureModCars(const std::filesystem::path& modsFolder) {
       g_families.push_back(family);
     }
   }
+  loadProgress(modsFolder / "progress.txt");
   if (std::ifstream test{modsFolder / "test_car.txt"}) {
     std::string name;
     std::getline(test, name);
@@ -260,6 +304,40 @@ std::int32_t modBaseRowOfRow(std::int32_t row) {
   const ModCarPack* standard = modCar(g_families[static_cast<std::size_t>(modFamilyOfRow(row))].packs[0]);
   return standard != nullptr ? standard->baseRow + modColumnOfRow(row) : -1;
 }
+std::int32_t modRowState(std::int32_t row) {
+  if (!isModCarRow(row)) return 0;
+  const std::size_t i = static_cast<std::size_t>(row - kFirstModCarRow);
+  return i < g_rowStates.size() ? g_rowStates[i] : 0;
+}
+
+std::int32_t claimModWin(std::int32_t row) {
+  if (!isModCarRow(row)) return -1;
+  const std::size_t i = static_cast<std::size_t>(row - kFirstModCarRow);
+  const std::size_t f = i / 3;
+  const std::size_t c = i % 3;
+  const bool fresh = g_rowStates[i] < 2;
+  g_rowStates[i] = 2;
+  if (c < 2) g_rowStates[i + 1] = std::max(g_rowStates[i + 1], 1);
+  // the next RR2 class's family in the same place (the n-th family of this class opens the n-th of the next)
+  std::size_t place = 0;
+  for (std::size_t g = 0; g < f; ++g) place += g_families[g].rr2Class == g_families[f].rr2Class ? 1 : 0;
+  for (std::size_t g = 0, n = 0; g < g_families.size(); ++g) {
+    if (g_families[g].rr2Class != g_families[f].rr2Class + 1) continue;
+    if (n++ == place) g_rowStates[g * 3] = std::max(g_rowStates[g * 3], 1);
+  }
+  saveProgress();
+  return fresh ? row : -1;
+}
+
+void setNewCarModRow(std::int32_t row) { g_newCarRow = isModCarRow(row) ? row : -1; }
+std::int32_t newCarModRow() { return g_newCarRow; }
+
+std::string modMakerName(const ModCarPack& pack) {
+  static constexpr const char* kPlates[8] = {"KAMATA", "DANVER", "RIVELTA", "HIMMEL", "SOLDAT", "VECT", "JEGER", "NAMCO"};
+  if (pack.maker >= kModMakerFirst && static_cast<std::size_t>(pack.maker - kModMakerFirst) < g_logos.size()) return g_logos[static_cast<std::size_t>(pack.maker - kModMakerFirst)].name;
+  return pack.maker >= 0 && pack.maker < 8 ? kPlates[pack.maker] : std::string();
+}
+
 void setChosenModRow(std::int32_t row) { g_chosenRow = isModCarRow(row) ? row : -1; }
 std::int32_t chosenModRow() { return g_chosenRow; }
 std::int32_t chosenModCar() { return modPackOfRow(g_chosenRow); }

@@ -3,6 +3,8 @@
 // immediates in its own code.
 #include "ui/menu/kit/ext/turntable.h"
 
+#include "assets/mod_car.h"
+
 #include <algorithm>
 #include <vector>
 
@@ -72,6 +74,22 @@ void heading(MenuKit& kit, const HeadingSites& s, std::uint32_t function, std::u
   kit.colourRestore(s.restore, 0, 0xF0);
 }
 
+// RR2 project: the heading of a mod car's turntable: the maker's name and the car's (or its engine's) name, the pack's, drawn as `heading` draws the game's.
+void modHeading(MenuKit& kit, const HeadingSites& s, const std::string& small, const std::string& big, std::uint32_t scaleAddress) {
+  std::vector<std::uint8_t> name(big.begin(), big.end());
+  name.push_back(0);
+  kit.colourSave(s.save, 0, 0xF0);
+  const float level = kit.gauge(s.gauge, static_cast<int>(kit.word(word::kCounter)), 0x40, 0x7F);
+  kit.colourFade(s.fade, 0xF0, static_cast<int>(127.0f - level) & 0xFF);
+  const float cursor = lettersCursor(kit, name, scaleAddress);
+  const std::uint32_t label = runtimeText(kit.context().frame, small);
+  const std::uint32_t text = u1b::bufferText(kit.context().frame, kFormatText, {Arg::text(label)});
+  const int width = kit.textWidth(s.width, kNameFont, label);
+  textLine(kit, s.colour, s.text, kNameTextFont, static_cast<int>(cursor) - width - kNameBack, kNameY, text, kColourText);
+  letters3d(kit, s.letters, runtimeText(kit.context().frame, big), kLettersMode, cursor, kLettersY, kit.exeReal(scaleAddress));
+  kit.colourRestore(s.restore, 0, 0xF0);
+}
+
 // The rule under the heading and the class line, which both halves draw the same way.
 void ruleAndClass(MenuKit& kit, Site colourA, Site colourB, Site ruleSite, Site widthSite, Site colourSiteA, Site textSiteA, Site widthSiteB, Site colourSiteB, Site textSiteB, std::uint32_t function,
                   std::uint32_t classSlot, int classIndex, Site colourSiteSpecial, Site textSiteSpecial) {
@@ -114,8 +132,12 @@ void drawIntroPanel(MenuKit& kit) {
   const std::uint32_t nameIndex = std::min<std::uint32_t>(static_cast<std::uint8_t>(kit.exeByte(kStrideName + row)), 7);   // 8 names from slot 4
   const std::uint32_t classIndex = std::min<std::uint32_t>(static_cast<std::uint8_t>(kit.exeByte(kClass + row)), 2);       // 3 classes from slot 1
   const HeadingSites sites{0x27EC8C, 0x27ECA0, 0x27ECC0, 0x27ED48, 0x27ED68, 0x27ED80, 0x27ED8C, 0x27ED98};
-  heading(kit, sites, kFunction, 4 + nameIndex, nameAddress, exeName(kit, nameAddress), kLettersScaleIntro);
-  ruleAndClass(kit, 0x27EDA0, 0x27EDB0, 0x27EDD4, 0x27EDFC, 0x27EE0C, 0x27EE24, 0x27EE48, 0x27EE58, 0x27EE70, kFunction, 1 + classIndex, static_cast<int>(classIndex), 0, 0);
+  // RR2 project: a mod car's win shows its maker, its name and its column's class (Standard, Extra, Oval).
+  const assets::ModCarPack* mod = assets::modCarOfRow(assets::newCarModRow());
+  const std::uint32_t shownClass = mod != nullptr ? static_cast<std::uint32_t>(std::min(assets::modColumnOfRow(assets::newCarModRow()), 2)) : classIndex;
+  if (mod != nullptr) modHeading(kit, sites, assets::modMakerName(*mod), mod->displayName, kLettersScaleIntro);
+  else heading(kit, sites, kFunction, 4 + nameIndex, nameAddress, exeName(kit, nameAddress), kLettersScaleIntro);
+  ruleAndClass(kit, 0x27EDA0, 0x27EDB0, 0x27EDD4, 0x27EDFC, 0x27EE0C, 0x27EE24, 0x27EE48, 0x27EE58, 0x27EE70, kFunction, 1 + shownClass, static_cast<int>(shownClass), 0, 0);
 
   const std::uint32_t type = exeText(kit.exeByte(kType + row) == 0 ? kTypeDrift : kTypeGrip);
   rightLine(kit, 0x27EEA8, 0x27EEB4, 0x27EED4, 0x4E, type, kColourText);
@@ -143,13 +165,18 @@ void drawLeavingPanel(MenuKit& kit) {
   const std::uint32_t classByte = static_cast<std::uint8_t>(kit.exeByte(kClass + row));
   const std::uint32_t classIndex = std::min<std::uint32_t>(classByte, 3);                                             // 4 classes from slot 1
   const HeadingSites sites{0x27F3F4, 0x27F40C, 0x27F430, 0x27F4BC, 0x27F4DC, 0x27F4F4, 0x27F500, 0x27F50C};
-  heading(kit, sites, kFunction, 5 + nameIndex, nameAddress, exeName(kit, nameAddress), kLettersScaleLeaving);
+  // RR2 project: a mod car's own engine (its pack's name and displacement) over the base engine's model and figures.
+  const assets::ModCarPack* mod = assets::modCarOfRow(assets::newCarModRow());
+  const bool modEngine = mod != nullptr && !mod->engineName.empty();
+  if (modEngine) modHeading(kit, sites, assets::modMakerName(*mod), mod->engineName, kLettersScaleLeaving);
+  else heading(kit, sites, kFunction, 5 + nameIndex, nameAddress, exeName(kit, nameAddress), kLettersScaleLeaving);
   ruleAndClass(kit, 0x27F514, 0x27F524, 0x27F548, 0x27F570, 0x27F580, 0x27F598, 0x27F5BC, 0x27F600, 0x27F618, kFunction, 1 + classIndex, static_cast<int>(classByte), 0x27F5D8, 0x27F5F0);
 
   rightLine(kit, 0x27F65C, 0x27F66C, 0x27F684, 0x4E, u1b::bufferText(kit.context().frame, kFormatText, {Arg::text(exeText(kTypeText + row))}), kColourText);
   const std::uint32_t gearSlot = 19 + std::min<std::uint32_t>(static_cast<std::uint8_t>(kit.exeByte(kGear + row)), 5);
   const std::uint32_t driveSlot = 13 + std::min<std::uint32_t>(static_cast<std::uint8_t>(kit.exeByte(kDrive + row)), 5);
-  const std::uint32_t values[3] = {u1b::bufferText(kit.context().frame, kFormatCc, {Arg::number(static_cast<std::int16_t>(kit.exeHalf(kDisplacement + row)))}),
+  const std::int32_t cc = modEngine && mod->engineCc > 0 ? mod->engineCc : static_cast<std::int16_t>(kit.exeHalf(kDisplacement + row));
+  const std::uint32_t values[3] = {u1b::bufferText(kit.context().frame, kFormatCc, {Arg::number(cc)}),
                                    u1b::bufferText(kit.context().frame, kFormatText, {Arg::text(inlineLabel(kFunction, gearSlot))}),
                                    u1b::bufferText(kit.context().frame, kFormatText, {Arg::text(inlineLabel(kFunction, driveSlot))})};
   for (int i = 0; i < 3; ++i) {

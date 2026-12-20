@@ -1,3 +1,4 @@
+#include "assets/mod_car.h"
 #include "ui/menu/screens/results_gp_standings/results_gp_standings.h"
 
 #include <algorithm>
@@ -94,7 +95,17 @@ void completeClass(MenuKit& kit, std::int32_t classWord) {
   career::RoundPlaces places{};
   for (std::size_t i = 0; i < places.size(); ++i) places[i] = static_cast<std::int16_t>(runner::prefixHalf(kit, 0x1E2D150 + static_cast<std::uint32_t>(i) * 2));
   const bool retried = runner::prefixHalf(kit, 0x1E2D142) != 0;
-  const career::ClassClearPlan plan = career::clearClass(kit.record(), classWord, places, retried);   // the career changes at once; the awards and the helpers follow in the game's order
+  // RR2 project: a class won with a mod car (the car select's chosen row racing as the record's car) claims no car of the game (its notice is -1) but its own row (assets::claimModWin), shown by the
+  // status report's new car turntable as the game's new car is.
+  const std::int32_t modRow = assets::chosenModRow();
+  const bool modRace = modRow >= 0 && assets::modBaseRowOfRow(modRow) == kit.record().selected_car;
+  if (modRace) kit.record().new_car_notice = -1;
+  career::ClassClearPlan plan = career::clearClass(kit.record(), classWord, places, retried);   // the career changes at once; the awards and the helpers follow in the game's order
+  if (modRace && assets::claimModWin(modRow) >= 0) {
+    kit.record().new_car_notice = 1;
+    assets::setNewCarModRow(modRow);
+    plan.new_car = career::NewCar::Standard;
+  }
   const std::int32_t difficulty = plan.difficulty;
   if (classWord == 5) race::raiseAward(kit, 0x26C6AC, 8, 0, 0, 0);
   else race::raiseAward(kit, 0x26C6D4, 7, classWord != 0 ? 1 : 0, difficulty * 5 + classWord, 0);

@@ -54,6 +54,14 @@ core::Outcome<LoadedRace> DiscGame::raceData(const RaceSelection& selection) {
     model.sideSecond = mod->sideSecond;
     model.reachRear = mod->reachRear;
     model.reachFront = mod->reachFront;
+    // RR2 project: a player's mod car runs its own engine (its pack's `power` and `redline`) on its base engine's data: the torque times the power; the revs the HUD shows (the output revs) reach the
+    // pack's redline at the base's (the physics' revs stay the base engine's). The computer cars keep their class's engine.
+    if (p < sim::kPlayerSpecCount && static_cast<std::int32_t>(p) < selection.playerCount) {
+      sim::EngineData& engine = race.value.data->engines[sim::kClassSpecCount + p];
+      if (mod->power > 0.0f && mod->power != 1.0f)
+        for (float& t : engine.torqueCurve) t *= mod->power;
+      if (mod->redline > 0.0f && engine.redline > 0.0f) engine.outputScale *= mod->redline / engine.redline;
+    }
   }
   auto pad = loadPadData(image_);
   if (!pad.ok()) return Result::failure("the pad driver's tables: " + pad.error);

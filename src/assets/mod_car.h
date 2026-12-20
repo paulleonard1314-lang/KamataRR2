@@ -49,6 +49,12 @@ struct ModCarPack {
   std::int32_t maker = -1;
   // `description = ...`: the information line's text for the car (plain ASCII, word-wrapped into pages of two lines); empty: the base model's.
   std::string description;
+  // Its own engine (car.txt): `engine = V6 3.0 TWIN TURBO` (the turntable's engine name), `engine_cc = 2997`, and the sim's: `redline = 9000` (the engine's top revs: the base engine's torque
+  // curve and shift points stretched to it, the torque scaled so the power at a speed stays the base's), `power = 1.02` (the torque times this). Unsaid: the base engine's.
+  std::string engineName;
+  std::int32_t engineCc = 0;
+  float redline = 0.0f;
+  float power = 1.0f;
   std::int32_t baseModel = 0;   // the game's model whose level tables and part layout the pack follows
   // The car's own measures for the sim, in metres in the body's frame (as the body file's record, sim/car_model_record.h): the wheels' anchors (0 and 1 the front pair,
   // -x first) and the body's sides and reaches. They replace the menu car's for the car the pack draws, so the wheels turn where the pack's arches are.
@@ -102,7 +108,20 @@ const ModCarPack* modCar(std::int32_t k);
 struct ModFamily {
   std::int32_t packs[3] = {-1, -1, -1};
   std::int32_t after = 0;
+  std::int32_t rr2Class = 1;   // `class = N`: the family's RR2 class (1 to 3): a Grand Prix won with a class N car opens the class N + 1 family in its place (mods/progress.txt)
 };
+
+// The mod families' own progression (mods/progress.txt beside the cars, written when it changes), as the game's cars': 0 locked, 1 available (it can be raced in the Grand Prix to win it), 2 won.
+// Unsaid: the RR2 class 1 families' Standard rows won, the rest locked.
+std::int32_t modRowState(std::int32_t row);
+// A Grand Prix class won with the mod row `row`: the row won (if it was not), its next class (Standard to Extra, Extra to Oval) available, and the Standard of the family of the next RR2
+// class in the same place available. Saved. Returns `row` when it is newly won (a new car to show), else -1.
+std::int32_t claimModWin(std::int32_t row);
+// The mod row the status report's new car turntable shows (claimModWin's), or -1; cleared when the turntable is done.
+void setNewCarModRow(std::int32_t row);
+std::int32_t newCarModRow();
+// The maker's name of a mod car (its logo's, or the game's nameplate's maker), for the turntable's heading.
+std::string modMakerName(const ModCarPack& pack);
 inline constexpr std::int32_t kFirstModCarRow = 0x40;
 const std::vector<ModFamily>& modFamilies();
 inline bool isModCarRow(std::int32_t row) { return row >= kFirstModCarRow && row < kFirstModCarRow + 3 * static_cast<std::int32_t>(modFamilies().size()); }

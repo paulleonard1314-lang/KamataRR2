@@ -93,9 +93,9 @@ CarLists buildLists(MenuKit& kit, std::uint32_t mode) {
         addB(car);
       }
     }
-    // RR2 project: the mod families' Standard rows, after the game's own: a family opens once the Grand Prix class its `after` names has been won (open in mode 0, as the game's cars).
+    // RR2 project: the mod families' Standard rows, after the game's own, by their own progression (assets::modRowState: won, or available in mode 0, as the game's cars).
     for (std::size_t f = 0; f < assets::modFamilies().size() && lists.countA < kMaxList && lists.countB < kMaxList; ++f) {
-      if (mode != 0 && !familyOpen(record, f)) continue;
+      if (assets::modRowState(assets::modRowOf(static_cast<int>(f), 0)) < (mode == 0 ? 1 : 2)) continue;
       addA(assets::modRowOf(static_cast<int>(f), 0));
       addB(assets::modRowOf(static_cast<int>(f), 0));
     }
@@ -120,13 +120,11 @@ CarLists buildLists(MenuKit& kit, std::uint32_t mode) {
         addB(index);
       }
     }
-    // RR2 project: the mod families' Extra and Oval rows, by the same rules on the states of their base rows (the game's Extra and Oval of the same car).
+    // RR2 project: the mod families' Extra and Oval rows, by the same rules on their own states (assets::modRowState).
     for (std::size_t f = 0; f < assets::modFamilies().size() && lists.countA < kMaxList - 1 && lists.countB < kMaxList - 1; ++f) {
-      if (mode != 0 && !familyOpen(record, f)) continue;
       for (int column = 1; column < 3; ++column) {
         const int row = assets::modRowOf(static_cast<int>(f), column);
-        const int base = assets::modBaseRowOfRow(row);
-        if (base < 0 || base >= 0x12 || stateOf(base) < limit) continue;
+        if (assets::modRowState(row) < limit) continue;
         if (narrow || mode == 4) {
           if (mode == 0 && classValue == 4) {
             if (column == 2) {
@@ -338,7 +336,8 @@ void colourStep(MenuKit& kit, CarState& s, const CarLists& lists) {
   assets::setChosenModRow(chosen);
   record.selected_car = static_cast<std::int16_t>(baseRowOf(chosen));
   kit.word(word::kTextId) = asWord(baseRowOf(shown) + 0x16);
-  record.new_car_notice = static_cast<std::int8_t>(static_cast<std::int8_t>(record.car_state[static_cast<std::size_t>(baseRowOf(lists.a[place + asInt(s.colourSel)]))]) < 2 ? 0 : -1);
+  // RR2 project: a mod car never claims the game's car it races as (-1: `claimNewCar` claims nothing); its own win is the results' (assets::claimModWin).
+  record.new_car_notice = assets::isModCarRow(chosen) ? std::int8_t{-1} : static_cast<std::int8_t>(static_cast<std::int8_t>(record.car_state[static_cast<std::size_t>(baseRowOf(lists.a[place + asInt(s.colourSel)]))]) < 2 ? 0 : -1);
   if (kit.listCancel(kColourCancel, 0) != 0) {
     kit.word(word::kSelH) = s.listSel;
     --flag;
