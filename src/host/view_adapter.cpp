@@ -18,6 +18,9 @@
 #include "sim/car_build.h"
 #include "sim/car_cull.h"
 #include "sim/car_draw_frame.h"
+#include <cmath>
+
+#include "assets/mod_course.h"
 #include "sim/draw_select_fog.h"
 #include "sim/cars_by_ref.h"
 #include "sim/hud_driver.h"
@@ -478,6 +481,66 @@ ViewAdapter::ViewAdapter(const ViewAdapterSetup& setup)
 // The scenery objects alive, in the order the game draws them (by type, then by slot; `0x23A290`), each with its parts' matrices (part `i` is drawn with bone `i`, or with bone 0 when the skeleton has one bone),
 // its light and its generation: the slot's counter, which goes up whenever the slot holds a new object or an object whose animation did not step on from the last tick (it started over, or the pool was cleared), so that the
 // interpolation never blends two objects or a loop's last pose with its first.
+// RR2 project: a mod course's moving objects (assets/mod_course.h) at `ticks`: each on its path (the frames a `ticksPerFrame` apart, blended, looping; a new loop is a cut), its second part spun
+// about its axis through its pivot two turns a second [choice], drawn as the scenery type `assets::modMoverType` names. Their poses are rows (row 3 the place), as a car's.
+static void appendModMovers(std::uint32_t ticks, view::SceneryFacts& out) {
+  const assets::ModCourse* mod = assets::activeModCourse();
+  if (mod == nullptr) return;
+  for (std::size_t i = 0; i < mod->movers.size() && out.count < view::kMaxSceneryObjects; ++i) {
+    const assets::ModMovingObject& o = mod->movers[i];
+    const std::int32_t type = assets::modMoverType(*mod, i);
+    if (type < 0) continue;
+    const assets::ModMotion* motion = nullptr;
+    for (const assets::ModMotion& m : mod->motions) if (m.id == o.motion) motion = &m;
+    if (motion == nullptr || motion->frames.size() < 2 || motion->ticksPerFrame <= 0.0f) continue;
+    const float at = static_cast<float>(ticks) / motion->ticksPerFrame;
+    const auto frames = static_cast<std::uint32_t>(motion->frames.size());
+    const auto whole = static_cast<std::uint32_t>(at);
+    const std::uint32_t loop = whole / frames, k = whole % frames, next = (k + 1) % frames;
+    const float t = next == 0 ? 0.0f : at - static_cast<float>(whole);
+    const auto& a = motion->frames[k];
+    const auto& b = motion->frames[next];
+    float f[12];
+    for (int j = 0; j < 12; ++j) f[j] = a[static_cast<std::size_t>(j)] + (b[static_cast<std::size_t>(j)] - a[static_cast<std::size_t>(j)]) * t;
+    core::Mat4 pose{};
+    for (int r = 0; r < 3; ++r) pose.row[r] = {f[3 + 0 * 3 + r], f[3 + 1 * 3 + r], f[3 + 2 * 3 + r], 0.0f};   // row r: the image of the frame's axis r (the rotation's column r)
+    pose.row[3] = {f[0], f[1], f[2], 1.0f};
+    view::SceneryObjectFacts& facts = out.objects[out.count++];
+    facts = {};
+    facts.slot = static_cast<std::uint8_t>(i);
+    facts.type = static_cast<std::uint8_t>(type);
+    facts.generation = loop + 1;
+    const bool second = o.second >= 0 && static_cast<std::size_t>(o.second) < mod->propParts.size();
+    facts.partCount = second ? 2 : 1;
+    facts.parts[0] = pose;
+    if (second) {
+      core::Mat4 spun = pose;
+      if (o.spinAxis >= 0 && o.spinAxis < 3) {
+        const float angle = static_cast<float>(ticks) * (2.0f * 3.14159265f * 2.0f / 60.0f);
+        const float c = std::cos(angle), s = std::sin(angle);
+        const int u = (o.spinAxis + 1) % 3, v = (o.spinAxis + 2) % 3;
+        // the local turn S about the axis (rows), through the pivot p: v' = ((v - p) S + p) pose
+        float S[3][3] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
+        S[o.spinAxis][o.spinAxis] = 1.0f;
+        S[u][u] = c; S[u][v] = s; S[v][u] = -s; S[v][v] = c;
+        core::Mat4 local{};
+        for (int r = 0; r < 3; ++r) local.row[r] = {S[r][0], S[r][1], S[r][2], 0.0f};
+        float shift[3];
+        for (int col = 0; col < 3; ++col) shift[col] = o.pivot[col] - (o.pivot[0] * S[0][col] + o.pivot[1] * S[1][col] + o.pivot[2] * S[2][col]);
+        local.row[3] = {shift[0], shift[1], shift[2], 1.0f};
+        for (int r = 0; r < 4; ++r) {
+          const core::Vec4& l = local.row[r];
+          spun.row[r] = {l.x * pose.row[0].x + l.y * pose.row[1].x + l.z * pose.row[2].x + l.w * pose.row[3].x,
+                         l.x * pose.row[0].y + l.y * pose.row[1].y + l.z * pose.row[2].y + l.w * pose.row[3].y,
+                         l.x * pose.row[0].z + l.y * pose.row[1].z + l.z * pose.row[2].z + l.w * pose.row[3].z,
+                         r == 3 ? 1.0f : 0.0f};
+        }
+      }
+      facts.parts[1] = spun;
+    }
+  }
+}
+
 core::Status ViewAdapter::sceneryFacts(const sim::SceneryPool& pool, view::SceneryFacts& out) {
   for (std::size_t slot = 0; slot < sim::kSceneryPool; ++slot) {
     const sim::SceneryObject& object = pool.objects[slot];
@@ -575,6 +638,7 @@ core::Status ViewAdapter::update(const sim::SimState& state, const sim::ViewRun&
   facts.particles = particleFacts(state);
   facts.sparks = sparkFacts(view.sparks);
   if (const core::Status scenery = sceneryFacts(view.scenery, facts.scenery); !scenery.ok()) return scenery;
+  appendModMovers(moverTicks_++, facts.scenery);   // RR2 project: a mod course's helicopters, planes and vehicles
   started_ = true;
   if (sim::hasSecondView(state)) {
     // The second player's HUD record (the two-player race's HUD driver calls the second player's slots too): it rides the second view, as the first player's rides the first.

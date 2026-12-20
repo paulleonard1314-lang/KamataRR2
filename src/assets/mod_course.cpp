@@ -158,6 +158,41 @@ void configureModCourses(const std::filesystem::path& modsFolder) {
       if (in >> a >> b) course.tunnels.emplace_back(a, b);
     }
   }
+  {
+    ModCourse props;
+    std::string propError;
+    if (std::filesystem::exists(dir / "props.kcs") && readScene(dir / "props.kcs", props, propError)) {
+      course.propPictures = std::move(props.pictures);
+      course.propParts = std::move(props.blocks);
+    }
+  }
+  if (std::ifstream anim{dir / "anim.txt"}) {
+    std::string line;
+    ModMotion* current = nullptr;
+    while (std::getline(anim, line)) {
+      if (line.empty() || line[0] == ';') continue;
+      std::istringstream in{line};
+      std::string word;
+      in >> word;
+      if (word == "motion") {
+        ModMotion m;
+        std::size_t frames = 0;
+        in >> m.id >> m.ticksPerFrame >> frames;
+        course.motions.push_back(std::move(m));
+        current = &course.motions.back();
+      } else if (word == "object") {
+        ModMovingObject o;
+        in >> o.motion >> o.part >> o.second >> o.spinAxis >> o.pivot[0] >> o.pivot[1] >> o.pivot[2];
+        if (in && o.part >= 0 && static_cast<std::size_t>(o.part) < course.propParts.size()) course.movers.push_back(o);
+      } else if (current != nullptr) {
+        std::istringstream all{line};
+        std::array<float, 12> f{};
+        bool ok = true;
+        for (float& v : f) ok = ok && static_cast<bool>(all >> v);
+        if (ok) current->frames.push_back(f);
+      }
+    }
+  }
   std::printf("mods: course %s (%zu pictures, %zu blocks, %zu flyover shots), raced in place of every course\n", folder.c_str(), course.pictures.size(), course.blocks.size(), course.intro.size());
   g_course = std::move(course);
 }

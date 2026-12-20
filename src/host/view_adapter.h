@@ -109,6 +109,7 @@ class ViewAdapter {
   std::array<CarMemory, view::kMaxCars> before_{};
   std::uint64_t shownFrames_ = ~std::uint64_t{0};   // the serial of the draw frames the last update showed: a frame is shown once (`update` refuses a repeat)
   std::array<SceneryMemory, sim::kSceneryPool> sceneryBefore_{};
+  std::uint32_t moverTicks_ = 0;   // RR2 project: the clock of a mod course's moving objects (a tick a frame, the flyover's included)
   view::CutGeneration sceneCut_;
   CameraScales scales_;
   sim::BillboardTint billboard_;

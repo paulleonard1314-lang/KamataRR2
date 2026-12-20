@@ -28,6 +28,7 @@
 #include "assets/effect_words.h"
 #include "assets/texture/smoke_pictures.h"
 #include "assets/texture/course_textures.h"
+#include "assets/texture/texture_rect.h"
 
 namespace kamata::assets {
 namespace {
@@ -241,6 +242,92 @@ core::Status applyModCourseScene(const ModCourse& mod, RenderAssets& assets) {
   assets.course.geometry = std::move(made);
   assets.course.props = {};
   return core::done();
+}
+
+// RR2 project: a mod course's moving objects (assets/mod_course.h: props.kcs, anim.txt) as scenery types 0 and up, one a distinct pair of parts, in place of the disc's (the mod's races
+// have no scenery events: `applyModCourseView`). Their materials are the mod course's own opaque and blended ones (the first of each its blocks draw), their pictures the props' own.
+core::Status applyModMovers(const ModCourse& mod, RenderAssets& assets) {
+  assets.scenery = {};
+  if (mod.movers.empty() || mod.propParts.empty()) return core::done();
+  std::optional<geometry::Material> opaque, blended;
+  for (const geometry::CourseBlock& block : assets.course.geometry.blocks) {
+    for (const geometry::DrawRange& r : block.passes[0].mesh.ranges) if (!opaque && r.material.primitive.textured) opaque = r.material;
+    for (const geometry::DrawRange& r : block.passes[1].mesh.ranges) if (!blended && r.material.primitive.textured) blended = r.material;
+  }
+  if (!opaque) return core::done();
+  if (!blended) blended = opaque;
+  constexpr std::uint16_t kPropTextureBase = kModCourseTextureBase + 0x800;
+  const auto keyOf = [&](const geometry::Material& like, std::int32_t picture) {
+    geometry::TextureKey key = like.texture;
+    const auto log2 = [](std::uint32_t v) { std::uint8_t l = 0; while ((1u << l) < v) ++l; return l; };
+    key.base = static_cast<std::uint16_t>(kPropTextureBase + picture);
+    key.widthLog2 = log2(mod.propPictures[static_cast<std::size_t>(picture)].width);
+    key.heightLog2 = log2(mod.propPictures[static_cast<std::size_t>(picture)].height);
+    key.paletteBase = key.base;
+    key.paletteOffset = 0;
+    return key;
+  };
+  const auto partOf = [&](const ModCourseBlock& block, RenderTextures& textures) {
+    geometry::CarPart part;
+    for (std::size_t i = 0; i < block.indices.size(); ++i) {
+      const geometry::CourseVertex& v = block.vertices[block.indices[i]];
+      geometry::CarVertex c{};
+      std::copy(v.position, v.position + 3, c.position);
+      std::copy(v.colour, v.colour + 4, c.colour);
+      std::copy(v.uv, v.uv + 2, c.uv);
+      part.mesh.vertices.push_back(c);
+      part.mesh.indices.push_back(static_cast<std::uint32_t>(i));
+    }
+    for (std::size_t t = 0; t + 2 < part.mesh.vertices.size(); t += 3) {   // flat normals (each triangle has its own corners)
+      float* a = part.mesh.vertices[t].position; float* b = part.mesh.vertices[t + 1].position; float* c = part.mesh.vertices[t + 2].position;
+      const float ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const float len = std::sqrt(nx * nx + ny * ny + nz * nz);
+      if (len > 0) { nx /= len; ny /= len; nz /= len; }
+      for (std::size_t k = 0; k < 3; ++k) { part.mesh.vertices[t + k].normal[0] = nx; part.mesh.vertices[t + k].normal[1] = ny; part.mesh.vertices[t + k].normal[2] = nz; }
+    }
+    for (const ModCourseRange& range : block.ranges) {
+      geometry::Material material = (range.flags & 1u) ? *blended : *opaque;
+      if (range.picture < 0 || static_cast<std::size_t>(range.picture) >= mod.propPictures.size()) material.primitive.textured = false;
+      else {
+        material.texture = keyOf(material, range.picture);
+        material.textureHasAlpha = (range.flags & 1u) != 0;
+        if (!textures.find(material.texture)) textures.add(material.texture, expandTexture(CourseTexture{{mod.propPictures[static_cast<std::size_t>(range.picture)]}}));
+      }
+      part.mesh.ranges.push_back({{range.first, range.count, material}, 4});   // block type 4: lit by its normals, no environment pass, no table colour
+    }
+    return part;
+  };
+  std::vector<std::pair<std::int32_t, std::int32_t>> kinds;
+  for (const ModMovingObject& o : mod.movers) {
+    const std::pair<std::int32_t, std::int32_t> kind{o.part, o.second};
+    if (std::find(kinds.begin(), kinds.end(), kind) != kinds.end()) continue;
+    if (kinds.size() >= 0x14) break;
+    kinds.push_back(kind);
+    RenderSceneryType type;
+    type.type = static_cast<std::uint32_t>(kinds.size() - 1);
+    type.firstPart = static_cast<std::uint32_t>(assets.scenery.parts.size());
+    for (const std::int32_t p : {o.part, o.second}) {
+      if (p < 0 || static_cast<std::size_t>(p) >= mod.propParts.size()) continue;
+      assets.scenery.parts.push_back(partOf(mod.propParts[static_cast<std::size_t>(p)], type.textures));
+      ++type.parts;
+    }
+    assets.scenery.types.push_back(std::move(type));
+  }
+  addMaterials(assets.materials, assets.scenery.parts);
+  return core::done();
+}
+
+// The scenery type a mod course's moving object is drawn as (its pair of parts' place in `applyModMovers`), or -1.
+std::int32_t modMoverType(const ModCourse& mod, std::size_t object) {
+  std::vector<std::pair<std::int32_t, std::int32_t>> kinds;
+  for (std::size_t i = 0; i < mod.movers.size(); ++i) {
+    const std::pair<std::int32_t, std::int32_t> kind{mod.movers[i].part, mod.movers[i].second};
+    auto at = std::find(kinds.begin(), kinds.end(), kind);
+    if (at == kinds.end()) { if (kinds.size() >= 0x14) return -1; kinds.push_back(kind); at = kinds.end() - 1; }
+    if (i == object) return static_cast<std::int32_t>(at - kinds.begin());
+  }
+  return -1;
 }
 
 void addCourseMaterials(RenderAssets& assets) {
@@ -697,6 +784,9 @@ core::Outcome<RenderAssets> buildRenderAssets(GameFiles& game, const ExecutableI
   if (!effects.ok()) return failure("the effects' constants", effects.error);
   assets.effects = effects.value;
   if (const core::Status made = liftRenderScenery(game, courseGroup, scenery, threads, assets); !made.ok()) return core::Outcome<RenderAssets>::failure(made.error);
+  if (modCourse != nullptr) {
+    if (const core::Status made = applyModMovers(*modCourse, assets); !made.ok()) return core::Outcome<RenderAssets>::failure(made.error);
+  }
   if (const core::Status made = addRenderCars(game, image, &pack.value, cars, threads, assets); !made.ok()) return core::Outcome<RenderAssets>::failure(made.error);
   return core::Outcome<RenderAssets>::success(std::move(assets));
 }

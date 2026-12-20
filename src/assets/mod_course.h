@@ -6,6 +6,7 @@
 //   tunnels.txt  (optional) its tunnels: `start end` node ranges (tracks/tunnels.py).
 // Everything else a race reads of its course (the sky, the fog, the light, the sounds, the HUD map, the flyover) stays the chosen RR5 course's: the race keeps
 // its group and takes the mod's road and scenery in place of the disc's. For now a mod course is raced by mods/options.txt `test_course = <folder>` (every race).
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -41,12 +42,31 @@ struct ModIntroShot {
   float to[8] = {};
 };
 
+// The course's moving objects (props.kcs, anim.txt; tracks/mkprops.py): paths of frames (place in the eye's units and a rotation by rows, the RR5 frame) and the objects that ride
+// them, drawn as scenery objects (a part, and a second part that may spin about one of its axes through `pivot`).
+struct ModMotion {
+  std::int32_t id = 0;
+  float ticksPerFrame = 1.0f;
+  std::vector<std::array<float, 12>> frames;   // x y z, then r00 r01 r02 r10 r11 r12 r20 r21 r22
+};
+struct ModMovingObject {
+  std::int32_t motion = 0;   // the `ModMotion::id`
+  std::int32_t part = 0;     // a block of the props' scene
+  std::int32_t second = -1;
+  std::int32_t spinAxis = -1;
+  float pivot[3] = {};
+};
+
 struct ModCourse {
   std::string folder;
   std::vector<std::uint8_t> pack;        // course.pack as the file holds it (its group word is set per race: `modCoursePackFor`)
   std::vector<CpuTexture> pictures;      // indexed, game colour words (alpha 0x80 opaque)
   std::vector<ModCourseBlock> blocks;
   std::vector<ModIntroShot> intro;       // empty: the chosen RR5 course's flyover
+  std::vector<CpuTexture> propPictures;  // props.kcs: its pictures and its blocks (one a part, in the part's own frame)
+  std::vector<ModCourseBlock> propParts;
+  std::vector<ModMotion> motions;
+  std::vector<ModMovingObject> movers;
   std::vector<std::pair<std::uint32_t, std::uint32_t>> tunnels;   // tunnels.txt: node ranges [start, end) under cover (tracks/tunnels.py); the light and the cars' reflection take the RR5 course's tunnel's there
 };
 
@@ -59,5 +79,7 @@ void configureModCourses(const std::filesystem::path& modsFolder);
 const ModCourse* activeModCourse();
 // The mod's pack with its group word (the flags section's first word, which the loader checks against the race's group) set to `group`.
 std::vector<std::uint8_t> modCoursePackFor(const ModCourse& course, std::uint32_t group);
+// The scenery type the course's moving object `object` (`ModCourse::movers`) is drawn as (assets/render_assets.cpp `applyModMovers`), or -1.
+std::int32_t modMoverType(const ModCourse& course, std::size_t object);
 
 }  // namespace kamata::assets
