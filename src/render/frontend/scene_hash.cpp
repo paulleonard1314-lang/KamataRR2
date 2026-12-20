@@ -137,7 +137,8 @@ std::uint64_t mixLamps(std::uint64_t h, const SceneBlockLamps& block) {
   }
   h = mixValue(h, static_cast<std::uint64_t>(strips.size()));
   for (const SceneBlinkStrips& batch : strips) {
-    const auto& [material, vertices, phase, indices] = batch;
+    const auto& [material, vertices, phase, indices, steady] = batch;
+    h = mixValue(h, steady ? 1u : 0u);
     h = mixValue(mixValue(h, material), static_cast<std::uint64_t>(vertices.size()));
     for (const SceneVertex& vertex : vertices) {
       for (const float v : vertex.position) h = mixValue(h, v);
