@@ -185,6 +185,12 @@ void configureModCourses(const std::filesystem::path& modsFolder) {
         ModMovingObject o;
         in >> o.motion >> o.part >> o.second >> o.spinAxis >> o.pivot[0] >> o.pivot[1] >> o.pivot[2];
         if (in && o.part >= 0 && static_cast<std::size_t>(o.part) < course.propParts.size()) course.movers.push_back(o);
+      } else if (word == "flash") {   // a camera flash of the stands: motion -2, its place in `pivot`
+        ModMovingObject o;
+        o.motion = -2;
+        in >> o.part >> o.pivot[0] >> o.pivot[1] >> o.pivot[2];
+        if (in && o.part >= 0 && static_cast<std::size_t>(o.part) < course.propParts.size()) course.movers.push_back(o);
+        current = nullptr;
       } else if (word == "screen") {
         ModMovingObject o;
         o.motion = -1;

@@ -488,6 +488,24 @@ static void appendModMovers(std::uint32_t ticks, view::SceneryFacts& out) {
   if (mod == nullptr) return;
   for (std::size_t i = 0; i < mod->movers.size() && out.count < view::kMaxSceneryObjects; ++i) {
     const assets::ModMovingObject& o = mod->movers[i];
+    if (o.motion == -2) {   // a camera flash: on for a window of 4 ticks now and then (6 in 100 windows, by a hash of the flash and the window) [choice]
+      const std::uint32_t window = ticks / 4u;
+      std::uint32_t h = (static_cast<std::uint32_t>(i) * 0x9E3779B9u) ^ (window * 0x85EBCA6Bu);
+      h ^= h >> 13; h *= 0xC2B2AE35u; h ^= h >> 16;
+      if (h % 100u >= 6u) continue;
+      const std::int32_t type = assets::modKindType(*mod, o.part, -1);
+      if (type < 0) continue;
+      view::SceneryObjectFacts& facts = out.objects[out.count++];
+      facts = {};
+      facts.slot = static_cast<std::uint8_t>(i);
+      facts.type = static_cast<std::uint8_t>(type);
+      facts.generation = window + 1;
+      facts.partCount = 1;
+      core::Mat4 place{};
+      place.row[0] = {1, 0, 0, 0}; place.row[1] = {0, 1, 0, 0}; place.row[2] = {0, 0, 1, 0}; place.row[3] = {o.pivot[0], o.pivot[1], o.pivot[2], 1};
+      facts.parts[0] = place;
+      continue;
+    }
     if (!o.cycle.empty()) {   // a still object showing its pictures in turn (the big screens): the identity pose
       const std::size_t shown = (ticks / static_cast<std::uint32_t>(o.interval)) % o.cycle.size();
       const std::int32_t type = assets::modKindType(*mod, o.cycle[shown], -1);

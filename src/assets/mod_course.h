@@ -50,7 +50,7 @@ struct ModMotion {
   std::vector<std::array<float, 12>> frames;   // x y z, then r00 r01 r02 r10 r11 r12 r20 r21 r22
 };
 struct ModMovingObject {
-  std::int32_t motion = 0;   // the `ModMotion::id`
+  std::int32_t motion = 0;   // the `ModMotion::id`; -1 a still object (`cycle`), -2 a camera flash at `pivot`
   std::int32_t part = 0;     // a block of the props' scene
   std::int32_t second = -1;
   std::int32_t spinAxis = -1;
