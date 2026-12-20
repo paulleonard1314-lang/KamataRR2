@@ -59,6 +59,8 @@ core::Outcome<LoadedRace> DiscGame::raceData(const RaceSelection& selection) {
     model.sideSecond = mod->sideSecond;
     model.reachRear = mod->reachRear;
     model.reachFront = mod->reachFront;
+    race.value.data->exhaustSpots[p].clear();   // RR2 project: its exhaust flames from its own tips
+    for (const auto& tip : mod->exhausts) race.value.data->exhaustSpots[p].push_back(core::Vec4{tip[0], tip[1], tip[2], 1.0f});
     // RR2 project: a player's mod car runs its own engine (its pack's `power` and `redline`) on its base engine's data: the torque times the power; the revs the HUD shows (the output revs) reach the
     // pack's redline at the base's (the physics' revs stay the base engine's). The computer cars keep their class's engine.
     if (p < sim::kPlayerSpecCount && static_cast<std::int32_t>(p) < selection.playerCount) {

@@ -106,7 +106,7 @@ struct BodyCallees {
 // A stage that ends in a particle: it gets the car's particle sink and the state's first random stream, which goes back to the state afterwards.
 template <class Stage>
 void withFirstRandom(SimState& state, const SimData& data, std::uint32_t ref, Car& car, Stage&& stage) {
-  CarParticles particles(car, poolBody(data, ref), ref, state.words.frameWord, data.constants.particles, state.particles);
+  CarParticles particles(car, poolBody(data, ref), ref, state.words.frameWord, data.constants.particles, state.particles, &data.exhaustSpots[poolIndexOfRef(ref)]);
   RandomStream random{state.words.randomFirst, data.constants.streamDrawDivisor};
   stage(particles, random);
   state.words.randomFirst = random.state;

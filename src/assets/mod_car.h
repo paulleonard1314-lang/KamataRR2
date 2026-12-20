@@ -56,6 +56,9 @@ struct ModCarPack {
   std::string engineName;
   // `engine_code = AS-60V12`: the engine's code in the game's style (KA-18FT), which the colour, gearbox and engine pages show in place of the base car's engine.
   std::string engineCode;
+  // `exhaust = x y z, x y z, ...`: the exhaust tips (metres, the body's frame: y down, +z forward, origin at the rear axle), which the exhaust flames come from in place of
+  // the class's spots (RR2 project; empty: the class's)
+  std::vector<std::array<float, 3>> exhausts;
   std::int32_t engineCc = 0;
   float redline = 0.0f;
   float power = 1.0f;

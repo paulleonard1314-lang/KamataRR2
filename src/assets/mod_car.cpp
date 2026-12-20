@@ -270,6 +270,15 @@ void readMenuFacts(const std::filesystem::path& file, ModCarPack& pack) {
     else if (key == "description") pack.description = value;
     else if (key == "engine") pack.engineName = value;
     else if (key == "engine_code") pack.engineCode = value;
+    else if (key == "exhaust") {
+      std::string item;
+      std::istringstream all{value};
+      while (std::getline(all, item, ',')) {
+        std::istringstream in{item};
+        std::array<float, 3> tip{};
+        if (in >> tip[0] >> tip[1] >> tip[2]) pack.exhausts.push_back(tip);
+      }
+    }
     else if (key == "engine_cc") pack.engineCc = std::atoi(value.c_str());
     else if (key == "redline") pack.redline = static_cast<float>(std::atof(value.c_str()));
     else if (key == "power") pack.power = static_cast<float>(std::atof(value.c_str()));

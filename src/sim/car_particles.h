@@ -5,6 +5,7 @@
 // is written into the slot of its ring in the pool (particle_pool.h), field by field as the original does, and the ring's cursor moves on. Nothing else is written.
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 #include "sim/car_body_record.h"
 #include "sim/car_record.h"
@@ -17,8 +18,9 @@ namespace kamata::sim {
 
 class CarParticles {
  public:
-  CarParticles(const Car& car, const CarBody& body, std::uint32_t carRef, std::uint32_t frameWord, const ParticleTables& tables, ParticlePool& pool)
-      : car_(car), body_(body), ref_(carRef), frameWord_(frameWord), tables_(tables), pool_(pool) {}
+  CarParticles(const Car& car, const CarBody& body, std::uint32_t carRef, std::uint32_t frameWord, const ParticleTables& tables, ParticlePool& pool,
+               const std::vector<core::Vec4>* ownSpots = nullptr)
+      : car_(car), body_(body), ref_(carRef), frameWord_(frameWord), tables_(tables), pool_(pool), ownSpots_(ownSpots) {}
 
   // 0x209140.
   void spawnWheelParticle(int wheel, bool burst, RandomStream& random) {
@@ -44,6 +46,12 @@ class CarParticles {
 
   // 0x209568: the body's burst for the car's class.
   void throwBodyBurst(RandomStream& random) {
+    // RR2 project: a mod car with its own exhaust tips throws the burst from them, as many per tip as the class's burst has per spot (kBodyBurst), in place of its class's spots
+    if (ownSpots_ != nullptr && !ownSpots_->empty()) {
+      for (const core::Vec4& tip : *ownSpots_)
+        for (std::int32_t i = 0; i < kBodyBurst; ++i) spawnBodyParticleAt(tip, random);
+      return;
+    }
     const ParticleClassRow& row = tables_.classes.at(body_.carClass);
     const BodyBurst burst = bodyBurst(row.selectors);
     for (std::int32_t i = 0; i < burst.count; ++i) spawnBodyParticle(burst.selectors[static_cast<std::size_t>(i)], random);
@@ -53,9 +61,13 @@ class CarParticles {
   // 0x2093A8.
   void spawnBodyParticle(std::int32_t selector, RandomStream& random) {
     const std::int32_t magnitude = selector < 0 ? -selector : selector;
+    spawnBodyParticleFrom(selector, tables_.spots.at(static_cast<std::size_t>(magnitude - 1)), random);
+  }
+  void spawnBodyParticleAt(const core::Vec4& spot, RandomStream& random) { spawnBodyParticleFrom(1, spot, random); }
+  void spawnBodyParticleFrom(std::int32_t selector, const core::Vec4& spot, RandomStream& random) {
     BodyParticleInputs in{};
     in.selector = selector;
-    in.spot = tables_.spots.at(static_cast<std::size_t>(magnitude - 1));
+    in.spot = spot;
     in.sizeScale = tables_.bodySizeScale;
     in.depthScale = tables_.bodyDepthScale;
     in.tint = tintOfCar();
@@ -80,6 +92,7 @@ class CarParticles {
   std::uint32_t frameWord_;
   const ParticleTables& tables_;
   ParticlePool& pool_;
+  const std::vector<core::Vec4>* ownSpots_ = nullptr;
 };
 
 }  // namespace kamata::sim

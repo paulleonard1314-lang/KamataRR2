@@ -108,6 +108,7 @@ struct SimData {
   std::array<CarModel, kMaxRaceCars> carModels{};        // the model block of the car with this number (the pool's index)
   std::array<std::uint8_t, kMaxRaceCars> carModelNumbers{};   // the disc model number each `carModels[n]` was loaded from (the grid entry's model, set by `load::loadRaceData` for the cars of the race): what the picture's mesh must name too (D82)
   std::array<CarBody, kMaxRaceCars> carBodies{};          // the body of the car in this pool slot, which is its number (`lineUp` lists the cars in order): what the set-up made once
+  std::array<std::vector<core::Vec4>, kMaxRaceCars> exhaustSpots{};   // RR2 project: a mod car's own exhaust tips (car-local, metres), its flames' spots in place of its class's (empty: the class's)
   RulesData rules;                                        // what the race's rules read: the zones and limits of the course, the finish's voice
   StartGrid startGrid;                                    // the start line: its first node and the slots of the grid
   std::array<LineUpLimits, kClassSpecCount> lineUp;       // the catch-up limits of a computer driver of each class (the duel, Battle Royal and Pac-Man)
