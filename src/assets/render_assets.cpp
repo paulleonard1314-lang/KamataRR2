@@ -498,7 +498,9 @@ geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarMod
   std::uint8_t glassType = 8, headType = 10, tailType = 11;
   const geometry::Material glassMaterial = templateMaterial(base.body, 1, 8, glassType);   // the glass's: environment-mapped, blended by the picture's alpha
   const geometry::Material headMaterial = templateMaterial(base.body, 0, 10, headType);    // the head lamps': the colour of the car's table
-  const geometry::Material tailMaterial = templateMaterial(base.body, 0, 11, tailType);    // the tail and brake lamps' (RR5's block 11: added by the picture's alpha, [measured] model 0)
+  geometry::Material tailMaterial = templateMaterial(base.body, 0, 11, tailType);          // the tail and brake lamps' (RR5's block 11: added by the picture's alpha, [measured] model 0)
+  // RR2 project: the glow writes no depth (render/frontend/material.cpp), so the reflection of the housing and lens behind it is not cut where its alpha is high: the game's lamp test, marked.
+  tailMaterial.alphaTest = {true, geometry::Compare::Never, geometry::kNoDepthWriteReference, geometry::AlphaFail::ColourOnly};
   // The glass is drawn over the cabin by its picture's alpha (RR2's glass texels: alpha 178), as the paint's blend states (source over), with no alpha test; the base's glass block (type 8) is opaque.
   geometry::Material glassOver = glassMaterial;
   glassOver.blend = bodyMaterial.blend;

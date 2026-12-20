@@ -252,6 +252,11 @@ core::Outcome<Material> convertCarMaterial(const geo::Material& lifted, const Ca
     m.lodBias = 0.0f;
   }
   applyCarPass(m.state.output, pass);
+  // RR2 project: a mod car's tail lamps (their LEDs' glow) write no depth, as the game's lamp blocks, whose own test never passes and writes the colour alone: so the environment pass of the
+  // lamps' housing and lens behind them still draws over them, and the glow does not punch a hole in the reflection (Paul's playtest). The game's own cars are not given this test.
+  if (lifted.alphaTest.enabled && lifted.alphaTest.function == geo::Compare::Never && lifted.alphaTest.onFail == geo::AlphaFail::ColourOnly &&
+      lifted.alphaTest.reference == geo::kNoDepthWriteReference)
+    m.state.output.depth.write = false;
   const core::Outcome<BlendState> blend = carBlendOf(lifted, pass);
   if (!blend.ok()) return Result::failure(blend.error);
   m.state.output.blend = blend.value;

@@ -63,6 +63,10 @@ struct AlphaTest {
   auto operator<=>(const AlphaTest&) const = default;
 };
 
+// RR2 project: the alpha test a mod car's tail lamps are given (never passes, writes the colour alone: the game's own test of its lamp blocks, with this reference, which no block of the
+// game has). The car pass replaces a block's test with its own, which writes depth where the alpha is above 0x40; a draw with this test writes no depth in it (render/frontend/material.cpp).
+inline constexpr std::uint8_t kNoDepthWriteReference = 0xD5;
+
 struct DepthTest {
   bool enabled = false;
   DepthCompare function = DepthCompare::GreaterEqual;  // greater depth is nearer
