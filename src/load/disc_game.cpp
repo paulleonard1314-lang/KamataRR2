@@ -165,20 +165,16 @@ core::Status applyModCourseView(const assets::ModCourse& mod, std::uint32_t grou
     std::vector<std::size_t> uses(256, 0);
     for (std::size_t i = 0; i + 1 < light.runsA.size(); i += 2) uses[light.runsA[i]] += light.runsA[i + 1];
     std::uint8_t open = light.runsA[0], covered = light.runsA[0];
-    float weakest = 1e30f;
-    for (std::size_t r = 0; r < uses.size(); ++r) {
+    // the open road takes the RR5 course's record with the strongest directions (its sun: the RT bake takes its sun from the start's record, and the most used record
+    // can have none [his screenshots: outdoors the car stayed matte, with the plain shadow]); the tunnels the weakest [choice]
+    float weakest = 1e30f, strongest = -1.0f;
+    for (std::size_t r = 0; r < uses.size() && r < light.directions.size(); ++r) {
       if (uses[r] == 0) continue;
-      if (r < light.directions.size()) {
-        const core::Mat4& m = light.directions[r];
-        float sum = 0;
-        for (const core::Vec4& row : m.row) sum += std::fabs(row.x) + std::fabs(row.y) + std::fabs(row.z);
-        if (sum < weakest) { weakest = sum; covered = static_cast<std::uint8_t>(r); }
-      }
+      float sum = 0;
+      for (const core::Vec4& row : light.directions[r].row) sum += std::fabs(row.x) + std::fabs(row.y) + std::fabs(row.z);
+      if (sum < weakest) { weakest = sum; covered = static_cast<std::uint8_t>(r); }
+      if (sum > strongest) { strongest = sum; open = static_cast<std::uint8_t>(r); }
     }
-    // the open road: the most used record of the others (the record with the sun) [his screenshot: outdoors the car lost its reflection and its shadow]
-    std::size_t openUses = 0;
-    for (std::size_t r = 0; r < uses.size(); ++r)
-      if (uses[r] > openUses && (r != covered || openUses == 0)) { open = static_cast<std::uint8_t>(r); openUses = uses[r]; }
     std::vector<bool> tunnel(n, false);
     for (const auto& [a, b] : mod.tunnels)
       for (std::uint32_t k = a; k != b && k < n; k = (k + 1) % static_cast<std::uint32_t>(n)) tunnel[k] = true;
