@@ -7,6 +7,7 @@
 #include <sstream>
 #include <iterator>
 #include <optional>
+#include <map>
 
 namespace kamata::assets {
 namespace {
@@ -103,31 +104,25 @@ bool readScene(const std::filesystem::path& file, ModCourse& out, std::string& e
 
 }  // namespace
 
-void configureModCourses(const std::filesystem::path& modsFolder) {
-  g_course.reset();
-  std::string folder;
-  if (std::ifstream options{modsFolder / "options.txt"}) {
-    std::string line;
-    while (std::getline(options, line)) {
-      line = trimmed(line);
-      const std::size_t eq = line.find('=');
-      if (line.empty() || line[0] == ';' || line[0] == '#' || eq == std::string::npos) continue;
-      if (trimmed(line.substr(0, eq)) == "test_course") folder = trimmed(line.substr(eq + 1));
-    }
-  }
-  if (folder.empty() || folder == "off") return;
+namespace {
+
+std::filesystem::path g_modsFolder;
+std::map<std::pair<std::int32_t, std::int32_t>, std::string> g_courseOf;   // options.txt `course_<group>_<sub> = <folder>`
+bool g_testCourse = false;
+
+std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, const std::string& folder) {
   ModCourse course;
   course.folder = folder;
   const std::filesystem::path dir = modsFolder / "courses" / folder;
   course.pack = readAll(dir / "course.pack");
   if (course.pack.size() < 0x30) {
     std::fprintf(stderr, "kamata: mod course %s: no course.pack; left out\n", folder.c_str());
-    return;
+    return std::nullopt;
   }
   std::string error;
   if (!readScene(dir / "scene.kcs", course, error)) {
     std::fprintf(stderr, "kamata: mod course %s: scene.kcs: %s; left out\n", folder.c_str(), error.c_str());
-    return;
+    return std::nullopt;
   }
   if (std::ifstream intro{dir / "intro.txt"}) {
     // shot <ticks> <eye kind> <target kind> <node hint> then 8 numbers for the start (eye x y z focal, target x y z roll) and 8 for the end
@@ -208,27 +203,41 @@ void configureModCourses(const std::filesystem::path& modsFolder) {
       }
     }
   }
-  std::printf("mods: course %s (%zu pictures, %zu blocks, %zu flyover shots), raced in place of every course\n", folder.c_str(), course.pictures.size(), course.blocks.size(), course.intro.size());
-  g_course = std::move(course);
+  std::printf("mods: course %s (%zu pictures, %zu blocks, %zu flyover shots)\n", folder.c_str(), course.pictures.size(), course.blocks.size(), course.intro.size());
+  return course;
 }
 
-std::vector<std::pair<std::int32_t, std::int32_t>> modMoverKinds(const ModCourse& course) {
-  std::vector<std::pair<std::int32_t, std::int32_t>> kinds;
-  const auto add = [&](std::int32_t part, std::int32_t second) {
-    const std::pair<std::int32_t, std::int32_t> kind{part, second};
-    if (kinds.size() < 0x14 && std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) kinds.push_back(kind);
-  };
-  for (const ModMovingObject& o : course.movers) {
-    if (o.cycle.empty()) add(o.part, (o.second >= 0 && static_cast<std::size_t>(o.second) < course.propParts.size()) ? o.second : -1);
-    else for (const std::int32_t p : o.cycle) add(p, -1);
+}  // namespace
+
+void configureModCourses(const std::filesystem::path& modsFolder) {
+  g_course.reset();
+  g_courseOf.clear();
+  g_modsFolder = modsFolder;
+  g_testCourse = false;
+  std::string folder;
+  if (std::ifstream options{modsFolder / "options.txt"}) {
+    std::string line;
+    while (std::getline(options, line)) {
+      line = trimmed(line);
+      const std::size_t eq = line.find('=');
+      if (line.empty() || line[0] == ';' || line[0] == '#' || eq == std::string::npos) continue;
+      const std::string key = trimmed(line.substr(0, eq)), value = trimmed(line.substr(eq + 1));
+      if (key == "test_course") folder = value;
+      int group = 0, sub = 0;
+      if (std::sscanf(key.c_str(), "course_%d_%d", &group, &sub) == 2 && !value.empty() && value != "off") g_courseOf[{group, sub}] = value;
+    }
   }
-  return kinds;
+  if (folder.empty() || folder == "off") return;
+  g_course = loadModCourse(modsFolder, folder);
+  g_testCourse = g_course.has_value();
 }
 
-std::int32_t modKindType(const ModCourse& course, std::int32_t part, std::int32_t second) {
-  const auto kinds = modMoverKinds(course);
-  const auto at = std::find(kinds.begin(), kinds.end(), std::pair<std::int32_t, std::int32_t>{part, second});
-  return at == kinds.end() ? -1 : static_cast<std::int32_t>(at - kinds.begin());
+void selectModCourseFor(std::int32_t group, std::int32_t sub) {
+  if (g_testCourse) return;   // test_course: every race takes it
+  const auto at = g_courseOf.find({group, sub});
+  if (at == g_courseOf.end()) { g_course.reset(); return; }
+  if (g_course && g_course->folder == at->second) return;
+  g_course = loadModCourse(g_modsFolder, at->second);
 }
 
 const ModCourse* activeModCourse() { return g_course ? &*g_course : nullptr; }

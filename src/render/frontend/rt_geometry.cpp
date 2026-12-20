@@ -117,6 +117,11 @@ std::optional<std::uint32_t> RtGeometryTable::variantOf(RtKind kind, std::uint16
   return found->second;
 }
 
+bool rtModelHasGeometry(const Scene& scene, const MeshDraws& draws) {
+  if (static_cast<std::size_t>(draws.mesh) >= scene.meshes.size()) return false;
+  return std::any_of(draws.items.begin(), draws.items.end(), [&](const MeshItem& item) { return useOf(scene, item, true) != Use::Skip; });
+}
+
 RtGeometryTable buildRtGeometry(const Scene& scene, unsigned carLevels) {
   RtGeometryTable table;
   Maker maker(scene, table);

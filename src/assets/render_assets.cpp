@@ -191,6 +191,7 @@ core::Status applyModCourseScene(const ModCourse& mod, RenderAssets& assets) {
         // the picture's alpha counts on blended and cut-out ranges (the RR2 blends and tests with the texel alpha [inferred]); the base course's
         // template can carry it off, and then a skyline board's clear sky drew solid [his screenshot: a dark slab floating through a building]
         material.textureHasAlpha = (range.flags & 3u) != 0;
+        if ((range.flags & 64u) != 0) material.blend = geometry::Blend{geometry::ColourSource::Source, geometry::ColourSource::Zero, geometry::AlphaSource::Source, geometry::ColourSource::Destination, 0};   // additive (KCS 64: RR2's BLEND 0xA2)
         material.wrap = geometry::Wrap{(range.flags & 4u) ? geometry::WrapMode::Clamp : geometry::WrapMode::Repeat,
                                        (range.flags & 8u) ? geometry::WrapMode::Clamp : geometry::WrapMode::Repeat};
         pass.order.push_back({geometry::BatchKind::Strips, 0, static_cast<std::uint32_t>(pass.mesh.ranges.size())});

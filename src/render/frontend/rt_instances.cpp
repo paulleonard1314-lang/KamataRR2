@@ -49,7 +49,9 @@ core::Status addScenery(RayTracingFrame& out, const Scene& scene, const view::Sc
   if (object.partCount != type.parts.size()) {
     return core::failed("a scenery object of type " + std::to_string(object.type) + " has " + std::to_string(object.partCount) + " parts, and the scene's type has " + std::to_string(type.parts.size()));
   }
-  for (std::size_t part = 0; part < type.parts.size(); ++part) out.instances.push_back({RtKind::Scenery, static_cast<std::uint16_t>(object.type), static_cast<std::uint16_t>(part), 0, object.parts[part]});
+  for (std::size_t part = 0; part < type.parts.size(); ++part)
+    if (rtModelHasGeometry(scene, type.parts[part].draws))   // (a part of nothing a ray hits, a mod course's flash star: the table has no variant of it)
+      out.instances.push_back({RtKind::Scenery, static_cast<std::uint16_t>(object.type), static_cast<std::uint16_t>(part), 0, object.parts[part]});
   return core::done();
 }
 

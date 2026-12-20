@@ -22,7 +22,7 @@ struct ModCourseRange {
   std::uint32_t first = 0;
   std::uint32_t count = 0;
   std::int32_t picture = -1;
-  std::uint32_t flags = 0;   // 1 blended, 2 cut out by alpha, 4 u clamped, 8 v clamped (else repeat), 16 glass (RR5's window sheen), 32 a lamp (also a steady light strip: the RT emitters)
+  std::uint32_t flags = 0;   // 1 blended, 2 cut out by alpha, 4 u clamped, 8 v clamped (else repeat), 16 glass (RR5's window sheen), 32 a lamp (also a steady light strip: the RT emitters), 64 additive
 };
 
 struct ModCourseBlock {
@@ -77,7 +77,9 @@ inline constexpr std::uint16_t kModCourseTextureBase = 0xE000;
 
 // Reads mods/options.txt `test_course` under `modsFolder` and that course's files (a course that does not read is reported and left out).
 void configureModCourses(const std::filesystem::path& modsFolder);
-// The mod course every race takes, or null.
+// Before a race: the mod course options.txt names for the race's course (`course_<group>_<sub> = <folder>`), loaded and made the active one (none: no mod course); test_course overrides.
+void selectModCourseFor(std::int32_t group, std::int32_t sub);
+// The mod course the race takes, or null.
 const ModCourse* activeModCourse();
 // The mod's pack with its group word (the flags section's first word, which the loader checks against the race's group) set to `group`.
 std::vector<std::uint8_t> modCoursePackFor(const ModCourse& course, std::uint32_t group);

@@ -42,6 +42,7 @@ core::Outcome<std::unique_ptr<DiscGame>> DiscGame::open(const std::filesystem::p
 }
 
 core::Outcome<LoadedRace> DiscGame::raceData(const RaceSelection& selection) {
+  assets::selectModCourseFor(selection.group, selection.courseSub);   // RR2 project: options.txt's course_<group>_<sub>
   using Result = core::Outcome<LoadedRace>;
   auto race = loadRaceData(release(), image_, selection, archiveEntryReader(*files_));
   if (!race.ok()) return race;
@@ -236,6 +237,7 @@ core::Status applyModCourseView(const assets::ModCourse& mod, std::uint32_t grou
 }  // namespace
 
 core::Outcome<sim::ViewData> DiscGame::viewData(const RaceSelection& selection) {
+  assets::selectModCourseFor(selection.group, selection.courseSub);   // RR2 project: options.txt's course_<group>_<sub>
   using Result = core::Outcome<sim::ViewData>;
   const auto course = assets::courseIndexOf(release(), selection.group, selection.courseSub);
   if (!course.ok()) return Result::failure("the view's course: " + course.error);
@@ -299,6 +301,7 @@ core::Outcome<sim::CarModel> DiscGame::carModel(std::int32_t model) {
 }
 
 core::Outcome<assets::RenderAssets> DiscGame::renderAssets(const RaceSelection& selection, const GridEntries& entries, unsigned threads) {
+  assets::selectModCourseFor(selection.group, selection.courseSub);
   using Result = core::Outcome<assets::RenderAssets>;
   if (const core::Status valid = validateSelection(selection); !valid.ok()) return Result::failure(valid.error);
   const auto course = assets::courseIndexOf(release(), selection.group, selection.courseSub);
@@ -343,6 +346,7 @@ core::Outcome<assets::RenderAssets> DiscGame::raceRenderAssets(std::size_t cours
 }
 
 core::Outcome<assets::HudArt> DiscGame::hudArt(const RaceSelection& selection, std::int32_t kind) {
+  assets::selectModCourseFor(selection.group, selection.courseSub);   // RR2 project: options.txt's course_<group>_<sub>
   // The HUD's map is the race's group's, not the course key's (the original hands the hub's group word to the HUD's loader, `0x251710`, which keeps it for the map markers' row and the
   // map file; observed against Fukami's frame of the owner's race, group 2: docs/behaviour/hud.md 9.4).
   if (selection.group < 0) return core::Outcome<assets::HudArt>::failure("the race's group is " + std::to_string(selection.group));

@@ -76,6 +76,8 @@ class RtGeometryTable {
 
 // Builds the table of `scene` with structures for the first `carLevels` levels of its cars (at least 1). A scene with no course geometry has no variants.
 RtGeometryTable buildRtGeometry(const Scene& scene, unsigned carLevels);
+// Whether a model's draws hold an item a ray tracer takes as geometry (the table makes no variant of a part without one, so the frame must list no instance of it).
+bool rtModelHasGeometry(const Scene& scene, const MeshDraws& draws);
 
 // Whether a car's part is geometry of the ray-traced world: the bodies (a wheel's tread and rim, not its hub-face stand-in, which the picture's angle chooses), not the window glass proper and not the environment piece.
 inline bool rtIncludesCarPart(const SceneCarPart& part) {
