@@ -136,7 +136,9 @@ std::int32_t drawnModCarOf(const RaceSelection& selection, const GridEntries& en
     if (assets::modRivals() == 1 && (h & 1u) == 0) continue;   // mix: about half the computer cars keep the game's
     std::vector<std::int32_t> fits, fresh;
     for (std::size_t k = 0; k < assets::modCars().size(); ++k) {
-      if (assets::modCars()[k].baseModel != entries[car].model) continue;
+      // the model of the pack's base row (the car table's rows 0 to 17: car row / 3, model 2 * car + 1 for the second and third columns; measured on the table at 0x304A48)
+      const std::int32_t row = assets::modCars()[k].baseRow;
+      if (row < 0 || row >= 18 || (row / 3) * 2 + (row % 3 != 0 ? 1 : 0) != entries[car].model) continue;
       fits.push_back(static_cast<std::int32_t>(k));
       if (!used[k]) fresh.push_back(static_cast<std::int32_t>(k));
     }
