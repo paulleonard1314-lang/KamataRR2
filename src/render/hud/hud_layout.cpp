@@ -279,9 +279,11 @@ core::Outcome<HudLayout> layoutHudAnchored(const view::HudFacts& hud, std::int32
   layoutCountdown(out, hud, art);   // the frame handler draws it before the driver (`0x216900` before `0x218060`), so it ends on top
   layoutMessage(out, hud, art);   // (sets its own anchors: the text centred, the two lines stretched)
   out.anchor(Anchor::Right);   // the tachometer, its needle, the position block and the lap rows are the right side's elements (hud.md 9.12)
-  if (hud.kind == kRevDigitsKind) beforeTheRevDigitsPointer(out, hud);
-  out.push_back(draw::Pointer{hud.player});
-  tachometer(out, hud, art);
+  if (!art.externalGauge) {
+    if (hud.kind == kRevDigitsKind) beforeTheRevDigitsPointer(out, hud);
+    out.push_back(draw::Pointer{hud.player});
+    tachometer(out, hud, art);
+  }
   if (hud.raceMode == core::RaceMode::FreeRun) return Result::success(HudLayout{out.takeCalls(), out.takeAnchors()});
 
   out.anchor(Anchor::Left);   // the course map and its markers, the lap record and total time panels
