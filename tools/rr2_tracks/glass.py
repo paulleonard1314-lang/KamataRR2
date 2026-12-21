@@ -71,6 +71,22 @@ COURSES = {
 }
 
 
+# The reversed courses ("city_r") are the same scenery with other signs. The first eight courses were converted by an earlier program, which numbered some pictures differently: old number, new number.
+RENUMBERED = {
+    "outofblue": {18: 20, 101: 103, 113: 115, 114: 116},
+    "heavenandhell": {124: 123, 125: 124},
+    "shootinghoops": {13: 12, 14: 13, 19: 18, 20: 19},
+    "brightestnite": {186: 191, 199: 204, 225: 230},
+    "edgeoftheearth": {200: 205},
+}
+
+
+def course_of(name):
+    course = COURSES[name.removesuffix("_r")]
+    number = RENUMBERED.get(name.removesuffix("_r"), {}) if name.endswith("_r") else {}
+    return {k: {number.get(p, p): rule for p, rule in v.items()} if k == "panes" else [number.get(p, p) for p in v] for k, v in course.items()}
+
+
 def mark_panes(picture, mask):
     """Alpha 0 on the masked texels. A palette entry both a pane and the wall use is given to the panes under a free entry, or else under the nearest pane colour."""
     inside, outside = np.unique(picture.indices[mask]), np.unique(picture.indices[~mask])
@@ -234,19 +250,20 @@ def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("scene")
     a.add_argument("out")
-    a.add_argument("--course", required=True, choices=sorted(COURSES))
+    a.add_argument("--course", required=True, choices=sorted([*COURSES, *(c + "_r" for c in COURSES)]))
     a.add_argument("--sheet")
     a = a.parse_args()
+    course = course_of(a.course)
     pictures, blocks = kcs.read(a.scene)
     if os.path.abspath(os.path.dirname(a.scene)) == os.path.abspath(a.out):
         raise SystemExit("the marked scene must not replace the one it is made from")
-    lines = mark(pictures, blocks, COURSES[a.course])
+    lines = mark(pictures, blocks, course)
     os.makedirs(a.out, exist_ok=True)
     kcs.write(os.path.join(a.out, "scene.kcs"), pictures, blocks)
     with open(os.path.join(a.out, "glass.txt"), "w", newline="\n") as f:
         f.write("; tools/rr2_tracks/glass.py: each glass range's building point: block, range, x, y, z\n" + "\n".join(lines) + "\n")
     if a.sheet:
-        sheet(a.sheet, pictures, COURSES[a.course])
+        sheet(a.sheet, pictures, course)
     print(f"{a.course}: {len(lines)} glass ranges, {sum(r[1] // 3 for b in blocks for r in b.ranges if r[3] & GLASS)} triangles")
 
 

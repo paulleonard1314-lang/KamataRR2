@@ -2,6 +2,8 @@
 
 #include <cstring>
 
+#include "assets/rr2_tours.h"
+
 namespace kamata::ui::menu::class_round {
 
 // ---- 0x262558, cases 2 and 3 for EXTRA: the four rounds that scroll ------------------------------------------------------------------------------------------------------------------------------------------------
@@ -10,8 +12,40 @@ namespace kamata::ui::menu::class_round {
 
 namespace {
 
-// The name of the round `index` of the difficulty's row of names (the four rounds of EXTRA follow the class's own name).
-std::uint32_t extraName(MenuKit& kit, int index) { return pointedText(kit, kFmtPlain, kCaptionBasis + asWord(kit.record().difficulty * 5 + index) * 4); }
+// The rows of the scroll: the four Grand Prix of EXTRA, then (RR2 project) the RR2 tours (assets/rr2_tours.h).
+constexpr int kGrandPrixRows = 4;
+int extraCount() { return kGrandPrixRows + static_cast<int>(assets::rr2Tours().size()); }
+bool isTour(int row) { return row >= kGrandPrixRows; }
+std::size_t tourOf(int row) { return static_cast<std::size_t>(row - kGrandPrixRows); }
+
+// The name of the row (the four rounds of EXTRA follow the class's own name in the difficulty's row of names), and the word after it (" GP"; a tour has none).
+std::uint32_t extraName(MenuKit& kit, int row) {
+  if (isTour(row)) return runtimeText(kit.context().frame, assets::rr2Tours()[tourOf(row)].name);
+  return pointedText(kit, kFmtPlain, kCaptionBasis + asWord(kit.record().difficulty * 5 + row + 1) * 4);
+}
+std::uint32_t extraWord(int row) { return exeText(isTour(row) ? kExeTextEmpty : kFmtWord); }
+
+// Whether the row is not open yet: past the career's progress, or a tour whose turn has not come.
+bool extraLocked(const career::Record& record, int row) { return isTour(row) ? !assets::rr2TourOpen(tourOf(row)) : record.gp_progress < row + 1; }
+
+// The picture beside the chosen row: the round's own, a tour's by its grade.
+int extraPicture(int row) { return 0xDB + (isTour(row) ? assets::rr2Tours()[tourOf(row)].grade : row); }
+
+// Left and Right (RR2 project): the first row of the group before or after: the Grand Prix, then the tours' grades.
+int groupStart(int row, int step) {
+  const auto groupOf = [](int r) { return isTour(r) ? assets::rr2Tours()[tourOf(r)].grade + 1 : 0; };
+  const int count = extraCount();
+  int at = row;
+  if (step > 0) {
+    while (at < count && groupOf(at) == groupOf(row)) ++at;
+    return at == count ? 0 : at;
+  }
+  while (at > 0 && groupOf(at - 1) == groupOf(row)) --at;
+  if (at != row) return at;   // from inside a group, its own first row
+  at = (row + count - 1) % count;
+  while (at > 0 && groupOf(at - 1) == groupOf(at)) --at;
+  return at;
+}
 
 // Down and Up (the repeat word) move the round: the row that scrolls, the clock that slides the lines and the cue.
 void extraInput(MenuKit& kit, ClassRound& s, int c) {
@@ -22,16 +56,24 @@ void extraInput(MenuKit& kit, ClassRound& s, int c) {
     if ((kit.pads().pad[0].repeat & kPadDown) != 0) {
       s.cursorBack = 1;
       timer24 = 0;
-      timer18 = timer18 == 3 ? 0 : timer18 + 1;
+      timer18 = asInt(timer18) >= extraCount() - 1 ? 0 : timer18 + 1;
       s.pending = 0;
       kit.sound(kExtraCueDown, SoundFn::Cue, {0, 0xFFFF, 3});
     }
     if ((kit.pads().pad[0].repeat & kPadUp) != 0) {
       timer24 = 0;
-      timer18 = timer18 == 0 ? 3 : timer18 - 1;
+      timer18 = timer18 == 0 ? asWord(extraCount() - 1) : timer18 - 1;
       s.cursorBack = asWord(-1);
       s.pending = 0;
       kit.sound(kExtraCueUp, SoundFn::Cue, {0, 0xFFFF, 3});
+    }
+    const std::uint32_t sides = kit.pads().pad[0].repeat & (kPadLeft | kPadRight);
+    if (extraCount() > kGrandPrixRows && (sides == kPadLeft || sides == kPadRight)) {
+      timer18 = asWord(groupStart(asInt(timer18), sides == kPadRight ? 1 : -1));
+      timer24 = 0;
+      s.cursorBack = sides == kPadRight ? 1 : asWord(-1);
+      s.pending = 0;
+      kit.sound(kExtraCueDown, SoundFn::Cue, {0, 0xFFFF, 3});
     }
   }
 }
@@ -41,14 +83,14 @@ void extraChosen(MenuKit& kit, int c, int slide, bool window) {
   std::uint32_t& timer18 = kit.word(word::kTimer18);
   std::uint32_t& timer24 = kit.word(word::kTimer24);
   const career::Record& record = kit.record();
-  const std::uint32_t arrowRef = exeText(kFmtWord);
-  const std::uint32_t nameRef = extraName(kit, asInt(timer18) + 1);
+  const std::uint32_t arrowRef = extraWord(asInt(timer18));
+  const std::uint32_t nameRef = extraName(kit, asInt(timer18));
   const int nameWidth = kit.textWidth(kExtraWidth, 2, nameRef);
   if (window) {
-    if (record.gp_progress < asInt(timer18) + 1) {   // a round not open yet: the lock, the notice and the round's name fade in over the notice's clock
+    if (extraLocked(record, asInt(timer18))) {   // a round not open yet: the lock, the notice and the round's name fade in over the notice's clock
       kit.colourSave(kExtraLockSave, 3, 0xFB);
       kit.colourFade(kExtraLockFade, 0xFB, toInt(127.0f - kit.gauge(kExtraLockGauge, asInt(timer24), 0x12, 0x20)));
-      kit.sprite(kExtraLockSprite, asInt(timer18) + 0xDB, 0xB4, 0xB7, 0xFFFFFF, 1, kit.colour(kExtraLockColour, 0xFB));
+      kit.sprite(kExtraLockSprite, extraPicture(asInt(timer18)), 0xB4, 0xB7, 0xFFFFFF, 1, kit.colour(kExtraLockColour, 0xFB));
       kit.colourRestore(kExtraLockRestore, 3, 0xFB);
       runner::textFaded(kit, kExtraNoticeText, 6, 0x11C, 0xBB, 0xFC, toInt(127.0f - kit.gauge(kExtraNoticeGauge, asInt(timer24), 0x12, 0x7F)), exeText(0x32C258));
       runner::textFaded(kit, kExtraNameTextA, 2, slide - (nameWidth / 2 - 300), 0xB8, 0xFB, toInt(127.0f - kit.gauge(kExtraNameGaugeA, asInt(timer24), 0x12, 0xC)), nameRef);
@@ -56,7 +98,7 @@ void extraChosen(MenuKit& kit, int c, int slide, bool window) {
     } else {
       kit.colourSave(kExtraOpenSave, 3, 0xFB);
       kit.colourFade(kExtraOpenFade, 0xFB, toInt(127.0f - kit.gauge(kExtraOpenGauge, asInt(timer24), 0x12, 0x7F)));
-      kit.sprite(kExtraOpenSprite, asInt(timer18) + 0xDB, 0xB4, 0xB7, 0xFFFFFF, 1, kit.colour(kExtraOpenColour, 0xFB));
+      kit.sprite(kExtraOpenSprite, extraPicture(asInt(timer18)), 0xB4, 0xB7, 0xFFFFFF, 1, kit.colour(kExtraOpenColour, 0xFB));
       kit.colourRestore(kExtraOpenRestore, 3, 0xFB);
       runner::textFaded(kit, kExtraNameTextB, 2, slide - (nameWidth / 2 - 300), 0xB8, 0xFB, toInt(127.0f - kit.gauge(kExtraNameGaugeB, asInt(timer24), 0x12, 0x7F)), nameRef);
       runner::textFaded(kit, kExtraArrowText, 2, nameWidth / 2 + 300, 0xB8, 0xFB, toInt(127.0f - kit.gauge(kExtraArrowGauge, asInt(timer24), 0x12, 0x7F)), arrowRef);
@@ -64,7 +106,7 @@ void extraChosen(MenuKit& kit, int c, int slide, bool window) {
   } else {
     kit.colourSave(kExtraEaseSave, 3, 0xFB);
     kit.colourFade(kExtraEaseFade, 0xFB, toInt(127.0f - kit.gaugeEased(kExtraEaseGauge, c - 0xA0, 0x3C, 0x8C, 200, 0x7F)));
-    kit.sprite(kExtraEaseSprite, asInt(timer18) + 0xDB, 0xB4, 0xB7, 0xFFFFFF, 1, kit.colour(kExtraEaseColour, 0xFB));
+    kit.sprite(kExtraEaseSprite, extraPicture(asInt(timer18)), 0xB4, 0xB7, 0xFFFFFF, 1, kit.colour(kExtraEaseColour, 0xFB));
     kit.colourRestore(kExtraEaseRestore, 3, 0xFB);
     runner::textFaded(kit, kExtraEaseNameText, 2, slide - (nameWidth / 2 - 300), 0xB8, 0xFB, toInt(127.0f - kit.gauge(kExtraEaseNameGauge, c - 0xA0, 0x3C, 0x7F)), nameRef);
     runner::textFaded(kit, kExtraEaseArrowText, 2, nameWidth / 2 + 300, 0xB8, 0xFB, toInt(127.0f - kit.gaugeEased(kExtraEaseArrowGauge, c - 0xA0, 0x3C, 0x8C, 200, 0x7F)), arrowRef);
@@ -75,13 +117,14 @@ void extraChosen(MenuKit& kit, int c, int slide, bool window) {
 void extraBelow(MenuKit& kit, const ClassRound& s, int c, bool window) {
   std::uint32_t& timer18 = kit.word(word::kTimer18);
   std::uint32_t& timer24 = kit.word(word::kTimer24);
-  const std::uint32_t arrowRef = exeText(kFmtWord);
+  const int count = extraCount();
   float shift = 0.0f;
   int rowY = 0xDE;
   for (int row = 1; row < 4; ++row) {
     const int move = asInt(s.cursorBack) * -0x14;
     shift = static_cast<float>(toInt(kit.gauge(kExtraRowGauge, asInt(timer24), 0x12, move))) - static_cast<float>(move);
-    const std::uint32_t rowRef = extraName(kit, (row + asInt(timer18)) % 4 + 1);
+    const int listed = (row + asInt(timer18)) % count;
+    const std::uint32_t rowRef = extraName(kit, listed), arrowRef = extraWord(listed);
     const int half = kit.textWidth(kExtraRowWidth, 2, rowRef) / 2;
     const int y1 = toInt(static_cast<float>(rowY) + shift), y2 = toInt(static_cast<float>(rowY + 2) + shift);
     const bool slidIn = window && ((row == 1 && asInt(s.cursorBack) == -1) || (row == 3 && asInt(s.cursorBack) == 1));
@@ -97,7 +140,8 @@ void extraBelow(MenuKit& kit, const ClassRound& s, int c, bool window) {
   }
   if (window) {
     const int edge = asInt(s.cursorBack) != -1 ? 0 : 4;
-    const std::uint32_t endRef = extraName(kit, (edge + asInt(timer18)) % 4 + 1);
+    const int listed = (edge + asInt(timer18)) % count;
+    const std::uint32_t endRef = extraName(kit, listed), arrowRef = extraWord(listed);
     const int half = kit.textWidth(kExtraEndWidth, 2, endRef) / 2;
     const int base = (edge - 1) * 0x14;
     const int y1 = toInt(static_cast<float>(base + 0xDE) + shift), y2 = toInt(static_cast<float>(base + 0xE0) + shift);
@@ -147,7 +191,7 @@ void roundListInput(MenuKit& kit, ClassRound& s) {
   const int difficulty = record.difficulty;
   if (selV == 1) {   // EXTRA: the four rounds, a set of one text id per round the first tick after each move
     hintSet(kit, kHintExtra, 2);
-    if (s.pending++ == 0) kit.word(word::kTextId) = asWord(difficulty + asInt(timer18) * 0xB + 0xD);
+    if (s.pending++ == 0) kit.word(word::kTextId) = isTour(asInt(timer18)) ? assets::kRr2TourTextFirst + asWord(static_cast<int>(tourOf(asInt(timer18)))) : asWord(difficulty + asInt(timer18) * 0xB + 0xD);
   } else if (selV == 0) {
     hintSet(kit, kHintStandard, 0xC);
     kit.word(word::kTextId) = asWord(difficulty + 6);
@@ -158,16 +202,18 @@ void roundListInput(MenuKit& kit, ClassRound& s) {
   kit.word(word::kPrelude) = kPreludeProfileAndHelp;
   const bool decided = kit.pads().pad[0].decision != 0;
   if (flag == 3 || (asInt(counter) > 0xB4 && decided)) {
-    if (selV == 1 && record.gp_progress < asInt(timer18) + 1) {   // a round past the progress: the refusal cue, its text, the notice's own clock
+    if (selV == 1 && extraLocked(record, asInt(timer18))) {   // a round past the progress: the refusal cue, its text, the notice's own clock
       kit.sound(kCueExtraRefused, SoundFn::Cue, {0x235, 0xFFFF, 3});
       kit.word(word::kTextId) = 5;
       s.pending = asWord(-0x78);
     } else {
       if (flag == 2) {
         counter = 300;
-        runner::setPrefixHalf(kit, kClassAddress, selV == 0 ? 0u : (selV == 2 ? 5u : timer18 + 1));
+        const bool tour = selV == 1 && isTour(asInt(timer18));
+        assets::chooseRr2Tour(tour ? static_cast<std::int32_t>(tourOf(asInt(timer18))) : -1);
+        runner::setPrefixHalf(kit, kClassAddress, tour ? assets::kRr2TourMenuClass : selV == 0 ? 0u : (selV == 2 ? 5u : timer18 + 1));
         flag = 3;
-        runner::setPrefixHalf(kit, kClassSideAddress, selV != 0 ? 1u : 0u);
+        runner::setPrefixHalf(kit, kClassSideAddress, selV != 0 && !tour ? 1u : 0u);   // a tour is open to every car (select_car.cpp)
       }
       if (counter == 400 || (decided && asInt(counter) > 0x140)) {
         shuffleCourses(kit);
@@ -179,7 +225,7 @@ void roundListInput(MenuKit& kit, ClassRound& s) {
   if (kit.word(word::kSubMode) == 1 && kit.listCancel(kCancelB, 0) != 0) {
     counter = 0;
     flag = 0;
-    if (record.gp_milestones == 0) {
+    if (runner::classMilestones(record) == 0) {
       kit.layoutBlock(kLayoutB, kit.state().outside[outside_word::kLayoutPage]);   // the argument is `*0x1E306E8`, the loader's pointer: not in any trace block
       kit.enterScreen(kEnterModeList, 0x1A, 4, 1);
     }

@@ -65,7 +65,7 @@ MenuResult classList(MenuKit& kit, ClassRound& s) {
   std::uint32_t& selV = kit.word(word::kSelV);
   std::uint32_t& timer24 = kit.word(word::kTimer24);
   const career::Record& record = kit.record();
-  const int rows = record.gp_milestones + 1;
+  const int rows = runner::classMilestones(record) + 1;
   if (flag == 0 && kit.listNav(kClassNav, rows, 0, 0, 0)) timer24 = 0;
   ++timer24;
   if (counter != 0x50) ++counter;
@@ -79,7 +79,7 @@ MenuResult classList(MenuKit& kit, ClassRound& s) {
     runner::textFaded(kit, kClassLineTextA[i], lineFont[i], 0x140 - width / 2, lineY[i], 0xFB, toInt(127.0f - kit.gaugeEased(kClassLineEaseA[i], c, 0x3C, 100, 0xA0, 0x7F)), lineRefs[i]);
     runner::textFaded(kit, kClassLineTextB[i], lineFont[i], 0x142 - width / 2, lineY[i] + 2, 0xF6, toInt(127.0f - kit.gaugeEased(kClassLineEaseB[i], c, 0x3C, 100, 0xA0, 0x7F)), lineRefs[i]);
   }
-  const int top = record.gp_milestones == 1 ? 0x10 : 0;
+  const int top = runner::classMilestones(record) == 1 ? 0x10 : 0;
   kit.colourSave(kClassSave2A, 0, 0xFB);
   kit.colourSave(kClassSave2B, 1, 0xF6);
   kit.colourFade(kClassFade2A, 0xFB, toInt(127.0f - kit.gauge(kClassGauge2A, asInt(timer24), 0x12, 0x7F)));

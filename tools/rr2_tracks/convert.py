@@ -1,6 +1,6 @@
 """Makes the folder of a mod course (mods/courses/<name>) out of a Ridge Racers 2 course (docs: README.md here).
 
-Usage: python convert.py <BOOT.BIN> <RRP.DAT> <RR5 course pack of group 0> <RR2 course, e.g. City> <folder out>
+Usage: python convert.py <BOOT.BIN> <RRP.DAT> <RR5 course pack of group 0> <RR2 course, e.g. City, or City_R the other way round> <folder out>
 """
 import argparse
 import os
@@ -19,8 +19,9 @@ def main():
         a.add_argument(name)
     a = a.parse_args()
     archive = rr2.Archive(a.boot, a.dat)
-    files = archive.files(f"Course{a.course}_N")
-    pictures = rr2.pictures(archive.files(f"Course{a.course}_N_Free")["TexVram"])
+    course = a.course if a.course.endswith("_R") else a.course + "_N"
+    files = archive.files(f"Course{course}")
+    pictures = rr2.pictures(archive.files(f"Course{course}_Free")["TexVram"])
     if len(files["TexMem"]) > 32:
         pictures = {**rr2.pictures(files["TexMem"]), **pictures}
     parts, meshes = rr2.parts(files["MapClip"]), rr2.meshes(files["Model"])

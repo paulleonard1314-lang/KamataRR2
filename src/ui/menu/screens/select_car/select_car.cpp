@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "assets/mod_car.h"
+#include "assets/rr2_tours.h"
 #include "career/rules/course_kind.h"
 
 #include "ui/menu/kit/ext/car_scene.h"
@@ -27,7 +28,6 @@ constexpr Site kResourceA = 0x269C28, kResourceB = select_car::kListLoadSite, kM
 
 // ---- The game's numbers --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 constexpr std::uint32_t kCarTable = 0x304A48;          // 12 bytes a car: halfwords (model, engine file, ...)
-using runner::kCourseByRound;     // course of (class row, round), 4 words a row
 constexpr std::uint32_t kClassAddress = 0x1E2D14A, kClassSideAddress = 0x1E2D14C;
 
 constexpr std::size_t kWord854 = blockIndex(0x1E30854);
@@ -98,6 +98,18 @@ CarLists buildLists(MenuKit& kit, std::uint32_t mode) {
       if (assets::modRowState(assets::modRowOf(static_cast<int>(f), 0)) < (mode == 0 ? 1 : 2)) continue;
       addA(assets::modRowOf(static_cast<int>(f), 0));
       addB(assets::modRowOf(static_cast<int>(f), 0));
+    }
+    // RR2 project: an RR2 tour is open to the player's Extra and Oval cars too (won or offered), whatever its class.
+    if (mode == 0 && assets::activeRr2Tour() != nullptr) {
+      const auto addRow = [&](int row, int rowState) {
+        if (rowState < 1 || lists.countA >= static_cast<int>(kMaxList) || lists.countB >= static_cast<int>(kMaxList)) return;
+        addA(row);
+        addB(row);
+      };
+      for (int index = 0; index < 0x12; ++index)
+        if (index % 3 != 0) addRow(index, stateOf(index));
+      for (std::size_t f = 0; f < assets::modFamilies().size(); ++f)
+        for (int column = 1; column < 3; ++column) addRow(assets::modRowOf(static_cast<int>(f), column), assets::modRowState(assets::modRowOf(static_cast<int>(f), column)));
     }
   } else if (side == 1) {
     const int limit = mode == 0 ? 1 : 2;
@@ -435,7 +447,7 @@ void startMidScreen(MenuKit& kit, CarState& s) {
   const int classRow = (kit.record().gp_progress < 5 || classValue < 1 || classValue > 3) ? classValue : 6;
   s.entered = 1;
   s.mode = 0;
-  s.course = runner::tableWord(kit, kCourseByRound + asWord(classRow) * 0x10);
+  s.course = runner::roundCourse(kit, asWord(classRow), 0);
   s.reverse = classValue == 3 ? 1u : 0u;
   s.cameraZ = s.smooth = car::bits(-1800.0f);   // the screen's entry: the camera at its first place
   const auto& outside = kit.state().outside;
@@ -493,7 +505,7 @@ void resetCarLoad(MenuKit& kit, CarState& s) {
 
 // Flag 3: the car models of the first list, one a step.
 void stepCarModels(MenuKit& kit, CarState& s, const CarLists& lists) {
-  // RR2 project: a mod car reads no file of the disc (its pack is in memory): its step is the next car's, and its load takes no slot of the three tables (eight cars each).
+  // RR2 project: a mod car reads no file of the disc (its pack is in memory): its step is the next car's, and its load takes no slot of the three tables.
   if (assets::isModCarRow(lists.a[s.loopIndex])) {
     ++s.loopIndex;
     if (s.loopIndex == static_cast<std::uint32_t>(lists.countA)) {
