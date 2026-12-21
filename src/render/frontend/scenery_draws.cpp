@@ -9,11 +9,14 @@ namespace kamata::render::detail {
 
 namespace {
 
-void addItems(CommandStream& stream, PassKind pass, const MeshDraws& mesh, std::uint32_t transform, std::uint32_t constants) {
-  for (const MeshItem& item : mesh.items) appendDraw(stream, pass, mesh, item, transform, kUntinted, constants);
+void addItems(CommandStream& stream, PassKind pass, const MeshDraws& mesh, std::uint32_t transform, std::uint32_t constants, std::uint32_t clock = 0) {
+  for (const MeshItem& item : mesh.items) {
+    const SlideShift slide = slideAt(item, clock);
+    appendDraw(stream, pass, mesh, item, transform, kUntinted, constants, slide.s, slide.t);
+  }
 }
 
-core::Status addObject(CommandStream& stream, const Scene& scene, const view::CameraFacts& camera, const view::SceneryObjectFacts& object, const view::SceneryObjectFacts& before) {
+core::Status addObject(CommandStream& stream, const Scene& scene, const view::CameraFacts& camera, const view::SceneryObjectFacts& object, const view::SceneryObjectFacts& before, std::uint32_t clock) {
   if (object.type >= scene.scenery.types.size() || !scene.scenery.types[object.type].present) {
     return core::failed("a scenery object of type " + std::to_string(object.type) + " is in the race, and the scene does not hold that type");
   }
@@ -26,7 +29,7 @@ core::Status addObject(CommandStream& stream, const Scene& scene, const view::Ca
     stream.constants.push_back(sceneryConstantsOf(camera, object.light, object.parts[part], scene.reflection.sky, stream.frame, EnvironmentMatrix::Race));
     stream.constants.back().rtOwner = rtOwnerOf(RtKind::Scenery, object.slot, static_cast<std::uint16_t>(part));   // (RT3: a ray from this part skips it; not hashed)
     const auto constants = static_cast<std::uint32_t>(stream.constants.size() - 1);
-    addItems(stream, PassKind::SceneObjects, type.parts[part].draws, transform, constants);
+    addItems(stream, PassKind::SceneObjects, type.parts[part].draws, transform, constants, clock);
     addItems(stream, PassKind::SceneObjectEnvironment, type.parts[part].environment, transform, constants);
   }
   return core::done();
@@ -56,7 +59,7 @@ core::Status addSceneryDraws(CommandStream& stream, const Scene& scene, const vi
   for (std::size_t i = 0; i < drawn.scenery.count; ++i) {
     const view::SceneryObjectFacts& object = drawn.scenery.objects[i];
     const view::SceneryObjectFacts* last = before != nullptr ? view::sameSceneryObject(before->scenery, object) : nullptr;
-    if (auto s = addObject(stream, scene, drawn.camera, object, last != nullptr ? *last : object); !s.ok()) return s;
+    if (auto s = addObject(stream, scene, drawn.camera, object, last != nullptr ? *last : object, drawn.courseClock); !s.ok()) return s;
   }
   return core::done();
 }

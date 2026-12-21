@@ -12,8 +12,8 @@ GRADES = [16, 32, 48, 56]            # the last tour of BASIC, PRO, EX and MAX
 NOT_TOURS = {"? ? ?", "min. tour"}   # lines among the tours' names, and
 NO_TOUR = "This tour is unavailable."   # among their descriptions, that belong to no tour
 NAMES, TEXTS = ("Initiation", "Deus"), ("The World Tour begins", "The final MAX tour")   # the first and the last of each run
-TIME_OF_DAY = {"Phantomile": 1, "OutOfBlue": 1, "HeavenAndHell": 1, "ShootingHoops": 1, "Short": 1, "Long": 1, "Novice": 1,   # the RR5 time nearest the course's light: 1 evening,
-               "BrightestNite": 2, "EdgeOfTheEarth": 2, "City": 2, "Town": 2}                                                # 2 night; the others are raced by day
+TIME_OF_DAY = {"OutOfBlue": 1, "HeavenAndHell": 1, "MythicalCoast": 1, "Short": 1, "Long": 1, "Novice": 1,   # the RR5 time nearest the course's light: 1 evening,
+               "BrightestNite": 2, "EdgeOfTheEarth": 2, "City": 2, "Town": 2, "ShootingHoops": 2}                                             # 2 night; the others are raced by day
 RR5_COURSES = {"Short", "Long"}      # RR5's own Sunny Beach and Green Field again (the same road and heights): their races are left out
 FEET = 3.28084
 SIGNS = {1: " ", 10: " ", 0x40: "!", 0x41: '"', 0x45: "&", 0x46: "'", 0x47: "(", 0x48: ")", 0x4B: ",", 0x4C: "-", 0x4D: ".", 0x4F: ":", 0x54: "?"}

@@ -17,7 +17,7 @@ inline constexpr core::Vec4 kShadowTint = {0.0f, 0.0f, 0.0f, 64.0f / 128.0f};
 
 // The listed blocks' passes 0 and 1, each from the farthest block to the nearest (the facts list them nearest first).
 // Fails for a block the scene does not hold. `props` says which picture each animated patch shows (`SceneAnimation`).
-core::Status addCourseDraws(CommandStream& stream, const Scene& scene, const view::CourseFacts& course, const view::PropFacts& props);
+core::Status addCourseDraws(CommandStream& stream, const Scene& scene, const view::CourseFacts& course, const view::PropFacts& props, std::uint32_t clock = 0);
 
 // The sky's records in the game's order (the sky pass, at the identity transform).
 void addSkyDraws(CommandStream& stream, const Scene& scene, const view::PropFacts& props);

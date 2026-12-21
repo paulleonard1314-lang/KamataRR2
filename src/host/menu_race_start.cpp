@@ -48,14 +48,14 @@ bool lapsInRange(std::uint32_t laps) { return laps != 0 && laps <= kLargestLaps;
 constexpr std::uint32_t kGrandPrixLastRound = 3, kOneRoundClass = 4;
 std::uint32_t grandPrixFinalWord(std::uint32_t classId, std::uint32_t round) { return round == kGrandPrixLastRound || (classId == kOneRoundClass && round == 0) ? 1u : 0u; }
 
-// RR2 project: a race of an RR2 tour (assets/rr2_tours.h): its course forward (a reversed one is a course of its own), its laps and rivals, computer cars of the class that suits the tour's machines. Group 2
+// RR2 project: a race of an RR2 tour (assets/rr2_tours.h): its course forward (a reversed one is a course of its own), its laps and rivals, computer cars of the player's own sort (`variant`). Group 2
 // lends the light, as for the RR2 Grand Prix. The race's place limit is picked from the rank table, whose first class asks for the places 4, 3, 2 and 1 in its rounds. No record of the career is its.
-core::Outcome<RaceStart> tourStart(const MenuRaceChoice& choice, const assets::Rr2Tour& tour) {
+core::Outcome<RaceStart> tourStart(const MenuRaceChoice& choice, const assets::Rr2Tour& tour, std::int32_t variant) {
   const std::int32_t round = static_cast<std::int32_t>(choice.round);
   const assets::Rr2TourRace& race = *assets::activeRr2Race(round);
   const assets::Rr2TourCourse& course = *assets::activeRr2Course(round);
   assets::forceModCourse(course.folder);
-  auto start = startAt("grand-prix", {.classWord = assets::rr2TourRivalClass(tour), .group = 2, .sub = course.timeOfDay, .reverse = false, .laps = race.laps});
+  auto start = startAt("grand-prix", {.classWord = assets::rr2TourRivalClass(tour, variant), .group = 2, .sub = course.timeOfDay, .reverse = false, .laps = race.laps});
   if (!start.ok()) return start;
   load::RaceSelection& s = start.value.selection;
   s.menuClass = 0;
@@ -70,9 +70,9 @@ core::Outcome<RaceStart> tourStart(const MenuRaceChoice& choice, const assets::R
 }
 
 // The Grand Prix runner's choice (`0x2824B0` states 3 to 6): the class and round, the course of the round, the class's laps, the direction of class 3, the oval of class 2.
-core::Outcome<RaceStart> grandPrixStart(const MenuRaceChoice& choice) {
+core::Outcome<RaceStart> grandPrixStart(const MenuRaceChoice& choice, std::int32_t variant) {
   using Result = core::Outcome<RaceStart>;
-  if (const assets::Rr2Tour* tour = assets::activeRr2Tour(); tour != nullptr) return tourStart(choice, *tour);
+  if (const assets::Rr2Tour* tour = assets::activeRr2Tour(); tour != nullptr) return tourStart(choice, *tour, variant);
   if (choice.classId > kLargestClass || choice.round > kLargestRound) return Result::failure("the menus chose a Grand Prix class " + std::to_string(choice.classId) + " round " + std::to_string(choice.round) + ": the game has classes 0 to 5 and rounds 0 to 3");
   ModePlace place{.classWord = static_cast<std::int32_t>(choice.classId), .group = static_cast<std::int32_t>(choice.course), .sub = static_cast<std::int32_t>(choice.timeOfDay),
                   .reverse = choice.reverse != 0, .laps = static_cast<int>(choice.laps)};
@@ -191,7 +191,9 @@ core::Outcome<RaceStart> raceStartOfMenus(const MenuRaceChoice& choice, const ca
   if (choice.course > kLargestGroup || choice.timeOfDay > kLargestTimeOfDay) return Result::failure("the menus chose course group " + std::to_string(choice.course) + " time of day " + std::to_string(choice.timeOfDay) + ": the loader has groups 0 to 6 and three times of day");
   const bool runnersLaps = *mode != core::RaceMode::FreeRun && *mode != core::RaceMode::NinetyNineTrial;   // the modes whose laps are the runner's word
   if (runnersLaps && !lapsInRange(choice.laps)) return Result::failure("the menus chose " + std::to_string(choice.laps) + " laps");
-  auto start = *mode == core::RaceMode::GrandPrix ? grandPrixStart(choice) : otherModeStart(*mode, choice);
+  const bool knownRow = record.selected_car >= 0 && static_cast<std::size_t>(record.selected_car) < cars.size();   // (another fails in `applyChosenCar`)
+  const std::int32_t chosenVariant = knownRow ? cars[static_cast<std::size_t>(record.selected_car)][ui::menu::kit::ext::exe::kCarRowVariant] : 0;
+  auto start = *mode == core::RaceMode::GrandPrix ? grandPrixStart(choice, chosenVariant) : otherModeStart(*mode, choice);
   if (!start.ok()) return start;
   applyRecord(start.value, record);
   if (*mode != core::RaceMode::GrandPrix || assets::activeRr2Tour() == nullptr) applyRecordedStart(start.value, *mode, choice, record);

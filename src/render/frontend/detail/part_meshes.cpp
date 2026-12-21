@@ -39,7 +39,9 @@ core::Outcome<MeshDraws> partDraws(SceneBuilder& builder, MeshId mesh, const geo
     const std::uint8_t tableType = surface.paintColour ? range.blockType : std::uint8_t{0};   // `paintColour` and a table type are one fact: the draw takes its colour from the car's table
     const core::Outcome<Material> material = convertCarMaterial(range.draw.material, surface, pass);
     if (!material.ok()) return Result::failure("range " + std::to_string(r) + " (block type " + std::to_string(range.blockType) + "): " + material.error);
-    appendMerged(draws, {range.draw.firstIndex, range.draw.indexCount, builder.addMaterial(material.value), tableType});
+    MeshItem item{range.draw.firstIndex, range.draw.indexCount, builder.addMaterial(material.value), tableType};
+    std::copy(range.draw.slide.begin(), range.draw.slide.end(), item.slide);
+    appendMerged(draws, item);
   }
   return Result::success(std::move(draws));
 }

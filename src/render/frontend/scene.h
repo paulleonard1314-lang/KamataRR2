@@ -33,6 +33,9 @@ struct MeshItem {
   std::uint8_t tableType = 0;  // a car part's range of a block of type 10 to 16, which takes its colour from the car's table (`view::CarFacts::tableColours`): that type; 0 for any other
   bool glass = false;          // the redraw of a window's glass (program 0xA0, docs/behaviour/course-draw-passes.md 6): its draw is shifted by what `detail::glassShift` makes of `glassPoint` and the camera, and it is never joined to a neighbour
   float glassPoint[3] = {};    // the batch's point in the world, the redraw's own; zero for any other item
+  float slide[4] = {};         // RR2 project: how far the texture coordinates move (u, v) at each step and the ticks a step takes (for u, for v), by the course's clock (`detail::slideAt`): a mod course's water and moving signs; zero for any other item
+  bool slides() const { return slide[0] != 0.0f || slide[1] != 0.0f; }
+  bool shifts() const { return glass || slides(); }   // its coordinates move at run time (`Draw::uvShift`)
 };
 
 // A mesh and what is drawn of it, in the order the data states.
@@ -305,6 +308,7 @@ struct Scene {
   std::vector<SceneTexture> textures;                  // the course's (ascending key order), then the cars' (the order of `assets::RenderAssets::carTextures`)
   std::vector<std::array<MeshDraws, 2>> courseBlocks;  // per block, passes 0 and 1
   std::vector<SceneBlockLamps> courseLamps;            // per block: the lamps of pass 2 and the glares of pass 3 (empty for a course that is not lit)
+  float paintedLight = 0;                              // RR2 project: `CourseGeometry::paintedLight`, a mod course's
   std::vector<MeshDraws> sky;                          // one per sky record (at most `behaviour::kSkyRecordCount`, pass_behaviour.h: the gradient, the clouds, the added piece)
   std::vector<SceneCar> cars;                          // in the race's order
   SceneProps props;

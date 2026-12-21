@@ -146,7 +146,7 @@ class Animator {
     using Result = core::Outcome<std::vector<Run>>;
     const Material& material = scene_.materials[static_cast<std::size_t>(item.material)];
     const TextureInfo* info = infoOf(material);
-    if (info != nullptr && item.glass) return Result::failure("a window glass's redraw item reads the course texture " + std::to_string(static_cast<std::size_t>(material.texture)) + ", which a patch changes (its coordinates move at run time: it cannot be split)");
+    if (info != nullptr && item.shifts()) return Result::failure("a window glass's redraw item reads the course texture " + std::to_string(static_cast<std::size_t>(material.texture)) + ", which a patch changes (its coordinates move at run time: it cannot be split)");
     if (info == nullptr) return Result::success({Run{item.firstIndex, item.indexCount, kNone}});
     const auto texture = static_cast<std::size_t>(material.texture);
     const assets::CourseTexture& base = textures_.textures()[texture];

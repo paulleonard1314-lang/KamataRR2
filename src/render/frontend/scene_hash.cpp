@@ -31,14 +31,15 @@ std::uint64_t mixMesh(std::uint64_t h, const SceneMesh& mesh) {
   return h;
 }
 
-static_assert(sizeof(MeshItem) == 28);
+static_assert(sizeof(MeshItem) == 44);
 std::uint64_t mixDraws(std::uint64_t h, const MeshDraws& draws) {
   const auto& [mesh, items] = draws;
   h = mixValue(mixValue(h, mesh), static_cast<std::uint64_t>(items.size()));
   for (const MeshItem& item : items) {
-    const auto& [firstIndex, indexCount, material, tableType, glass, glassPoint] = item;
+    const auto& [firstIndex, indexCount, material, tableType, glass, glassPoint, slide] = item;
     h = mixValue(mixValue(mixValue(mixValue(mixValue(h, firstIndex), indexCount), material), tableType), glass);
     for (const float x : glassPoint) h = mixValue(h, x);
+    if (item.slides()) for (const float x : slide) h = mixValue(h, x);   // (only then: a scene of the disc hashes as before)
   }
   return h;
 }
@@ -245,7 +246,7 @@ std::uint64_t mixWheelFacing(std::uint64_t h, const SceneWheelFacing& wheelFacin
 
 std::uint64_t hashScene(const Scene& scene) {
   // Every field of the scene, and of the cinematic's and the menus' records, is named, so that one added does not compile until it is hashed here.
-  const auto& [meshes, materials, textures, courseBlocks, courseLamps, sky, cars, props, scenery, shadowMaterial, wheelFacing, reflection, smoke, haloMaterial, trails, sparks, effects, cinematic, menus, animation] = scene;
+  const auto& [meshes, materials, textures, courseBlocks, courseLamps, paintedLight, sky, cars, props, scenery, shadowMaterial, wheelFacing, reflection, smoke, haloMaterial, trails, sparks, effects, cinematic, menus, animation] = scene;
   const auto& [character] = cinematic;
   const auto& [floor, models, sweep] = menus;
   std::uint64_t h = mixValue(core::kFnvOffset, kSceneVersion);
@@ -254,6 +255,7 @@ std::uint64_t hashScene(const Scene& scene) {
   h = mixList(h, textures, mixTexture);
   h = mixList(h, courseBlocks, [](std::uint64_t acc, const std::array<MeshDraws, 2>& passes) { return mixDraws(mixDraws(acc, passes[0]), passes[1]); });
   h = mixList(h, courseLamps, mixLamps);
+  if (paintedLight != 0.0f) h = mixValue(h, paintedLight);   // (the game's courses have none: they hash as before)
   h = mixDrawList(h, sky);
   h = mixList(h, cars, mixCar);
   h = mixProps(h, props);

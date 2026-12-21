@@ -6,6 +6,7 @@
 // Triangles come from strips as the game stores them: a strip of n vertices is the n - 2 triangles (k-2, k-1, k), whose winding
 // alternates. The original does not cull by winding (it culls strips at run time, which is not data), so a renderer must not
 // either.
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -31,6 +32,7 @@ struct DrawRange {
   std::uint32_t firstIndex = 0;
   std::uint32_t indexCount = 0;
   Material material;
+  std::array<float, 4> slide{};   // RR2 project: how far its texture coordinates move (u, v) at each step, and the ticks a step takes (for u, for v): a mod course's water and moving signs; all zero for any other range
 };
 
 template <class Vertex, class Range = DrawRange>

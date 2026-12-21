@@ -156,6 +156,27 @@ std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, 
       if (in >> a >> b) course.tunnels.emplace_back(a, b);
     }
   }
+  if (std::ifstream seen{dir / "seen.txt"}) {
+    std::string line;
+    while (std::getline(seen, line)) {
+      std::istringstream in{line};
+      std::string word;
+      std::size_t section = 0, block = 0;
+      if (!(in >> word) || word != "seen") continue;
+      bool reads = static_cast<bool>(in >> section) && section == course.seen.size();
+      std::vector<std::uint16_t> blocks;
+      while (reads && in >> block) {
+        reads = block < course.blocks.size() && block <= 0xFFFF;
+        blocks.push_back(static_cast<std::uint16_t>(block));
+      }
+      if (!reads) {
+        std::fprintf(stderr, "kamata: mod course %s: seen.txt does not fit the scene; the nearest blocks are drawn\n", folder.c_str());
+        course.seen.clear();
+        break;
+      }
+      course.seen.push_back(std::move(blocks));
+    }
+  }
   if (std::ifstream glass{dir / "glass.txt"}) {
     std::string line;
     while (std::getline(glass, line)) {
@@ -180,6 +201,65 @@ std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, 
       course.propParts = std::move(props.blocks);
     }
   }
+  {
+    ModCourse sky;
+    std::string skyError;
+    if (std::filesystem::exists(dir / "sky.kcs")) {
+      if (readScene(dir / "sky.kcs", sky, skyError)) {
+        course.skyPictures = std::move(sky.pictures);
+        course.sky = std::move(sky.blocks);
+      } else {
+        std::fprintf(stderr, "kamata: mod course %s: sky.kcs: %s; the RR5 course's sky stays\n", folder.c_str(), skyError.c_str());
+      }
+    }
+  }
+  if (std::ifstream lights{dir / "light.txt"}) {
+    ModCourseLight light;
+    std::string line;
+    bool reads = true;
+    std::size_t lamps = 0;
+    const auto read3 = [](std::istringstream& in, std::array<float, 3>& out) { for (float& v : out) in >> v; };
+    while (reads && std::getline(lights, line)) {
+      std::istringstream in{line};
+      std::string word;
+      if (!(in >> word) || word[0] == ';') continue;
+      if (word == "lamp") {
+        if (lamps == light.lamps.size()) { reads = false; break; }
+        read3(in, light.lamps[lamps].direction);
+        read3(in, light.lamps[lamps].colour);
+        ++lamps;
+      } else if (word == "ambient") {
+        read3(in, light.ambient);
+      } else if (word == "painted") {
+        in >> light.painted;
+      } else if (word == "fog") {
+        ModFogKey key;
+        in >> key.node >> key.start >> key.end;
+        read3(in, key.colour);
+        reads = light.fog.empty() || key.node < light.fog.back().node;
+        light.fog.push_back(key);
+      }
+      reads = reads && static_cast<bool>(in);
+    }
+    if (reads && light.fog.size() != 1) course.light = std::move(light);
+    else std::fprintf(stderr, "kamata: mod course %s: light.txt: a line that does not read: %s; the RR5 course's light stays\n", folder.c_str(), line.c_str());
+  }
+  if (std::ifstream slides{dir / "slide.txt"}) {
+    std::string line;
+    while (std::getline(slides, line)) {
+      std::istringstream in{line};
+      std::string word;
+      std::size_t block = 0, range = 0;
+      std::array<float, 4> slide{};
+      if (!(in >> word) || (word != "scene" && word != "prop")) continue;
+      std::vector<ModCourseBlock>& blocks = word == "scene" ? course.blocks : course.propParts;
+      if (!(in >> block >> range >> slide[0] >> slide[1] >> slide[2] >> slide[3]) || block >= blocks.size() || range >= blocks[block].ranges.size()) {
+        std::fprintf(stderr, "kamata: mod course %s: slide.txt: a line that does not read: %s\n", folder.c_str(), line.c_str());
+        continue;
+      }
+      blocks[block].ranges[range].slide = slide;
+    }
+  }
   if (std::ifstream anim{dir / "anim.txt"}) {
     std::string line;
     ModMotion* current = nullptr;
@@ -198,11 +278,31 @@ std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, 
         ModMovingObject o;
         in >> o.motion >> o.part >> o.second >> o.spinAxis >> o.pivot[0] >> o.pivot[1] >> o.pivot[2];
         if (in && o.part >= 0 && static_cast<std::size_t>(o.part) < course.propParts.size()) course.movers.push_back(o);
+      } else if (word == "mover") {   // an object on a path, along a stretch of the road
+        ModMovingObject o;
+        std::int32_t once = 0;
+        in >> o.motion >> o.part >> o.second >> o.spinAxis >> o.pivot[0] >> o.pivot[1] >> o.pivot[2] >> o.firstNode >> o.lastNode >> o.lap >> once >> o.firstFrame;
+        o.once = once != 0;
+        if (in && o.part >= 0 && static_cast<std::size_t>(o.part) < course.propParts.size()) course.movers.push_back(o);
+        current = nullptr;
+      } else if (word == "still") {   // an object that stands and shows its parts in turn (flags, screens, signs), or turns (a windmill)
+        ModMovingObject o;
+        o.motion = -1;
+        o.placed = true;
+        in >> o.firstNode >> o.lastNode >> o.lap >> o.interval >> o.phase >> o.turnTicks >> o.spinAxis;
+        for (float& v : o.place) in >> v;
+        const bool ok = static_cast<bool>(in);
+        std::int32_t part = 0;
+        while (in >> part) if (part >= 0 && static_cast<std::size_t>(part) < course.propParts.size()) o.cycle.push_back(part);
+        if (ok && !o.cycle.empty() && o.interval > 0) { o.part = o.cycle[0]; course.movers.push_back(o); }
+        current = nullptr;
       } else if (word == "flash") {   // a camera flash of the stands: motion -2, its place in `pivot`
         ModMovingObject o;
         o.motion = -2;
         in >> o.part >> o.pivot[0] >> o.pivot[1] >> o.pivot[2];
-        if (in && o.part >= 0 && static_cast<std::size_t>(o.part) < course.propParts.size()) course.movers.push_back(o);
+        const bool ok = static_cast<bool>(in);
+        if (!(in >> o.firstNode >> o.lastNode)) o.firstNode = o.lastNode = 0;
+        if (ok && o.part >= 0 && static_cast<std::size_t>(o.part) < course.propParts.size()) course.movers.push_back(o);
         current = nullptr;
       } else if (word == "screen") {
         ModMovingObject o;
@@ -268,7 +368,7 @@ std::vector<std::pair<std::int32_t, std::int32_t>> modMoverKinds(const ModCourse
   std::vector<std::pair<std::int32_t, std::int32_t>> kinds;
   const auto add = [&](std::int32_t part, std::int32_t second) {
     const std::pair<std::int32_t, std::int32_t> kind{part, second};
-    if (kinds.size() < 0x14 && std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) kinds.push_back(kind);
+    if (kinds.size() < kMostModKinds && std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) kinds.push_back(kind);
   };
   for (const ModMovingObject& o : course.movers) {
     if (o.cycle.empty()) add(o.part, (o.second >= 0 && static_cast<std::size_t>(o.second) < course.propParts.size()) ? o.second : -1);

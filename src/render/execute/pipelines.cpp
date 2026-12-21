@@ -395,7 +395,7 @@ class ItemStepMaker {
       if (marksAfter(plan) && itemOverlapsItselfInPlane(mesh, item)) plan = planSteps(state, false, &bounds, /*tiesInPlane*/ true);   // (asked only of the items that would be drawn whole and then marked)
       const bool solid = alphaIsOne(bounds) && (isSourceOver(state.blend) || (!state.blend.enabled && state.write.colour && !state.write.alpha));
       if (!solid && plan == planSteps(state, false)) continue;   // the material's own steps
-      pipelines_.itemSteps[itemKey(draws.mesh, item.firstIndex)] = {item.indexCount, item.material, item.glass, stepsOf(state, plan, solid, simpleWraps(scene_.materials[static_cast<std::size_t>(item.material)]))};
+      pipelines_.itemSteps[itemKey(draws.mesh, item.firstIndex)] = {item.indexCount, item.material, item.shifts(), stepsOf(state, plan, solid, simpleWraps(scene_.materials[static_cast<std::size_t>(item.material)]))};
     }
   }
 

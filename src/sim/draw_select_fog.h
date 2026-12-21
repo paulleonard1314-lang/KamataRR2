@@ -56,6 +56,12 @@ inline Fog fogAt(const FogData& fog, std::int32_t node, std::int32_t nodeCount, 
   Fog out;
   out.nearWord = split ? fog.splitNearWord : fog.nearWord;
   out.farWord = split ? fog.splitFarWord : fog.farWord;
+  if (previous.end > 0.0f && current.end > 0.0f) {   // RR2 project: the keys' own distances; the near word that makes the ramp of `fogRampStart` start there, at the race's focal length
+    constexpr float kRaceFocal = 530.0f;
+    const float end = previous.end * t + current.end * rest, start = std::min(previous.start * t + current.start * rest, end - 16.0f);
+    out.farWord = core::softFloatToInt32(end);
+    out.nearWord = core::softFloatToInt32(end * kRaceFocal / (end + kRaceFocal - start));
+  }
   const core::Vec4& before = split ? previous.splitColour : previous.colour;
   const core::Vec4& after = split ? current.splitColour : current.colour;
   out.colour = core::toIntegers(core::add(core::scale(before, t), core::scale(after, rest)));

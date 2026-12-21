@@ -8,6 +8,7 @@ import rr2
 
 BLENDED, CUT, CLAMP_U, CLAMP_V, LAMP, ADDITIVE = 1, 2, 4, 8, 32, 64
 TO_WORLD = np.array([0.016, -0.016, -0.016], np.float32)   # RR2's millimetres
+COLOUR = np.array([2, 2, 2, 1], np.float32) / 255       # RR2 has the GE double the colour of what it draws, not the alpha
 MOST_BLOCKS = 250   # the engine draws the 255 blocks nearest to the camera's part of the road
 
 
@@ -57,7 +58,7 @@ def make(parts, meshes, pictures):
         number = picture(mesh.picture, not flags & (BLENDED | CUT))
         about[number][1].add(parts[mesh.part].name)
         about[number][2] |= mesh.form == 0x1FC
-        v = np.concatenate([mesh.vertices["p"] * TO_WORLD, mesh.vertices["c"] / np.float32(255), mesh.vertices["t"]], 1).astype(np.float32)[mesh.triangles]
+        v = np.concatenate([mesh.vertices["p"] * TO_WORLD, mesh.vertices["c"] * COLOUR, mesh.vertices["t"]], 1).astype(np.float32)[mesh.triangles]
         p = v[:, :, :3]
         whole = (p[:, 0] != p[:, 1]).any(1) & (p[:, 1] != p[:, 2]).any(1) & (p[:, 0] != p[:, 2]).any(1)
         triangles.append((v[whole], number, flags))

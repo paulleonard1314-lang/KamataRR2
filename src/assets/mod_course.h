@@ -4,6 +4,8 @@
 //   scene.kcs    its scenery: KCS1 (tracks/mkscene.py): indexed pictures, and blocks of world-space triangles in ranges of one picture each;
 //   intro.txt    (optional) its race-start flyover: one `shot` line per shot (tracks/mkintro.py);
 //   glass.txt    (optional) the building point of each glass range of the scene (tools/rr2_tracks/glass.py), what RR5's window reflection turns round;
+//   slide.txt    (optional) the ranges of the scene and of the props whose pictures move over them (tools/rr2_tracks/moving.py): water, moving signs;
+//   seen.txt     (optional) the blocks each 20 nodes of its road see (tools/rr2_tracks/visible.py), as RR2 has it; without it the nearest blocks are drawn;
 //   tunnels.txt  (optional) its tunnels: `start end` node ranges (tracks/tunnels.py).
 // Everything else a race reads of its course (the sky, the fog, the light, the sounds, the HUD map, the flyover) stays the chosen RR5 course's: the race keeps
 // its group and takes the mod's road and scenery in place of the disc's. For now a mod course is raced by mods/options.txt `test_course = <folder>` (every race).
@@ -26,6 +28,7 @@ struct ModCourseRange {
   std::int32_t picture = -1;
   std::array<float, 3> glassPoint{};   // glass.txt: the building's point (with `hasGlassPoint`); without one the range's own middle stands in
   bool hasGlassPoint = false;
+  std::array<float, 4> slide{};   // slide.txt: how far the picture moves (u, v) at each step, and the ticks a step takes (for u, for v)
   std::uint32_t flags = 0;   // 1 blended, 2 cut out by alpha, 4 u clamped, 8 v clamped (else repeat), 16 glass (RR5's window reflection, on the texels of alpha 0), 32 a lamp (also a steady light strip: the RT emitters), 64 additive
 };
 
@@ -46,7 +49,7 @@ struct ModIntroShot {
   float to[8] = {};
 };
 
-// The course's moving objects (props.kcs, anim.txt; tracks/mkprops.py): paths of frames (place in the eye's units and a rotation by rows, the RR5 frame) and the objects that ride
+// The course's moving objects (props.kcs, anim.txt; tools/rr2_tracks/moving.py): paths of frames (place in the eye's units and a rotation by rows, the RR5 frame) and the objects that ride
 // them, drawn as scenery objects (a part, and a second part that may spin about one of its axes through `pivot`).
 struct ModMotion {
   std::int32_t id = 0;
@@ -61,6 +64,29 @@ struct ModMovingObject {
   float pivot[3] = {};
   std::vector<std::int32_t> cycle;   // a still object (motion -1) showing these parts one at a time, `interval` ticks each (the big screens)
   std::int32_t interval = 0;
+  std::int32_t phase = 0;            // the picture of the cycle it starts at
+  bool placed = false;               // it stands (or turns) at `place`, a frame as `ModMotion`'s; without it a still object is in the course's own frame
+  std::array<float, 12> place{};
+  std::int32_t turnTicks = 0;        // a placed object that turns about its axis `spinAxis`: the ticks a turn takes
+  // where on the road the camera car sees it: the nodes from `firstNode` up to `lastNode` (past the end: round to the start); the same: everywhere
+  std::int32_t firstNode = 0, lastNode = 0;
+  bool once = false;                 // it runs its path once, from when the car comes to `firstNode`..`lastNode`; else its path is a loop of the course's clock
+  std::int32_t firstFrame = 0;       // of its path
+  std::int32_t lap = 0;              // the lap it is there on; negative: on every lap but that one; 0: always
+};
+
+// light.txt (tools/rr2_tracks/light.py): the light, the fog and the share of the painted light a mod course has of its own, in place of the chosen RR5 course's.
+struct ModFogKey {
+  float node = 0;                    // the keys fall, from the start's (every node) to 0's
+  float start = 0, end = 0;          // metres from the camera: where the fog starts, and where nothing is seen through it
+  std::array<float, 3> colour{};     // 0 to 255
+};
+struct ModCourseLight {
+  struct Lamp { std::array<float, 3> direction{}, colour{}; };   // towards the light, unit, y down; 1.0 is the game's byte 0x80
+  std::array<Lamp, 3> lamps{};       // the sun, and what fills the side it leaves dark
+  std::array<float, 3> ambient{};
+  float painted = 0;                 // with RT lighting: how much of the course's light stays the one painted into its vertices (0 to 1)
+  std::vector<ModFogKey> fog;
 };
 
 struct ModCourse {
@@ -68,11 +94,15 @@ struct ModCourse {
   std::vector<std::uint8_t> pack;        // course.pack as the file holds it (its group word is set per race: `modCoursePackFor`)
   std::vector<CpuTexture> pictures;      // indexed, game colour words (alpha 0x80 opaque)
   std::vector<ModCourseBlock> blocks;
+  std::vector<std::vector<std::uint16_t>> seen;   // seen.txt: for each section of the road's nodes (sim::kNodesPerSection) its blocks, the nearest first; empty: none given
   std::vector<ModIntroShot> intro;       // empty: the chosen RR5 course's flyover
   std::vector<CpuTexture> propPictures;  // props.kcs: its pictures and its blocks (one a part, in the part's own frame)
   std::vector<ModCourseBlock> propParts;
   std::vector<ModMotion> motions;
   std::vector<ModMovingObject> movers;
+  std::vector<CpuTexture> skyPictures;   // sky.kcs: its pictures and its blocks: the dome, then what is blended over it (empty: the chosen RR5 course's sky)
+  std::vector<ModCourseBlock> sky;
+  std::optional<ModCourseLight> light;   // light.txt
   std::vector<std::pair<std::uint32_t, std::uint32_t>> tunnels;   // tunnels.txt: node ranges [start, end) under cover (tracks/tunnels.py); the light and the cars' reflection take the RR5 course's tunnel's there
 };
 
@@ -95,8 +125,9 @@ std::optional<ModGrandPrixRound> rr2GrandPrixRound(std::uint32_t classId, std::u
 const ModCourse* activeModCourse();
 // The mod's pack with its group word (the flags section's first word, which the loader checks against the race's group) set to `group`.
 std::vector<std::uint8_t> modCoursePackFor(const ModCourse& course, std::uint32_t group);
+inline constexpr std::size_t kMostModKinds = 0x80;   // the types a scene holds (view::kSceneryTypesHeld)
 // The kinds of moving object, in the order they are the scenery types 0 and up (assets/render_assets.cpp `applyModMovers`): each a part and a second part (-1: none); a still object's
-// pictures are a kind each. At most 0x14 (the game's types).
+// pictures are a kind each. At most `kMostModKinds`.
 std::vector<std::pair<std::int32_t, std::int32_t>> modMoverKinds(const ModCourse& course);
 // The scenery type of a kind, or -1.
 std::int32_t modKindType(const ModCourse& course, std::int32_t part, std::int32_t second);

@@ -1,5 +1,8 @@
 #pragma once
 // Appending one item of a mesh to a pass as a draw (internal to the frontend): the one place a `Draw` is made from the scene's tables.
+#include <algorithm>
+#include <cmath>
+
 #include "core/vec4.h"
 #include "render/frontend/command_stream.h"
 #include "render/frontend/scene.h"
@@ -25,6 +28,17 @@ inline MeshItem animatedItem(const Scene& scene, const view::PropFacts& props, c
   MeshItem shown = item;
   shown.material = scene.animation.choose(item.material, props.smallFrame, props.bigPicture);
   return shown;
+}
+
+// RR2 project: where an item that slides has its picture at the course's clock: within one turn, as the coordinates repeat.
+struct SlideShift { float s = 0.0f, t = 0.0f; };
+inline SlideShift slideAt(const MeshItem& item, std::uint32_t clock) {
+  if (!item.slides()) return {};
+  const auto axis = [&](float step, float ticks) {
+    const double at = double{step} * std::floor(clock / std::max(1.0, double{ticks}));
+    return static_cast<float>(at - std::floor(at));
+  };
+  return {axis(item.slide[0], item.slide[2]), axis(item.slide[1], item.slide[3])};
 }
 
 inline void appendDraw(CommandStream& stream, PassKind pass, const MeshDraws& mesh, const MeshItem& item, std::uint32_t transform, const core::Vec4& tint, std::uint32_t constants = 0, float uvShiftS = 0.0f, float uvShiftT = 0.0f) {

@@ -272,7 +272,7 @@ core::Status addRaceDraws(CommandStream& stream, const DrawContext& c) {
   if (!scene.animation.empty() && !SceneAnimation::inRange(drawn.props.smallFrame, drawn.props.bigPicture)) {
     return core::failed("the props' animated pictures name chain " + std::to_string(drawn.props.smallFrame) + " of the small patch and " + std::to_string(drawn.props.bigPicture) + " of the big, which the game has no such chain of");
   }
-  if (auto s = detail::addCourseDraws(stream, scene, drawn.course, drawn.props); !s.ok()) return s;
+  if (auto s = detail::addCourseDraws(stream, scene, drawn.course, drawn.props, drawn.courseClock); !s.ok()) return s;
   detail::addSkyDraws(stream, scene, drawn.props);
   if (auto s = detail::addLampDraws(stream, scene, drawn); !s.ok()) return s;
   detail::addPropDraws(stream, scene, drawn.props);

@@ -1,6 +1,6 @@
 # RR2 tracks: the scenery tools
 
-Python 3 with numpy (and OpenCV for `--sheet`). They work on the files of `mods/courses/<name>/`; none of the game's art is kept in the repository.
+Python 3 with numpy (OpenCV for `glass.py --sheet`, scipy for `visible.py`). They work on the files of `mods/courses/<name>/`; none of the game's art is kept in the repository.
 
 - `kcs.py` reads and writes `scene.kcs` (KCS1, `src/assets/mod_course.h`).
 - `convert.py` makes a course's folder (`scene.kcs`, `course.pack`, `tunnels.txt`, `intro.txt`) out of a Ridge Racers 2 disc:
@@ -8,7 +8,7 @@ Python 3 with numpy (and OpenCV for `--sheet`). They work on the files of `mods/
       python convert.py BOOT.BIN RRP.DAT <RR5 course pack of group 0> City <folder out>
 
   `rr2.py` reads the archive, the models and the pictures, `scene.py` makes the scenery, `road.py` the driving line, the walls, the tunnels and the intro's cameras. BOOT.BIN must be
-  decrypted. The course pack is the unpacked one of the RR5 disc: its rows are the pattern for the parts RR2 has no match for. Moving objects (`props.kcs`, `anim.txt`) are not made.
+  decrypted. The course pack is the unpacked one of the RR5 disc: its rows are the pattern for the parts RR2 has no match for. The moving objects, the sky and the light are other tools' (below).
   Checked against the courses ported before it: the same triangles and pictures, and the road within half a metre.
   `City_R` makes the course the other way round, as RR2 has it: its own signs and driving line, a folder of its own (`city_r`).
 - `glass.py` marks a scene's window glass, so that it takes RR5's own window reflection:
@@ -16,6 +16,22 @@ Python 3 with numpy (and OpenCV for `--sheet`). They work on the files of `mods/
       python glass.py <original scene.kcs> <folder out> --course helterskelter --sheet panes.png
 
   It writes a new `scene.kcs` and `glass.txt`; copy both into the course's folder. `COURSES` lists the glass of the 21 courses. A reversed course takes `<name>_r`. Always start from the scene as it was before marking.
+- `visible.py` cuts the scenery into the pieces RR2 draws and drops, and lists what each stretch of the road sees, from RR2's own lists (it runs after `glass.py`):
+
+      python visible.py BOOT.BIN RRP.DAT City_N <course folder> <folder out>
+
+  It writes a new `scene.kcs` and `glass.txt`, and `seen.txt`. Without `seen.txt` the nearest 255 blocks are drawn, and the far road behind a hill shows in the sky.
+- `moving.py` finds what moves: the pictures that slide (water, signs: `slide.txt`) and the objects (trains, aeroplanes, balloons, windmills, flags, screens, flashes: `props.kcs`, `anim.txt`).
+  The scene must be the one the course is played with (it matches the sliding pictures to its ranges):
+
+      python moving.py BOOT.BIN RRP.DAT City_N <course folder>
+
+  Not made: the billboard trees, the light billboards and blinking lamps, the birds, the cows and the fireworks.
+- `light.py` makes the hour RR2 races the course at: its sky (`sky.kcs`: the dome, then what is blended over it), and its sun, ambient light and fog along the road (`light.txt`):
+
+      python light.py BOOT.BIN RRP.DAT City_N <course folder>
+
+  `painted` in `light.txt` is how much of the light painted into the scenery RT lighting keeps: half by day, all of it by night.
 - `tours.py` writes `mods/rr2_tours.txt`, RR2's World Tours (their courses, races and texts), out of the same disc:
 
       python tours.py BOOT.BIN RRP.DAT <game>/mods/rr2_tours.txt
@@ -36,3 +52,8 @@ The reflection's coordinates are a cylinder round a point of the building (measu
 
 The point stands about 234 units above the building's foot. Each frame the game slides the reflection by the direction from the camera to that point, which is the parallax
 (`src/render/frontend/detail/window_reflection.h`). `glassRedraw` in `src/assets/render_assets.cpp` makes the same coordinates for a range of flag 16, with the point of `glass.txt`.
+
+## RR2's colours
+
+The GE doubles the colour of what RR2 draws (TEXFUNC with the colour doubled), so a vertex colour of 128 is the picture as it is: the scenes hold `colour * 2 / 255`, and the alpha over 255.
+Scenes made before this was found are half as bright as they should be.

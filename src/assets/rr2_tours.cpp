@@ -186,10 +186,11 @@ void winActiveRr2Tour() {
     if (g_won[t]) out << g_tours[t].name << "\n";
 }
 
-// STANDARD for RR2's first class, EXTRA for the next four, the Grand Prix of one round and MAXIMUM for the fastest. Never 2: the oval's class runs against the clock.
-std::int32_t rr2TourRivalClass(const Rr2Tour& tour) {
-  static constexpr std::array<std::int32_t, 8> kClasses = {0, 1, 1, 3, 3, 4, 5, 5};
-  return kClasses[static_cast<std::size_t>(std::clamp(tour.level, 1, 8) - 1)];
+// Against a STANDARD car the classes whose computer cars are STANDARD ones: the first, and for RR2's fastest machines the Grand Prix of one round and MAXIMUM; against an EXTRA one those of EXTRA cars.
+// Never 2: the oval's class runs against the clock.
+std::int32_t rr2TourRivalClass(const Rr2Tour& tour, std::int32_t variant) {
+  static constexpr std::array<std::int32_t, 8> kStandard = {0, 0, 0, 0, 0, 4, 5, 5}, kExtra = {1, 1, 1, 3, 3, 3, 3, 3};
+  return (variant == 0 ? kStandard : kExtra)[static_cast<std::size_t>(std::clamp(tour.level, 1, 8) - 1)];
 }
 
 const std::string* rr2TourText(std::uint32_t id) {

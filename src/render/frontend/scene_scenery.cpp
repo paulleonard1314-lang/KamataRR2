@@ -11,7 +11,7 @@ namespace {
 
 namespace geo = assets::geometry;
 
-constexpr std::size_t kLastTypeNumber = view::kSceneryTypeCount - 1;   // the game's types are 0 to 0x13 (docs/behaviour/scenery-objects.md 2.1)
+constexpr std::size_t kLastTypeNumber = view::kSceneryTypesHeld - 1;   // the game's types are 0 to 0x13 (docs/behaviour/scenery-objects.md 2.1); a mod course's objects go past them
 
 // A type's pictures appended to the scene's textures, found by the key a range names.
 using TypeTextures = std::map<geo::TextureKey, TextureId>;

@@ -364,6 +364,15 @@ std::shared_ptr<const RtLightingBake> makeLightingBake(Scene& scene, const view:
     }
   }
   if (tunnelNodes != nullptr && bake->sunOn) addTunnelWeights(scene, *bake, *tunnelNodes);   // (a course with a sun: the tunnels' light is the game's)
+  // RR2 project: a mod course keeps so much of the light painted into its vertices everywhere, as a tunnel keeps all of it
+  if (scene.paintedLight > 0.0f && bake->sunOn) {
+    bake->tunnelOfMesh.resize(bake->meshes.size());
+    for (std::size_t m = 0; m < bake->meshes.size(); ++m) {
+      std::vector<float>& weights = bake->tunnelOfMesh[m];
+      weights.resize(bake->meshVertices[m], 0.0f);
+      for (float& weight : weights) weight = std::max(weight, scene.paintedLight);
+    }
+  }
   return bake;
 }
 

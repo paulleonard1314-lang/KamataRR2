@@ -51,6 +51,7 @@ struct FogKey {
   std::int32_t key = 0;
   core::Vec4 colour;
   core::Vec4 splitColour;   // the column the split screen's views read (+0x20 of the record, `0x21EAE0` for the layouts 2 and 3; the one player's is +0x10): not the same colours (K6 M2)
+  float start = 0, end = 0;   // RR2 project: a mod course's own distances at the key, in the course's units: where the ramp starts and where it ends (0: the course's two words)
 };
 
 // The fog of one course (docs/behaviour/draw-select.md 5), the row of the executable's tables its key names: the two distance words and the keyframes of the one-player view.

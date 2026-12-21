@@ -52,7 +52,8 @@ void winActiveRr2Tour();   // its last race was passed: kept in mods/rr2_tours_w
 
 // The Grand Prix class the menus race a tour as (EXTRA's first: four ordinary rounds, forward), and the class whose computer cars suit the tour's machines.
 inline constexpr std::uint32_t kRr2TourMenuClass = 1;
-std::int32_t rr2TourRivalClass(const Rr2Tour& tour);
+// `variant`: the player's car's (0 STANDARD, 1 EXTRA, 2 the oval's): the computer cars are of the same.
+std::int32_t rr2TourRivalClass(const Rr2Tour& tour, std::int32_t variant);
 
 // The information line's text ids of the tours' descriptions: this plus the tour's index.
 inline constexpr std::uint32_t kRr2TourTextFirst = 0x6000;

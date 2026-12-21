@@ -87,7 +87,7 @@ VERTICES = {   # by the GE's vertex type
 
 
 class Mesh:
-    """part (index), picture (id), state (the GE's commands by number), form (the vertex type), vertices, triangles"""
+    """part (index), node (of the part), slide, picture (id), state (the GE's commands by number), form (the vertex type), vertices, triangles"""
 
 
 def meshes(model):
@@ -98,7 +98,8 @@ def meshes(model):
             node = base + words(model, base + 8 + 4 * k)[0]
             for sub in range(words(model, node)[0]):
                 body = node + words(model, node + 4 + 4 * sub)[0]
-                at, _, _, count = words(model, body, 4)
+                at, slide, _, count = words(model, body, 4)
+                slide = slide and struct.unpack_from("<I4f", model, body + slide)
                 state = {}
                 at += body
                 while model[at + 3] != 0x0B:
@@ -107,6 +108,9 @@ def meshes(model):
                 for offset in words(model, body + 16, count):
                     mesh = Mesh()
                     start = body + offset
+                    mesh.node = k
+                    # how far its picture slides (u, v) at each step (RR2 keeps it for a second), and the ticks a step takes
+                    mesh.slide = (slide[1] / 60, slide[2] / 60, slide[3], slide[4]) if slide and slide[0] == 1 else None
                     mesh.part, mesh.picture, mesh.state = part, words(model, start)[0] & 0xFFFF, dict(state)
                     at = start + 16
                     while not (model[at + 3] == 0xC6 and model[at + 7] == 0xC7):   # past the bounds, to the filter and wrap that open the list

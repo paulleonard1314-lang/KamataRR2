@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 #include "core/race_mode.h"
 
 #include "assets/hud/hud_art_build.h"
@@ -128,7 +129,7 @@ core::Outcome<sim::SoundData> DiscGame::soundData(const SoundLoadRequest& reques
 namespace {
 
 // RR2 project: the view's data of a mod course (assets/mod_course.h), made over the chosen course's: the visibility lists from the mod's blocks (every list of a section the
-// nearest blocks to the section's middle node, up to the 255 a list holds, the same for the eight headings: choice), the light tables cut to the mod's node count (the
+// blocks RR2 draws from there, seen.txt, or else the nearest to the section's middle node; nearest first, up to the 255 a list holds, the same for the eight headings: choice), the light tables cut to the mod's node count (the
 // first record for every node, no stations), the fog's first keyframe for the whole lap, and no scenery events (the course's are placed on its own nodes).
 core::Status applyModCourseView(const assets::ModCourse& mod, std::uint32_t group, sim::ViewData& view) {
   const auto pack = assets::parseCoursePack(assets::modCoursePackFor(mod, group == 2 ? 0 : group), group == 2 ? 0 : group);
@@ -141,9 +142,16 @@ core::Status applyModCourseView(const assets::ModCourse& mod, std::uint32_t grou
   std::vector<std::pair<float, std::uint16_t>> near(mod.blocks.size());
   for (std::size_t sec = 0; sec < sections; ++sec) {
     const auto& p = pack.value.nodes[std::min(n - 1, sec * static_cast<std::size_t>(sim::kNodesPerSection) + static_cast<std::size_t>(sim::kNodesPerSection) / 2)].point;
+    near.resize(mod.blocks.size());
     for (std::size_t b = 0; b < mod.blocks.size(); ++b) {
       const float dx = mod.blocks[b].centre[0] - p[0], dy = mod.blocks[b].centre[1] - p[1], dz = mod.blocks[b].centre[2] - p[2];
       near[b] = {std::sqrt(dx * dx + dy * dy + dz * dz), static_cast<std::uint16_t>(b)};
+    }
+    // a course with RR2's own lists (seen.txt) draws the section's; without them (or a section RR2 has no square for) the nearest blocks
+    if (mod.seen.size() == sections && !mod.seen[sec].empty()) {
+      std::vector<std::pair<float, std::uint16_t>> seen;
+      for (const std::uint16_t block : mod.seen[sec]) seen.push_back(near[block]);
+      near = std::move(seen);
     }
     std::sort(near.begin(), near.end());
     sim::VisibilityList list;
@@ -157,6 +165,7 @@ core::Status applyModCourseView(const assets::ModCourse& mod, std::uint32_t grou
     for (std::size_t o = 0; o < sim::kVisibilityOctants; ++o) draw.visibility[sec * sim::kVisibilityOctants + o] = list;
   }
   sim::LightData& light = draw.light;
+  std::optional<std::uint8_t> openRecord;
   if (light.nodeCount != 0 && !light.runsA.empty() && !light.runsB.empty()) {
     const auto runsOf = [&](std::uint8_t record) {
       std::vector<std::uint8_t> runs;
@@ -192,6 +201,12 @@ core::Status applyModCourseView(const assets::ModCourse& mod, std::uint32_t grou
         for (const core::Vec4& row : light.directions[r].row) sum += std::fabs(row.x) + std::fabs(row.y) + std::fabs(row.z);
         if (sum >= 0.6f * strongest && uses[r] > mostUses) { mostUses = uses[r]; open = static_cast<std::uint8_t>(r); }
       }
+    }
+    openRecord = open;
+    if (mod.light && covered == open && light.directions.size() < 255) {   // (one record for both: the tunnels get a copy)
+      covered = static_cast<std::uint8_t>(light.directions.size());
+      light.directions.push_back(light.directions[open]);
+      light.colours.push_back(light.colours[open]);
     }
     std::vector<bool> tunnel(n, false);
     for (const auto& [a, b] : mod.tunnels)
@@ -246,6 +261,30 @@ core::Status applyModCourseView(const assets::ModCourse& mod, std::uint32_t grou
     only.key = 0;
     draw.fog.keys.resize(1);
     draw.fog.keys.push_back(only);
+  }
+  // RR2 project: the course's own light and fog (light.txt): the open road's record is made anew, the tunnels keep theirs
+  if (mod.light) {
+    if (openRecord) {
+      core::Mat4& directions = light.directions[*openRecord];
+      core::Mat4& colours = light.colours[*openRecord];
+      const auto lane = [&](std::size_t axis) { return core::Vec4{mod.light->lamps[0].direction[axis], mod.light->lamps[1].direction[axis], mod.light->lamps[2].direction[axis], 0.0f}; };
+      for (std::size_t axis = 0; axis < 3; ++axis) directions.row[axis] = lane(axis);
+      for (std::size_t k = 0; k < mod.light->lamps.size(); ++k) {
+        const std::array<float, 3>& c = mod.light->lamps[k].colour;
+        colours.row[k] = {c[0], c[1], c[2], colours.row[k].w};
+      }
+      colours.row[3] = {mod.light->ambient[0], mod.light->ambient[1], mod.light->ambient[2], colours.row[3].w};
+    }
+    if (mod.light->fog.size() > 1) {
+      constexpr float kUnits = 16.0f;   // to the metre
+      draw.fog.keys.clear();
+      for (const assets::ModFogKey& key : mod.light->fog) {
+        const core::Vec4 colour{key.colour[0], key.colour[1], key.colour[2], 0.0f};
+        draw.fog.keys.push_back({static_cast<std::int32_t>(key.node), colour, colour, key.start * kUnits, key.end * kUnits});
+      }
+      draw.fog.keys.front().key = std::max(draw.fog.keys.front().key, static_cast<std::int32_t>(n));
+      draw.fog.keys.back().key = 0;
+    }
   }
   view.scenery = {};
   return core::done();

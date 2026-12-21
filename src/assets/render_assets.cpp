@@ -181,7 +181,7 @@ geometry::RedrawBatch glassRedraw(const ModCourseBlock& block, const ModCourseRa
   return redraw;
 }
 
-// RR2 project: a mod course's scenery in place of the disc course's blocks and props (assets/mod_course.h). The sky stays the course's. The materials are the course's own:
+// RR2 project: a mod course's scenery in place of the disc course's blocks and props (assets/mod_course.h). The sky stays the course's unless the mod has one. The materials are the course's own:
 // the first opaque, cut-out and blended textured strip materials of its blocks (an opaque one stands in for a missing other), each with the mod picture's key; a block's
 // opaque and cut-out ranges go to pass 0, its blended ones to pass 1 (drawn after: the course's own passes' order). The pictures join the course's textures under keys
 // above every address the course's memory has (`kModCourseTextureBase`).
@@ -214,6 +214,35 @@ core::Status applyModCourseScene(const ModCourse& mod, RenderAssets& assets) {
   };
   geometry::CourseGeometry made;
   made.sky = std::move(assets.course.geometry.sky);
+  if (mod.light) made.paintedLight = mod.light->painted;
+  // RR2 project: the course's own sky (sky.kcs), as the game's records: its first block the dome (the record drawn first, 1), the others blended over it (record 0)
+  if (!mod.sky.empty()) {
+    constexpr std::int32_t kSkyTexture = 0xC00;   // (after the scene's pictures and the props': `applyModMovers`)
+    made.sky.assign(2, {});
+    for (std::size_t b = 0; b < mod.sky.size(); ++b) {
+      geometry::PassGeometry& record = made.sky[b == 0 ? 1 : 0];
+      const auto firstVertex = static_cast<std::uint32_t>(record.mesh.vertices.size()), firstIndex = static_cast<std::uint32_t>(record.mesh.indices.size());
+      record.mesh.vertices.insert(record.mesh.vertices.end(), mod.sky[b].vertices.begin(), mod.sky[b].vertices.end());
+      for (const std::uint32_t i : mod.sky[b].indices) record.mesh.indices.push_back(firstVertex + i);
+      for (const ModCourseRange& range : mod.sky[b].ranges) {
+        if (range.picture < 0) continue;
+        const CpuTexture& picture = mod.skyPictures[static_cast<std::size_t>(range.picture)];
+        geometry::Material material = *opaque;
+        material.primitive.fogged = false;
+        material.primitive.blended = b != 0;
+        material.alphaTest.enabled = false;
+        material.textureHasAlpha = b != 0;
+        material.texture.base = material.texture.paletteBase = static_cast<std::uint16_t>(kModCourseTextureBase + kSkyTexture + range.picture);
+        material.texture.widthLog2 = log2(picture.width);
+        material.texture.heightLog2 = log2(picture.height);
+        material.texture.paletteOffset = 0;
+        material.wrap = geometry::Wrap{(range.flags & 4u) ? geometry::WrapMode::Clamp : geometry::WrapMode::Repeat, (range.flags & 8u) ? geometry::WrapMode::Clamp : geometry::WrapMode::Repeat};
+        if (!assets.courseTextures.find(material.texture)) assets.courseTextures.add(material.texture, CourseTexture{{picture}});
+        record.order.push_back({geometry::BatchKind::Strips, 0, static_cast<std::uint32_t>(record.mesh.ranges.size())});
+        record.mesh.ranges.push_back({firstIndex + range.first, range.count, material});
+      }
+    }
+  }
   const bool sheenLoaded = assets.courseTextures.find(assets.course.redrawTexture) != nullptr;
   std::size_t glassBatches = 0;
   for (const ModCourseBlock& block : mod.blocks) {
@@ -246,7 +275,7 @@ core::Status applyModCourseScene(const ModCourse& mod, RenderAssets& assets) {
           }
         }
         pass.order.push_back({geometry::BatchKind::Strips, 0, static_cast<std::uint32_t>(pass.mesh.ranges.size())});
-        pass.mesh.ranges.push_back({range.first, range.count, material});
+        pass.mesh.ranges.push_back({range.first, range.count, material, range.slide});
         // RR2 project: glass (KCS flag 16; tools/rr2_tracks/glass.py) gets the RR5 windows' own reflection: a redraw of the range with the course's reflection picture (program 0xA0)
         if (isGlass && sheenLoaded) {   // (only when the base course's reflection picture is loaded)
           ++glassBatches;
@@ -336,9 +365,11 @@ core::Status applyModMovers(const ModCourse& mod, RenderAssets& assets) {
       else {
         material.texture = keyOf(material, range.picture);
         material.textureHasAlpha = (range.flags & 1u) != 0;
+        if ((range.flags & 64u) != 0) material.blend = geometry::Blend{geometry::ColourSource::Source, geometry::ColourSource::Zero, geometry::AlphaSource::Source, geometry::ColourSource::Destination, 0};   // additive, as in the scene
+        material.wrap = geometry::Wrap{(range.flags & 4u) ? geometry::WrapMode::Clamp : geometry::WrapMode::Repeat, (range.flags & 8u) ? geometry::WrapMode::Clamp : geometry::WrapMode::Repeat};
         if (!textures.find(material.texture)) textures.add(material.texture, expandTexture(CourseTexture{{mod.propPictures[static_cast<std::size_t>(range.picture)]}}));
       }
-      part.mesh.ranges.push_back({{range.first, range.count, material}, 4});   // block type 4: lit by its normals, no environment pass, no table colour
+      part.mesh.ranges.push_back({{range.first, range.count, material, range.slide}, 4});   // block type 4: lit by its normals, no environment pass, no table colour
     }
     return part;
   };

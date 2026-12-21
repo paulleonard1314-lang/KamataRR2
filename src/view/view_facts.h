@@ -276,6 +276,7 @@ struct SparkFacts {
 // new object or the object's animation started over, so two facts with the same slot and generation are one object moving continuously and any other pair is a jump (never interpolated: the same rule as a car's
 // cut). `type` is the game's (0 to 0x13); the object draws `partCount` parts, part `i` at `parts[i]`, a pose in the world as a car's (row 3 is the part's origin), and is lit as a car is. `light.count` 0: the
 // simulation lit it with none (the frame's light is used). `lamps` are the lamps of the object that show on this field (docs/behaviour/scenery-objects.md 4.2), drawn at their place in part 0's frame.
+constexpr std::size_t kSceneryTypesHeld = 0x80;    // RR2 project: the types a scene can hold: a mod course's moving objects have more kinds than the game (`assets::modMoverKinds`)
 constexpr std::size_t kSceneryTypeCount = 0x14;   // the game's types, 0 to 0x13 (`sim::kSceneryTypeCount`; docs/behaviour/scenery-objects.md 2.1)
 constexpr int kMaxSceneryObjects = 64;   // the game's pool (`sim::kSceneryPool`)
 constexpr int kMaxSceneryParts = 5;      // the most parts a type of object draws
@@ -442,6 +443,7 @@ struct ViewFacts {
   ParticleFacts particles;                     // the live particles (not interpolated: the newer tick's)
   SparkFacts sparks;                           // the bursts of sparks alive (not interpolated: the newer tick's)
   SceneryFacts scenery;                        // the scenery objects alive (their poses are blended, an object that is new or started over is not)
+  std::uint32_t courseClock = 0;               // RR2 project: the ticks since the course came on the screen, the flyover's included: the clock of a mod course's water, signs and moving objects (the newer tick's). Not hashed: no course of the disc reads it
   std::uint32_t raceTicks = 0;                 // the ticks the race has run (`sim::Race::raceClock` after the tick; the newer tick's): the clock of the course's blinking lights, a pure function of the tick (docs/behaviour/course-lamps.md 5)
   DepthOfFieldFacts depthOfField;              // the flyover's depth of field, none in a race (the newer tick's)
   ScreenFadeFacts screenFade;                  // the flyover's fades over the picture, none in a race (the newer tick's)

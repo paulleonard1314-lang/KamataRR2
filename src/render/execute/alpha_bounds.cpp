@@ -115,7 +115,7 @@ AlphaBounds itemAlphaBounds(const Scene& scene, const SceneMesh& mesh, const Mes
   if (texture.levels.empty()) return {};
   const double width = texture.crop.cropped() ? texture.crop.fullWidth : texture.levels[0].width, height = texture.crop.cropped() ? texture.crop.fullHeight : texture.levels[0].height;
   constexpr AxisReach kWholeAxis{0.0, 0.0, true, false};   // a window glass's redraw: its coordinates are shifted each frame (`Draw::uvShift`)
-  const std::optional<ByteRange> texels = item.glass ? texelAlphaRange(texture, m, kWholeAxis, kWholeAxis)
+  const std::optional<ByteRange> texels = item.shifts() ? texelAlphaRange(texture, m, kWholeAxis, kWholeAxis)
                                                      : texelAlphaRange(texture, m, reachOf(m.wrapU, facts.u0, facts.u1, width, m.regionMinU, m.regionMaxU), reachOf(m.wrapV, facts.v0, facts.v1, height, m.regionMinV, m.regionMaxV));
   if (!texels) return {};
   const float lo = static_cast<float>(texels->lo) / 255.0f, hi = static_cast<float>(texels->hi) / 255.0f;
