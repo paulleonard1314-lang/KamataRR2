@@ -1,5 +1,6 @@
 #include <algorithm>
 #include "assets/mod_car.h"
+#include "assets/mod_engine_model.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -283,6 +284,7 @@ void readMenuFacts(const std::filesystem::path& file, ModCarPack& pack) {
     else if (key == "redline") pack.redline = static_cast<float>(std::atof(value.c_str()));
     else if (key == "power") pack.power = static_cast<float>(std::atof(value.c_str()));
     else if (key == "engine_sound") pack.engineSound = loadEngineSound(file.parent_path().parent_path().parent_path(), value);
+    else if (key == "engine_model") pack.engineModel = loadModEngineModel(file.parent_path().parent_path().parent_path(), value);
     else if (key == "engine_sound_ai") pack.engineSoundAi = loadEngineSound(file.parent_path().parent_path().parent_path(), value);
   }
 }
@@ -309,6 +311,7 @@ std::int32_t loadPack(const std::filesystem::path& modsFolder, const std::string
 void configureModCars(const std::filesystem::path& modsFolder) {
   g_cars.clear();
   g_engineSounds.clear();
+  clearModEngineModels();
   g_tracks.clear();
   if (std::ifstream music{modsFolder / "music.txt"}) {
     std::string line;
