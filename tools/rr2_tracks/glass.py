@@ -1,0 +1,184 @@
+"""Marks the window glass of a mod course's scenery, so that it takes RR5's own window reflection (docs: README.md here).
+
+RR5 draws a facade with the picture's alpha at 0 where a pane is, then draws the same triangles again with the course's reflection picture (a skyline), which shows only on those texels. The
+reflection's coordinates are a cylinder round the building, and the game slides them by the direction from the camera to the building's point (render/frontend/detail/window_reflection.h).
+
+Three things are done to a scene:
+  - the pictures of `COURSES` get alpha 0 on their panes (the wall keeps 255). RR2's reflection layer (a skyline that the PSP maps by the view; its triangles hold no coordinates) becomes plain
+    dark glass, the colour of the skyline's lower part, for the RR5 reflection to be drawn over;
+  - the ranges that draw them get the glass flag (16), and are cut into one range a building;
+  - glass.txt names each glass range's building point: `glass <block> <range> <x> <y> <z>`.
+
+Usage: python glass.py <scene.kcs in> <folder out> --course <name> [--sheet <picture file>]
+"""
+import argparse
+import os
+
+import numpy as np
+
+import kcs
+
+GLASS = 16
+UNUSABLE = 1 | 2 | 64   # blended, cut out, additive: their alpha already means something else
+POINT_ABOVE_BASE = 234.0   # RR5's building points stand this far above the building's foot (the median of its courses), in the eye's units, y down
+
+
+def blue(rgb):
+    return (rgb[..., 2] > rgb[..., 0] + 10) & (rgb.mean(-1) < 170)
+
+
+def dark(level):
+    return lambda rgb: rgb.mean(-1) < level
+
+
+# layer: RR2's reflection layer behind the facades; full: a lit interior or a curtain wall, all glass; panes: windows painted in a wall's picture, by a rule on the colour.
+COURSES = {
+    "helterskelter": dict(layer=[13]),
+    "outofblue": dict(layer=[18], panes={101: dark(65), 113: dark(85), 114: dark(85)}),
+    "phantomile": dict(layer=[14], full=[188, 189], panes={p: blue for p in (12, 16, 20, 21, 22, 27, 39, 86, 141, 152)}),
+    "heavenandhell": dict(layer=[58], panes={124: blue, 125: blue}),
+    "wonderhill": dict(layer=[54]),
+    "edgeoftheearth": dict(full=[7, 8, 9, 24, 26, 27, 28, 29, 30, 31, 32, 38, 40, 41, 42, 43, 45, 69, 70, 71, 73, 74, 141, 142, 143]),
+    "brightestnite": dict(full=[9, 10, 11, 12, 67, 70, 71, 73, 74, 75, 76, 77, 92, 93, 94, 95, 96, 98, 99, 100, 101, 103, 104, 112, 225]),
+    "shootinghoops": dict(full=[3, 4, 5, 6, 8, 9, 10, 13, 14, 19, 20]),
+}
+
+
+def mark_panes(picture, mask):
+    """Alpha 0 on the masked texels. A palette entry both a pane and the wall use is given to the panes under a free entry, or else under the nearest pane colour."""
+    inside, outside = np.unique(picture.indices[mask]), np.unique(picture.indices[~mask])
+    free = [i for i in range(256) if i not in set(inside) | set(outside)]
+    own = [i for i in inside if i not in set(outside)]
+    for i in np.intersect1d(inside, outside):
+        if free:
+            to = free.pop()
+            picture.palette[to] = picture.palette[i]
+            own.append(to)
+        elif own:
+            distance = np.abs(picture.palette[own, :3].astype(int) - picture.palette[i, :3].astype(int)).sum(1)
+            to = own[int(distance.argmin())]
+        else:
+            continue
+        picture.indices[mask & (picture.indices == i)] = to
+    picture.palette[own, 3] = 0
+
+
+def plain_glass(picture):
+    """RR2's reflection layer as plain dark glass: the skyline's own lower part."""
+    h = picture.indices.shape[0]
+    low = picture.palette[picture.indices[h * 3 // 4:]][..., :3].reshape(-1, 3)
+    picture.palette[:, :3] = np.median(low, axis=0)
+    picture.palette[:, 3] = 0
+
+
+def buildings(triangles):
+    """A number for each triangle: the same for those joined by a corner (within 4 units)."""
+    parent = list(range(len(triangles)))
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    seen = {}
+    for i, corners in enumerate(np.round(triangles / 4).astype(int)):
+        for corner in map(tuple, corners):
+            parent[root(i)] = root(seen.setdefault(corner, i))
+    return np.array([root(i) for i in range(len(triangles))])
+
+
+def mark(pictures, blocks, course):
+    layer, full, panes = course.get("layer", []), course.get("full", []), course.get("panes", {})
+    for p in layer:
+        plain_glass(pictures[p])
+    for p in full:
+        pictures[p].palette[:, 3] = 0
+    for p, rule in panes.items():
+        mark_panes(pictures[p], rule(pictures[p].palette[pictures[p].indices][..., :3].astype(int)))
+    glass = {*layer, *full, *panes}
+
+    # every glass triangle of the course, so that a building cut by two blocks or two pictures keeps one point
+    where, corners = [], []
+    for b, block in enumerate(blocks):
+        for r, (first, count, picture, flags) in enumerate(block.ranges):
+            if picture in glass and not flags & UNUSABLE and count:
+                corners.append(block.vertices[block.indices[first:first + count]][:, :3].reshape(-1, 3, 3))
+                where.append((b, r))
+    if not where:
+        return []
+    building = buildings(np.concatenate(corners))
+    everything = np.concatenate(corners)
+    points = {}
+    for i in np.unique(building):
+        p = everything[building == i].reshape(-1, 3)
+        low, high = p.min(0), p.max(0)
+        points[i] = ((low[0] + high[0]) / 2, high[1] - POINT_ABOVE_BASE, (low[2] + high[2]) / 2)
+    of_range, at = {}, 0
+    for key, c in zip(where, corners):
+        of_range[key] = building[at:at + len(c)]
+        at += len(c)
+
+    lines = []
+    for b, block in enumerate(blocks):
+        ranges = []
+        for r, (first, count, picture, flags) in enumerate(block.ranges):
+            if (b, r) not in of_range:
+                ranges.append((first, count, picture, flags & ~GLASS))
+                continue
+            corner_of = block.indices[first:first + count].reshape(-1, 3)
+            numbers = of_range[(b, r)]
+            order = np.argsort(numbers, kind="stable")
+            # the corners are this range's alone (mkscene.py shares none), so the vertices are put in the buildings' order and the indices stay in sequence: a redraw's coordinates cover a run of them
+            if not np.array_equal(corner_of.reshape(-1), np.arange(corner_of[0, 0], corner_of[0, 0] + count)):
+                raise ValueError("a glass range shares its vertices")
+            block.vertices[corner_of[0, 0]:corner_of[0, 0] + count] = block.vertices[corner_of[order].reshape(-1)]
+            for i in np.unique(numbers):
+                n = int((numbers == i).sum()) * 3
+                lines.append("glass %d %d %.3f %.3f %.3f" % (b, len(ranges), *points[i]))
+                ranges.append((first, n, picture, flags | GLASS))
+                first += n
+        block.ranges = ranges
+    return lines
+
+
+def sheet(path, pictures, course):
+    import cv2
+    tiles = []
+    for p in [*course.get("layer", []), *course.get("full", []), *course.get("panes", {})]:
+        rgba = pictures[p].palette[pictures[p].indices]
+        shown = rgba[..., 2::-1].copy()
+        shown[rgba[..., 3] < 128] = shown[rgba[..., 3] < 128] // 2 + np.array([0, 0, 127], np.uint8)
+        pair = np.hstack([rgba[..., 2::-1], shown])
+        pair = cv2.resize(pair, None, fx=min(300 / pair.shape[1], 130 / pair.shape[0]), fy=min(300 / pair.shape[1], 130 / pair.shape[0]), interpolation=cv2.INTER_NEAREST)
+        tile = np.zeros((150, 304, 3), np.uint8)
+        tile[18:18 + pair.shape[0], :pair.shape[1]] = pair
+        cv2.putText(tile, str(p), (2, 13), 0, 0.45, (255, 255, 255))
+        tiles.append(tile)
+    while len(tiles) % 5:
+        tiles.append(np.zeros((150, 304, 3), np.uint8))
+    cv2.imwrite(path, np.vstack([np.hstack(tiles[i:i + 5]) for i in range(0, len(tiles), 5)]))
+
+
+def main():
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    a.add_argument("scene")
+    a.add_argument("out")
+    a.add_argument("--course", required=True, choices=sorted(COURSES))
+    a.add_argument("--sheet")
+    a = a.parse_args()
+    pictures, blocks = kcs.read(a.scene)
+    if os.path.abspath(os.path.dirname(a.scene)) == os.path.abspath(a.out):
+        raise SystemExit("the marked scene must not replace the one it is made from")
+    lines = mark(pictures, blocks, COURSES[a.course])
+    os.makedirs(a.out, exist_ok=True)
+    kcs.write(os.path.join(a.out, "scene.kcs"), pictures, blocks)
+    with open(os.path.join(a.out, "glass.txt"), "w", newline="\n") as f:
+        f.write("; tools/rr2_tracks/glass.py: each glass range's building point: block, range, x, y, z\n" + "\n".join(lines) + "\n")
+    if a.sheet:
+        sheet(a.sheet, pictures, COURSES[a.course])
+    print(f"{a.course}: {len(lines)} glass ranges, {sum(r[1] // 3 for b in blocks for r in b.ranges if r[3] & GLASS)} triangles")
+
+
+if __name__ == "__main__":
+    main()

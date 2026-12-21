@@ -156,6 +156,22 @@ std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, 
       if (in >> a >> b) course.tunnels.emplace_back(a, b);
     }
   }
+  if (std::ifstream glass{dir / "glass.txt"}) {
+    std::string line;
+    while (std::getline(glass, line)) {
+      std::istringstream in{line};
+      std::string word;
+      std::size_t block = 0, range = 0;
+      std::array<float, 3> point{};
+      if (!(in >> word) || word != "glass") continue;
+      if (!(in >> block >> range >> point[0] >> point[1] >> point[2]) || block >= course.blocks.size() || range >= course.blocks[block].ranges.size()) {
+        std::fprintf(stderr, "kamata: mod course %s: glass.txt: a line that does not read: %s\n", folder.c_str(), line.c_str());
+        continue;
+      }
+      course.blocks[block].ranges[range].glassPoint = point;
+      course.blocks[block].ranges[range].hasGlassPoint = true;
+    }
+  }
   {
     ModCourse props;
     std::string propError;
