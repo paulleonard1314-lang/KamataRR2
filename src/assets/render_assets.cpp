@@ -497,7 +497,9 @@ geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarMod
   const geometry::Material fixedMaterial = templateMaterial(base.body, 6, 4, fixedType);   // the fixed piece's (brake)
   std::uint8_t glassType = 8, headType = 10, tailType = 11;
   const geometry::Material glassMaterial = templateMaterial(base.body, 1, 8, glassType);   // the glass's: environment-mapped, blended by the picture's alpha
-  const geometry::Material headMaterial = templateMaterial(base.body, 0, 10, headType);    // the head lamps': the colour of the car's table
+  geometry::Material headMaterial = templateMaterial(base.body, 0, 10, headType);          // the head lamps': the colour of the car's table
+  // RR2 project: as the tail lamps, the head lamps' glow writes no depth, so the lens's and housing's reflection is not cut where it is (RR5's block 10 is block 11's, [measured] model 0).
+  headMaterial.alphaTest = {true, geometry::Compare::Never, geometry::kNoDepthWriteReference, geometry::AlphaFail::ColourOnly};
   geometry::Material tailMaterial = templateMaterial(base.body, 0, 11, tailType);          // the tail and brake lamps' (RR5's block 11: added by the picture's alpha, [measured] model 0)
   // RR2 project: the glow writes no depth (render/frontend/material.cpp), so the reflection of the housing and lens behind it is not cut where its alpha is high: the game's lamp test, marked.
   tailMaterial.alphaTest = {true, geometry::Compare::Never, geometry::kNoDepthWriteReference, geometry::AlphaFail::ColourOnly};
@@ -516,6 +518,10 @@ geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarMod
   // RR2 project: the trim reads its picture's alpha (RR2's cut-out pieces: the exhaust tips, the tow hooks, the fog lamps' rims), so the texels RR2 left transparent around a piece are not drawn
   // (the car pass's test fails them at alpha 0 and the blend adds nothing). Without it the alpha was one and the whole quad showed, with the colour the transparent texels keep (Paul's playtest).
   trimMaterial.textureHasAlpha = true;
+  // RR2 project: a lamp's lens (kind 8) is the paint, reflection and all, that writes no depth: the lamps' glow behind it then shows through it whole, under its reflection, where the
+  // car pass's test (alpha above 0x40) would have let parts of the lens hide it (the 'tears' in the head lamps, Paul's playtest). The marked test: render/frontend/material.cpp.
+  geometry::Material lensMaterial = bodyMaterial;
+  lensMaterial.alphaTest = {true, geometry::Compare::Never, geometry::kNoDepthWriteReference, geometry::AlphaFail::ColourOnly};
   const geometry::Material rubberMaterial = templateMaterial(base.wheels, 0, 4, rubberType);
   geometry::Material untextured = bodyMaterial;
   untextured.primitive.textured = false;
@@ -531,9 +537,9 @@ geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarMod
     made.mesh.vertices = part.vertices;
     made.mesh.indices = part.indices;
     for (const ModCarPart::Range& range : part.ranges) {
-      static constexpr std::size_t kKinds = 8;
-      const geometry::Material* materials[kKinds] = {&bodyMaterial, &wheelMaterial, &fixedMaterial, &glassOver, &headMaterial, &tailMaterial, &trimMaterial, &rubberMaterial};
-      const std::uint8_t types[kKinds] = {bodyType, wheelType, fixedType, glassType, headType, tailType, trimType, rubberType};
+      static constexpr std::size_t kKinds = 9;
+      const geometry::Material* materials[kKinds] = {&bodyMaterial, &wheelMaterial, &fixedMaterial, &glassOver, &headMaterial, &tailMaterial, &trimMaterial, &rubberMaterial, &lensMaterial};
+      const std::uint8_t types[kKinds] = {bodyType, wheelType, fixedType, glassType, headType, tailType, trimType, rubberType, bodyType};
       const std::size_t kind = range.kind < kKinds ? range.kind : 0;
       geometry::Material material = *materials[kind];
       if (range.texture < 0) material.primitive.textured = false;
