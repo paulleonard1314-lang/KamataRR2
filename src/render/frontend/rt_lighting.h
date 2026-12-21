@@ -82,6 +82,7 @@ struct RtLightingBake {
   std::vector<float> albedoFactor;   // by MaterialId: 0 for a material the course pipeline does not draw
   std::vector<float> bounceAlbedo;   // by MaterialId, 4 floats each (rgb, 0): the texture's mean colour times its class factor, what a bounce off the material keeps (L2b)
   std::vector<std::vector<float>> tunnelOfMesh;   // by `meshes`: the tunnel weight (0 to 1) of every vertex of the mesh (empty: none is in a tunnel)
+  float paintedLight = 0.0f;      // RR2 project: how much of the light painted into its vertices a mod course keeps everywhere (0 to 1): the bake's alone, the objects' light goes by the tunnels
   std::vector<MeshId> meshes;     // the course's meshes, each once, in the blocks' order: the vertices the bake lights
   std::vector<std::uint32_t> meshVertices;   // each one's vertex count (parallel to `meshes`)
   CourseNormalStats normals;

@@ -147,6 +147,10 @@ void applyCarPass(OutputState& state, ModelPass pass) {
     case ModelPass::SceneryBase:
       state.alphaTest = behaviour::kSceneryBaseTest;
       break;
+    case ModelPass::SceneryBlended:   // RR2 project: a mod course's translucent moving part: as the course's own blended surfaces, and it hides nothing drawn after it
+      state.alphaTest = {true, Compare::Greater, 0x00, AlphaFail::Keep};
+      state.depth.write = false;
+      break;
     case ModelPass::SceneryEnvironment:
       state.alphaTest = behaviour::kSceneryEnvironmentTest;
       break;

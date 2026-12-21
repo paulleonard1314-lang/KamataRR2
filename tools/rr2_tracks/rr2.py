@@ -81,8 +81,8 @@ VERTICES = {   # by the GE's vertex type
     0x19F: VERTEX,
     0x1DF: np.dtype([("t", "<f4", 2), ("c", "u1", 4), ("n", "<i2", 4), ("p", "<f4", 3)]),
     0x1FC: np.dtype([("c", "u1", 4), ("n", "<f4", 3), ("p", "<f4", 3)]),              # no coordinates: the picture is mapped by the view
-    0x11E: np.dtype([("t", "<i2", 2), ("c", "u1", 4), ("p", "<i2", 4)]),              # the moving parts' flags and rotors
-    0x15E: np.dtype([("t", "<i2", 2), ("c", "u1", 4), ("n", "<i2", 3), ("p", "<i2", 3)]),
+    0x11E: np.dtype([("t", "<u2", 2), ("c", "u1", 4), ("p", "<i2", 4)]),              # the moving parts' flags and rotors
+    0x15E: np.dtype([("t", "<u2", 2), ("c", "u1", 4), ("n", "<i2", 3), ("p", "<i2", 3)]),
 }
 
 

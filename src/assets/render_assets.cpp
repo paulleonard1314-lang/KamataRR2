@@ -369,7 +369,8 @@ core::Status applyModMovers(const ModCourse& mod, RenderAssets& assets) {
         material.wrap = geometry::Wrap{(range.flags & 4u) ? geometry::WrapMode::Clamp : geometry::WrapMode::Repeat, (range.flags & 8u) ? geometry::WrapMode::Clamp : geometry::WrapMode::Repeat};
         if (!textures.find(material.texture)) textures.add(material.texture, expandTexture(CourseTexture{{mod.propPictures[static_cast<std::size_t>(range.picture)]}}));
       }
-      part.mesh.ranges.push_back({{range.first, range.count, material, range.slide}, 4});   // block type 4: lit by its normals, no environment pass, no table colour
+      // block type 4: lit by its normals, no environment pass, no table colour; type 1, a light's own (KCS 32: a camera flash), is not lit
+      part.mesh.ranges.push_back({{range.first, range.count, material, range.slide}, static_cast<std::uint8_t>((range.flags & 32u) ? 1 : 4), (range.flags & 1u) != 0});
     }
     return part;
   };

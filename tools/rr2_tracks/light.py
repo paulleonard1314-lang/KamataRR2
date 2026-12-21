@@ -18,7 +18,8 @@ from scene import CLAMP_U, CLAMP_V, COLOUR, TO_WORLD
 
 SKY, STANDING_SKY = 2, 1    # a part's kind: a dome about the camera; a dome or a board that stands in the world
 # Kamata's levels for RR2's: its cars take about these from the RR5's own light (chosen by comparing the two games' tables)
-SUN, NIGHT_SUN, AMBIENT, FILL = 0.5, 0.2, 0.4, 0.35
+SUN, NIGHT_SUN, AMBIENT, FILL = 0.3, 0.12, 0.4, 0.35
+MOST_LIGHT = 0.55            # the sun and the ambient together: over this the RR5's cars burn out
 NIGHT, DAY = 55, 95         # the sky's mean level (0 to 255), above the horizon, of a night and of a day
 PAINTED_BY_DAY = 0.5        # with RT lighting: how much of the light painted into the scenery stays (by night all of it: the lamps' light is there alone)
 LOWEST_SUN = 0.3            # the sine of the lowest sun: a lower one's shadows have no end
@@ -97,6 +98,9 @@ def light_of(env, level):
         sun = np.array([flat[0], LOWEST_SUN, flat[2]])
     colour = np.array([one["CDiffR"], one["CDiffG"], one["CDiffB"]]) / 255 * (NIGHT_SUN + (SUN - NIGHT_SUN) * day)
     ambient = np.array([one["CAmbR"], one["CAmbG"], one["CAmbB"]]) / 255 * AMBIENT
+    most = (colour + ambient).max()
+    if most > MOST_LIGHT:
+        colour, ambient = colour * MOST_LIGHT / most, ambient * MOST_LIGHT / most
     turned = sun * [1, -1, -1]   # y down
     fill = unit([-turned[0], -0.1, -turned[2]])
     lines = ["lamp %.4f %.4f %.4f %.4f %.4f %.4f" % (*turned, *colour), "lamp %.4f %.4f %.4f %.4f %.4f %.4f" % (*fill, *(colour * FILL)),

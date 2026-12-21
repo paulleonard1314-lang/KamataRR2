@@ -275,7 +275,15 @@ void Executor::Impl::bakeLighting(const std::shared_ptr<const RtLightingBake>& b
   tunnelDesc.name = "rt tunnel weights";
   if (lightTunnel) device.retire(std::move(lightTunnel), device.mark());
   lightTunnel = device.createBuffer(tunnelDesc, tunnelWeights.data(), tunnelWeights.size() * 4);
-  lightStream = bakeCourseLight(device, *rt, *bake, vertices, *lightTunnel, bakeStats);
+  if (bake->paintedLight > 0.0f) {   // RR2 project: the bake keeps the painted light as in a tunnel; the objects are lit by the true tunnels (`lightTunnel`), or a car would shine as in one all along the course
+    for (float& weight : tunnelWeights) weight = std::max(weight, bake->paintedLight);
+    tunnelDesc.name = "rt painted light weights";
+    std::shared_ptr<rhi::Buffer> painted = device.createBuffer(tunnelDesc, tunnelWeights.data(), tunnelWeights.size() * 4);
+    lightStream = bakeCourseLight(device, *rt, *bake, vertices, *painted, bakeStats);
+    device.retire(std::move(painted), device.mark());
+  } else {
+    lightStream = bakeCourseLight(device, *rt, *bake, vertices, *lightTunnel, bakeStats);
+  }
   rhi::BufferDesc factors;   // the materials' albedo factors, for the reflection rays that hit the course (RT_SLOT_FACTORS)
   factors.bytes = std::max<std::uint64_t>(bake->albedoFactor.size() * 4, 16);
   factors.mem = rhi::Memory::Upload;

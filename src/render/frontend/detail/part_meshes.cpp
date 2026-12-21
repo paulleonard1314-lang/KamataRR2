@@ -37,7 +37,7 @@ core::Outcome<MeshDraws> partDraws(SceneBuilder& builder, MeshId mesh, const geo
     const CarSurface surface{textures[r], hasNormal(range.blockType), geo::takesTableColour(range.blockType)};
     assert(!surface.paintColour || (range.blockType >= view::kFirstTableType && range.blockType < view::kFirstTableType + view::kTableTypes));   // the table holds the types 10 to 16 (`takesTableColour`)
     const std::uint8_t tableType = surface.paintColour ? range.blockType : std::uint8_t{0};   // `paintColour` and a table type are one fact: the draw takes its colour from the car's table
-    const core::Outcome<Material> material = convertCarMaterial(range.draw.material, surface, pass);
+    const core::Outcome<Material> material = convertCarMaterial(range.draw.material, surface, range.translucent && pass == ModelPass::SceneryBase ? ModelPass::SceneryBlended : pass);
     if (!material.ok()) return Result::failure("range " + std::to_string(r) + " (block type " + std::to_string(range.blockType) + "): " + material.error);
     MeshItem item{range.draw.firstIndex, range.draw.indexCount, builder.addMaterial(material.value), tableType};
     std::copy(range.draw.slide.begin(), range.draw.slide.end(), item.slide);

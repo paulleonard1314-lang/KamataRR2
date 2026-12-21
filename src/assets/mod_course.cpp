@@ -56,6 +56,16 @@ bool readScene(const std::filesystem::path& file, ModCourse& out, std::string& e
     CpuTexture t;
     t.width = r.get<std::uint16_t>();
     t.height = r.get<std::uint16_t>();
+    if ((t.width & 0x8000u) != 0) {   // a picture of plain colours (a sky's, whose ramps 256 colours would band): RGBA texels, no palette
+      t.width &= 0x7FFFu;
+      const std::size_t texels = static_cast<std::size_t>(t.width) * t.height;
+      if (texels == 0 || r.at + texels * 4 > bytes.size()) { error = "picture " + std::to_string(p) + " is cut short"; return false; }
+      t.colours.resize(texels);
+      r.raw(t.colours.data(), texels * 4);
+      for (std::uint32_t& c : t.colours) c = (c & 0x00FFFFFFu) | ((((c >> 24) * 0x80 + 127) / 255) << 24);
+      out.pictures.push_back(std::move(t));
+      continue;
+    }
     t.indexed = true;
     for (std::uint32_t& c : t.palette) {
       std::uint8_t rgba[4];
@@ -191,6 +201,18 @@ std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, 
       }
       course.blocks[block].ranges[range].glassPoint = point;
       course.blocks[block].ranges[range].hasGlassPoint = true;
+    }
+  }
+  // The scenery's pictures again, sharper (tools/rr2_tracks/sharpen.py): textures.kcs, the same ones in the same order. A reversed course (X_r) with none of its own takes X's.
+  {
+    std::filesystem::path sharper = dir / "textures.kcs";
+    if (!std::filesystem::exists(sharper) && folder.ends_with("_r")) sharper = dir.parent_path() / folder.substr(0, folder.size() - 2) / "textures.kcs";
+    ModCourse textures;
+    std::string textureError;
+    if (std::filesystem::exists(sharper)) {
+      if (!readScene(sharper, textures, textureError)) std::fprintf(stderr, "kamata: mod course %s: textures.kcs: %s; the scene's own pictures stay\n", folder.c_str(), textureError.c_str());
+      else if (textures.pictures.size() != course.pictures.size()) std::fprintf(stderr, "kamata: mod course %s: textures.kcs has %zu pictures, the scene %zu; the scene's own stay\n", folder.c_str(), textures.pictures.size(), course.pictures.size());
+      else course.pictures = std::move(textures.pictures);
     }
   }
   {

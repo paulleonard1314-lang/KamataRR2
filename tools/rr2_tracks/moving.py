@@ -16,7 +16,7 @@ import kcs
 import rr2
 import visible
 from road import ROAD_AREA
-from scene import BLENDED, COLOUR, CUT, TO_WORLD, flags_of
+from scene import BLENDED, COLOUR, CUT, LAMP, TO_WORLD, flags_of
 
 FLIP = np.diag([1.0, -1.0, -1.0])   # RR2's axes to RR5's
 TICKS = 60                          # a second
@@ -105,10 +105,30 @@ class Props:
             self.pictures.append(kcs.Picture(palette, indices))
         return self.numbers[number, opaque]
 
-    def block(self, part, crossed=False):
-        """The part's number in props.kcs, or None for one with nothing to draw. `crossed`: a flat part seen from every side."""
-        if (part, crossed) in self.places:
-            return self.places[part, crossed]
+    def corners(self, part):
+        return np.concatenate([mesh.vertices["p"] for mesh in self.meshes[part]]).astype(float)
+
+    def hub(self, body, rotor, propeller):
+        """Where the rotor sits on its body, in RR2's axes: (the turn of its points, the shift after it, the axis it turns about). RR2 models it lying in x and y about z, its cap the small end;
+        its place is the code's, so here it is read off the body: over the highest of the cabin's roof, or before the middle of the nose's ring."""
+        p, b = self.corners(rotor), self.corners(body)
+        ends = [p[p[:, 2] == z] for z in (p[:, 2].min(), p[:, 2].max())]
+        cap = 1 if np.hypot(*ends[1][:, :2].T).max() < np.hypot(*ends[0][:, :2].T).max() else -1   # the way of its cap
+        foot = -min(cap * p[:, 2])   # from its base to its middle
+        near = b[np.abs(b[:, 0]) < 600]
+        if propeller:   # its cap ahead, down the body's z
+            nose = near[near[:, 2] < near[:, 2].min() + 90]
+            wide = nose[np.abs(nose[:, 0]) > np.abs(nose[:, 0]).max() - 5]
+            return np.diag([1.0, 1, 1]) if cap < 0 else np.diag([-1.0, 1, -1]), np.array([0, wide[:, 1].mean(), near[:, 2].min() - foot]), 2
+        roof = near[np.abs(near[:, 2]) < 3000]
+        top = roof[np.argmax(roof[:, 1])]
+        return np.array([[1.0, 0, 0], [0, 0, cap], [0, -cap, 0]]), np.array([0, top[1] + foot, top[2]]), 1
+
+    def block(self, part, crossed=False, turn=None, shift=(0, 0, 0), lamp=False):
+        """The part's number in props.kcs, or None for one with nothing to draw. `crossed`: a flat part seen from every side. `turn` and `shift`: of its points, in RR2's axes. `lamp`: it is a light, not lit."""
+        key = (part, crossed, tuple(shift))
+        if key in self.places:
+            return self.places[key]
         vertices, ranges, count = [], [], 0
         for mesh in self.meshes.get(part, ()):
             if mesh.picture not in self.rr2_pictures or len(mesh.triangles) == 0:
@@ -118,8 +138,10 @@ class Props:
             flags = flags_of(mesh, alpha * 2 if alpha.max() <= 0x80 else alpha, mesh.vertices["c"][:, 3])
             if flags & CUT:
                 flags = flags & ~CUT | BLENDED
+            flags |= LAMP if lamp else 0
             t = mesh.vertices["t"] / (32768.0 if mesh.form in (0x11E, 0x15E) else 1.0)
-            v = np.concatenate([mesh.vertices["p"] * TO_WORLD, mesh.vertices["c"] * COLOUR, t], 1).astype(np.float32)[mesh.triangles].reshape(-1, 9)
+            p = mesh.vertices["p"] if turn is None else mesh.vertices["p"] @ np.asarray(turn).T + shift
+            v = np.concatenate([p * TO_WORLD, mesh.vertices["c"] * COLOUR, t], 1).astype(np.float32)[mesh.triangles].reshape(-1, 9)
             if crossed:
                 turns = [np.eye(3), np.array([[0, 0, 1], [0, 1, 0], [-1, 0, 0]]), np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]])]
                 v = np.concatenate([np.concatenate([v[:, :3] @ m, v[:, 3:]], 1) for m in turns]).astype(np.float32)
@@ -129,19 +151,17 @@ class Props:
             vertices.append(v)
             count += len(v)
         if not vertices:
-            self.places[part, crossed] = None
+            self.places[key] = None
             return None
-        self.places[part, crossed] = len(self.blocks)
+        self.places[key] = len(self.blocks)
         self.blocks.append(kcs.Block((0.0, 0.0, 0.0), np.concatenate(vertices), np.arange(count, dtype=np.uint32), ranges))
-        return self.places[part, crossed]
+        return self.places[key]
 
     def rotor(self, block):
         """The axis a blade turns about (the way it is thin) and its middle."""
         p = self.blocks[block].vertices[:, :3]
         size = p.max(0) - p.min(0)
         axis = int(np.argmin(size))
-        if axis == 1:   # a helicopter's: the big one on top, not the little one of the tail
-            p = p[p[:, 1] <= np.median(p[:, 1])]
         return axis, (p.max(0) + p.min(0)) / 2
 
 
@@ -204,13 +224,20 @@ def main():
             rest = words[8:]
             lap, rest = (lap_of(rest[0]), rest[1:]) if words[1] & 4 else (0, rest)
             number, _, once, first = rest[:4]
+            wheel = rest[5] if kind == PATH_WITH_ROTOR else -1
+            if kind == PATH_WITH_ROTOR and not (0 <= wheel < len(parts) and "rot" in parts[wheel].name.lower()):   # (Lakeside Gate has one of a model that is not there)
+                continue
             block = props.block(part)
             if block is None or not 0 <= number < struct.unpack_from("<I", files["Motion"], 0)[0]:
                 continue
             paths.setdefault(number, path(files["Motion"], number))
             second, axis, pivot = -1, -1, np.zeros(3)
-            if kind == PATH_WITH_ROTOR and 0 <= rest[5] < len(parts) and (rotor := props.block(rest[5])) is not None:
-                second, (axis, pivot) = rotor, props.rotor(rotor)
+            if kind == PATH_WITH_ROTOR:
+                turn, pivot, axis = props.hub(part, wheel, len(rest) > 6 and rest[6] == 1)
+                second = props.block(wheel, turn=turn, shift=pivot)
+                if second is None:
+                    second = axis = -1
+                pivot = pivot * TO_WORLD
             lines.append("mover %d %d %d %d %.3f %.3f %.3f %s %d %d %d" % (number, block, second, axis, *pivot, stretch(words), lap, once, first))
         elif kind == STILL:
             turn, size, rest = numbers_after(words, floats, 8)
@@ -231,7 +258,7 @@ def main():
             lines.append("still %s 0 %d %d 0 -1 %s %s" % (stretch(words), max(1, round(each * TICKS / 1000)), phase, frame(place, turn), " ".join(map(str, shown))))
         elif kind == FLASHES:   # so many at a time over a wall of the stands; Kamata's come one by one, now and then
             turn, _, rest = numbers_after(words, floats, 8)
-            block = props.block(part, crossed=True)
+            block = props.block(part, crossed=True, lamp=True)
             if block is None:
                 continue
             wide, high = rest[2], rest[3]

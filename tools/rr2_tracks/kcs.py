@@ -4,10 +4,13 @@ import struct
 import numpy as np
 
 
+PLAIN_COLOURS = 0x8000   # in a picture's width: RGBA texels follow, no palette
+
+
 class Picture:
     def __init__(self, palette, indices):
-        self.palette = palette  # 256 x 4 bytes, RGBA, 255 opaque
-        self.indices = indices  # height x width bytes
+        self.palette = palette  # 256 x 4 bytes, RGBA, 255 opaque; None: a picture of plain colours
+        self.indices = indices  # height x width bytes; the plain colours: height x width x 4 bytes
 
 
 class Block:
@@ -26,6 +29,11 @@ def read(path):
     at, pictures, blocks = 12, [], []
     for _ in range(picture_count):
         w, h = struct.unpack_from("<HH", data, at)
+        if w & PLAIN_COLOURS:
+            w &= ~PLAIN_COLOURS
+            pictures.append(Picture(None, np.frombuffer(data, np.uint8, w * h * 4, at + 4).reshape(h, w, 4).copy()))
+            at += 4 + w * h * 4
+            continue
         palette = np.frombuffer(data, np.uint8, 1024, at + 4).reshape(256, 4).copy()
         indices = np.frombuffer(data, np.uint8, w * h, at + 1028).reshape(h, w).copy()
         at = (at + 1028 + w * h + 3) & ~3
@@ -49,7 +57,10 @@ def read(path):
 def write(path, pictures, blocks):
     out = bytearray(b"KCS1" + struct.pack("<II", len(pictures), len(blocks)))
     for p in pictures:
-        h, w = p.indices.shape
+        h, w = p.indices.shape[:2]
+        if p.palette is None:
+            out += struct.pack("<HH", w | PLAIN_COLOURS, h) + p.indices.astype(np.uint8).tobytes()
+            continue
         out += struct.pack("<HH", w, h) + p.palette.astype(np.uint8).tobytes() + p.indices.astype(np.uint8).tobytes()
         out += b"\0" * (-len(out) % 4)
     for b in blocks:

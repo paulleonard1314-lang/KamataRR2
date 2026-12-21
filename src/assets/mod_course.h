@@ -2,6 +2,7 @@
 // RR2 project: mod courses (the Ridge Racers 2 courses, converted by the project's tracks/ tools). A mod course is a folder under mods/courses with
 //   course.pack  the course as the sim reads it: RR5's own pack layout (R5.ALL 253 + group; assets/course_pack), made from RR2's road;
 //   scene.kcs    its scenery: KCS1 (tracks/mkscene.py): indexed pictures, and blocks of world-space triangles in ranges of one picture each;
+//   textures.kcs (optional) the same pictures as scene.kcs has, in its order, sharper (tools/rr2_tracks/sharpen.py): taken in their place; a reversed course (X_r) with none takes X's;
 //   intro.txt    (optional) its race-start flyover: one `shot` line per shot (tracks/mkintro.py);
 //   glass.txt    (optional) the building point of each glass range of the scene (tools/rr2_tracks/glass.py), what RR5's window reflection turns round;
 //   slide.txt    (optional) the ranges of the scene and of the props whose pictures move over them (tools/rr2_tracks/moving.py): water, moving signs;
