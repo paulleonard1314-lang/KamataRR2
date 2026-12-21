@@ -32,6 +32,7 @@ NewCar claimNewCar(Record& record, int grand_prix_class) {
   const std::size_t car = static_cast<std::size_t>(static_cast<std::uint16_t>(record.selected_car));
   if (record.new_car_notice != 0 || car >= record.car_state.size() || static_cast<std::uint8_t>(record.car_state[car]) >= static_cast<std::uint8_t>(CarState::Won)) return NewCar::None;
   record.new_car_notice = 1;
+  record.new_car_mod_row = 0;
   record.car_state[car] = CarState::Won;
   if (grand_prix_class == 0) {
     if (record.emblem_unlock_level == 0) record.emblem_unlock_level = 1;

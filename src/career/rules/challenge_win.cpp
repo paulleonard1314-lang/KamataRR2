@@ -61,6 +61,7 @@ bool openSixthMode(Record& record) {
 
 void claimChallengeCar(Record& record, int opponent) {
   record.new_car_notice = 1;
+  record.new_car_mod_row = 0;
   record.selected_car = static_cast<std::int16_t>(opponent + kChallengeCarFirst);
   record.car_state.at(index(kChallengeCarFirst + opponent)) = CarState::Won;
 }

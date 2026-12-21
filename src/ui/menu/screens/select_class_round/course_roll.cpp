@@ -6,8 +6,6 @@ namespace kamata::ui::menu::class_round {
 
 // ---- 0x262558, cases 4 and 5: the course list that rolls past and the pick ----
 
-namespace {
-
 void courseRollInput(MenuKit& kit, ClassRound& s, int classId) {
   std::uint32_t& flag = kit.word(word::kFlag);
   std::uint32_t& counter = kit.word(word::kCounter);
@@ -31,6 +29,8 @@ void courseRollInput(MenuKit& kit, ClassRound& s, int classId) {
   }
   ++counter;
 }
+
+namespace {
 
 // The class's name rolling in over the letters, and the fade that follows the decision.
 void courseRollIntro(MenuKit& kit, int classId) {

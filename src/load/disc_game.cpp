@@ -1,6 +1,7 @@
 #include "load/disc_game.h"
 
 #include "assets/mod_car.h"
+#include "assets/hud/rr2_hud_assets.h"
 #include "assets/mod_course.h"
 #include "sim/car_build.h"
 #include "assets/course_pack.h"
@@ -366,7 +367,10 @@ core::Outcome<assets::HudArt> DiscGame::hudArt(const RaceSelection& selection, s
   // The HUD's map is the race's group's, not the course key's (the original hands the hub's group word to the HUD's loader, `0x251710`, which keeps it for the map markers' row and the
   // map file; observed against Fukami's frame of the owner's race, group 2: docs/behaviour/hud.md 9.4).
   if (selection.group < 0) return core::Outcome<assets::HudArt>::failure("the race's group is " + std::to_string(selection.group));
-  return assets::buildHudArt(*files_, image_, kind, static_cast<std::uint32_t>(selection.group), static_cast<std::uint32_t>(rankTableEntry(selection)));
+  auto art=assets::buildHudArt(*files_, image_, kind, static_cast<std::uint32_t>(selection.group), static_cast<std::uint32_t>(rankTableEntry(selection)));
+  if(art.ok() && selection.mode!=core::RaceMode::TwoPlayers)
+    assets::loadRr2Hud(art.value,assets::modCar(drawnModCarOf(selection,0)));
+  return art;
 }
 
 core::Outcome<LogoData> DiscGame::logoData() {

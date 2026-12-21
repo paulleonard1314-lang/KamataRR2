@@ -1,4 +1,5 @@
 #include "assets/mod_car.h"
+#include "assets/rr2_tours.h"
 #include "ui/menu/screens/results_gp_standings/results_gp_standings.h"
 
 #include <algorithm>
@@ -14,6 +15,7 @@
 #include "ui/menu/kit/ext/results_bank.h"
 #include "ui/menu/kit/ext/results_history.h"
 #include "ui/menu/kit/ext/runner_support.h"
+#include "ui/menu/kit/ext/runner_tables.h"
 #include "ui/menu/screens/results_gp_round/results_gp_round.h"
 #include "ui/menu/screens/results_gp_standings/standings_page.h"
 #include "ui/menu/kit/ext/prelude.h"
@@ -27,7 +29,6 @@ namespace runner = kit::ext::runner;
 namespace {
 
 constexpr std::uint32_t kStateResult = 0xB, kStateQuitAsk = 0xC, kStateLeave = 0xD, kStateStandings = 0xE, kStatePoints = 0xF, kStateSaveAsk = 0x10, kStateRoundsDone = 0x11;
-constexpr std::uint32_t kRoundLimits = 0x3054B8;
 constexpr std::uint32_t kRectResults = 0x1D6AC70;   // the results' fills use a rectangle in the game's data (not a stack address)
 using kit::ext::results::kResultLeave;   // the results' answers (`0x212DA8`'s switch, `kit/ext/results_exit.h`)
 using kit::ext::results::kResultNextRound;
@@ -85,6 +86,7 @@ std::int32_t bestLap(const RaceFacts& race) {
 
 // The history entry the results push (`0x28B990` with the round's place); the fourth argument is the register's stale value in the game's three-argument calls (the trace shows 0 in round 0 and the round after: it holds the round).
 void pushHistory(MenuKit& kit, Site site, std::int32_t place, std::uint32_t detail) {
+  if (assets::activeRr2Tour() != nullptr) return;   // RR2 project: a tour is no Grand Prix of the career
   const std::int32_t combined = kit.record().difficulty * 5 + static_cast<std::int16_t>(runner::prefixHalf(kit, 0x1E2D14A));
   race::pushHistory(kit, site, race::kHistoryKindGrandPrix, static_cast<std::uint32_t>(combined), static_cast<std::uint32_t>(place), detail);
 }
@@ -103,7 +105,7 @@ void completeClass(MenuKit& kit, std::int32_t classWord) {
   career::ClassClearPlan plan = career::clearClass(kit.record(), classWord, places, retried);   // the career changes at once; the awards and the helpers follow in the game's order
   if (const std::int32_t opened = modRace ? assets::claimModWin(modRow) : -1; opened >= 0) {
     kit.record().new_car_notice = 1;
-    assets::setNewCarModRow(opened);   // the car the win opened, not the winner
+    kit.record().new_car_mod_row = static_cast<std::int16_t>(opened);   // the car the win opened, not the winner; saved with the notice
     plan.new_car = career::NewCar::Standard;
   }
   const std::int32_t difficulty = plan.difficulty;
@@ -143,6 +145,7 @@ void listFadeIn(MenuKit& kit, Words& w, const Round& r) {
     w.counter = 0x14;
     w.sub = 1;
     const bool byRound = r.classWord == 0;
+    if (assets::activeRr2Tour() != nullptr) return;   // RR2 project: the records are the game's courses'
     career::LapAndTotal& best = byRound ? kit.record().gp_round_best[static_cast<std::size_t>(r.round)] : kit.record().gp_course_best[static_cast<std::size_t>(career::course_kind(racef.course, racef.direction)) % career::kCourseKinds];
     if (static_cast<std::int32_t>(racef.raceTime) < static_cast<std::int32_t>(best.best_total)) best.best_total = racef.raceTime;
     race::helper(kit, byRound ? 0x26C220 : 0x26C284, 0x27FC88, {});
@@ -167,11 +170,13 @@ int listNextOrRetry(MenuKit& kit, Words& w, const Round& r) {
     return kResultRetry;
   }
   pushHistory(kit, 0x26C5C8, r.place, static_cast<std::uint32_t>(r.round));   // (the call passes three arguments: the fourth is a stale register that holds the round)
-  runner::setPrefixHalf(kit, 0x1E2D150 + static_cast<std::uint32_t>(r.round) * 2, static_cast<std::uint32_t>(r.place));
-  if (r.round == 3 || (r.classWord == 4 && r.round == 0)) {
-    completeClass(kit, r.classWord);
+  const bool tour = assets::activeRr2Tour() != nullptr;
+  if (!tour) runner::setPrefixHalf(kit, 0x1E2D150 + static_cast<std::uint32_t>(r.round) * 2, static_cast<std::uint32_t>(r.place));
+  if (r.round == runner::lastRound(r.classWord)) {
+    if (tour) assets::winActiveRr2Tour();   // RR2 project: a tour is kept in the mod's own file, not in the career
+    else completeClass(kit, r.classWord);
     w.state = kStateStandings;
-    kit.word(blockIndex(0x1E30850)) = kit.record().gp_progress > 4 && r.classWord != 0 ? 1u : 0u;
+    kit.word(blockIndex(0x1E30850)) = !tour && kit.record().gp_progress > 4 && r.classWord != 0 ? 1u : 0u;
     kit.state().outside[outside_word::kGpStandingsLoad] = 0;   // the standings' two step words start at 0 (a load left half way by the host is not carried on)
     kit.state().outside[outside_word::kResultsBankStep] = 0;
     return kResultStay;
@@ -218,7 +223,7 @@ Step stepList(MenuKit& kit, Words& w, const Round& r) {
     items = 3;
     if (r.limit < r.place + 1 && r.chances < 1) items = 2;
     items -= r.modeLaps < r.lapCount ? 1 : 0;
-    if ((r.round == 3 || r.classWord == 4) && r.place == 0) items -= 1;
+    if (r.round == runner::lastRound(r.classWord) && r.place == 0) items -= 1;
     if (kit.listNav(0x26C360, items, 0, 0, 0)) w.counter = 0;
   }
   if (!(w.sub == 2 || (w.sub == 1 && kit.listConfirm(0x26C390, 0) != 0))) return {};
@@ -229,7 +234,7 @@ Step stepList(MenuKit& kit, Words& w, const Round& r) {
     w.state = kStateLeave;
     w.timer24 = 0;
     w.sub = 0;
-    race::raiseAward(kit, 0x26C4B8, 10, leaveKind(r.classWord), combined, 0);
+    if (assets::activeRr2Tour() == nullptr) race::raiseAward(kit, 0x26C4B8, 10, leaveKind(r.classWord), combined, 0);
     pushHistory(kit, 0x26C4DC, r.place, static_cast<std::uint32_t>(r.round));
     return {};
   }
@@ -286,7 +291,7 @@ int stepLeave(MenuKit& kit, Words& w, std::int32_t classWord) {
     } else {
       const std::int32_t kind = leaveKind(classWord);
       const std::int32_t combined = kit.record().difficulty * 5 + classWord;
-      race::raiseAward(kit, 0x26CCE4, 9, kind, combined, 0);
+      if (assets::activeRr2Tour() == nullptr) race::raiseAward(kit, 0x26CCE4, 9, kind, combined, 0);
       result = kResultLeave;
       w.state = kStateRoundsDone;
       kit.word(blockIndex(0x1E30870)) = 1;
@@ -354,7 +359,7 @@ int stepPointsPage(MenuKit& kit, Words& w, std::int32_t classWord) {
     w.sub = 2;
     return kResultStay;
   }
-  kit.record().done_flags_a[static_cast<std::size_t>(classWord)] = 1;
+  if (assets::activeRr2Tour() == nullptr) kit.record().done_flags_a[static_cast<std::size_t>(classWord)] = 1;
   w.sub = 0;
   kit.sound(0x26D144, SoundFn::Fn2A0898, {});
   bank::resultsBankRelease(kit, 0x26D14C);
@@ -424,7 +429,7 @@ MenuResult stepResultsGpStandings(MenuKit& kit, std::size_t row) {
   r.classWord = static_cast<std::int16_t>(runner::prefixHalf(kit, 0x1E2D14A));
   r.chances = static_cast<std::int16_t>(runner::prefixHalf(kit, 0x1E2D140));
   if (r.classWord < 0 || r.classWord >= gp_standings::kClasses) return unportedScreen(255, 255, w.state, kNoSuchClass);   // a class word the game never writes
-  r.limit = static_cast<std::int32_t>(kit.exeWord(kRoundLimits + static_cast<std::uint32_t>(r.round) * 4 + static_cast<std::uint32_t>(r.classWord) * 0x10));
+  r.limit = runner::roundPlaceLimit(kit, r.classWord, r.round);
 
   int result = kResultStay;
   switch (w.state) {

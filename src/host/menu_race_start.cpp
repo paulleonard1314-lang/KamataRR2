@@ -2,18 +2,21 @@
 #include "host/menu_race_start.h"
 
 #include "assets/mod_car.h"
+#include "assets/rr2_tours.h"
 
 #include <algorithm>
 
 #include "career/rules/recorded_start.h"
 #include "host/race_modes.h"
 #include "core/race_mode.h"
+#include "sim/line_up.h"
 #include "sim/record_defaults.h"
 
 namespace kamata::host {
 
 namespace {
 
+constexpr std::int32_t kNoRecord = 599999;   // a time no record has beaten (9'59"999)
 constexpr std::uint32_t kLargestClass = 5, kLargestRound = 3, kLargestGroup = 6, kLargestTimeOfDay = 2, kLargestLaps = 99;   // what the Grand Prix's tables and the loader hold
 constexpr std::int32_t kBattleRoyal = 4;   // the duel's opponent word that is Battle Royal: four computer cars (k6-modes.md 2)
 constexpr std::int32_t kFirstSpecialClass = 6;                // from this class the car select leaves the emblem and paint words and sets the colour 0
@@ -45,9 +48,31 @@ bool lapsInRange(std::uint32_t laps) { return laps != 0 && laps <= kLargestLaps;
 constexpr std::uint32_t kGrandPrixLastRound = 3, kOneRoundClass = 4;
 std::uint32_t grandPrixFinalWord(std::uint32_t classId, std::uint32_t round) { return round == kGrandPrixLastRound || (classId == kOneRoundClass && round == 0) ? 1u : 0u; }
 
+// RR2 project: a race of an RR2 tour (assets/rr2_tours.h): its course forward (a reversed one is a course of its own), its laps and rivals, computer cars of the class that suits the tour's machines. Group 2
+// lends the light, as for the RR2 Grand Prix. The race's place limit is picked from the rank table, whose first class asks for the places 4, 3, 2 and 1 in its rounds. No record of the career is its.
+core::Outcome<RaceStart> tourStart(const MenuRaceChoice& choice, const assets::Rr2Tour& tour) {
+  const std::int32_t round = static_cast<std::int32_t>(choice.round);
+  const assets::Rr2TourRace& race = *assets::activeRr2Race(round);
+  const assets::Rr2TourCourse& course = *assets::activeRr2Course(round);
+  assets::forceModCourse(course.folder);
+  auto start = startAt("grand-prix", {.classWord = assets::rr2TourRivalClass(tour), .group = 2, .sub = course.timeOfDay, .reverse = false, .laps = race.laps});
+  if (!start.ok()) return start;
+  load::RaceSelection& s = start.value.selection;
+  s.menuClass = 0;
+  s.menuRound = 4 - race.place;
+  s.computerCars = race.rivals;
+  s.carCount = s.playerCount + race.rivals;
+  sim::RaceConfig& c = start.value.config;
+  c.carCount = sim::fieldCount(core::RaceMode::GrandPrix, s.carCount);
+  c.rampWord = round + 1 == static_cast<std::int32_t>(tour.races.size()) ? 1u : 0u;
+  c.bestLap = kNoRecord;
+  return start;
+}
+
 // The Grand Prix runner's choice (`0x2824B0` states 3 to 6): the class and round, the course of the round, the class's laps, the direction of class 3, the oval of class 2.
 core::Outcome<RaceStart> grandPrixStart(const MenuRaceChoice& choice) {
   using Result = core::Outcome<RaceStart>;
+  if (const assets::Rr2Tour* tour = assets::activeRr2Tour(); tour != nullptr) return tourStart(choice, *tour);
   if (choice.classId > kLargestClass || choice.round > kLargestRound) return Result::failure("the menus chose a Grand Prix class " + std::to_string(choice.classId) + " round " + std::to_string(choice.round) + ": the game has classes 0 to 5 and rounds 0 to 3");
   ModePlace place{.classWord = static_cast<std::int32_t>(choice.classId), .group = static_cast<std::int32_t>(choice.course), .sub = static_cast<std::int32_t>(choice.timeOfDay),
                   .reverse = choice.reverse != 0, .laps = static_cast<int>(choice.laps)};
@@ -169,7 +194,7 @@ core::Outcome<RaceStart> raceStartOfMenus(const MenuRaceChoice& choice, const ca
   auto start = *mode == core::RaceMode::GrandPrix ? grandPrixStart(choice) : otherModeStart(*mode, choice);
   if (!start.ok()) return start;
   applyRecord(start.value, record);
-  applyRecordedStart(start.value, *mode, choice, record);
+  if (*mode != core::RaceMode::GrandPrix || assets::activeRr2Tour() == nullptr) applyRecordedStart(start.value, *mode, choice, record);
   if (const core::Status car = applyChosenCar(start.value, record, cars); !car.ok()) return Result::failure("the menus' race: " + car.error);
   // The team's car number (issue #29): every mode's runner copies the record's byte 0x83 (`team_number`, a signed byte) into the hub's +0xDC at its race start (`0x2824B0`, `0x282A00`, `0x282D88`,
   // `0x283308`, `0x2836F8`, `0x2839E0`), the word the grid entry paints on the car (a model under 12: `grid_order.cpp`). Until then the player's car was number 0 whatever the factory set.
