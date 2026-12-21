@@ -1,0 +1,234 @@
+"""A RR2 course's road as RR5 reads it: course.pack (src/assets/course_pack.h), and the tunnels and race-start shots beside it."""
+import struct
+
+import numpy as np
+
+ROAD_AREA = np.dtype([("p", "<f4", 3), ("w", "<u2", 4), ("zero", "<u4")])   # x, forward, up in millimetres; the two middle halfwords the road's half widths
+STEP = 2.47          # RR5's nodes stand about this far apart, in metres
+SHOULDER = 2.5       # the room beside the road where no wall is met
+MOST_ROOM = 10.0
+CAR = 1.0            # half a car: what a lane keeps from the walls
+GAPS = (10, 10, 10, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 10, 10, 10, 10)   # nodes between the start line's cars
+
+
+def turn(a):
+    return (a + np.pi) % (2 * np.pi) - np.pi
+
+
+def smooth(values, reach):
+    """A closed track's values, each the weighted mean of its neighbours."""
+    weights = np.exp(-0.5 * (np.arange(-3 * reach, 3 * reach + 1) / reach) ** 2)
+    weights /= weights.sum()
+    n = len(weights) // 2
+    wide = np.concatenate([values[-n:], values, values[:n]])
+    return np.stack([np.convolve(wide[:, k], weights, "valid") for k in range(values.shape[1])], 1)
+
+
+class Road:
+    """RR5's nodes: they run against RR2's direction, which is the way RR5 numbers its own. In metres, y down."""
+
+    def __init__(self, files, triangles, road_triangles):
+        area = np.frombuffer(files["RoadArea"], ROAD_AREA)
+        area = area[(area["w"][:, 1] > 0) & (area["w"][:, 2] > 0)]   # the last record closes the ring and has no widths
+        line = np.frombuffer(files["ComCarLine"][:8 * len(area)], "<f4").reshape(-1, 2)[:, 0].astype(float)
+        p = area["p"].astype(float) / 1000
+        table = np.concatenate([np.stack([p[:, 0], -p[:, 2], -p[:, 1]], 1), area["w"][:, 1:3] / 1000.0, line[:, None]], 1)
+        table = smooth(table, 2)
+        step = np.linalg.norm(np.diff(table[:, [0, 2]], axis=0, append=table[:1, [0, 2]]), axis=1)
+        along = np.concatenate([[0], np.cumsum(step)])
+        self.count = n = int(round(along[-1] / STEP))
+        at = along[-1] * (1 - (np.arange(n) + 1) / n)
+        nodes = np.stack([np.interp(at, along, np.append(table[:, k], table[0, k])) for k in range(6)], 1)
+        self.points, self.left, self.right, self.line = nodes[:, :3], nodes[:, 3], nodes[:, 4], nodes[:, 5]
+
+        ahead = np.roll(self.points, -1, 0) - self.points
+        self.length = np.hypot(ahead[:, 0], ahead[:, 2])
+        self.angle = np.arctan2(ahead[:, 2], ahead[:, 0])
+        before = np.roll(self.angle, 1)
+        self.road_angle = turn(before + turn(self.angle - before) / 2)
+        self.bend = turn(np.roll(self.angle, -1) - self.angle)
+        # to the right of the direction of the numbers
+        self.across = np.stack([-np.sin(self.road_angle), np.zeros(n), np.cos(self.road_angle)], 1)
+        self.camber(road_triangles)
+        self.rooms(triangles)
+
+    def camber(self, triangles):
+        """The road's height at its two edges, from the road's own triangles."""
+        self.edges = np.zeros((self.count, 2))
+        for side, (sign, width) in enumerate(((-1, self.left), (1, self.right))):
+            at = self.points + self.across * (sign * (width - 0.4))[:, None]
+            height = heights(triangles, at, 2.5)
+            found = np.isfinite(height)
+            self.edges[:, side] = np.where(found, (height - self.points[:, 1]) * width / (width - 0.4), 0)
+        self.edges = np.clip(self.edges, -2.5, 2.5)
+        self.edges = np.median(np.stack([np.roll(self.edges, k, 0) for k in range(-2, 3)]), 0)
+
+    def rooms(self, triangles):
+        """How far a car can go to each side: to the first wall the road's scenery has, by a level line 0.8 m over the road."""
+        rooms = []
+        for sign, width in ((-1, self.left), (1, self.right)):
+            wall = walls(triangles, self.points - [0, 0.8, 0], self.across * sign, 60.0)
+            wall = np.where((wall < width * 0.9) | ~np.isfinite(wall), width + SHOULDER, wall)
+            wall = np.median(np.stack([np.roll(wall, k) for k in range(-3, 4)]), 0)
+            wall = np.clip(wall, width, width + MOST_ROOM)
+            for _ in range(2):   # it narrows and widens by no more than 0.25 m a node
+                for i in range(self.count):
+                    wall[i] = min(wall[i], wall[i - 1] + 0.25)
+                for i in range(self.count - 1, -1, -1):
+                    wall[i] = min(wall[i], wall[(i + 1) % self.count] + 0.25)
+            rooms.append(np.maximum(wall, width))
+        self.left_room, self.right_room = rooms
+
+    # ---- the pack
+
+    def pack(self, base):
+        """`base`: an RR5 course pack of group 0 (R5.ALL entry 253), whose class rows, draw packet and colours it keeps."""
+        n = self.count
+        offsets = struct.unpack_from("<9I", base, 4)
+        old = [base[offsets[i]:offsets[i + 1]] for i in range(8)]
+        total = float(self.length.sum())
+        nodes = np.zeros(n, np.dtype([("p", "<f4", 4), ("lanes", [("o", "<i2", 3), ("f", "<u2")], 6)]))
+        nodes["p"][:, :3] = self.points
+        for k in range(6):
+            sign, width, side = (-1, self.left, 0) if k < 3 else (1, self.right, 1)
+            offset = self.across * (sign * width)[:, None]
+            offset[:, 1] = self.edges[:, side]
+            nodes["lanes"]["o"][:, k] = np.round(offset * 100)
+            nodes["lanes"]["f"][:, k] = 0x8000 if k in (2, 3) else 0
+        segments = np.zeros(n, np.dtype([("w", "<i4"), ("f", "<f4", 9)]))
+        segments["w"] = np.round(self.length * 100)
+        segments["f"] = np.stack([self.road_angle, self.left, self.right, self.left_room, self.right_room, self.angle, self.length, -self.bend, self.bend], 1)
+        section0 = pad(struct.pack("<IfII", n, total, 16, 16 + 64 * n) + nodes.tobytes() + segments.tobytes())
+
+        # the racing line: RR2's own cars' (across the road, to the right of the numbers)
+        line = np.clip(self.line, -(self.left - CAR), self.right - CAR)
+        lanes = np.zeros(n, np.dtype([("s", "<i2", 4), ("f", "<f4", 6)]))
+        lanes["s"][:, :3] = np.round((self.across * line[:, None] + np.stack([0 * line, self.height_at(line), 0 * line], 1)) * 100)
+        lanes["f"] = np.stack([self.angle, self.length, -self.bend, line, self.left_room - CAR + line, self.right_room - CAR - line], 1)
+        section2 = struct.pack("<4I", 0, 0, 16, 16 + 32 * n) + lanes.tobytes() * 2
+
+        half, quarter = (n - 1) // 2, (n - 1) // 4
+        far = int(round((n - 1) * 0.75))
+        section1 = self.grid((n - 1, half, quarter, 2), 2.2, 1, 1) + self.grid((5, 5 + n // 2, 5 + 3 * n // 4, -3), 1.8, 2, -1)
+        section3 = struct.pack("<16I", far, far - 25, half, half - 25, quarter, quarter - 25, 0, 0,
+                               5 + n // 4, 30 + n // 4, 5 + n // 2, 30 + n // 2, 5 + 3 * n // 4, 30 + 3 * n // 4, 0, 0)
+        # the class rows hold the drivers' times: they grow with the lap
+        rows = np.frombuffer(old[4], "<u4").reshape(2, 27, 4).copy()
+        rows[rows > 1] = np.round(rows[rows > 1] * (total / struct.unpack_from("<f", old[0], 4)[0]))
+        section7 = pad(struct.pack("<II", 0, n) + np.full(n, 0x10, "<u4").tobytes())
+        sections = [section0, section1, section2, section3, rows.tobytes(), old[5], old[6], section7]
+        starts = 0x30 + np.cumsum([0] + [len(s) for s in sections])
+        return struct.pack("<I9I2I", 8, *starts.tolist(), 0, 0) + b"".join(sections)
+
+    def height_at(self, across):
+        return np.where(across < 0, -across / self.left * self.edges[:, 0], across / self.right * self.edges[:, 1])
+
+    def grid(self, numbers, side, first, way):
+        slots, node = [], first
+        for k in range(18):
+            i = node % self.count
+            x, y, z = self.points[i] + self.across[i] * (-side if k % 2 == 0 else side)
+            slots.append((x, y, z, self.angle[i]))
+            node += way * GAPS[k]
+        out = struct.pack("<6i2f", *numbers, 0, 0, -side, side) + struct.pack("<18h", *(way * g for g in GAPS))
+        return out.ljust(0x50, b"\0") + np.array(slots, "<f4").tobytes()
+
+    def nearest(self, point):
+        return int(((self.points - point) ** 2).sum(1).argmin())
+
+    def tunnels(self, triangles):
+        """The node ranges in a tunnel, for 12 nodes or more: a roof within 15 m over the road, on the line and to both sides, and a wall 4 m up to both sides."""
+        covered = np.ones(self.count, bool)
+        for across in (-0.5, 0.0, 0.5):
+            at = self.points + self.across * (across * np.where(across < 0, self.left, self.right))[:, None]
+            covered &= np.isfinite(heights(triangles, at - [0, 9.0, 0], 6.0))
+        for sign, width in ((-1, self.left), (1, self.right)):
+            covered &= walls(triangles, self.points - [0, 4.0, 0], self.across * sign, 60.0) < width + 8
+        for i in np.where(~covered)[0]:   # a gap of up to three nodes is a joint
+            if covered[(i - 3) % self.count:i].any() and covered[i + 1:i + 4].any():
+                covered[i] = True
+        edges = np.where(np.diff(np.concatenate([[0], covered.astype(int), [0]])))[0].reshape(-1, 2)
+        return [(int(a), int(b)) for a, b in edges if b - a >= 12]
+
+
+def pad(data):
+    return data + b"\0" * (-len(data) % 16)
+
+
+def near(triangles, at, reach):
+    """For each point, the triangles whose bounds in x and z come within `reach`, by a grid."""
+    size = 16.0
+    low, high = np.floor((triangles[:, :, [0, 2]].min(1) - reach) / size).astype(int), np.floor((triangles[:, :, [0, 2]].max(1) + reach) / size).astype(int)
+    cells = {}
+    for i, (a, b) in enumerate(zip(low, high)):
+        if (b - a).max() > 200:
+            continue
+        for x in range(a[0], b[0] + 1):
+            for z in range(a[1], b[1] + 1):
+                cells.setdefault((x, z), []).append(i)
+    cells = {k: np.array(v) for k, v in cells.items()}
+    none = np.zeros(0, int)
+    return [cells.get((int(x // size), int(z // size)), none) for x, z in at[:, [0, 2]]]
+
+
+def heights(triangles, at, reach):
+    """The height of the nearest surface over or under each point, or nan where none is within `reach`."""
+    out = np.full(len(at), np.nan)
+    for i, some in enumerate(near(triangles, at, 0.0)):
+        if not len(some):
+            continue
+        a, b, c = triangles[some, 0], triangles[some, 1], triangles[some, 2]
+        x, z = at[i, 0], at[i, 2]
+        area = (b[:, 0] - a[:, 0]) * (c[:, 2] - a[:, 2]) - (c[:, 0] - a[:, 0]) * (b[:, 2] - a[:, 2])
+        flat = np.abs(area) > 1e-6
+        area = np.where(flat, area, 1)
+        u = ((x - a[:, 0]) * (c[:, 2] - a[:, 2]) - (c[:, 0] - a[:, 0]) * (z - a[:, 2])) / area
+        v = ((b[:, 0] - a[:, 0]) * (z - a[:, 2]) - (x - a[:, 0]) * (b[:, 2] - a[:, 2])) / area
+        y = a[:, 1] + u * (b[:, 1] - a[:, 1]) + v * (c[:, 1] - a[:, 1])
+        hit = flat & (u >= -1e-4) & (v >= -1e-4) & (u + v <= 1 + 1e-4) & (np.abs(y - at[i, 1]) <= reach)
+        if hit.any():
+            out[i] = y[hit][np.abs(y[hit] - at[i, 1]).argmin()]
+    return out
+
+
+def walls(triangles, at, way, most):
+    """How far each level line goes before it meets a triangle, or nan."""
+    out = np.full(len(at), np.nan)
+    low, high = triangles[:, :, 1].min(1), triangles[:, :, 1].max(1)
+    for i, some in enumerate(near(triangles, at, 25.0)):
+        some = some[(low[some] <= at[i, 1]) & (high[some] >= at[i, 1])]
+        if not len(some):
+            continue
+        a, b, c = (triangles[some, k] - at[i] for k in range(3))
+        e1, e2 = b - a, c - a
+        h = np.cross(np.broadcast_to(way[i], e2.shape), e2)
+        d = (e1 * h).sum(1)
+        ok = np.abs(d) > 1e-9
+        d = np.where(ok, d, 1)
+        u = (-a * h).sum(1) / d
+        q = np.cross(-a, e1)
+        v = (q * way[i]).sum(1) / d
+        t = (e2 * q).sum(1) / d
+        hit = ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 0.1) & (t < most)
+        if hit.any():
+            out[i] = t[hit].min()
+    return out
+
+
+def shots(replay, road):
+    """RR2's own race-start cameras: up to three of the shots that end the course's Replay file."""
+    lines = []
+    end = struct.unpack_from("<I", replay, 4)[0]
+    for k in range(3, 13):
+        at = end - 152 * k
+        if at < 0 or len(lines) == 3:
+            break
+        f = np.frombuffer(replay, "<f4", 38, at)
+        if not (np.isfinite(f[:20]).all() and 0.2 < f[18] < 2.5 and 0.2 < f[19] < 2.5 and f[30] == 4 and f[32] == 6 and np.abs(f[:3]).max() > 1000 and np.abs(f[6:9]).max() > 1000):
+            continue
+        world = f[:12].astype(float).reshape(4, 3) * [0.016, -0.016, -0.016]
+        focal = 320 / np.tan(f[18:20].astype(float) / 2)
+        numbers = [*world[0], focal[0], *world[2], 0, *world[1], focal[1], *world[3], 0]
+        lines.append("shot 180 2 2 %d  " % road.nearest(world[0] / 16) + " ".join("%.3f" % v for v in numbers))
+    lines.append("shot 300 1 0 0  -35.200 -20.800 44.800 530.000 0.000 -8.000 0.000 0.000  -51.200 -14.400 -40.000 530.000 0.000 -8.000 0.000 0.000")
+    return lines

@@ -1,0 +1,63 @@
+#pragma once
+// RR2 project: the World Tours of Ridge Racers 2 as Grand Prix of the EXTRA class (mods/rr2_tours.txt, made from the disc by tools/rr2_tracks/tours.py; options.txt `rr2_tours = on | open | off`).
+// A tour is one to six races on the RR2 courses (mods/courses), each with its laps, its rivals and the place it must be passed at. The menus list the tours after the four Grand Prix of EXTRA; the one
+// chosen is the active tour until another Grand Prix is chosen, and the menus, the results and the race's start read its rounds in place of the executable's tables.
+#include <array>
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace kamata::assets {
+
+struct Rr2TourCourse {
+  std::string folder;            // of mods/courses; the reversed courses are folders of their own (`city_r`)
+  std::string name;              // RR2's name of the course
+  std::int32_t feet = 0;         // its length, as the menus write it
+  std::int32_t timeOfDay = 0;    // the RR5 time of day nearest its own light: 0 day, 1 evening, 2 night
+  std::string music;             // the track RR2 plays on it, a file of mods/music without its extension; empty: none
+  std::vector<std::array<float, 2>> outline;   // the road from above, in a square of -1 to 1 (the course card's map)
+};
+struct Rr2TourRace {
+  std::size_t course = 0;        // of `rr2TourCourses`
+  std::int32_t laps = 3;
+  std::int32_t place = 1;        // the last place that passes the race
+  std::int32_t rivals = 11;
+};
+inline constexpr std::int32_t kRr2TourGrades = 4;   // BASIC, PRO, EX, MAX
+inline constexpr std::size_t kRr2TourMaxRaces = 6;
+struct Rr2Tour {
+  std::int32_t grade = 0;
+  std::int32_t level = 1;        // the class of RR2's machines, 1 to 6, 7 the special class, 8 the last tour's
+  std::string name, text;
+  std::vector<Rr2TourRace> races;
+};
+
+// Reads mods/rr2_tours.txt and the tours won so far. A tour that names a course that is not installed is left out, and said so.
+void configureRr2Tours(const std::filesystem::path& modsFolder);
+const std::vector<Rr2Tour>& rr2Tours();   // empty: no file, or `rr2_tours = off`
+const std::vector<Rr2TourCourse>& rr2TourCourses();
+// Whether the tour may be raced: `rr2_tours = open`, or the grade before is all won and no more than three tours of its own grade before it are not.
+bool rr2TourOpen(std::size_t tour);
+bool rr2TourWon(std::size_t tour);
+
+// The tour being raced; none after `chooseRr2Tour(-1)`.
+void chooseRr2Tour(std::int32_t tour);
+const Rr2Tour* activeRr2Tour();
+std::int32_t activeRr2TourIndex();   // -1: none
+// Its race of the round (the last one's past the end), and that race's course; null without a tour.
+const Rr2TourRace* activeRr2Race(std::int32_t round);
+const Rr2TourCourse* activeRr2Course(std::int32_t round);
+void winActiveRr2Tour();   // its last race was passed: kept in mods/rr2_tours_won.txt
+
+// The Grand Prix class the menus race a tour as (EXTRA's first: four ordinary rounds, forward), and the class whose computer cars suit the tour's machines.
+inline constexpr std::uint32_t kRr2TourMenuClass = 1;
+std::int32_t rr2TourRivalClass(const Rr2Tour& tour);
+
+// The information line's text ids of the tours' descriptions: this plus the tour's index.
+inline constexpr std::uint32_t kRr2TourTextFirst = 0x6000;
+const std::string* rr2TourText(std::uint32_t id);
+
+const char* rr2TourGradeName(std::int32_t grade);
+
+}  // namespace kamata::assets

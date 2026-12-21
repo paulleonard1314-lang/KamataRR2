@@ -37,5 +37,8 @@ void shuffleCourses(MenuKit& kit);
 MenuResult classList(MenuKit& kit, ClassRound& s);
 MenuResult roundList(MenuKit& kit, ClassRound& s, int classRow);
 MenuResult courseRoll(MenuKit& kit, ClassRound& s, int classRow);
+MenuResult tourPage(MenuKit& kit, ClassRound& s);   // RR2 project: in place of the course roll for an RR2 tour: its races in a list
+// The hint, the decision (the flag 5 and the leaving clock) and the cancel of the course roll and of the tour's page.
+void courseRollInput(MenuKit& kit, ClassRound& s, int classId);
 
 }  // namespace kamata::ui::menu::class_round

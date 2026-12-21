@@ -1,6 +1,9 @@
 // The pause's retire: the confirmation's fade (state 2), the results of a retire, the RETRY / QUIT GP page (state 3) and the leave (state 4).
 #include "ui/menu/screens/pause_game/pause_game_parts.h"
 
+#include "assets/rr2_tours.h"
+#include "ui/menu/kit/ext/tour_pieces.h"
+
 namespace kamata::ui::menu::pause_game {
 
 namespace {
@@ -189,10 +192,12 @@ void drawRetireClassAndLaps(Pause& p, int c) {
   kit.colourSave(0x25E570, 0, 0xEB);
   kit.colourFade(0x25E5BC, 0xEB, asInt(byteOf(f2i(127.0f - kit.gaugeEased(0x25E598, c, 0x3C, 1000, kRetireDecision, 0x7F)))));
   const std::uint32_t boxColour = kit.colour(0x25E5C4, 0xEB);
-  race::helper(kit, 0x25E5E0, kHelperBox, {0x10F, 0x78, 0xAE, 0, 0, boxColour}).extra[0] = race::titlePlate(kit) + 1;   // the box behind the class line: it writes its packet inline and is not logged (site: its kick's);
+  const assets::Rr2Tour* tour = p.is(RaceMode::GrandPrix) ? assets::activeRr2Tour() : nullptr;   // RR2 project: an RR2 tour has its name for the plate
+  if (tour != nullptr) kit::ext::tourTitle(kit, 0x25E5E0, *tour, 0xAE, boxColour);
+  else race::helper(kit, 0x25E5E0, kHelperBox, {0x10F, 0x78, 0xAE, 0, 0, boxColour}).extra[0] = race::titlePlate(kit) + 1;   // the box behind the class line: it writes its packet inline and is not logged (site: its kick's);
                                                                                                                        // K8 R7: `extra[0]` the race's title plate + 1, which the box shows
   race::send(kit, 0x25E5F8, race::kSendPlate, race::titlePlate(kit) + 1);   // K8 F1: the send of the title plate that closes the box's batch (not logged; with the send below the page's batches are exact, D1882)
-  const std::uint32_t classText = u1b::bufferText(kit.context().frame, kFormatString, {u1b::FormatArg::text(exeText(kit.exeWord(0x305558 + asWord(classLine) * 4)))});
+  const std::uint32_t classText = tour != nullptr ? kit::ext::tourCaption(kit, *tour) : u1b::bufferText(kit.context().frame, kFormatString, {u1b::FormatArg::text(exeText(kit.exeWord(0x305558 + asWord(classLine) * 4)))});
   const int classWidth = kit.textWidth(0x25E634, 0x11, classText);
   const std::uint32_t classColour = kit.colour(0x25E650, 0xEB);
   kit.text(0x25E668, 0x11, 0x140 - classWidth / 2, 0xCC, classText, classColour);
@@ -342,7 +347,7 @@ void stepRetireInput(Pause& p, int chances) {
   const bool decided = p.count() < 0x3E9 && (p.count() < 0xA1 || p.timer() != 0x1E || pad.decision == 0);
   if (!decided) {
     if (p.count() == static_cast<int>(kRetireDecision)) {
-      if (p.is(RaceMode::GrandPrix)) {
+      if (p.is(RaceMode::GrandPrix) && assets::activeRr2Tour() == nullptr) {
         const std::int32_t combined = kit.record().difficulty * 5 + static_cast<std::int32_t>(kit::ext::runner::prefixHalf(kit, 0x1E2D14A));
         race::pushHistoryOfMode(kit, 0x25F038, asWord(p.mode), race::kHistoryKindGrandPrix, asWord(combined), 0xE, kit::ext::runner::prefixHalf(kit, 0x1E2D14E));
       }
@@ -413,7 +418,7 @@ void stateLeave(Pause& p) {
     const std::int32_t kind = classWord != 0 ? (classWord == 5 ? 2 : 1) : 0;
     const std::int32_t combined = kit.record().difficulty * 5 + classWord;
     const bool over = chancesLeft(p) == -1;
-    race::raiseAward(kit, over ? 0x25F230 : 0x25F26C, over ? 10 : 9, kind, combined, 0);
+    if (!(p.is(RaceMode::GrandPrix) && assets::activeRr2Tour() != nullptr)) race::raiseAward(kit, over ? 0x25F230 : 0x25F26C, over ? 10 : 9, kind, combined, 0);
     p.state() = kStateOpening;
     kit.word(word::kSubMode) = 0;
     if (p.is(RaceMode::GrandPrix)) {

@@ -4,6 +4,7 @@
 #include "ui/menu/kit/ext/course_pictures.h"
 #include "ui/menu/kit/ext/draw_primitives.h"
 #include "ui/menu/kit/ext/race_helpers.h"
+#include "ui/menu/kit/ext/tour_pieces.h"
 #include "ui/menu/kit/text_ref.h"
 
 namespace kamata::ui::menu::kit::ext::results {
@@ -11,6 +12,7 @@ namespace kamata::ui::menu::kit::ext::results {
 namespace {
 
 constexpr std::uint32_t kClassNames = 0x305558;   // the class names (a text word per class)
+constexpr std::int32_t kGrandPrixClasses = 6;    // the first of them, the Grand Prix's
 
 std::int32_t f2i(float v) { return core::softFloatToInt32(v); }
 int signedByte(int v) { return static_cast<std::int8_t>(v & 0xFF); }
@@ -20,9 +22,11 @@ int signedByte(int v) { return static_cast<std::int8_t>(v & 0xFF); }
 void classBox(MenuKit& kit, std::int32_t classWord, Site lineSite) {
   const std::uint32_t boxColour = kit.colour(0x26A9B0, 0xFB);
   const std::uint32_t plate = race::titlePlate(kit) + 1;   // K8 R7: the race's title plate, which the box shows (kit data for the builder: `extra[0]`, plate + 1)
-  race::helper(kit, 0x26A9CC, 0x252CC0, {0x10F, 0x78, 10, 0, 0, boxColour}).extra[0] = plate;   // the box (inline packet, not logged; site: its kick's)
+  const assets::Rr2Tour* tour = classWord < kGrandPrixClasses ? assets::activeRr2Tour() : nullptr;   // RR2 project: an RR2 tour has its name for the plate
+  if (tour != nullptr) tourTitle(kit, 0x26A9CC, *tour, 10, 0x80E0E0E0);
+  else race::helper(kit, 0x26A9CC, 0x252CC0, {0x10F, 0x78, 10, 0, 0, boxColour}).extra[0] = plate;   // the box (inline packet, not logged; site: its kick's)
   race::send(kit, 0x26A9EC, race::kSendPlate, plate);
-  const std::uint32_t className = exeText(kit.exeWord(kClassNames + static_cast<std::uint32_t>(classWord) * 4));
+  const std::uint32_t className = tour != nullptr ? tourCaption(kit, *tour) : exeText(kit.exeWord(kClassNames + static_cast<std::uint32_t>(classWord) * 4));
   const int classWidth = kit.textWidth(0x26AA24, 0x13, className);
   kit.text(0x26AA50, 0x13, 0x140 - classWidth / 2, 0x26, className, 0x80E0E0E0);
   race::send(kit, 0x26AA68, race::kSendPacket0 + 4 * 3);

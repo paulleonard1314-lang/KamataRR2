@@ -11,6 +11,8 @@
 #include "ui/menu/kit/ext/race_helpers.h"
 #include "ui/menu/kit/ext/results_pieces.h"
 #include "ui/menu/kit/ext/runner_support.h"
+#include "ui/menu/kit/ext/runner_tables.h"
+#include "ui/menu/kit/ext/tour_pieces.h"
 #include "ui/menu/kit/ext/u1b_primitives.h"
 #include "ui/menu/kit/text_ref.h"
 
@@ -28,7 +30,7 @@ namespace {
 constexpr std::uint32_t kListTable = 0x32C6F8, kConfirmTexts = 0x32C740;
 constexpr std::array<std::uint32_t, 4> kListTexts = {0x32C718, 0x32C722, 0x32C72C, 0x32C736};
 constexpr std::uint32_t kTextRetry = 0x333F60, kTextNextRound = 0x32C768, kTextRound = 0x32C790, kTextResult = 0x333F70, kTextRetire = 0x333F78, kTextQuit = 0x32C848;
-constexpr std::uint32_t kTextTotalNone = 0x32C820, kTextTotal = 0x32C7F8, kCourseLengths = 0x30527E, kCourseNames = 0x305268, kRoundLimits = 0x3054B8;
+constexpr std::uint32_t kTextTotalNone = 0x32C820, kTextTotal = 0x32C7F8;
 constexpr std::uint32_t kHandlerMenus = 0x50001;
 constexpr std::uint32_t kTextNumber = 0x333F80, kTextFirst = 0x333FA0, kTextSecond = 0x333F98, kTextThird = 0x333F88, kTextOther = 0x333F90;   // "%d", "%dst", "%dnd", "%drd", "%dth" (K8 H4)
 constexpr std::uint32_t kLetterAdvance = 0x309130;   // the 3D letters' advances, font 0: 0x5F floats from the space
@@ -56,6 +58,7 @@ struct RoundInfo {
   std::int32_t classWord = 0;
   std::int32_t chances = 0;
   std::int32_t limit = 0;
+  std::int32_t last = 0;   // the class's last round
 };
 
 // The two lists the page holds (the game builds them on its stack): ids, then texts a slot of ten bytes each.
@@ -76,14 +79,15 @@ RoundInfo readRoundInfo(MenuKit& kit) {
   info.round = static_cast<std::int16_t>(runner::prefixHalf(kit, 0x1E2D14E));
   info.classWord = static_cast<std::int16_t>(runner::prefixHalf(kit, 0x1E2D14A));
   info.chances = static_cast<std::int16_t>(runner::prefixHalf(kit, 0x1E2D140));
-  info.limit = static_cast<std::int32_t>(kit.exeWord(kRoundLimits + static_cast<std::uint32_t>(info.round) * 4 + static_cast<std::uint32_t>(info.classWord) * 0x10));
+  info.limit = runner::roundPlaceLimit(kit, info.classWord, info.round);
+  info.last = runner::lastRound(info.classWord);
   return info;
 }
 
 // The game copies a table of the executable onto its stack (0x32C6F8: the two id lists, then the texts, ten bytes a slot); the page then blanks the choices the race does not offer.
 void fillRoundLists(MenuKit& kit, const RoundInfo& info, RoundLists& lists) {
   const RaceFacts& race = kit.state().race;
-  const std::int32_t modeLaps = info.modeLaps, placeShown = info.placeShown, round = info.round, classWord = info.classWord, chances = info.chances, limit = info.limit;
+  const std::int32_t modeLaps = info.modeLaps, placeShown = info.placeShown, round = info.round, chances = info.chances, limit = info.limit;
   std::array<std::int32_t, 4>& ids = lists.ids;
   std::array<std::int32_t, 4>& idsConfirm = lists.idsConfirm;
   std::array<std::uint32_t, 4>& texts = lists.texts;
@@ -106,9 +110,9 @@ void fillRoundLists(MenuKit& kit, const RoundInfo& info, RoundLists& lists) {
       ids[2] = -1;
       if (ids[3] == 2) ids[2] = -1, ids[3] = 1;
     }
-  } else if (round < 3 && classWord != 4) {
+  } else if (round < info.last) {
     texts[0] = stackSlotText(kTextNextRound, 0);
-  } else if (round == 3 || classWord == 4) {
+  } else {
     texts[3] = stackSlotText(kExeTextSpace, 30);
     ids[3] = -1;
   }
@@ -163,7 +167,7 @@ void drawPlaceAndRound(MenuKit& kit, const RoundInfo& info) {
     const std::uint32_t suffix = place == 0 ? kTextFirst : place == 1 ? kTextSecond : place == 2 ? kTextThird : kTextOther;
     letters3d(kit, 0x26BA84, u1b::bufferText(kit.context().frame, suffix, {u1b::FormatArg::number(placeShown)}), 0xB300, advance() * kit.exeReal(0x333668) + 360.0f, 131.0f, kit.exeReal(0x33366C), false);
   }
-  const std::uint32_t roundText = u1b::bufferText(kit.context().frame, kTextRound, {u1b::FormatArg::number(round + 1), u1b::FormatArg::text(exeText(kCourseNames + race.course * 0x24))});
+  const std::uint32_t roundText = u1b::bufferText(kit.context().frame, kTextRound, {u1b::FormatArg::number(round + 1), u1b::FormatArg::text(runner::roundCourseName(kit, race.course))});
   kit.text(0x26BB14, 0xF, 0xC9, 0x54, roundText, 0x80E0E0E0);
   race::send(kit, 0x26BB34, race::kSendPacket0 + 4 * 1);
 }
@@ -176,7 +180,7 @@ void drawLapTable(MenuKit& kit, const RoundInfo& info) {
   kit.colourSave(0x26BB48, 0, 0xF3);
   kit.colourFade(0x26BB7C, 0xF3, signedByte(f2i(kit.gauge(0x26BB64, static_cast<int>(kit.word(word::kTimer20)), 0x12, 0x7F))));
   const std::int32_t lapCount = static_cast<std::int32_t>(race.lapCount);
-  const std::int32_t length = static_cast<std::int16_t>(kit.exeHalf(kCourseLengths + race.course * 0x24));
+  const std::int32_t length = runner::roundCourseFeet(kit, race.course);
   // The lap rows (K8 R8, walk W16): one a lap of the race, 15 rows apart, the block centred on the lap count (`15 i - (3 laps - 0xBB)`). A lap run shows its time in minutes, seconds and thousandths and its
   // speed (the course's length in feet by the time, per hour: "%3.3f"); a lap not run, its number alone (0x32C7D0).
   std::int32_t rows = 0;
@@ -248,7 +252,13 @@ int drawResultsRound(MenuKit& kit) {
   drawPlaceAndRound(kit, info);
   drawLapTable(kit, info);
   drawQuitText(kit);
-  results::resultsBackdrop(kit, static_cast<std::int32_t>(kit.state().race.course));
+  if (const auto* course = assets::activeRr2Course(info.round); course != nullptr) {   // RR2 project: a tour's course has no picture: its road, and the backdrop without one
+    constexpr std::uint32_t kFaint = 0x33808080u;   // the course pictures' own tint
+    kit::ext::courseOutline(kit, 0x277978, *course, {.x = 412.0f, .y = 204.0f, .half = 120.0f}, course->outline.size(), kFaint);
+    results::resultsBackdrop(kit, -1);
+  } else {
+    results::resultsBackdrop(kit, static_cast<std::int32_t>(kit.state().race.course));
+  }
   return 0;
 }
 
