@@ -43,6 +43,12 @@ TurntableCount turntableCount(const MenuState& state, const career::Record& reco
 // until the frame count or a Start press, 2 the leaving half (the engine), which fades out and moves the state word on.
 void drive(MenuKit& kit, Steps& steps);
 
+// RR2 project: the mod car's menu row the record's new car notice is for (`new_car_mod_row`, saved with the notice), or -1: no notice, or a car of the game's.
+std::int32_t newCarModRow(const career::Record& record);
+// RR2 project, with mod cars only: takes down a notice whose car is not known, before the status report shows it. Such a notice names a mod car no longer in mods/cars.txt, or comes from a save made before
+// `new_car_mod_row`: there the selected car is the base car the mod car raced as, which was not won (a car of the game's is won in the same step that raises its notice).
+void dropStaleNewCar(career::Record& record);
+
 // `0x27EB28` and `0x27F1A8`: the panels (their prompts are not drawn in the garage's states 0x15 and 0x1A).
 void drawIntroPanel(MenuKit& kit);
 void drawLeavingPanel(MenuKit& kit);

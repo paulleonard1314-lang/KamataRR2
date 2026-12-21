@@ -103,7 +103,7 @@ void completeClass(MenuKit& kit, std::int32_t classWord) {
   career::ClassClearPlan plan = career::clearClass(kit.record(), classWord, places, retried);   // the career changes at once; the awards and the helpers follow in the game's order
   if (const std::int32_t opened = modRace ? assets::claimModWin(modRow) : -1; opened >= 0) {
     kit.record().new_car_notice = 1;
-    assets::setNewCarModRow(opened);   // the car the win opened, not the winner
+    kit.record().new_car_mod_row = static_cast<std::int16_t>(opened);   // the car the win opened, not the winner; saved with the notice
     plan.new_car = career::NewCar::Standard;
   }
   const std::int32_t difficulty = plan.difficulty;
