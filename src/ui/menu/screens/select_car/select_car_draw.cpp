@@ -3,6 +3,7 @@
 // The select car screen's drawing, `0x266F40(param_1 .. param_5)` (docs/behaviour/menus/select_car.md 3): the title in 3D letters, the car's data and the list's neighbours (2D through the kit), the camera of the list and the
 // 3D parts as scene requests (the floor's tiles, the platforms, the cars). Mode 1 the list, 2 the colour choice, 3 the gearbox choice. The same function draws the three; the step functions call it last.
 #include <bit>
+#include <vector>
 
 #include "core/rotation.h"
 #include "ui/menu/kit/ext/car_scene.h"
@@ -12,6 +13,7 @@
 #include "ui/menu/screens/select_car/select_car.h"
 
 #include "assets/mod_car.h"
+#include "assets/mod_engine_model.h"
 #include "ui/menu/kit/text_ref.h"
 #include "ui/menu/screens/select_car/select_car_state.h"
 
@@ -303,12 +305,14 @@ void listCars(MenuKit& kit, CarState& s, const int* listA, int count, int select
 }
 
 // The cars of the colour and the gearbox choices: one car a colour (or two engines of the class), placed along the list.
-void choiceCars(MenuKit& kit, int p2, int p3, int count, int mode) {
+// RR2 project: `row` is the car's row the first colour is of; a mod car with an engine model of its own shows that.
+void choiceCars(MenuKit& kit, int row, int p2, int p3, int count, int mode) {
   const bool extra = p3 > 0xB;
   int engine = p3 - 6;
   for (int i = 0; i < count; ++i) {
     const float z = static_cast<float>(i + p2 - 2) * 200.0f + -1800.0f;
-    runner::sceneWords(kit, car::kSceneChoiceCar, kSiteChoice, {asWord(i), asWord(p2), asWord(p3), asWord(count == 2 && extra ? engine : engine + 6), asWord(mode), bits(z)});
+    const std::uint32_t shown = assets::modMenuEngineOfRow(row + i, asWord(count == 2 && extra ? engine : engine + 6));
+    runner::sceneWords(kit, car::kSceneChoiceCar, kSiteChoice, {asWord(i), asWord(p2), asWord(p3), shown, asWord(mode), bits(z)});
     engine += 6;
   }
 }
@@ -352,7 +356,7 @@ void scene(MenuKit& kit, CarState& s, const int* listA, int p2, int p3, int coun
     listCars(kit, s, listA, count, selection);
   } else {
     if (mode == 3) gearLetters(kit, s);
-    choiceCars(kit, p2, p3, count, mode);
+    choiceCars(kit, listA[p2], p2, p3, count, mode);
   }
   floorTiles(kit, s);
 }
@@ -383,6 +387,24 @@ float nameHalfWidth(MenuKit& kit, std::uint32_t address, float scale) {
   return -sum * 0.5f;
 }
 
+// RR2 project: the mod cars' own engines, in more engine sets after the game's (the host joins them): those of the window's families, each in its three classes, so that the colour page finds them built.
+void modEngineRequests(MenuKit& kit, const int* rows, int count) {
+  std::vector<std::uint32_t> engines;
+  for (int i = 0; i < count; ++i) {
+    if (!assets::isModCarRow(rows[i])) continue;
+    for (std::int32_t column = 0; column < 3; ++column) {
+      const std::uint32_t engine = assets::modMenuEngineOfRow(assets::modRowOf(assets::modFamilyOfRow(rows[i]), column), 0);
+      if (engine != 0 && std::find(engines.begin(), engines.end(), engine) == engines.end()) engines.push_back(engine);
+    }
+  }
+  constexpr std::size_t most = view::car_engine_set_word::kMost;
+  for (std::size_t first = 0; first < engines.size(); first += most) {
+    std::uint32_t words[1 + most] = {};
+    for (std::size_t i = 0; i < most && first + i < engines.size(); ++i) words[++words[view::car_engine_set_word::kCount]] = engines[first + i];
+    runner::sceneWords(kit, car::kSceneEngineSet, kSiteAddition, {words[0], words[1], words[2], words[3], words[4], words[5], words[6]});
+  }
+}
+
 }  // namespace
 
 void planRequests(MenuKit& kit, CarState& s, const int* listA, int countA, const int* engines, int engineCount) {
@@ -409,6 +431,7 @@ void planRequests(MenuKit& kit, CarState& s, const int* listA, int countA, const
   std::uint32_t e[1 + view::car_engine_set_word::kMost] = {asWord(engineCount < mostEngines ? engineCount : mostEngines)};
   for (int i = 0; i < engineCount && i < mostEngines; ++i) e[view::car_engine_set_word::kFirst + static_cast<std::size_t>(i)] = asWord(engines[i]);
   runner::sceneWords(kit, car::kSceneEngineSet, kSiteAddition, {e[0], e[1], e[2], e[3], e[4], e[5], e[6]});
+  modEngineRequests(kit, listA, countA);
 }
 
 void drawEnginePage(MenuKit& kit, CarState& s, int place, int model, int cls, int gear, const assets::ModCarPack* mod) {
