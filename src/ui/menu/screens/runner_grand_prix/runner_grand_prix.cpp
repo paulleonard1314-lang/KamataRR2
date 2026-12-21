@@ -19,11 +19,6 @@ constexpr Site kLayoutBlockCarDone = 0x2825EC;   // (disassembly)
 constexpr Site kSelectCue = 0x282550;   // the cue's return address in the trace (k8-w1-v5)
 constexpr Site kLayoutBlockEntry = 0x282594;   // 0x250848 in state 0 (the trace's `ra`)
 
-// The game's tables the state 3 reads (indexed by the class's row of four rounds).
-using runner::kCourseByRound;   // course of (class, round), 4 words a class
-using runner::kLapsByClass;     // laps of the class
-using runner::kTimeByRound;     // time of day of (class, round)
-
 constexpr std::uint32_t kClassAddress = 0x1E2D14A, kRoundAddress = 0x1E2D14E;
 
 // The runner's own words: the loading block's `0x1DBFCE0..` that its states write and the sub-screens and the flow read. Padding free.
@@ -134,12 +129,12 @@ MenuResult stepCarState(MenuKit& kit) {
 
 // State 3: the course select is entered with what the round's tables hold; the state moves on.
 void enterCourseState(MenuKit& kit, RunnerState& s, int classRow, int tableRow) {
-  const std::uint32_t at = static_cast<std::uint32_t>(tableRow) * 0x10u + static_cast<std::uint32_t>(static_cast<std::int16_t>(runner::prefixHalf(kit, kRoundAddress))) * 4u;
-  s.course = runner::tableWord(kit, kCourseByRound + at);
-  s.timeOfDay = runner::tableWord(kit, kTimeByRound + at);
+  const std::uint32_t round = static_cast<std::uint32_t>(static_cast<std::int16_t>(runner::prefixHalf(kit, kRoundAddress)));
+  s.course = runner::roundCourse(kit, static_cast<std::uint32_t>(tableRow), round);
+  s.timeOfDay = runner::roundTimeOfDay(kit, static_cast<std::uint32_t>(tableRow), round);
   s.classId = static_cast<std::uint32_t>(classRow);
   s.resultOfClass2 = classRow == 2 ? 1u : 0u;
-  s.laps = runner::tableWord(kit, kLapsByClass + static_cast<std::uint32_t>(classRow) * 4u);
+  s.laps = runner::roundLaps(kit, static_cast<std::uint32_t>(classRow), round);
   s.reverse = classRow == 3 ? 1u : 0u;
   s.loadingWordD14 = 0xE;
   ++kit.word(word::kState);

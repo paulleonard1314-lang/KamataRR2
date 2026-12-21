@@ -44,6 +44,8 @@ kamata_add_test(menu_status_rules_unit kamata_menu_status_rules_tests SOURCES st
 
 # The status report's page records its glow as the oval race helper with its arguments (the glitch of a light wedge ending at the 4:3 edge of a wide window).
 kamata_add_test(menu_status_report_page_unit kamata_menu_status_report_page_tests SOURCES status_report_page_test.cpp LIBS kamata_core kamata_view kamata_ui_menus)
+# RR2 project: the new car a mod car's win opens is shown on every load of the save that holds its notice (the row is in the record), and a save without it shows none.
+kamata_add_test(menu_new_car_mod_unit kamata_menu_new_car_mod_tests SOURCES new_car_mod_test.cpp LIBS kamata_core kamata_career kamata_assets kamata_view kamata_ui_menus)
 
 # The registry against the ledger (a list generated into ledger_rows.h): every screen of the ledger has its row and says it is not ported.
 kamata_add_test(menu_registry_unit kamata_menu_registry_tests SOURCES registry_test.cpp LIBS kamata_core kamata_view kamata_ui_menus)

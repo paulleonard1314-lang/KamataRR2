@@ -143,6 +143,44 @@ core::Status liftRenderCourse(GameFiles& game, std::size_t courseEntryIndex, uns
   return core::done();
 }
 
+// RR2 project: the window reflection of a glass range as RR5's courses hold theirs (measured over the redraws of the disc's courses: 99.9 % of their triangles): the reflection's u is the turn of the
+// corner round the building's point plus the turn the wall faces, less a quarter; its v is 1 at the point's height and falls by one over 1280 units upwards (80 m; y runs down).
+geometry::RedrawBatch glassRedraw(const ModCourseBlock& block, const ModCourseRange& range) {
+  constexpr float kTurn = 6.28318530718f, kPictureHeight = 1280.0f, kPointAboveFoot = 234.0f;   // (the last: the median of the disc's points)
+  geometry::RedrawBatch redraw;
+  const auto corner = [&](std::uint32_t k) -> const geometry::CourseVertex& { return block.vertices[block.indices[range.first + k]]; };
+  std::array<float, 3> point = range.glassPoint;
+  if (!range.hasGlassPoint) {
+    std::array<float, 3> low, high;
+    for (std::size_t c = 0; c < 3; ++c) low[c] = high[c] = corner(0).position[c];
+    for (std::uint32_t k = 1; k < range.count; ++k) {
+      for (std::size_t c = 0; c < 3; ++c) {
+        low[c] = std::min(low[c], corner(k).position[c]);
+        high[c] = std::max(high[c], corner(k).position[c]);
+      }
+    }
+    point = {(low[0] + high[0]) / 2, high[1] - kPointAboveFoot, (low[2] + high[2]) / 2};
+  }
+  std::copy(point.begin(), point.end(), redraw.position);
+  redraw.uv.resize(range.count);
+  for (std::uint32_t k = 0; k + 2 < range.count; k += 3) {
+    const float *a = corner(k).position, *b = corner(k + 1).position, *c = corner(k + 2).position;
+    // the way the wall faces: the RR2 triangles' own winding (the cross product points into the building)
+    const float faceX = -((b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]));
+    const float faceZ = -((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+    const float faces = std::atan2(faceX, faceZ) / kTurn;
+    float first = 0.0f;
+    for (std::uint32_t i = 0; i < 3; ++i) {
+      const float* at = corner(k + i).position;
+      float turn = std::atan2(at[0] - point[0], at[2] - point[2]) / kTurn;
+      if (i == 0) first = turn;
+      else turn -= std::round(turn - first);   // the short way round, so that no triangle crosses the whole picture
+      redraw.uv[k + i] = {turn + faces - 0.25f, 1.0f + (at[1] - point[1]) / kPictureHeight};
+    }
+  }
+  return redraw;
+}
+
 // RR2 project: a mod course's scenery in place of the disc course's blocks and props (assets/mod_course.h). The sky stays the course's. The materials are the course's own:
 // the first opaque, cut-out and blended textured strip materials of its blocks (an opaque one stands in for a missing other), each with the mod picture's key; a block's
 // opaque and cut-out ranges go to pass 0, its blended ones to pass 1 (drawn after: the course's own passes' order). The pictures join the course's textures under keys
@@ -197,23 +235,23 @@ core::Status applyModCourseScene(const ModCourse& mod, RenderAssets& assets) {
         if ((range.flags & 64u) != 0) material.blend = geometry::Blend{geometry::ColourSource::Source, geometry::ColourSource::Zero, geometry::AlphaSource::Source, geometry::ColourSource::Destination, 0};   // additive (KCS 64: RR2's BLEND 0xA2)
         material.wrap = geometry::Wrap{(range.flags & 4u) ? geometry::WrapMode::Clamp : geometry::WrapMode::Repeat,
                                        (range.flags & 8u) ? geometry::WrapMode::Clamp : geometry::WrapMode::Repeat};
+        // the glass leaves its alpha in the picture (0 on a pane), which is what lets the reflection through (`convertRedrawnCourseMaterial`). A wall's is drawn as it is, neither blended nor tested by it;
+        // see-through glass (KCS flag 1 as well) is blended as ever, and its panes' own alpha, under a half, is what it leaves.
+        const bool isGlass = (range.flags & 16u) != 0 && (range.flags & 64u) == 0 && range.count > 0 && range.picture >= 0;
+        if (isGlass) {
+          material.textureHasAlpha = true;
+          if (p == 0) {
+            material.primitive.blended = false;
+            material.alphaTest.enabled = false;
+          }
+        }
         pass.order.push_back({geometry::BatchKind::Strips, 0, static_cast<std::uint32_t>(pass.mesh.ranges.size())});
         pass.mesh.ranges.push_back({range.first, range.count, material});
-        // RR2 project: glass (KCS flag 16: the RR2 windows' picture, tracks/glass.py) gets the RR5 windows' moving sheen: a redraw of the range with the course's reflection
-        // picture (program 0xA0), its point the range's middle, its coordinates the corners' positions on a plane (choice: 100 units across the picture in u, along x + z;
-        // 50 in v, along y; the eye's units, 16 to the metre)
-        if ((range.flags & 16u) != 0 && range.count > 0 && sheenLoaded) {   // (either pass: RR2's windows are often its blended overlays)
-          ++glassBatches;   // (only when the base course's reflection picture is loaded)
-          geometry::RedrawBatch redraw;
+        // RR2 project: glass (KCS flag 16; tools/rr2_tracks/glass.py) gets the RR5 windows' own reflection: a redraw of the range with the course's reflection picture (program 0xA0)
+        if (isGlass && sheenLoaded) {   // (only when the base course's reflection picture is loaded)
+          ++glassBatches;
+          geometry::RedrawBatch redraw = glassRedraw(block, range);
           redraw.redraws = static_cast<std::int32_t>(pass.order.size() - 1);
-          double mid[3] = {0, 0, 0};
-          const std::uint32_t first = block.indices[range.first];
-          for (std::uint32_t k = 0; k < range.count; ++k) {
-            const geometry::CourseVertex& v = block.vertices[first + k];
-            for (int c = 0; c < 3; ++c) mid[c] += v.position[c];
-            redraw.uv.push_back({(v.position[0] + v.position[2]) / 1600.0f, v.position[1] / 800.0f});
-          }
-          for (int c = 0; c < 3; ++c) redraw.position[c] = static_cast<float>(mid[c] / range.count);
           pass.order.push_back({geometry::BatchKind::Redraw, 0xA0, static_cast<std::uint32_t>(pass.redraws.size())});
           pass.redraws.push_back(std::move(redraw));
         }

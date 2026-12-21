@@ -88,6 +88,9 @@ inline bool lineUpInto(Race& race, const LineUpInput& in) {
 
 }  // namespace line_up_detail
 
+// The count to write into the hub for a Grand Prix of `cars` cars (RR2 project: the RR2 tours race against one, three or eleven): `lineUp` makes 14 of any count under 100, and takes 100 off a larger one.
+inline std::int32_t fieldCount(core::RaceMode mode, std::int32_t cars) { return mode == core::RaceMode::GrandPrix && cars > 1 && cars < 14 ? cars + 100 : cars; }
+
 // 0x21A3A8, for the modes a writer produces (the original's table has ten entries, 7 and 9 among them: core/race_mode.h). Returns false, with the
 // race as it was, when a count does not fit the lists the hub has room for (ours: the original writes past them).
 [[nodiscard]] inline bool lineUp(Race& race, const LineUpInput& in) {

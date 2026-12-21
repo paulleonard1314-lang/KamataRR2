@@ -8,7 +8,7 @@
 
 namespace kamata::ui::menu::select_car {
 
-inline constexpr std::size_t kMaxList = 64;   // RR2 project: the game's 27, room for the mod cars
+inline constexpr std::size_t kMaxList = 128;   // RR2 project: the game's 27, room for the mod cars
 
 // The screen's pool: the game's globals of this screen (gp words and the loading block's words it reads), the list's camera and the hand-over. Padding free: the pool holds 128 words.
 struct CarState {
@@ -23,7 +23,7 @@ struct CarState {
   std::uint32_t carStage = 0;      // 0x333B90: the step of `0x22C730` (a car's model load)
   std::uint32_t carSlot = 0;       // 0x334B74: how many cars `0x22C730` has finished
   std::uint32_t loopIndex = 0;     // 0x333F40: the car the machine's loops are at
-  std::uint32_t files[3][8] = {};  // 0x1D68DC0, 0x1D68E40, 0x1D68EC0: the files each car's load reads (the three tables of `0x22C598`)
+  std::uint32_t files[3][18] = {};  // 0x1D68DC0, 0x1D68E40, 0x1D68EC0: the files each car's load reads (the three tables of `0x22C598`); the game's 8, room for the 18 cars an RR2 tour offers
   // The drawing `0x266F40`'s globals.
   std::uint32_t cameraZ = 0;       // 0x1DE0E28 (float bits): the camera's z; the walk enters with -1800.0 (the value the trace holds at the entry)
   std::uint32_t smooth = 0;        // gp - 0x5AA0 (float bits): the eased place of the camera along the list

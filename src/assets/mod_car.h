@@ -44,6 +44,7 @@ struct ModCarPicture {
 };
 
 struct ModCarPack {
+  std::filesystem::path folder;  // mods/cars/<pack>, for its optional HUD
   std::string name;        // the pack's folder
   // The menu's facts (car.txt beside car.kmc, `key = value` lines): the name the menus show, its team, and the car table row of the game the car borrows its class, variant,
   // engine and sounds from (its physics: milestone M2).
@@ -163,9 +164,6 @@ std::int32_t modRowState(std::int32_t row);
 // A Grand Prix class won with the mod row `row`: the row won (if it was not), its next class (Standard to Extra, Extra to Oval) available, and the Standard of the family of the next RR2
 // class in the same place available. Saved. Returns `row` when it is newly won (a new car to show), else -1.
 std::int32_t claimModWin(std::int32_t row);
-// The mod row the status report's new car turntable shows (the car claimModWin opened), or -1; cleared when the turntable is done.
-void setNewCarModRow(std::int32_t row);
-std::int32_t newCarModRow();
 // The maker's name of a mod car (its logo's, or the game's nameplate's maker), for the turntable's heading.
 std::string modMakerName(const ModCarPack& pack);
 inline constexpr std::int32_t kFirstModCarRow = 0x40;

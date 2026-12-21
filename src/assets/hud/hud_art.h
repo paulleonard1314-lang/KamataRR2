@@ -45,6 +45,9 @@ struct HudSignPanel {
 };
 
 struct HudArt {
+  std::int32_t rr2Normal=-1, rr2Lit=-1, rr2Digits=-1, rr2Needle=-1, rr2Shift=-1;
+  std::string rr2Body;
+  bool rr2Mph=false;
   std::int32_t kind = 0;   // the art belongs to this kind and to the one map it holds (the race's group's: the picture and the markers' row)
   std::vector<HudArtSprite> sprites;   // by the original's sprite index
   std::vector<HudSheet> sheets;        // the distinct pictures the kind's sprites are cut from
