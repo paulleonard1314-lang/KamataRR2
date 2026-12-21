@@ -44,6 +44,7 @@ struct ModCarPicture {
 };
 
 struct ModCarPack {
+  std::filesystem::path folder;  // mods/cars/<pack>, for its optional HUD
   std::string name;        // the pack's folder
   // The menu's facts (car.txt beside car.kmc, `key = value` lines): the name the menus show, its team, and the car table row of the game the car borrows its class, variant,
   // engine and sounds from (its physics: milestone M2).

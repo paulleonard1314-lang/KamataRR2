@@ -47,6 +47,7 @@ core::Outcome<ModCarPack> readModCarPack(const std::filesystem::path& file) {
   if (bytes.size() < 4 || (!seven && std::memcmp(bytes.data(), "KMC6", 4) != 0)) return Result::failure(file.string() + " is not a car pack of this version (KMC6 or KMC7): convert it again");
   (void)r.get<std::uint32_t>();
   ModCarPack pack;
+  pack.folder = file.parent_path();
   pack.name = file.parent_path().filename().string();
   pack.baseModel = static_cast<std::int32_t>(r.get<std::uint32_t>());
   for (auto& anchor : pack.anchors) for (float& c : anchor) c = r.get<float>();
