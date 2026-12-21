@@ -46,6 +46,7 @@ struct Course {
   std::vector<CourseSegment> segments;
   std::vector<CourseLane> lanes;
   std::vector<std::uint32_t> flags;
+  bool crossesItself = false;   // RR2 project: a mod course, whose road may pass over or under itself (BoundTree::groundBelow); the game's own courses never do where it matters
 
   [[nodiscard]] std::int32_t count() const { return static_cast<std::int32_t>(nodes.size()); }
 };

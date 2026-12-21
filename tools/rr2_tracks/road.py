@@ -56,11 +56,25 @@ class Road:
         """The road's height at its two edges, from the road's own triangles."""
         self.edges = np.zeros((self.count, 2))
         for side, (sign, width) in enumerate(((-1, self.left), (1, self.right))):
-            at = self.points + self.across * (sign * (width - 0.4))[:, None]
-            height = heights(triangles, at, 2.5)
-            found = np.isfinite(height)
-            self.edges[:, side] = np.where(found, (height - self.points[:, 1]) * width / (width - 0.4), 0)
-        self.edges = np.clip(self.edges, -2.5, 2.5)
+            # outwards from the middle, a step at a time: a steep bank's edge is metres off the middle's height, and other roads pass over and under
+            height, reached = self.points[:, 1].copy(), np.zeros(self.count)
+            slope, lost = np.zeros(self.count), np.zeros(self.count, bool)
+            steps = 8
+            for k in range(1, steps + 1):
+                out = (width - 0.4) * k / steps
+                at = self.points + self.across * (sign * out)[:, None]
+                at[:, 1] = height + slope * (out - reached)
+                here = heights(triangles, at, 0.9)
+                found = np.isfinite(here) & ~lost
+                slope = np.where(found, (here - height) / np.maximum(out - reached, 0.1), slope)
+                height, reached = np.where(found, here, height), np.where(found, out, reached)
+                lost |= ~np.isfinite(here) & (k > 1)
+            self.edges[:, side] = np.where(reached > 0.3 * width, (height - self.points[:, 1]) * width / np.maximum(reached, 0.1), np.nan)
+            bad = np.isnan(self.edges[:, side])
+            if bad.any() and not bad.all():
+                i = np.arange(self.count)
+                self.edges[bad, side] = np.interp(i[bad], i[~bad], self.edges[~bad, side], period=self.count)
+        self.edges = np.clip(np.nan_to_num(self.edges), -8, 8)
         self.edges = np.median(np.stack([np.roll(self.edges, k, 0) for k in range(-2, 3)]), 0)
 
     def rooms(self, triangles):

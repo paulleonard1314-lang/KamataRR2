@@ -130,6 +130,7 @@ core::Status loadCourseAndStart(const assets::ExecutableImage& image, const asse
   auto course = loadCourse(pack.value, {group, selection.reverse}, image);
   if (!course.ok()) return named("the course", course.error);
   data.course = std::move(course.value.course);
+  data.course.crossesItself = assets::activeModCourse() != nullptr;
   data.startGrid = course.value.startGrid;
   auto rules = loadRulesData(pack.value, selection, image);
   if (!rules.ok()) return named("the rules' data", rules.error);
