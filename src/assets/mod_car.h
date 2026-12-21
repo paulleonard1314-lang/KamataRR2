@@ -44,6 +44,7 @@ struct ModCarPicture {
 };
 
 struct ModCarPack {
+  std::filesystem::path folder;  // mods/cars/<pack>, for its optional HUD
   std::string name;        // the pack's folder
   // The menu's facts (car.txt beside car.kmc, `key = value` lines): the name the menus show, its team, and the car table row of the game the car borrows its class, variant,
   // engine and sounds from (its physics: milestone M2).
@@ -68,6 +69,8 @@ struct ModCarPack {
   std::int32_t engineSound = -1;
   // `engine_sound_ai = fiera_0_com`: the sound when a computer drives the car (RR2's lighter sounds of its computer cars); -1: `engineSound`.
   std::int32_t engineSoundAi = -1;
+  // `engine_model = fiera_0`: the engine the menus show for the car (mods/engine_models/fiera_0.kem, assets/mod_engine_model.h), its index there; -1: the base car's.
+  std::int32_t engineModel = -1;
   std::int32_t baseModel = 0;   // the game's model whose level tables and part layout the pack follows
   // The car's own measures for the sim, in metres in the body's frame (as the body file's record, sim/car_model_record.h): the wheels' anchors (0 and 1 the front pair,
   // -x first) and the body's sides and reaches. They replace the menu car's for the car the pack draws, so the wheels turn where the pack's arches are.
@@ -163,9 +166,6 @@ std::int32_t modRowState(std::int32_t row);
 // A Grand Prix class won with the mod row `row`: the row won (if it was not), its next class (Standard to Extra, Extra to Oval) available, and the Standard of the family of the next RR2
 // class in the same place available. Saved. Returns `row` when it is newly won (a new car to show), else -1.
 std::int32_t claimModWin(std::int32_t row);
-// The mod row the status report's new car turntable shows (the car claimModWin opened), or -1; cleared when the turntable is done.
-void setNewCarModRow(std::int32_t row);
-std::int32_t newCarModRow();
 // The maker's name of a mod car (its logo's, or the game's nameplate's maker), for the turntable's heading.
 std::string modMakerName(const ModCarPack& pack);
 inline constexpr std::int32_t kFirstModCarRow = 0x40;

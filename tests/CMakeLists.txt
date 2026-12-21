@@ -225,6 +225,8 @@ set_tests_properties(assets_menu_intro_disc PROPERTIES SKIP_RETURN_CODE 77 TIMEO
 kamata_add_test(assets_menu_engine_unit kamata_assets_menu_engine_tests SOURCES assets_menu_engine_test.cpp LIBS kamata_core kamata_assets)
 kamata_add_test(assets_menu_engine_disc kamata_assets_menu_engine_disc_tests SOURCES assets_menu_engine_disc_test.cpp LIBS kamata_core kamata_assets)
 set_tests_properties(assets_menu_engine_disc PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 LABELS disc)
+# RR2 project: a mod car's own menu engine (mods/engine_models): the KEM1 read and its refusals over made-up bytes.
+kamata_add_test(assets_mod_engine_model_unit kamata_assets_mod_engine_model_tests SOURCES assets_mod_engine_model_test.cpp LIBS kamata_core kamata_assets)
 kamata_add_test(assets_car_wheel_type_disc kamata_assets_car_wheel_type_disc_tests SOURCES assets_car_wheel_type_disc_test.cpp LIBS kamata_core kamata_assets)   # issue #29: the wheel type's bundle
 set_tests_properties(assets_car_wheel_type_disc PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 LABELS disc)
 kamata_add_test(assets_turntable_path_unit kamata_assets_turntable_path_tests SOURCES assets_turntable_path_test.cpp LIBS kamata_core kamata_assets)

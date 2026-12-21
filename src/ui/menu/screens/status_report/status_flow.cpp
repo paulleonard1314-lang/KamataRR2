@@ -261,6 +261,7 @@ MenuResult stepStatusStates(MenuKit& kit, std::size_t row) {
   switch (state) {
     case 0:
       ensureMusic(kit, kIntroMusicQuery, kIntroMusicStart, 4);
+      kit::ext::turntable::dropStaleNewCar(kit.record());
       // (The game prints a debug line of the car's table entry here, through the console's printf: nothing drawn.)
       if (kit.record().new_car_notice == 1) {
         kit.word(word::kCounter) = asWord(status_rules::isLetterCar(kit.record().selected_car) ? -1 : -2);

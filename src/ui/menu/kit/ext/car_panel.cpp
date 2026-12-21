@@ -133,8 +133,8 @@ void drawIntroPanel(MenuKit& kit) {
   const std::uint32_t classIndex = std::min<std::uint32_t>(static_cast<std::uint8_t>(kit.exeByte(kClass + row)), 2);       // 3 classes from slot 1
   const HeadingSites sites{0x27EC8C, 0x27ECA0, 0x27ECC0, 0x27ED48, 0x27ED68, 0x27ED80, 0x27ED8C, 0x27ED98};
   // RR2 project: a mod car's win shows its maker, its name and its column's class (Standard, Extra, Oval).
-  const assets::ModCarPack* mod = assets::modCarOfRow(assets::newCarModRow());
-  const std::uint32_t shownClass = mod != nullptr ? static_cast<std::uint32_t>(std::min(assets::modColumnOfRow(assets::newCarModRow()), 2)) : classIndex;
+  const assets::ModCarPack* mod = assets::modCarOfRow(newCarModRow(kit.record()));
+  const std::uint32_t shownClass = mod != nullptr ? static_cast<std::uint32_t>(std::min(assets::modColumnOfRow(newCarModRow(kit.record())), 2)) : classIndex;
   if (mod != nullptr) modHeading(kit, sites, assets::modMakerName(*mod), mod->displayName, kLettersScaleIntro);
   else heading(kit, sites, kFunction, 4 + nameIndex, nameAddress, exeName(kit, nameAddress), kLettersScaleIntro);
   ruleAndClass(kit, 0x27EDA0, 0x27EDB0, 0x27EDD4, 0x27EDFC, 0x27EE0C, 0x27EE24, 0x27EE48, 0x27EE58, 0x27EE70, kFunction, 1 + shownClass, static_cast<int>(shownClass), 0, 0);
@@ -166,7 +166,7 @@ void drawLeavingPanel(MenuKit& kit) {
   const std::uint32_t classIndex = std::min<std::uint32_t>(classByte, 3);                                             // 4 classes from slot 1
   const HeadingSites sites{0x27F3F4, 0x27F40C, 0x27F430, 0x27F4BC, 0x27F4DC, 0x27F4F4, 0x27F500, 0x27F50C};
   // RR2 project: a mod car's own engine (its pack's name and displacement) over the base engine's model and figures.
-  const assets::ModCarPack* mod = assets::modCarOfRow(assets::newCarModRow());
+  const assets::ModCarPack* mod = assets::modCarOfRow(newCarModRow(kit.record()));
   const bool modEngine = mod != nullptr && !mod->engineName.empty();
   if (modEngine) modHeading(kit, sites, assets::modMakerName(*mod), mod->engineName, kLettersScaleLeaving);
   else heading(kit, sites, kFunction, 5 + nameIndex, nameAddress, exeName(kit, nameAddress), kLettersScaleLeaving);

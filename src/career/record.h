@@ -87,7 +87,6 @@ struct ReservedBytes {
   std::array<std::uint8_t, 4> after_challenge_wins{};    // 0x03B
   std::uint8_t after_course_unlock_count = 0;            // 0x057
   std::array<std::uint8_t, 2> after_challenge_open{};    // 0x05E
-  std::array<std::uint8_t, 2> after_selected_car{};      // 0x08E
   std::array<std::uint8_t, 2> after_ta_total_beaten{};   // 0x1F1A
   std::array<std::uint8_t, 4> after_sound_bytes{};       // 0x229C
   std::array<std::uint8_t, 0x20> tail{};                 // 0x2320
@@ -137,6 +136,8 @@ struct Record {
   std::int8_t colour_preset = 0;
   std::int8_t new_car_notice = 0;
   std::int16_t selected_car = 0;
+  std::int16_t new_car_mod_row = 0;                // RR2 project: the mod car (its menu row) the notice above is for, 0 a car of the game's. 0x08E: two bytes the game never reads, so the save that keeps the
+                                                   // notice keeps its car too (kept beside the save it was lost once shown, and the next load showed the base car)
   std::array<std::array<Rgb, 4>, 3> team_colours{};  // [slot][4] RGB
   std::array<HistoryEntry, kHistoryLength> history{};
 

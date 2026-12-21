@@ -1,5 +1,6 @@
 #include <algorithm>
 #include "assets/mod_car.h"
+#include "assets/mod_engine_model.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -47,6 +48,7 @@ core::Outcome<ModCarPack> readModCarPack(const std::filesystem::path& file) {
   if (bytes.size() < 4 || (!seven && std::memcmp(bytes.data(), "KMC6", 4) != 0)) return Result::failure(file.string() + " is not a car pack of this version (KMC6 or KMC7): convert it again");
   (void)r.get<std::uint32_t>();
   ModCarPack pack;
+  pack.folder = file.parent_path();
   pack.name = file.parent_path().filename().string();
   pack.baseModel = static_cast<std::int32_t>(r.get<std::uint32_t>());
   for (auto& anchor : pack.anchors) for (float& c : anchor) c = r.get<float>();
@@ -136,7 +138,6 @@ std::vector<ModLogo> g_logos;
 std::vector<ModFamily> g_families;
 std::vector<std::int32_t> g_rowStates;   // by family * 3 + column
 std::filesystem::path g_progressFile;
-std::int32_t g_newCarRow = -1;
 std::int32_t g_chosenRow = -1;
 std::int32_t g_rivals = 1;
 std::int32_t g_logoSprite = -1;
@@ -176,14 +177,10 @@ void saveProgress() {
   out << "; RR2 mod: the families' progression (standard pack, column 0 Standard / 1 Extra / 2 Oval, state 0 locked / 1 available / 2 won)\n";
   for (std::size_t f = 0; f < g_families.size(); ++f)
     for (std::int32_t c = 0; c < 3; ++c) out << rowKey(f, c) << " " << g_rowStates[f * 3 + static_cast<std::size_t>(c)] << "\n";
-  // the new car turntable not shown yet (the career is saved with its notice up before the status report shows it: on the next start the game shows it again, and that car is this row's
-  // [his report: a Raggio won, and at the next start the turntable showed the Solare, the base car])
-  if (g_newCarRow >= 0) out << "new_car " << g_newCarRow << "\n";
 }
 
 void loadProgress(const std::filesystem::path& file) {
   g_progressFile = file;
-  std::int32_t pendingRow = -1;
   g_rowStates.assign(g_families.size() * 3, 0);
   for (std::size_t f = 0; f < g_families.size(); ++f)
     if (g_families[f].rr2Class <= 1) g_rowStates[f * 3] = 2;
@@ -193,18 +190,11 @@ void loadProgress(const std::filesystem::path& file) {
     if (line.empty() || line[0] == ';') continue;
     std::istringstream words(line);
     std::string name;
-    if (line.rfind("new_car ", 0) == 0) {
-      std::int32_t row = -1;
-      words >> name >> row;
-      pendingRow = row;
-      continue;
-    }
     std::int32_t column = 0, state = 0;
     if (!(words >> name >> column >> state) || column < 0 || column > 2) continue;
     for (std::size_t f = 0; f < g_families.size(); ++f)
       if (g_cars[static_cast<std::size_t>(g_families[f].packs[0])].name == name) g_rowStates[f * 3 + static_cast<std::size_t>(column)] = std::clamp(state, 0, 2);
   }
-  g_newCarRow = pendingRow;
 }
 
 // mods/engines/<name>.kme (KME1): red rev, max rev (f32 each); the samples (u32 frames, i32 loop start or -1, the frames as i16, padded to 4 bytes); the layers (i32 set, part, tone;
@@ -294,6 +284,7 @@ void readMenuFacts(const std::filesystem::path& file, ModCarPack& pack) {
     else if (key == "redline") pack.redline = static_cast<float>(std::atof(value.c_str()));
     else if (key == "power") pack.power = static_cast<float>(std::atof(value.c_str()));
     else if (key == "engine_sound") pack.engineSound = loadEngineSound(file.parent_path().parent_path().parent_path(), value);
+    else if (key == "engine_model") pack.engineModel = loadModEngineModel(file.parent_path().parent_path().parent_path(), value);
     else if (key == "engine_sound_ai") pack.engineSoundAi = loadEngineSound(file.parent_path().parent_path().parent_path(), value);
   }
 }
@@ -320,6 +311,7 @@ std::int32_t loadPack(const std::filesystem::path& modsFolder, const std::string
 void configureModCars(const std::filesystem::path& modsFolder) {
   g_cars.clear();
   g_engineSounds.clear();
+  clearModEngineModels();
   g_tracks.clear();
   if (std::ifstream music{modsFolder / "music.txt"}) {
     std::string line;
@@ -451,14 +443,6 @@ std::int32_t claimModWin(std::int32_t row) {
   saveProgress();
   return opened >= 0 ? opened : openedColumn;
 }
-
-void setNewCarModRow(std::int32_t row) {
-  const std::int32_t next = isModCarRow(row) ? row : -1;
-  if (next == g_newCarRow) return;
-  g_newCarRow = next;
-  saveProgress();   // kept until its turntable has been shown (a start in between shows it again)
-}
-std::int32_t newCarModRow() { return g_newCarRow; }
 
 std::string modMakerName(const ModCarPack& pack) {
   static constexpr const char* kPlates[8] = {"KAMATA", "DANVER", "RIVELTA", "HIMMEL", "SOLDAT", "VECT", "JEGER", "NAMCO"};

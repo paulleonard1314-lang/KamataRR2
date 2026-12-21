@@ -3,6 +3,7 @@
 //   course.pack  the course as the sim reads it: RR5's own pack layout (R5.ALL 253 + group; assets/course_pack), made from RR2's road;
 //   scene.kcs    its scenery: KCS1 (tracks/mkscene.py): indexed pictures, and blocks of world-space triangles in ranges of one picture each;
 //   intro.txt    (optional) its race-start flyover: one `shot` line per shot (tracks/mkintro.py);
+//   glass.txt    (optional) the building point of each glass range of the scene (tools/rr2_tracks/glass.py), what RR5's window reflection turns round;
 //   tunnels.txt  (optional) its tunnels: `start end` node ranges (tracks/tunnels.py).
 // Everything else a race reads of its course (the sky, the fog, the light, the sounds, the HUD map, the flyover) stays the chosen RR5 course's: the race keeps
 // its group and takes the mod's road and scenery in place of the disc's. For now a mod course is raced by mods/options.txt `test_course = <folder>` (every race).
@@ -23,7 +24,9 @@ struct ModCourseRange {
   std::uint32_t first = 0;
   std::uint32_t count = 0;
   std::int32_t picture = -1;
-  std::uint32_t flags = 0;   // 1 blended, 2 cut out by alpha, 4 u clamped, 8 v clamped (else repeat), 16 glass (RR5's window sheen), 32 a lamp (also a steady light strip: the RT emitters), 64 additive
+  std::array<float, 3> glassPoint{};   // glass.txt: the building's point (with `hasGlassPoint`); without one the range's own middle stands in
+  bool hasGlassPoint = false;
+  std::uint32_t flags = 0;   // 1 blended, 2 cut out by alpha, 4 u clamped, 8 v clamped (else repeat), 16 glass (RR5's window reflection, on the texels of alpha 0), 32 a lamp (also a steady light strip: the RT emitters), 64 additive
 };
 
 struct ModCourseBlock {

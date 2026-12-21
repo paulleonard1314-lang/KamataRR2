@@ -123,7 +123,7 @@ constexpr void walk_slot(Io& io, Record& r) {
   field_at(io,0x08A, r.colour_preset);
   field_at(io,0x08B, r.new_car_notice);
   field_at(io,0x08C, r.selected_car);
-  field_at(io,0x08E, r.reserved.after_selected_car);
+  field_at(io,0x08E, r.new_car_mod_row);
   field_at(io,0x090, r.team_colours);
   field_at(io,0x0B4, r.history);
   field_at(io,0x21C, r.gp_round_best);

@@ -49,7 +49,7 @@ void ensureMusic(MenuKit& kit, Site query, Site start, int track) {
 void scene(MenuKit& kit, Site site, Phase phase, std::uint32_t frame, std::uint32_t pose) {
   kit.sceneRequest(kSceneTurntable, site);
   const career::Record& record = kit.record();
-  const std::uint32_t row = assets::newCarModRow() >= 0 ? asWord(assets::newCarModRow()) : asWord(record.selected_car);   // RR2 project: a mod car's win shows its row
+  const std::uint32_t row = newCarModRow(record) >= 0 ? asWord(newCarModRow(record)) : asWord(record.selected_car);   // RR2 project: a mod car's win shows its row
   kit.context().frame.scenes.back().words = {phase, frame, row, selectedCarHalf(kit, car_table::kModelColumn), selectedCarHalf(kit, car_table::kEngineColumn), pose, asWord(record.colour_slot),
                                              asWord(record.emblem_index)};
 }
@@ -60,7 +60,7 @@ void sceneSet(MenuKit& kit) {
   const std::uint32_t state = kit.word(word::kState);
   const std::uint32_t garageDemo = state >= kGarageCarLoad && state <= kGarageEngineBack ? 1u : 0u;
   runner::sceneWords(kit, view::kindOf(view::MenuSceneKind::TurntableSet), kSiteAddition,
-                     {assets::newCarModRow() >= 0 && garageDemo == 0 ? asWord(assets::newCarModRow()) : asWord(kit.record().selected_car), selectedCarHalf(kit, car_table::kModelColumn), selectedCarHalf(kit, car_table::kEngineColumn), garageDemo});
+                     {newCarModRow(kit.record()) >= 0 && garageDemo == 0 ? asWord(newCarModRow(kit.record())) : asWord(kit.record().selected_car), selectedCarHalf(kit, car_table::kModelColumn), selectedCarHalf(kit, car_table::kEngineColumn), garageDemo});
   runner::teamPaint(kit, kSiteAddition);
 }
 
@@ -127,6 +127,17 @@ int paintLoad(MenuKit& kit, Steps& steps, std::uint16_t paint) {
 
 }  // namespace
 
+std::int32_t newCarModRow(const career::Record& record) { return record.new_car_notice == 1 && assets::isModCarRow(record.new_car_mod_row) ? record.new_car_mod_row : -1; }
+
+void dropStaleNewCar(career::Record& record) {
+  if (record.new_car_notice != 1 || assets::modFamilies().empty() || newCarModRow(record) >= 0) return;
+  const std::size_t car = static_cast<std::uint16_t>(record.selected_car);
+  const bool won = car < record.car_state.size() && record.car_state[car] == career::CarState::Won;
+  if (record.new_car_mod_row == 0 && won) return;   // a car of the game's
+  record.new_car_notice = 0;
+  record.new_car_mod_row = 0;
+}
+
 std::uint16_t selectedCarHalf(const MenuKit& kit, std::size_t column) { return car_table::half(kit, static_cast<std::uint32_t>(kit.context().record.selected_car), column); }
 
 TurntableCount turntableCount(const MenuState& state, const career::Record& record, const exe::ExeTables& exe) {
@@ -191,7 +202,7 @@ void drive(MenuKit& kit, Steps& steps) {
       sub = 2;
     } else {
       kit.record().new_car_notice = 0;
-      assets::setNewCarModRow(-1);   // RR2 project: the mod car's turntable is done
+      kit.record().new_car_mod_row = 0;   // RR2 project: the mod car's turntable is done
       ++state;
       sub = 0;
       if (soundAt(kit, kOutQueryB, kSoundPlaying, {}) == 1) soundAt(kit, kOutStopB, kSoundStop, {});

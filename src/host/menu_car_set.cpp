@@ -1,6 +1,7 @@
 #include "host/menu_car_set.h"
 
 #include "assets/mod_car.h"
+#include "assets/mod_engine_model.h"
 
 #include <algorithm>
 #include <string>
@@ -235,6 +236,14 @@ core::Status MenuCarSet::addCars(assets::GameFiles& game, const assets::Executab
 
 core::Status MenuCarSet::addEngines(assets::GameFiles& game, unsigned threads, assets::RenderAssets& assets) {
   for (const std::uint32_t engine : plan_.engines) {   // the engines of the colour and gearbox pages: the viewer files `0x2694D0` case 4 loads
+    if (engine >= assets::kFirstModMenuEngine) {   // RR2 project: a mod car's own engine, drawn as the game's are
+      auto own = assets::modMenuEngine(engine);
+      if (!own.ok()) return core::failed(own.error);
+      own.value.base = assets::MenuModelBase::Blended;
+      assets.menuModels.push_back(std::move(own.value));
+      engines_.push_back(engine);
+      continue;
+    }
     const auto file = game.archive().readUnpacked(game.release().entries.menuEngineFirst + engine);
     if (!file.ok()) return core::failed("the file of menu engine " + std::to_string(engine) + ": " + file.error);
     auto lifted = assets::liftMenuEngine(file.value, threads);
@@ -256,7 +265,9 @@ core::Status MenuCarSet::addTurntable(assets::GameFiles& game, unsigned threads,
   if (!carPath.ok()) return core::failed(carPath.error);
   auto enginePath = assets::readTurntablePath(game, entries.turntableEnginePathFirst + plan_.turntable->engine, false);
   if (!enginePath.ok()) return core::failed(enginePath.error);
-  auto engine = assets::readMenuModel(game, entries.turntableEngineFirst + 2 * plan_.turntable->engine, threads);
+  // RR2 project: a mod car won shows its own engine, on its base car's engine's path.
+  const std::uint32_t own = plan_.rows.empty() ? 0 : assets::modMenuEngineOfRow(static_cast<std::int32_t>(plan_.rows[0]), 0);
+  auto engine = own != 0 ? assets::modMenuEngine(own) : assets::readMenuModel(game, entries.turntableEngineFirst + 2 * plan_.turntable->engine, threads);
   if (!engine.ok()) return core::failed(engine.error + " (the turntable's engine " + std::to_string(plan_.turntable->engine) + ")");
   turntable_ = MenuTurntableScene{std::move(carPath.value), std::move(enginePath.value), static_cast<std::uint32_t>(assets.menuModels.size())};
   // The status report's GS stream `pt4-w7-cap` field 1725 (an engine frame): ALPHA 0x8000000044 and TEST 0x5140D to both contexts, then the engine's base runs (prim 0x27C, context 2, blended), then the

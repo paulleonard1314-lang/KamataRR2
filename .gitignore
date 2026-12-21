@@ -24,3 +24,4 @@ WORKER_STATUS.md
 /third_party/**/*.dll
 /src/**/*.dll
 /tools/**/*.dll
+/tools/rr2_engines/art/
