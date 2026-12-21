@@ -122,6 +122,68 @@ bool g_testCourse = false;
 bool g_rr2GrandPrix = false;   // options.txt `rr2_grand_prix = on`
 std::string g_forced;          // the course a race start named (the RR2 Grand Prix's round), over the mapping
 
+// The RR5's colours for RR2's (light.txt `colours`; measured over both games' courses): RR2 paints its towns brighter, its glass bluer and its signs and lamps' light purer than the RR5 does.
+// `colour` (red, green, blue, of any scale) brought towards its grey: all that is purer than the RR5's usual, and `blue` of it where blue leads.
+void calmColour(float* colour, float blue) {
+  constexpr float kUsual = 0.35f, kBeyond = 0.5f;   // how pure a colour may be as it is, and how much of what is over that stays
+  const float most = std::max({colour[0], colour[1], colour[2]}), least = std::min({colour[0], colour[1], colour[2]});
+  if (most <= 0.0f || most == least) return;
+  const float pure = (most - least) / most;
+  float keep = pure > kUsual ? (kUsual + (pure - kUsual) * kBeyond) / pure : 1.0f;
+  // by how far the blue leads the red, so that no two near colours part
+  keep *= 1.0f - (1.0f - blue) * std::clamp((colour[2] - colour[0]) / most * 4.0f, 0.0f, 1.0f);
+  const float grey = 0.299f * colour[0] + 0.587f * colour[1] + 0.114f * colour[2];
+  for (int c = 0; c < 3; ++c) colour[c] = grey + (colour[c] - grey) * keep;
+}
+
+void calmPicture(CpuTexture& picture, float level, float blue) {
+  const auto calm = [&](std::uint32_t& word) {
+    float c[3] = {static_cast<float>(word & 0xFFu), static_cast<float>((word >> 8) & 0xFFu), static_cast<float>((word >> 16) & 0xFFu)};
+    calmColour(c, blue);
+    word &= 0xFF000000u;
+    for (int k = 0; k < 3; ++k) word |= static_cast<std::uint32_t>(std::clamp(c[k] * level + 0.5f, 0.0f, 255.0f)) << (8 * k);
+  };
+  if (picture.indexed) std::for_each(picture.palette.begin(), picture.palette.end(), calm);
+  else std::for_each(picture.colours.begin(), picture.colours.end(), calm);
+}
+
+void calmBlocks(std::vector<ModCourseBlock>& blocks, float level, float blue) {
+  for (ModCourseBlock& block : blocks) {
+    std::vector<bool> light(block.vertices.size(), false);   // a light's own colour stays (KCS 32 and 64)
+    for (const ModCourseRange& range : block.ranges) {
+      if ((range.flags & 96u) == 0) continue;
+      for (std::uint32_t i = range.first; i < range.first + range.count; ++i) light[block.indices[i]] = true;
+    }
+    for (std::size_t v = 0; v < block.vertices.size(); ++v) {
+      if (light[v]) continue;
+      calmColour(block.vertices[v].colour, blue);
+      for (int c = 0; c < 3; ++c) block.vertices[v].colour[c] *= level;
+    }
+  }
+}
+
+void takeRr5Colours(ModCourse& course) {
+  constexpr float kGlassBlue = 0.3f, kBlue = 0.75f, kPaintBlue = 0.5f;   // how much of a blue stays in the panes, in the other pictures, in the painted light; the sky keeps its own
+  enum : std::uint8_t { kGlass = 1, kLight = 2 };
+  const auto usesOf = [](const std::vector<ModCourseBlock>& blocks, std::size_t pictures) {
+    std::vector<std::uint8_t> uses(pictures, 0);
+    for (const ModCourseBlock& block : blocks)
+      for (const ModCourseRange& range : block.ranges)
+        if (range.picture >= 0 && static_cast<std::size_t>(range.picture) < pictures) uses[static_cast<std::size_t>(range.picture)] |= ((range.flags & 16u) ? kGlass : 0) | ((range.flags & 96u) ? kLight : 0);
+    return uses;
+  };
+  const auto calmPictures = [](std::vector<CpuTexture>& pictures, const std::vector<std::uint8_t>& uses, float level) {
+    for (std::size_t p = 0; p < pictures.size(); ++p)
+      if ((uses[p] & kLight) == 0) calmPicture(pictures[p], level, (uses[p] & kGlass) ? kGlassBlue : kBlue);
+  };
+  calmPictures(course.pictures, usesOf(course.blocks, course.pictures.size()), course.light->pictures);
+  calmBlocks(course.blocks, course.light->paint, kPaintBlue);
+  calmPictures(course.propPictures, usesOf(course.propParts, course.propPictures.size()), course.light->pictures);
+  calmBlocks(course.propParts, 1.0f, kPaintBlue);   // (lit by the race's light, not by their paint)
+  for (CpuTexture& picture : course.skyPictures) calmPicture(picture, 1.0f, 1.0f);
+  for (ModFogKey& key : course.light->fog) calmColour(key.colour.data(), 1.0f);
+}
+
 std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, const std::string& folder) {
   ModCourse course;
   course.folder = folder;
@@ -254,6 +316,8 @@ std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, 
         read3(in, light.ambient);
       } else if (word == "painted") {
         in >> light.painted;
+      } else if (word == "colours") {
+        in >> light.pictures >> light.paint;
       } else if (word == "fog") {
         ModFogKey key;
         in >> key.node >> key.start >> key.end;
@@ -343,6 +407,7 @@ std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, 
       }
     }
   }
+  if (course.light && course.light->pictures > 0 && course.light->paint > 0) takeRr5Colours(course);
   std::printf("mods: course %s (%zu pictures, %zu blocks, %zu flyover shots)\n", folder.c_str(), course.pictures.size(), course.blocks.size(), course.intro.size());
   return course;
 }

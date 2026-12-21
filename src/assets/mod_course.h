@@ -88,6 +88,7 @@ struct ModCourseLight {
   std::array<float, 3> ambient{};
   float painted = 0;                 // with RT lighting: how much of the course's light stays the one painted into its vertices (0 to 1)
   std::vector<ModFogKey> fog;
+  float pictures = 0, paint = 0;     // `colours`: what the scenery's pictures and the light painted on it are times to stand at the RR5's levels, their colours held to the RR5's (0: all as in the files)
 };
 
 struct ModCourse {

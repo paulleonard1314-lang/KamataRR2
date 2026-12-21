@@ -31,12 +31,13 @@ Python 3 with numpy (OpenCV for `glass.py --sheet`, scipy for `visible.py`). The
 
       python light.py BOOT.BIN RRP.DAT City_N <course folder>
 
+  `painted` in `light.txt` is how much of the light painted into the scenery RT lighting keeps: half by day, all of it by night.
+  `colours` is what the pictures and the painted light are times to come down to the RR5's levels; with it the game also calms the colours purer than the RR5's, the blue of the glass most (`takeRr5Colours`).
+
 - `sharpen.py` makes the pictures four times RR2's size with a super-resolution network (Real-ESRGAN's x4plus, as ONNX), so that they stand beside the RR5's: the scenery's go to
   `textures.kcs`, the props' and the sky's are rewritten in place (run it last):
 
-      python sharpen.py x4plus.onnx <cache folder> <course folder>...
-
-  `painted` in `light.txt` is how much of the light painted into the scenery RT lighting keeps: half by day, all of it by night.
+      python sharpen.py x4plus.onnx general-x4v3.onnx <cache folder> <course folder>...
 - `tours.py` writes `mods/rr2_tours.txt`, RR2's World Tours (their courses, races and texts), out of the same disc:
 
       python tours.py BOOT.BIN RRP.DAT <game>/mods/rr2_tours.txt

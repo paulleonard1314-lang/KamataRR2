@@ -93,7 +93,8 @@ class Props:
             self.meshes[mesh.part].append(mesh)
         self.pictures, self.numbers, self.blocks, self.places, self.slides = [], {}, [], {}, []
 
-    def picture(self, number, opaque):
+    def picture(self, number, opaque, glow=False):
+        """`glow`: a light's, which fades to nothing at its edges (RR2's leaves a trace there, a faint square)."""
         if (number, opaque) not in self.numbers:
             palette, indices = self.rr2_pictures[number]
             palette = palette.copy()
@@ -101,6 +102,12 @@ class Props:
                 palette[:, 3] = 255
             elif palette[indices][..., 3].max() <= 0x80:
                 palette[:, 3] = np.minimum(255, palette[:, 3].astype(int) * 2)
+            if glow:
+                alpha = palette[:, 3].astype(float)
+                shown = alpha[indices]
+                least = max(shown[0].max(), shown[-1].max(), shown[:, 0].max(), shown[:, -1].max())
+                if least < 64:
+                    palette[:, 3] = np.clip((alpha - least) * 255 / (255 - least), 0, 255)
             self.numbers[number, opaque] = len(self.pictures)
             self.pictures.append(kcs.Picture(palette, indices))
         return self.numbers[number, opaque]
@@ -147,7 +154,7 @@ class Props:
                 v = np.concatenate([np.concatenate([v[:, :3] @ m, v[:, 3:]], 1) for m in turns]).astype(np.float32)
             if mesh.slide is not None:
                 self.slides.append("prop %d %d %.6f %.6f %g %g" % (len(self.blocks), len(ranges), *mesh.slide))
-            ranges.append((count, len(v), self.picture(mesh.picture, not flags & BLENDED), flags))
+            ranges.append((count, len(v), self.picture(mesh.picture, not flags & BLENDED, lamp), flags))
             vertices.append(v)
             count += len(v)
         if not vertices:

@@ -14,7 +14,7 @@ import kcs
 import rr2
 import visible
 from road import ROAD_AREA
-from scene import CLAMP_U, CLAMP_V, COLOUR, TO_WORLD
+from scene import ADDITIVE, CLAMP_U, CLAMP_V, COLOUR, LAMP, TO_WORLD
 
 SKY, STANDING_SKY = 2, 1    # a part's kind: a dome about the camera; a dome or a board that stands in the world
 # Kamata's levels for RR2's: its cars take about these from the RR5's own light (chosen by comparing the two games' tables)
@@ -22,6 +22,8 @@ SUN, NIGHT_SUN, AMBIENT, FILL = 0.3, 0.12, 0.4, 0.35
 MOST_LIGHT = 0.55            # the sun and the ambient together: over this the RR5's cars burn out
 NIGHT, DAY = 55, 95         # the sky's mean level (0 to 255), above the horizon, of a night and of a day
 PAINTED_BY_DAY = 0.5        # with RT lighting: how much of the light painted into the scenery stays (by night all of it: the lamps' light is there alone)
+RR5_WALLS, RR5_GROUND = np.array([86, 0.53]), np.array([75, 0.6])   # the mean level of the RR5's pictures (0 to 255) and of its painted light, by day
+DIMMEST, DIMMEST_BOTH = 0.7, 0.7   # the least RR2's are times to come down to them, and the two together
 LOWEST_SUN = 0.3            # the sine of the lowest sun: a lower one's shadows have no end
 
 
@@ -83,6 +85,29 @@ def sky_of(parts, meshes, pictures, centre):
     return out, blocks, level
 
 
+def colours_of(folder):
+    """How far the scenery's pictures and the light painted on it are over the RR5's, by the area they cover."""
+    pictures, blocks = kcs.read(os.path.join(folder, "scene.kcs"))
+    means = np.array([p.palette[p.indices][..., :3].mean() for p in pictures])
+    sums = np.zeros((2, 3))   # of the walls and of the ground: the area, the pictures and the paint over it
+    for block in blocks:
+        for first, count, picture, flags in block.ranges:
+            if picture < 0 or flags & (LAMP | ADDITIVE):
+                continue
+            v = block.vertices[block.indices[first:first + count]].reshape(-1, 3, 9).astype(float)
+            normal = np.cross(v[:, 1, :3] - v[:, 0, :3], v[:, 2, :3] - v[:, 0, :3])
+            size = np.linalg.norm(normal, axis=1)
+            level, area = np.abs(normal[:, 1]) / np.maximum(size, 1e-9), np.minimum(size, 2e5)   # (the far slopes and the sea would outweigh the town)
+            for k, here in enumerate((level < 0.3, level > 0.8)):
+                sums[k] += (area[here].sum(), area[here].sum() * means[picture], (area[here] * v[here, :, 3:6].mean((1, 2))).sum())
+    walls, ground = sums[:, 1:] / np.maximum(sums[:, :1], 1e-9)
+    over = (RR5_WALLS / np.maximum(walls, 1e-6) + RR5_GROUND / np.maximum(ground, 1e-6)) / 2
+    over = np.clip(over, DIMMEST, 1)
+    if over.prod() < DIMMEST_BOTH:
+        over **= np.log(DIMMEST_BOTH) / np.log(over.prod())
+    return "colours %.3f %.3f" % tuple(over)
+
+
 def unit(v):
     v = np.array(v, float)
     return v / max(np.linalg.norm(v), 1e-6)
@@ -142,10 +167,11 @@ def main():
     made, blocks, level = sky_of(rr2.parts(files["MapClip"]), rr2.meshes(files["Model"]), pictures, centre)
     kcs.write(os.path.join(a.folder, "sky.kcs"), made, blocks)
     lines, day = light_of(table(files["MapEnvC"]), level)
+    lines.append(colours_of(a.folder))
     lines += fog_of(table(files["MapEnvD"]), nodes, length)
     with open(os.path.join(a.folder, "light.txt"), "w", newline="\n") as f:
         f.write(f"; RR2 {a.course}: its light and fog (tools/rr2_tracks/light.py; src/assets/mod_course.h reads them)\n" + "\n".join(lines) + "\n")
-    print(f"{a.course}: sky {len(made)} pictures, {sum(len(b.vertices) // 3 for b in blocks)} triangles, level {level:.0f}, day {day:.2f}; {lines[0]}; {len(lines) - 4} fog keys")
+    print(f"{a.course}: sky {len(made)} pictures, {sum(len(b.vertices) // 3 for b in blocks)} triangles, level {level:.0f}, day {day:.2f}; {lines[0]}; {lines[4]}; {len(lines) - 5} fog keys")
 
 
 if __name__ == "__main__":
