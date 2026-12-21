@@ -3,11 +3,18 @@
 Python 3 with numpy (and OpenCV for `--sheet`). They work on the files of `mods/courses/<name>/`; none of the game's art is kept in the repository.
 
 - `kcs.py` reads and writes `scene.kcs` (KCS1, `src/assets/mod_course.h`).
+- `convert.py` makes a course's folder (`scene.kcs`, `course.pack`, `tunnels.txt`, `intro.txt`) out of a Ridge Racers 2 disc:
+
+      python convert.py BOOT.BIN RRP.DAT <RR5 course pack of group 0> City <folder out>
+
+  `rr2.py` reads the archive, the models and the pictures, `scene.py` makes the scenery, `road.py` the driving line, the walls, the tunnels and the intro's cameras. BOOT.BIN must be
+  decrypted. The course pack is the unpacked one of the RR5 disc: its rows are the pattern for the parts RR2 has no match for. Moving objects (`props.kcs`, `anim.txt`) are not made.
+  Checked against the courses ported before it: the same triangles and pictures, and the road within half a metre.
 - `glass.py` marks a scene's window glass, so that it takes RR5's own window reflection:
 
       python glass.py <original scene.kcs> <folder out> --course helterskelter --sheet panes.png
 
-  It writes a new `scene.kcs` and `glass.txt`; copy both into the course's folder. Always start from the scene as it was before marking.
+  It writes a new `scene.kcs` and `glass.txt`; copy both into the course's folder. `COURSES` lists the glass of the 21 courses. Always start from the scene as it was before marking.
 
 ## How RR5's glass works
 

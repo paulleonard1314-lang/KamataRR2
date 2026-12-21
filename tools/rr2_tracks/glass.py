@@ -31,7 +31,17 @@ def dark(level):
     return lambda rgb: rgb.mean(-1) < level
 
 
-# layer: RR2's reflection layer behind the facades; full: a lit interior or a curtain wall, all glass; panes: windows painted in a wall's picture, by a rule on the colour.
+def windows(rgb):
+    """A photographed facade's windows: half as bright as its wall, or bluer than it."""
+    light, tint = rgb.mean(-1), rgb[..., 2] - rgb[..., 0]
+    return (light < np.median(light) / 2) | ((tint > max(np.median(tint), 0) + 25) & (light < 190))
+
+
+def each(rule, *pictures):
+    return {p: rule for p in pictures}
+
+
+# layer: RR2's reflection layer behind the facades; solid: such a layer that the PSP blends (nothing stands behind it, and MythicalCoast draws the same buildings opaque), drawn opaque; full: a lit interior or a curtain wall, all glass; panes: windows painted in a wall's picture, by a rule on the colour.
 COURSES = {
     "helterskelter": dict(layer=[13]),
     "outofblue": dict(layer=[18], panes={101: dark(65), 113: dark(85), 114: dark(85)}),
@@ -41,6 +51,19 @@ COURSES = {
     "edgeoftheearth": dict(full=[7, 8, 9, 24, 26, 27, 28, 29, 30, 31, 32, 38, 40, 41, 42, 43, 45, 69, 70, 71, 73, 74, 141, 142, 143]),
     "brightestnite": dict(full=[9, 10, 11, 12, 67, 70, 71, 73, 74, 75, 76, 77, 92, 93, 94, 95, 96, 98, 99, 100, 101, 103, 104, 112, 225]),
     "shootinghoops": dict(full=[3, 4, 5, 6, 8, 9, 10, 13, 14, 19, 20]),
+    "mountain": dict(layer=[69], panes=each(windows, 32, 33, 101)),
+    "plateau": dict(layer=[83], panes=each(windows, 44, 55, 107) | {54: dark(70)}),
+    "advanced": dict(layer=[86], panes=each(windows, 16, 110, 116, 118, 125, 126, 132, 139, 147, 149, 164) | {17: dark(40), 115: dark(90), 117: dark(105), 137: dark(150), 146: dark(100), 148: blue, 150: dark(130)}),
+    "novice": dict(layer=[44], full=[103], panes=each(windows, 16, 65, 67, 69, 78, 79, 85, 93, 102, 104, 122) | {17: dark(40), 66: dark(90), 68: dark(105), 91: dark(150), 101: dark(100), 105: dark(130)}),
+    "expert": dict(layer=[6], panes=each(windows, 21, 88, 91, 93, 99, 100, 106, 126, 130) | {22: dark(40), 81: dark(50), 92: dark(130), 110: dark(100), 112: dark(90), 185: dark(90)}),
+    "short": dict(layer=[84, 126], full=[154], panes=each(windows, 151, 152, 153, 155, 156, 157, 162, 164)),
+    "long": dict(layer=[64, 111], full=[150], panes=each(windows, 118, 120, 147, 148, 149, 151, 153, 155)),
+    "overpasscity": dict(layer=[58, 59], solid=[58], full=[82], panes=each(windows, 67, 73, 96, 100, 102, 105, 113, 115, 116, 117, 120, 121, 122, 123, 124, 127, 128, 132, 133, 134)),
+    "lakesidegate": dict(layer=[52, 53], solid=[52], full=[77], panes=each(windows, 62, 68, 92, 96, 99, 100, 101, 102, 104, 107, 108, 109, 110, 111, 112, 116, 117, 118, 122)),
+    "mythicalcoast": dict(layer=[35, 36], full=[52], panes=each(windows, 60, 61, 62, 68, 78, 105, 109, 112, 113, 114, 115, 116, 119, 123, 124, 125, 126, 127, 129, 132)),
+    "theextremeoval": dict(layer=[37], full=[51], panes=each(windows, 59, 60, 75, 78, 83, 87, 88, 91, 92, 97, 98, 99, 102, 103, 106, 107, 108) | each(blue, 39, 43, 44)),
+    "city": dict(full=[48, 114, 162, 163, 166, 167, 168, 169, 171, 177, 180, 181, 184, 185, 186, 218, 219, 222]),
+    "town": dict(full=[21, 22, 23, 24, 29, 30, 31, 51, 64, 65, 66, 72]),
 }
 
 
@@ -90,6 +113,8 @@ def buildings(triangles):
 
 def mark(pictures, blocks, course):
     layer, full, panes = course.get("layer", []), course.get("full", []), course.get("panes", {})
+    for block in blocks:
+        block.ranges = [(first, count, picture, flags & ~1 if picture in course.get("solid", []) else flags) for first, count, picture, flags in block.ranges]
     for p in layer:
         plain_glass(pictures[p])
     for p in full:
