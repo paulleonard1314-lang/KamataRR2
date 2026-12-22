@@ -97,6 +97,19 @@ void theModCarIsShownOnEveryLoad() {
   CHECK(shownCar(saved) == opened);   // loaded again with no save after the first showing
 }
 
+// Won with an Oval car of the game's, whose own notice starts at its engine: the mod car it opened is shown as any other.
+void anOvalCarsWinShowsTheModCar() {
+  career::Record won = baseCareer();
+  won.selected_car = 5;
+  won.new_car_notice = 1;
+  won.new_car_mod_row = static_cast<std::int16_t>(assets::modRowOf(1, 0));
+  Rig r(won);
+  r.state.block[word::kState] = 0;
+  r.step();
+  CHECK(static_cast<std::int32_t>(r.state.block[word::kCounter]) == -2);
+  CHECK(shownCar(won) == assets::modRowOf(1, 0));
+}
+
 void aSaveWithoutItsCarShowsNone() {
   career::Record old = baseCareer();
   old.new_car_notice = 1;   // a save made before the row was in the record
@@ -125,6 +138,7 @@ int main() {
   assets::configureModCars(mods);
   CHECK(assets::modFamilies().size() == 2);
   theModCarIsShownOnEveryLoad();
+  anOvalCarsWinShowsTheModCar();
   aSaveWithoutItsCarShowsNone();
   aCarOfTheGamesIsStillShown();
   std::error_code ignored;

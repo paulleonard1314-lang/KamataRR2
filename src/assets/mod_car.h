@@ -11,6 +11,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "assets/car_number.h"
@@ -162,21 +163,26 @@ void configureModCars(const std::filesystem::path& modsFolder);
 const std::vector<ModCarPack>& modCars();
 const ModCarPack* modCar(std::int32_t k);
 
-// The menus' families (mods/cars.txt, a line each: `standard extra oval [after = N]`, three packs; one name: the same pack for the three): as the game's cars, three rows each, the
+// The menus' families (mods/cars.txt, a line each: `standard extra oval [after = N] [class = N] [opened_by = CAR]`, three packs; one name: the same pack for the three): as the game's cars, three rows each, the
 // Standard, Extra and Oval classes. Family f stands in the menus as the rows kFirstModCarRow + 3f + column; a row races as the standard pack's base row plus its column (the game's
 // Standard, Extra and Oval engines) and is drawn as its column's pack. `after = N`: the family opens once the game's Grand Prix class N (1 to 6) has been won (record.gp_wins).
 struct ModFamily {
   std::int32_t packs[3] = {-1, -1, -1};
   std::int32_t after = 0;
   std::int32_t rr2Class = 1;   // `class = N`: the family's RR2 class (1 to 3): a Grand Prix won with a class N car opens the class N + 1 family in its place (mods/progress.txt)
+  std::string openedBy;        // `opened_by = CAR`: locked until a Grand Prix is won with that car, in place of the class rule: a car of the game's (`gameCarName`) or a mod car's Standard pack, its paint left out
 };
 
 // The mod families' own progression (mods/progress.txt beside the cars, written when it changes), as the game's cars': 0 locked, 1 available (it can be raced in the Grand Prix to win it), 2 won.
-// Unsaid: the RR2 class 1 families' Standard rows won, the rest locked. A car's paints share it: what one has, all have.
+// Unsaid: the RR2 class 1 families' Standard rows won (but the `opened_by` ones), the rest locked. A car's paints share it: what one has, all have.
 std::int32_t modRowState(std::int32_t row);
-// A Grand Prix class won with the mod row `row`: the row won (if it was not), its next class (Standard to Extra, Extra to Oval) available, and the Standard of the family of the next RR2
-// class in the same place available. Saved. Returns `row` when it is newly won (a new car to show), else -1.
+// A Grand Prix class won with the mod row `row`: the row won (if it was not), its next class (Standard to Extra, Extra to Oval) available, and the Standard of what the car opens
+// available: the cars whose `opened_by` names it, and the family of the next RR2 class in the same place (when that one has no `opened_by`). Saved. Returns the row to show as the new car, or -1.
 std::int32_t claimModWin(std::int32_t row);
+// A Grand Prix class won with the game's car `row` (0 to 17, any column): the mod cars whose `opened_by` names it are available. Saved when one opened. Returns the row to show as the new car, or -1.
+std::int32_t claimGameWin(std::int32_t row);
+// The game's car of a row as `opened_by` names it: fiaro, toreador, solare, fortune, mercurio or eo; empty for any other row.
+std::string_view gameCarName(std::int32_t row);
 // The maker's name of a mod car (its logo's, or the game's nameplate's maker), for the turntable's heading.
 std::string modMakerName(const ModCarPack& pack);
 inline constexpr std::int32_t kFirstModCarRow = 0x40;

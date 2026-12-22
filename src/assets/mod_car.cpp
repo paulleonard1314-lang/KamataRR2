@@ -147,6 +147,7 @@ std::int32_t g_rivals = 1;
 std::int32_t g_roadRumble = 100;   // options.txt `road_rumble = off | <percent>`
 bool g_handlingOn = true;   // options.txt `rr2_handling = on | off`
 std::int32_t g_logoSprite = -1;
+constexpr std::int32_t kGameRows = 18;   // the game's six cars, a row a column
 
 // `maker = 3` (a nameplate of the game) or `maker = AGE` (the logo mods/logos/AGE.klg, read once): the car's maker, -1 when the logo cannot be read.
 std::int32_t makerOf(const std::filesystem::path& modsFolder, const std::string& value) {
@@ -212,6 +213,18 @@ void groupPaints() {
   }
 }
 
+constexpr const char* kOpenedBy = "opened_by";   // cars.txt's key (`ModFamily::openedBy`)
+
+void checkOpeners() {
+  for (const ModFamily& family : g_families) {
+    if (family.openedBy.empty()) continue;
+    bool known = false;
+    for (std::int32_t row = 0; row < kGameRows; ++row) known = known || gameCarName(row) == family.openedBy;
+    for (std::size_t f = 0; f < g_families.size(); ++f) known = known || unpainted(familyName(f)) == family.openedBy;
+    if (!known) std::fprintf(stderr, "kamata: mods/cars.txt: opened_by = %s is no car: nothing opens %s\n", family.openedBy.c_str(), g_cars[static_cast<std::size_t>(family.packs[0])].name.c_str());
+  }
+}
+
 void saveProgress() {
   if (g_progressFile.empty()) return;
   std::ofstream out(g_progressFile);
@@ -226,7 +239,7 @@ void loadProgress(const std::filesystem::path& file) {
   g_progressFile = file;
   g_rowStates.assign(g_families.size() * 3, 0);
   for (std::size_t f = 0; f < g_families.size(); ++f)
-    if (g_families[f].rr2Class <= 1) g_rowStates[f * 3] = 2;
+    if (g_families[f].rr2Class <= 1 && g_families[f].openedBy.empty()) g_rowStates[f * 3] = 2;
   std::ifstream in(file);
   std::string line;
   std::vector<std::string> picked;
@@ -420,7 +433,7 @@ void configureModCars(const std::filesystem::path& modsFolder) {
       ModFamily family;
       std::vector<std::string> names;
       std::string word;
-      std::istringstream words(line.substr(0, std::min(line.find("after"), line.find("class"))));
+      std::istringstream words(line.substr(0, std::min({line.find("after"), line.find("class"), line.find(kOpenedBy)})));
       while (words >> word) names.push_back(word);
       if (const std::size_t at = line.find("after"); at != std::string::npos) {
         const std::size_t eq = line.find('=', at);
@@ -430,6 +443,10 @@ void configureModCars(const std::filesystem::path& modsFolder) {
         const std::size_t eq = line.find('=', at);
         if (eq != std::string::npos) family.rr2Class = std::atoi(line.c_str() + eq + 1);
       }
+      if (const std::size_t at = line.find(kOpenedBy); at != std::string::npos) {
+        const std::size_t eq = line.find('=', at);
+        if (eq != std::string::npos) std::istringstream(line.substr(eq + 1)) >> family.openedBy;
+      }
       if (names.empty()) continue;
       for (std::size_t c = 0; c < 3; ++c) family.packs[c] = loadPack(modsFolder, names[std::min(c, names.size() - 1)]);
       if (family.packs[0] < 0) continue;
@@ -438,6 +455,7 @@ void configureModCars(const std::filesystem::path& modsFolder) {
     }
   }
   groupPaints();
+  checkOpeners();
   loadProgress(modsFolder / "progress.txt");
   if (std::ifstream test{modsFolder / "test_car.txt"}) {
     std::string name;
@@ -513,12 +531,44 @@ std::int32_t modRowState(std::int32_t row) {
   return best;
 }
 
+namespace {
+
+// The locked cars whose `opened_by` is `name`, available from now on in the winner's paint (the `paint`-th; a car with fewer, its last). The first of them, or -1.
+std::int32_t openCarsOf(std::string_view name, std::size_t paint) {
+  std::int32_t first = -1;
+  for (std::size_t f = 0; f < g_families.size(); ++f) {
+    const std::int32_t row = modRowOf(static_cast<std::int32_t>(f), 0);
+    if (g_families[f].openedBy != name || modRowState(row) > 0) continue;   // (a car's other paints share the state: open already)
+    const std::vector<std::int32_t> paints = modPaintRows(row);
+    const std::int32_t opened = paints[std::min(paint, paints.size() - 1)];
+    g_rowStates[static_cast<std::size_t>(opened - kFirstModCarRow)] = 1;
+    if (first < 0) first = opened;
+  }
+  return first;
+}
+
+}  // namespace
+
+std::string_view gameCarName(std::int32_t row) {
+  static constexpr std::array<std::string_view, 6> kNames = {"fiaro", "toreador", "solare", "fortune", "mercurio", "eo"};
+  return row >= 0 && row < kGameRows ? kNames[static_cast<std::size_t>(row / 3)] : std::string_view();
+}
+
+std::int32_t claimGameWin(std::int32_t row) {
+  const std::string_view name = gameCarName(row);
+  if (name.empty()) return -1;
+  const std::int32_t opened = openCarsOf(name, 0);
+  if (opened >= 0) saveProgress();
+  return opened;
+}
+
 std::int32_t claimModWin(std::int32_t row) {
   if (!isModCarRow(row)) return -1;
   const std::size_t i = static_cast<std::size_t>(row - kFirstModCarRow);
   const std::size_t f = i / 3;
   const std::size_t c = i % 3;
-  // The car the win opens, for the new car turntable: the next RR2 class's (first), else the next column's; -1 when nothing new opened. (The first class's Standard cars start at 2, so the winner's own
+  // The car the win opens, for the new car turntable: one whose `opened_by` names the winner or the next RR2 class's (first), else the next column's; -1 when nothing new opened. (The first class's
+  // Standard cars start at 2 unless they name what opens them, so the winner's own
   // state says nothing about what the win opened.)
   std::int32_t opened = -1, openedColumn = -1;
   g_rowStates[i] = 2;
@@ -531,14 +581,16 @@ std::int32_t claimModWin(std::int32_t row) {
   for (std::size_t g = 0; g < f; ++g) place += g_families[g].rr2Class == g_families[f].rr2Class ? 1 : 0;
   for (std::size_t g = 0, n = 0; g < g_families.size(); ++g) {
     if (g_families[g].rr2Class != g_families[f].rr2Class + 1) continue;
-    if (n++ != place) continue;
+    if (n++ != place || !g_families[g].openedBy.empty()) continue;
     if (const std::int32_t next = modRowOf(static_cast<std::int32_t>(g), 0); modRowState(next) < 1) {
       g_rowStates[g * 3] = 1;
       opened = next;
     }
   }
+  const std::vector<std::int32_t> paints = modPaintRows(row);
+  const std::int32_t named = openCarsOf(unpainted(familyName(f)), static_cast<std::size_t>(std::find(paints.begin(), paints.end(), row) - paints.begin()));
   saveProgress();
-  return opened >= 0 ? opened : openedColumn;
+  return named >= 0 ? named : opened >= 0 ? opened : openedColumn;
 }
 
 std::string modMakerName(const ModCarPack& pack) {

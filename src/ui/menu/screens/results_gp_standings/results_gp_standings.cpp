@@ -100,15 +100,16 @@ void completeClass(MenuKit& kit, std::int32_t classWord) {
   for (std::size_t i = 0; i < places.size(); ++i) places[i] = static_cast<std::int16_t>(runner::prefixHalf(kit, 0x1E2D150 + static_cast<std::uint32_t>(i) * 2));
   const bool retried = runner::prefixHalf(kit, 0x1E2D142) != 0;
   // RR2 project: a class won with a mod car (the car select's chosen row racing as the record's car) claims no car of the game (its notice is -1) but its own row (assets::claimModWin), shown by the
-  // status report's new car turntable as the game's new car is.
+  // status report's new car turntable as the game's new car is. A class won with a car of the game's also opens the mod cars that wait for it (assets::claimGameWin): the notice shows one car, and the one
+  // opened goes before the one won, which the player has just raced.
   const std::int32_t modRow = assets::chosenModRow();
   const bool modRace = modRow >= 0 && assets::modBaseRowOfRow(modRow) == kit.record().selected_car;
   if (modRace) kit.record().new_car_notice = -1;
   career::ClassClearPlan plan = career::clearClass(kit.record(), classWord, places, retried);   // the career changes at once; the awards and the helpers follow in the game's order
-  if (const std::int32_t opened = modRace ? assets::claimModWin(modRow) : -1; opened >= 0) {
+  if (const std::int32_t opened = modRace ? assets::claimModWin(modRow) : assets::claimGameWin(kit.record().selected_car); opened >= 0) {
     kit.record().new_car_notice = 1;
     kit.record().new_car_mod_row = static_cast<std::int16_t>(opened);   // the car the win opened, not the winner; saved with the notice
-    plan.new_car = career::NewCar::Standard;
+    if (plan.new_car == career::NewCar::None) plan.new_car = career::NewCar::Standard;
   }
   const std::int32_t difficulty = plan.difficulty;
   if (classWord == 5) race::raiseAward(kit, 0x26C6AC, 8, 0, 0, 0);
