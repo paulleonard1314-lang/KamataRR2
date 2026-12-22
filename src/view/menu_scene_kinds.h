@@ -56,7 +56,7 @@ enum class MenuSceneKind : std::uint16_t {
   GaragePlatform = 0x0901,    // the platform under a car (`0x2669F0(11.0)` with the pose record at x, z): see `garage_platform_word`
   GarageModel = 0x0902,       // an engine, a trophy or a medal of the views (`0x266E00(model, position, angles, index)`): see `garage_model_word`
   FactoryCar = 0x0903,        // K8 U5: the factory's car page's car (`0x28D288`: `0x201540` on the car object `0x1DB2AB0 + slot * 0xEE0`, painted by `0x22BE78`): see `factory_car_word`; its camera is a `CarCamera`
-  CarLivery = 0x0A00,         // RR2 project: the team career's paint of the tick's cars (assets/car_livery.h): see `car_livery_word`
+  CarLivery = 0x0905,         // RR2 project: the team career's paint of the tick's cars (assets/car_livery.h): see `car_livery_word`
   FactoryCarSet = 0x0904,     // K8 U5: the car the factory's car page shows, named from the page's loads on (with a `CarPaint`): see `factory_car_set_word`
 
   // 0x0Axx: what the menus draw as packets of their own (K8 U5: the factory's number editor and car page), drawn by the front end's layers.
@@ -175,9 +175,9 @@ inline constexpr std::size_t kRow = 0, kYaw = 1;
 namespace car_paint_word {
 inline constexpr std::size_t kNumber = 4, kBodyVariant = 5, kPartSet = 6;
 }  // namespace car_paint_word
-// The career's livery (`CarLivery`): [0] the paint scheme, [1..3] its colours, each red | green << 8 | blue << 16, [4] the three sponsors, a byte each (0xFF none).
+// The career's livery (`CarLivery`): [0] the paint scheme, [1..4] its colours, each red | green << 8 | blue << 16, [5] the three sponsors, a byte each (0xFF none), [6] the wheel type (0xFFFFFFFF: the profile's).
 namespace car_livery_word {
-inline constexpr std::size_t kScheme = 0, kColours = 1, kSponsors = 4;
+inline constexpr std::size_t kScheme = 0, kColours = 1, kSponsors = 5, kWheels = 6;
 }  // namespace car_livery_word
 // The factory's car set (`FactoryCarSet`): [0] the car table's row. The paint is the tick's `CarPaint` (the record's colour set, number, style and wheel type).
 namespace factory_car_set_word {

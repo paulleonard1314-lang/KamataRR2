@@ -687,10 +687,11 @@ void addLiveryFacets(const std::vector<geometry::CarVertex>& vertices, std::span
 
 // The pictures of a mod car that take paint, in the livery's. A body comes in packs that differ by their prints (`fiera_0_s`, `_r`, `_z`), laid out alike: together they show the body without them.
 std::map<std::size_t, std::vector<std::uint32_t>> modLiveryPictures(const ModCarPack& pack, const std::map<std::size_t, std::vector<std::uint32_t>>& numbered, const CarLivery& livery) {
+  const bool design = liveryDesign(livery.scheme) >= 0;   // one of the car's own, prints and all
   constexpr std::uint32_t kNearestParts = 1;   // the body and the underbody of the nearest level of detail are the parts 0 and 1
   std::vector<const ModCarPack*> designs = {&pack};
   const std::string body = pack.name.substr(0, pack.name.find_last_of('_') + 1);
-  for (const ModCarPack& other : modCars()) if (&other != &pack && !body.empty() && other.name.size() == body.size() + 1 && other.name.compare(0, body.size(), body) == 0) designs.push_back(&other);
+  if (!design) for (const ModCarPack& other : modCars()) if (&other != &pack && !body.empty() && other.name.size() == body.size() + 1 && other.name.compare(0, body.size(), body) == 0) designs.push_back(&other);
   std::vector<LiverySheet> sheets;
   std::vector<std::size_t> pictures;
   std::vector<LiveryTriangle> triangles;
@@ -809,6 +810,20 @@ core::Status makeModCarLevels(const ModCarPack& pack, const std::array<std::uint
   return core::done();
 }
 
+// The pack of an RR2 car's design (0 its S, 1 its R, 2 its Z), if it has the same pictures; else the pack itself.
+const ModCarPack& modCarOfDesign(const ModCarPack& pack, std::int32_t design) {
+  constexpr std::string_view kDesigns = "srz";
+  static_assert(kDesigns.size() == static_cast<std::size_t>(kLiveryDesigns));
+  if (design < 0 || pack.name.size() < 2 || pack.name[pack.name.size() - 2] != '_') return pack;
+  const std::string name = pack.name.substr(0, pack.name.size() - 1) + kDesigns[static_cast<std::size_t>(design)];
+  for (const ModCarPack& other : modCars()) {
+    if (other.name != name || other.pictures.size() != pack.pictures.size() || other.parts.size() != pack.parts.size()) continue;
+    const auto alike = [](const ModCarPicture& a, const ModCarPicture& b) { return a.width == b.width && a.height == b.height && a.paintMask.size() == b.paintMask.size(); };
+    if (std::equal(pack.pictures.begin(), pack.pictures.end(), other.pictures.begin(), alike)) return other;
+  }
+  return pack;
+}
+
 // One car of the grid, up to its chains: its model's geometry (once per model), its texture file painted and the chains of its bundles. Reads the disc, so one car after the other.
 core::Status prepareRenderCar(GameFiles& game, const ExecutableImage& image, const CoursePack* pack, std::size_t index, const RaceCarRequest& request, RenderAssets& assets,
                               PreparedCar& out) {
@@ -830,7 +845,7 @@ core::Status prepareRenderCar(GameFiles& game, const ExecutableImage& image, con
       assets.carModels.emplace(request.model, std::move(model));
     }
     out.name = car + " (mod " + mod->name + ")";
-    out.mod = mod;
+    out.mod = request.livery ? &modCarOfDesign(*mod, liveryDesign(request.livery->scheme)) : mod;
     // The paint, as the game's cars take theirs: the caller's own colours, or the course pack's table row of the base model's.
     CarColours colours = request.ownColours;
     if (request.colour >= 0 && pack != nullptr) {
@@ -850,6 +865,10 @@ core::Status prepareRenderCar(GameFiles& game, const ExecutableImage& image, con
   }
   if (request.partSet < 0 || request.partSet >= kCarPartSets) return core::failed(car + ": the part set " + std::to_string(request.partSet) + " is not 0 to " + std::to_string(kCarPartSets - 1));
   const std::size_t bodyEntry = geometry.firstCarEntry + std::size_t{geometry.entriesPerCar} * static_cast<std::size_t>(request.model);
+  // RR2 project: a livery may be one of the car's own designs, in its four colours, and may choose the wheels.
+  const std::int32_t design = request.livery ? liveryDesign(request.livery->scheme) : -1;
+  const std::int32_t bodyVariant = design >= 0 ? design : request.bodyVariant;
+  const std::int32_t partSet = request.livery && request.livery->wheels >= 0 ? request.livery->wheels : request.partSet;
   if (assets.carModels.count(request.model) == 0) {
     const auto body = game.archive().readUnpacked(bodyEntry);
     if (!body.ok()) return core::failed(car + ": the body file: " + body.error);
@@ -859,7 +878,7 @@ core::Status prepareRenderCar(GameFiles& game, const ExecutableImage& image, con
     addMaterials(assets.materials, model.value.wheels);
     assets.carModels.emplace(request.model, std::move(model.value));
   }
-  auto file = game.archive().readUnpacked(bodyEntry + kCarTextureFileEntry + static_cast<std::size_t>(request.bodyVariant));
+  auto file = game.archive().readUnpacked(bodyEntry + kCarTextureFileEntry + static_cast<std::size_t>(bodyVariant));
   if (!file.ok()) return core::failed(car + ": the texture file: " + file.error);
   CarPaint paint;
   paint.number = request.number;
@@ -867,15 +886,16 @@ core::Status prepareRenderCar(GameFiles& game, const ExecutableImage& image, con
     paint.colours = request.ownColours;
   } else {
     if (pack == nullptr) return core::failed(car + ": the colours are the course pack's table and the caller gave no pack");
-    const auto entry = carColourEntry(request.model, request.bodyVariant, request.colour);
+    const auto entry = carColourEntry(request.model, bodyVariant, request.colour);
     if (!entry.ok()) return core::failed(car + ": the colours: " + entry.error);
     paint.colours = pack->colours[entry.value];
   }
   // What the livery does not reach (the windows' posts lie outside the shell's painted draws) takes its first colour.
-  if (request.livery) for (auto& colour : paint.colours) colour = request.livery->colours[0];
+  if (design >= 0) paint.colours = request.livery->colours;
+  else if (request.livery) for (auto& colour : paint.colours) colour = request.livery->colours[0];
   if (const core::Status painted = paintCarTextureFile(file.value, paint, image, release.paint); !painted.ok()) return core::failed(car + ": the paint: " + painted.error);
   out.name = car;
-  if (const core::Status bundles = readBundles(game, bodyEntry, request.bodyVariant, request.partSet, car, out.chains); !bundles.ok()) return bundles;
+  if (const core::Status bundles = readBundles(game, bodyEntry, bodyVariant, partSet, car, out.chains); !bundles.ok()) return bundles;
   for (std::size_t section = 0; section < out.chains.painted.size(); ++section) {
     auto stream = carSectionStream(file.value, section, image);
     if (!stream.ok()) return core::failed(car + ": the texture: " + stream.error);
@@ -883,8 +903,8 @@ core::Status prepareRenderCar(GameFiles& game, const ExecutableImage& image, con
   }
   if (request.livery) {
     out.livery = request.livery;
-    for (std::int32_t k = 0; k < kCarBodyVariants; ++k) {
-      const std::int32_t variant = (request.bodyVariant + k) % kCarBodyVariants;
+    for (std::int32_t k = 0; k < (design >= 0 ? 1 : kCarBodyVariants); ++k) {   // (the others tell the prints from the paint: a design keeps its own)
+      const std::int32_t variant = (bodyVariant + k) % kCarBodyVariants;
       PreparedCar::Design design;
       for (const bool white : {true, false}) {
         CarChainSet& chains = white ? design.white : design.black;
@@ -893,7 +913,7 @@ core::Status prepareRenderCar(GameFiles& game, const ExecutableImage& image, con
         CarPaint plain = paint;
         for (auto& colour : plain.colours) colour.fill(white ? 255 : 0);
         if (const core::Status s = paintCarTextureFile(painted.value, plain, image, release.paint); !s.ok()) return core::failed(car + ": the paint: " + s.error);
-        if (const core::Status s = readBundles(game, bodyEntry, variant, request.partSet, car, chains); !s.ok()) return s;
+        if (const core::Status s = readBundles(game, bodyEntry, variant, partSet, car, chains); !s.ok()) return s;
         for (std::size_t section = 0; section < chains.painted.size(); ++section) {
           auto stream = carSectionStream(painted.value, section, image);
           if (!stream.ok()) return core::failed(car + ": the texture: " + stream.error);
@@ -904,8 +924,8 @@ core::Status prepareRenderCar(GameFiles& game, const ExecutableImage& image, con
     }
   }
   out.car.model = request.model;
-  out.car.bodyVariant = request.bodyVariant;
-  out.car.partSet = request.partSet;
+  out.car.bodyVariant = bodyVariant;
+  out.car.partSet = partSet;
   return core::done();
 }
 
@@ -958,6 +978,7 @@ core::Status paintGameCar(PreparedCar& car, const geometry::CarModel& model, con
             prints.push_back(std::move(print));
           }
           sheets.push_back(withoutPrints(prints));
+          if (liveryDesign(car.livery->scheme) >= 0) sheets.back().own = pictures.textures[own].levels[0];
         }
         addLiveryTriangles(mesh.vertices, indices, sheet->second, true, triangles);
       }

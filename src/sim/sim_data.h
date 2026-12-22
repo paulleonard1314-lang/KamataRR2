@@ -118,6 +118,7 @@ struct SimData {
   struct Testing {
     bool autodrive = false;  // the oracle's RRV_ORACLE_AUTODRIVE and the developer's --autodrive: the player's car is driven by the autopilot with full throttle in game modes 2 to 4 (PlayerStepWorld::autodrive)
   } testing;
+  float closeRivals = 0.0f;                               // RR2 project: what the engine of a computer-driven car gains beside the player's car (close_rival.h); 0: nothing
   std::uint8_t timeLimitMinutes = 0;                      // the first byte of the table hub +0x384 names: the minutes of the races that are timed (assumed)
   SoundData sound;
   PadData pad;                                            // the tables of ranges of the control schemes and the vibration patterns (the pad driver reads them)

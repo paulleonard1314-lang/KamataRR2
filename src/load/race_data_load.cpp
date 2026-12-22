@@ -160,6 +160,7 @@ core::Status loadCourseAndStart(const assets::ExecutableImage& image, const asse
     data.course.rough.resize(data.course.nodes.size());
   }
   data.startGrid = course.value.startGrid;
+  data.closeRivals = selection.closeRivals;
   if (selection.gridGap > 0.0f) data.startGrid = closeGrid(data.startGrid, sim::gridSlots(selection.carCount), selection.gridGap);
   auto rules = loadRulesData(pack.value, selection, image);
   if (!rules.ok()) return named("the rules' data", rules.error);

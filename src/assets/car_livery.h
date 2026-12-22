@@ -24,18 +24,23 @@ struct LiverySticker {
 // A livery as the menus and the race's selection hand it on: plain numbers. `scheme` -1: none, the car's own printed design.
 struct LiveryPick {
   std::int32_t scheme = -1;
-  std::array<PaintColour, 3> colours{};
+  std::array<PaintColour, 4> colours{};               // the fourth is a car design's only
   std::array<std::int32_t, 3> sponsors{-1, -1, -1};   // of `team::sponsors()`
+  std::int32_t wheels = -1;                           // the game's wheel type, 0 to 2; -1: the profile's
   friend bool operator==(const LiveryPick&, const LiveryPick&) = default;
 };
 
 struct CarLivery {
   std::int32_t scheme = 0;                    // of `liverySchemes`
-  std::array<PaintColour, 3> colours{};
+  std::array<PaintColour, 4> colours{};
+  std::int32_t wheels = -1;
   std::vector<const LiverySticker*> stickers;   // the sponsors', the first the most prominent
 };
 
 std::span<const std::string_view> liverySchemes();   // their names
+// The last schemes are the car's own designs, as the factory offers them (CAR DESIGN) and in four colours, their prints kept; on an RR2 car its S, R and Z. -1 for a scheme that is none.
+inline constexpr std::int32_t kLiveryDesigns = 3;
+std::int32_t liveryDesign(std::int32_t scheme);
 
 // A picture of the body.
 struct LiverySheet {
@@ -43,6 +48,7 @@ struct LiverySheet {
   std::vector<std::uint32_t> base;     // without paint
   std::vector<std::uint8_t> paint;     // how much of the paint's colour adds to a texel
   std::vector<std::uint8_t> kept;      // empty, or 1 where a number's plate is: no sticker covers it, and the cleaning leaves it
+  std::vector<std::uint32_t> own{};      // empty, or the finished picture of a design whose paint takes more than one colour
   std::vector<std::uint8_t> printed{};   // empty, or 1 where the designs' prints were (withoutPrints)
 };
 

@@ -69,6 +69,8 @@ void startAndDealer() {
 
 void seasonInTheStandardClass() {
   CHECK(team::championships().size() == 2);
+  const std::int32_t unsignedMoney = team::team().money;   // a contract ended by the team gives the signing fee back
+  CHECK(!team::drop(0) && team::sign(0) && team::canDrop(0) && team::drop(0) && team::team().money == unsignedMoney && !team::signedWith(0) && team::canSign(0));
   CHECK(team::sign(0) && !team::canSign(0));   // RIDGE CITY FM: a place in the class, no demand
   const team::Sponsor& sponsor = team::sponsors()[0];
   CHECK(team::enter(0));
@@ -128,13 +130,29 @@ void lentCar() {
   team::abandon();
 }
 
+// Leaving a championship: the entry comes back before the first race only.
+void leaving() {
+  std::size_t paid = team::championships().size();
+  for (std::size_t i = 0; i < team::championships().size(); ++i) if (team::canEnter(i) && team::championshipAt(i).fee > 0) paid = i;
+  const std::int32_t money = team::team().money;
+  CHECK(!team::refundsEntry());
+  if (paid < team::championships().size()) {
+    CHECK(team::enter(paid) && team::team().money == money - team::championshipAt(paid).fee && team::refundsEntry());
+    team::withdraw();
+    CHECK(team::team().money == money && team::team().season.championship < 0);
+  }
+  CHECK(team::enter(0));
+  team::withdraw();
+  CHECK(team::team().money == money && team::team().season.championship < 0 && team::canEnter(0));
+}
+
 // The team's paint: kept in the file, with the sponsors under contract, and shown in the career only.
 void paint() {
   CHECK(!team::hasLivery() && !team::liveryOf(team::livery()));
-  team::setLivery(4, {{{200, 20, 26}, {236, 236, 236}, {18, 18, 22}}});
+  team::setLivery(4, {{{200, 20, 26}, {236, 236, 236}, {18, 18, 22}, {40, 50, 60}}}, 2);
   team::configure(fs::temp_directory_path() / "kamata_team_career_test");
   const kamata::assets::LiveryPick pick = team::livery();
-  CHECK(pick.scheme == 4 && pick.colours[0][0] == 200 && pick.colours[2][2] == 22);
+  CHECK(pick.scheme == 4 && pick.colours[0][0] == 200 && pick.colours[2][2] == 22 && pick.colours[3][1] == 50 && pick.wheels == 2);
   for (std::size_t k = 0; k < pick.sponsors.size(); ++k) CHECK(pick.sponsors[k] == (k < team::team().contracts.size() ? team::team().contracts[k].sponsor : -1));
   CHECK(!team::showsLivery());
   team::showLivery(true);
@@ -169,6 +187,17 @@ void liveryPaint() {
   const auto stuck = as::paintLivery({&clean, 1}, plate, {}, livery);
   const auto green = std::count(stuck[0].begin(), stuck[0].end(), 0xFF00FF00u);
   CHECK(green > 1000 && green < static_cast<std::ptrdiff_t>(kW * kH));
+  // One of the car's own designs: the finished picture stays as it is, its letters too, and the sticker lies beside them.
+  as::LiverySheet drawn = clean;
+  drawn.own.assign(kW * kH, 0xFF3040C0u);
+  for (std::uint32_t y = 0; y < kH; ++y) for (std::uint32_t x = 100; x < 156; x += 8) for (std::uint32_t k = 0; k < 4; ++k) drawn.own[y * kW + x + k] = 0xFF20E0E0u;
+  as::CarLivery design = livery;
+  design.scheme = static_cast<std::int32_t>(as::liverySchemes().size()) - 1;
+  CHECK(as::liveryDesign(design.scheme) == as::kLiveryDesigns - 1 && as::liveryDesign(4) == -1);
+  const auto kept = as::paintLivery({&drawn, 1}, plate, {}, design);
+  std::ptrdiff_t onLetters = 0, beside = 0;
+  for (std::uint32_t y = 0; y < kH; ++y) for (std::uint32_t x = 0; x < kW; ++x) if (kept[0][y * kW + x] != drawn.own[y * kW + x]) ++(x >= 100 && x < 156 ? onLetters : beside);
+  CHECK(onLetters == 0 && beside > 100);
   // A post before the plate's middle and a gap at a quarter of it: the sticker lies whole between them, or nowhere.
   const std::vector<as::LiveryFacet> post = {{{{11, -9, 15}, {11, -9, 17}, {11, 1, 17}}}, {{{11, -9, 15}, {11, 1, 17}, {11, 1, 15}}}};
   as::LiverySheet split = clean;
@@ -292,7 +321,7 @@ void rivalries() {
 void largeGrid() {
   const fs::path mods = fs::temp_directory_path() / "kamata_team_career_test";
   CHECK(team::enter(0) && team::fieldCars() == team::kSmallField);
-  std::ofstream(mods / "options.txt") << "; cars\nteam_cars = 40\n";
+  std::ofstream(mods / "options.txt") << "; cars\nteam_cars = 40\nrival_push = 20\n";
   team::configure(mods);
   team::select("Test");
   CHECK(team::team().season.championship == 0 && team::fieldCars() == team::kSmallField);
@@ -308,7 +337,7 @@ void largeGrid() {
   order.push_back(0);
   team::beginRace();
   const kamata::assets::Rr2Tour* tour = kamata::assets::activeRr2Tour();
-  CHECK(tour != nullptr && tour->extras == extras && tour->gridGap > 0.0f && tour->races[0].rivals == kMost - 1 && tour->races[0].place == kMost);
+  CHECK(tour != nullptr && tour->extras == extras && tour->gridGap > 0.0f && tour->closeRivals == 0.2f && tour->races[0].rivals == kMost - 1 && tour->races[0].place == kMost);
   // The other class chosen for the first round, once the race is begun: still half and half, with the target of that car.
   const std::int32_t own = team::ownCar(), other = own % 2 == 0 ? own + 1 : own - 1;
   team::setRaceCar(other);
@@ -363,6 +392,7 @@ int main() {
   seasonInTheStandardClass();
   classKeptThroughASeason();
   lentCar();
+  leaving();
   paint();
   openEvents();
   hiredDriver();

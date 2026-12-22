@@ -11,6 +11,7 @@
 #include <string_view>
 
 #include "assets/mod_car.h"
+#include "assets/texture/car_chain_bundle.h"
 
 namespace kamata::assets::team {
 
@@ -41,6 +42,7 @@ struct State {
   std::array<std::int32_t, kEntrants> hits{};
   Report report;
   std::int32_t cars = static_cast<std::int32_t>(kEntrants);   // options.txt `team_cars = 12 to 22`: of the championships entered from now on
+  std::int32_t push = kRivalPush;
   Rr2Tour raceTour;               // the season's championship as the menus race it: with its number of cars and the next race's target
   std::optional<Showroom> showroom;
   std::vector<Championship> events;   // the selected team's, by kind and slot, made for `eventsOf` and `eventSlots`
@@ -136,13 +138,21 @@ void readLine(Team& t, const std::string& line) {
   else if (word == "livery") {
     LiveryPick pick;
     words >> pick.scheme;
-    for (PaintColour& colour : pick.colours)
+    const auto read = [&](PaintColour& colour) {
       for (std::uint8_t& c : colour) {
         std::int32_t value = 0;
         words >> value;
         c = static_cast<std::uint8_t>(std::clamp(value, 0, 255));
       }
-    if (!words.fail() && pick.scheme >= 0 && static_cast<std::size_t>(pick.scheme) < liverySchemes().size()) t.livery = pick;
+    };
+    for (std::size_t k = 0; k < 3; ++k) read(pick.colours[k]);
+    if (!words.fail() && pick.scheme >= 0 && static_cast<std::size_t>(pick.scheme) < liverySchemes().size()) {
+      t.livery = pick;
+      read(pick.colours[3]);   // (a file from before the car designs ends here)
+      words >> pick.wheels;
+      if (words.fail()) t.livery.colours[3] = t.livery.colours[1];
+      else pick.wheels = std::clamp(pick.wheels, -1, kCarPartSets - 1), t.livery = pick;
+    }
   }
   else if (word == "event") {
     std::size_t kind = kEventKinds, slot = kEventSlots;
@@ -203,7 +213,7 @@ void writeTeam(std::ostream& out, const std::string& name, const Team& t) {
   if (t.livery.scheme >= 0) {
     out << "livery " << t.livery.scheme;
     for (const PaintColour& colour : t.livery.colours) for (const std::uint8_t c : colour) out << " " << int{c};
-    out << "\n";
+    out << " " << t.livery.wheels << "\n";
   }
   for (const std::string& title : t.titles) out << "title " << title << "\n";
   for (const Contract& c : t.contracts) out << "sponsor " << c.racesLeft << " " << c.warnings << " " << sponsors()[static_cast<std::size_t>(c.sponsor)].name << "\n";
@@ -227,20 +237,19 @@ void writeTeam(std::ostream& out, const std::string& name, const Team& t) {
   if (t.season.driver >= 0) out << "mate " << drivers()[static_cast<std::size_t>(t.season.driver)].name << "\n";
 }
 
-// An even number, so that with a second car of the team's every team has two.
-std::int32_t carsOption(const std::filesystem::path& file) {
-  constexpr std::int32_t kMost = static_cast<std::int32_t>(kEntrants);
+// A number of options.txt; `unsaid` when no line gives it.
+std::int32_t optionOf(const std::filesystem::path& file, const std::string& option, std::int32_t unsaid) {
   std::ifstream in(file);
   std::string line;
-  std::int32_t cars = kMost;
+  std::int32_t found = unsaid;
   while (std::getline(in, line)) {
     std::replace(line.begin(), line.end(), '=', ' ');
     std::istringstream words(line);
     std::string name;
     std::int32_t value = 0;
-    if (words >> name >> value && name == "team_cars") cars = value;
+    if (words >> name >> value && name == option) found = value;
   }
-  return std::clamp(cars, kSmallField, kMost) / 2 * 2;
+  return found;
 }
 
 // The whole file again, by a second one put in its place: a run that ends half way through a write loses nothing.
@@ -401,7 +410,9 @@ void configure(const std::filesystem::path& modsFolder) {
   State& s = state();
   s.file = modsFolder / "team_career.txt";
   s.teams.clear();
-  s.cars = carsOption(modsFolder / "options.txt");
+  constexpr std::int32_t kMost = static_cast<std::int32_t>(kEntrants), kMostPush = 30;
+  s.cars = std::clamp(optionOf(modsFolder / "options.txt", "team_cars", kMost), kSmallField, kMost) / 2 * 2;   // an even number, so that with a second car of the team's every team has two
+  s.push = std::clamp(optionOf(modsFolder / "options.txt", "rival_push", kRivalPush), 0, kMostPush);
   if (championships().empty()) return;
   read();
   s.emblem = readModLogo(modsFolder, "TEAM_CAREER");
@@ -415,10 +426,11 @@ LiveryPick livery() {
   return pick;
 }
 bool hasLivery() { return team().livery.scheme >= 0; }
-void setLivery(std::int32_t scheme, const std::array<PaintColour, 3>& colours) {
+void setLivery(std::int32_t scheme, const std::array<PaintColour, 4>& colours, std::int32_t wheels) {
   LiveryPick pick;
   pick.scheme = std::clamp<std::int32_t>(scheme, 0, static_cast<std::int32_t>(liverySchemes().size()) - 1);
   pick.colours = colours;
+  pick.wheels = std::clamp(wheels, -1, kCarPartSets - 1);
   if (mine().livery == pick) return;
   mine().livery = pick;
   if (mine().founded) save();
@@ -430,6 +442,7 @@ std::optional<CarLivery> liveryOf(const LiveryPick& pick) {
   CarLivery out;
   out.scheme = pick.scheme;
   out.colours = pick.colours;
+  out.wheels = pick.wheels;
   const std::vector<LiverySticker>& stickers = state().stickers;
   for (const std::int32_t sponsor : pick.sponsors)
     if (sponsor >= 0 && static_cast<std::size_t>(sponsor) < stickers.size() && !stickers[static_cast<std::size_t>(sponsor)].rgba.empty()) out.stickers.push_back(&stickers[static_cast<std::size_t>(sponsor)]);
@@ -645,6 +658,13 @@ void abandon() {
   save();
 }
 
+bool refundsEntry() { return team().season.championship >= 0 && team().season.round == 0; }
+void withdraw() {
+  if (team().season.championship < 0) return;
+  if (refundsEntry()) mine().money += championshipAt(static_cast<std::size_t>(team().season.championship)).fee;
+  abandon();
+}
+
 bool signedWith(std::size_t sponsor) {
   const Team& t = team();
   return std::any_of(t.contracts.begin(), t.contracts.end(), [&](const Contract& c) { return c.sponsor == static_cast<std::int32_t>(sponsor); });
@@ -658,6 +678,15 @@ bool sign(std::size_t sponsor) {
   Team& t = mine();
   t.contracts.push_back({static_cast<std::int32_t>(sponsor), sponsors()[sponsor].races, 0});
   t.money += sponsors()[sponsor].signing;
+  save();
+  return true;
+}
+bool canDrop(std::size_t sponsor) { return signedWith(sponsor) && team().money >= sponsors()[sponsor].signing; }
+bool drop(std::size_t sponsor) {
+  if (!canDrop(sponsor)) return false;
+  Team& t = mine();
+  std::erase_if(t.contracts, [&](const Contract& c) { return c.sponsor == static_cast<std::int32_t>(sponsor); });
+  t.money -= sponsors()[sponsor].signing;
   save();
   return true;
 }
@@ -707,6 +736,8 @@ void beginRace() {
   if (s.racing) {
     s.raceTour = championshipAt(static_cast<std::size_t>(season.championship)).tour;
     s.raceTour.gridGap = kGridGap;
+    constexpr float kPercent = 100.0f;
+    s.raceTour.closeRivals = static_cast<float>(s.push) / kPercent;
     for (Rr2TourRace& race : s.raceTour.races) race.place = fieldCars(), race.rivals = fieldCars() - 1;
     fillRace();
   }

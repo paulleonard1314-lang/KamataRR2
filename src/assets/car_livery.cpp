@@ -8,8 +8,8 @@
 namespace kamata::assets {
 namespace {
 
-constexpr std::array<std::string_view, 12> kSchemes = {"PLAIN",     "TWIN STRIPES", "CENTER STRIPE", "OFFSET STRIPE", "TWO TONE", "SIDE WEDGE",
-                                                       "SLASH", "HALF AND HALF", "ARROW NOSE", "CHECKERS", "WAVE", "LEFT AND RIGHT"};
+constexpr std::array<std::string_view, 12 + kLiveryDesigns> kSchemes = {"PLAIN",     "TWIN STRIPES", "CENTER STRIPE", "OFFSET STRIPE", "TWO TONE", "SIDE WEDGE",
+                                                       "SLASH", "HALF AND HALF", "ARROW NOSE", "CHECKERS", "WAVE", "LEFT AND RIGHT", "CAR DESIGN 1", "CAR DESIGN 2", "CAR DESIGN 3"};
 
 using Vec = std::array<float, 3>;
 using Paint = std::array<float, 3>;
@@ -541,6 +541,23 @@ void clearPrintRests(LiverySheet& sheet, const std::vector<Texel>& texels, const
   }
 }
 
+// The letters and the pictures of a design may be in its paint: where the finished picture changes from texel to texel no sticker goes, so that it covers none of them.
+void blockDrawing(const LiverySheet& sheet, std::vector<std::uint8_t>& bare) {
+  constexpr int kDiffers = 40;
+  constexpr std::size_t kApart = 2;
+  const std::size_t w = sheet.width, h = sheet.height;
+  const auto differ = [&](std::size_t a, std::size_t b) {
+    int most = 0;
+    for (unsigned c = 0; c < 3; ++c) most = std::max(most, std::abs(static_cast<int>(channel(sheet.own[a], c)) - static_cast<int>(channel(sheet.own[b], c))));
+    if (most > kDiffers) bare[a] = bare[b] = 1;
+  };
+  for (std::size_t y = 0; y < h; ++y)
+    for (std::size_t x = 0; x < w; ++x) {
+      if (x + kApart < w) differ(y * w + x, y * w + x + kApart);
+      if (y + kApart < h) differ(y * w + x, (y + kApart) * w + x);
+    }
+}
+
 // Whether a picture only lies over the paint: a game car's body is drawn several times, the paint first and its shading, lamps and prints over it, blended by their alpha.
 bool overlay(const LiverySheet& sheet) { return std::none_of(sheet.paint.begin(), sheet.paint.end(), [](std::uint8_t p) { return p != 0; }); }
 
@@ -559,7 +576,7 @@ Paint overlaid(const std::vector<LiverySheet>& sheets, const std::vector<std::si
 // The prints of a game car's flanks, bonnet, roof and boot lie in its overlays, a few colours in each. A print is a group of bright texels away from the shell's edges; it goes from all the overlays
 // at once, which take what is next to it. The lamps, and the long lines of the sills and the gaps, stay: the answer is where they and
 // the gaps are.
-std::vector<std::uint8_t> clearOverlayPrints(std::vector<LiverySheet>& sheets, const std::vector<std::vector<Texel>>& texels, const Box& box) {
+std::vector<std::uint8_t> clearOverlayPrints(std::vector<LiverySheet>& sheets, const std::vector<std::vector<Texel>>& texels, const Box& box, bool keep) {
   constexpr float kFlankFacing = 0.8f, kTopFacing = 0.7f, kEnds = 0.02f, kTopEnds = 0.06f, kTallest = 5.5f, kLongest = 20.0f, kLine = 0.5f, kLineLength = 4.0f;
   constexpr float kInk = 60;
   constexpr std::size_t kPicture = 200;
@@ -626,6 +643,7 @@ std::vector<std::uint8_t> clearOverlayPrints(std::vector<LiverySheet>& sheets, c
       if ((x > 0 && before[i - 1] != 0) || (x + 1 < w && before[i + 1] != 0) || (i >= w && before[i - w] != 0) || (i + w < n && before[i + w] != 0)) hole[i] = 1;
     }
   }
+  if (keep) hole.assign(n, 0);
   // Each round fills the holes' rim from its neighbours.
   std::vector<std::uint8_t> open = hole;
   for (;;) {
@@ -665,6 +683,11 @@ std::vector<std::uint8_t> clearOverlayPrints(std::vector<LiverySheet>& sheets, c
 }  // namespace
 
 std::span<const std::string_view> liverySchemes() { return kSchemes; }
+
+std::int32_t liveryDesign(std::int32_t scheme) {
+  const std::int32_t design = scheme - static_cast<std::int32_t>(kSchemes.size()) + kLiveryDesigns;
+  return design >= 0 && design < kLiveryDesigns ? design : -1;
+}
 
 LiverySheet withoutPrints(std::span<const LiverySheet> designs) {
   if (designs.empty()) return {};
@@ -729,14 +752,15 @@ std::vector<std::vector<std::uint32_t>> paintLivery(std::span<const LiverySheet>
   std::vector<LiverySheet> sheets(printed.begin(), printed.end());
   std::vector<std::vector<Texel>> texels(sheets.size());
   for (std::size_t s = 0; s < sheets.size(); ++s) texels[s].resize(std::size_t{sheets[s].width} * sheets[s].height);
+  const bool design = liveryDesign(livery.scheme) >= 0;
   Box box;
   for (const LiveryTriangle& t : triangles) {
     if (t.sheet >= sheets.size()) continue;
     for (const Vec& p : t.position) for (std::size_t k = 0; k < 3; ++k) box.low[k] = std::min(box.low[k], p[k]), box.high[k] = std::max(box.high[k], p[k]);
     layTriangle(t, sheets[t.sheet], texels[t.sheet]);
   }
-  const std::vector<std::uint8_t> shown = clearOverlayPrints(sheets, texels, box);
-  for (std::size_t s = 0; s < sheets.size(); ++s) if (!overlay(sheets[s])) clearPrintRests(sheets[s], texels[s], box), clearSmallPrints(sheets[s], texels[s], box);
+  const std::vector<std::uint8_t> shown = clearOverlayPrints(sheets, texels, box, design);
+  if (!design) for (std::size_t s = 0; s < sheets.size(); ++s) if (!overlay(sheets[s])) clearPrintRests(sheets[s], texels[s], box), clearSmallPrints(sheets[s], texels[s], box);
   std::vector<Placed> placed;
   if (places != nullptr && places->has_value()) {
     placed = **places;
@@ -751,6 +775,7 @@ std::vector<std::vector<std::uint32_t>> paintLivery(std::span<const LiverySheet>
         bare.resize(texels[s].size());
         for (std::size_t i = 0; i < bare.size(); ++i) bare[i] = sheet.paint[i] < (texels[s][i].normal[1] < -0.7f ? kClearTop : kClearPaint) || (!sheet.kept.empty() && sheet.kept[i] != 0) || (i < shown.size() && shown[i] != 0) ? 1 : 0;
       }
+      if (!sheet.own.empty() && !bare.empty()) blockDrawing(sheet, bare);
       body.bare.push_back(std::move(bare));
     }
     placed = placeStickers(body, livery);
@@ -764,12 +789,13 @@ std::vector<std::vector<std::uint32_t>> paintLivery(std::span<const LiverySheet>
   for (std::size_t s = 0; s < sheets.size(); ++s) {
     const LiverySheet& sheet = sheets[s];
     growRim(sheet, texels[s]);
-    std::vector<std::uint32_t> out = sheet.base;
+    std::vector<std::uint32_t> out = sheet.own.empty() ? sheet.base : sheet.own;
     for (std::size_t i = 0; i < out.size(); ++i) {
       const float share = static_cast<float>(sheet.paint[i]) / 255.0f;
       if (sheet.paint[i] == 0) continue;
       const Texel& t = texels[s][i];
       Paint colour;
+      float covered = 0;   // by stickers
       for (std::size_t c = 0; c < 3; ++c) colour[c] = livery.colours[0][c];
       if (t.size > 0) {
         Spot spot;
@@ -789,8 +815,20 @@ std::vector<std::vector<std::uint32_t>> paintLivery(std::span<const LiverySheet>
             if (u < 0 || v < 0 || u >= 1 || v >= 1) continue;
             const std::array<float, 4> ink = sampled(*p.sticker, u, v, t.size / p.width * static_cast<float>(p.sticker->width));
             for (std::size_t c = 0; c < 3; ++c) colour[c] += (ink[c] - colour[c]) * ink[3];
+            covered += (1 - covered) * ink[3];
           }
         }
+      }
+      if (!sheet.own.empty()) {   // the design as it is, the stickers over it
+        if (covered <= 0) continue;
+        const float under = (1 - covered) * share;
+        std::uint32_t px = out[i] & 0xFF000000u;
+        for (unsigned c = 0; c < 3; ++c) {
+          const float painted = static_cast<float>(channel(sheet.base[i], c)) + share * colour[c] - under * static_cast<float>(livery.colours[0][c]);   // the sticker's part of the paint
+          px |= static_cast<std::uint32_t>(std::clamp(std::lround(painted + (1 - covered) * static_cast<float>(static_cast<int>(channel(sheet.own[i], c)) - static_cast<int>(channel(sheet.base[i], c)))), 0l, 255l)) << (8 * c);
+        }
+        out[i] = px;
+        continue;
       }
       std::uint32_t px = out[i] & 0xFF000000u;
       for (unsigned c = 0; c < 3; ++c) px |= static_cast<std::uint32_t>(std::clamp(std::lround(static_cast<float>(channel(out[i], c)) + share * colour[c]), 0l, 255l)) << (8 * c);
