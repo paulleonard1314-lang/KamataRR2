@@ -489,6 +489,9 @@ PSOut main_ps(VSOut i)
     float4 rtAlbedo = float4(0.0, 0.0, 0.0, (rtBlended || gMode == MODE_ENV) ? 0.0 : 1.0);
 #endif
 #ifdef KAMATA_RT_LIGHTING
+    // A course surface with no baked light (a decal, a billboard, an untextured one) keeps the game's colour and takes no added light, but it still hides what is behind it: left alone, the albedo of a wall behind a row of
+    // painted trees stayed in the target, and the headlights showed the wall through the leaves.
+    rtAlbedo.a = 1.0;
     // The side of the triangle this pixel shows: the one the camera is on, by the triangle's own plane. The normals of its vertices agree on their signs (rt_course_normals.cpp).
     const float3 plane = cross(ddx(i.worldPosition), ddy(i.worldPosition));
     const float3 toEye = asfloat(fc.Load4(FC_CAMERA)).xyz - i.worldPosition;
@@ -590,8 +593,9 @@ PSOut main_ps(VSOut i)
             const bool hasTextureAlpha = (m.passShade & PASS_TEXTURE_ALPHA) != 0;
 #ifdef KAMATA_RT_LIGHTING
             // RT lighting (L2a): the albedo is the texel times the draw's tint (the class factor, `gTint`), the light the vertex shader chose from the baked stream; the alpha test, the fog and the decal rule are the game's (below).
-            rgb = decal ? texel.rgb : saturate(texel.rgb * gTint.rgb * bakedLight);
-            if (!decal) rtAlbedo = float4(texel.rgb * gTint.rgb, 1.0);
+            const bool baked = !decal && (m.flags & MAT_BILLBOARD) == 0u;   // (`rtLitMaterial`)
+            rgb = decal ? texel.rgb : saturate(texel.rgb * (baked ? gTint.rgb * bakedLight : base.rgb));
+            if (baked) rtAlbedo = float4(texel.rgb * gTint.rgb, 1.0);
 #else
             rgb = decal ? texel.rgb : saturate(texel.rgb * base.rgb);
 #ifdef KAMATA_RT_OBJECTS

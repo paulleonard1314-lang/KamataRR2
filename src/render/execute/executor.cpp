@@ -766,7 +766,7 @@ struct PassRecorder {
     for (const Draw& draw : draws) {
       const auto material = static_cast<std::size_t>(draw.material);
       if (lit && draw.mesh != kEffectMesh && (*lightingSteps)[material].count != 0) {   // the baked light's variant (the frame's own geometry has no baked light): the factor of the class times the draw's tint (white for the course)
-        const float f = (*lightingFactors)[material];
+        const float f = (*lightingFactors)[material] > 0.0f ? (*lightingFactors)[material] : 1.0f;   // (none: the surface keeps the game's colour)
         Draw tinted = draw;
         tinted.tint = {draw.tint.x * f, draw.tint.y * f, draw.tint.z * f, draw.tint.w};
         const PassSteps& steps = (*lightingSteps)[material];

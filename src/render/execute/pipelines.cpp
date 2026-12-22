@@ -206,7 +206,9 @@ std::shared_ptr<rhi::Pipeline> makeStatePipeline(rhi::Device& device, const Outp
   d.blend[2] = writeColour ? rhi::BlendDesc{false, rhi::BlendFactor::One, rhi::BlendFactor::Zero, rhi::BlendFactor::One, rhi::BlendFactor::Zero, rhi::BlendOp::Add, rhi::BlendOp::Add, 0x1} : kNoWrite;
   if (lighting || objects != 0) {   // RT lighting L4: the albedo target (the shader's alpha says how much of the pixel the draw covers: 1 stores, 0 keeps what is there)
     d.colorFormats[3] = kSceneLightFormat;
-    d.blend[3] = writeColour ? rhi::BlendDesc{true, rhi::BlendFactor::SrcAlpha, rhi::BlendFactor::InvSrcAlpha, rhi::BlendFactor::Zero, rhi::BlendFactor::One, rhi::BlendOp::Add, rhi::BlendOp::Add, 0xF} : kNoWrite;
+    // A translucent pixel that writes the depth is the surface the added light is worked out for: what is behind it keeps no part, or a white wall behind a leaf would be lit as if it stood where the leaf is.
+    const rhi::BlendFactor behind = writeDepth && isSourceOver(state.blend) ? rhi::BlendFactor::Zero : rhi::BlendFactor::InvSrcAlpha;
+    d.blend[3] = writeColour ? rhi::BlendDesc{true, rhi::BlendFactor::SrcAlpha, behind, rhi::BlendFactor::Zero, rhi::BlendFactor::One, rhi::BlendOp::Add, rhi::BlendOp::Add, 0xF} : kNoWrite;
   }
   // The mark: written (the shader's reference replaces the bit) by a draw that writes the alpha and does not test the bit; a draw that tests it compares with the reference the shader gives
   // (set: one, clear: zero) and, if it marks, inverts the bit it passed on when that was clear (and leaves it when it was set). Marking without the alpha written, or writing the alpha without
@@ -321,7 +323,7 @@ std::vector<PassSteps> makeMaterialSteps(rhi::Device& device, std::span<const Ma
     ShaderChoice choice;
     rhi::Pipeline* pipeline;
   };
-  const bool lighting = !lightingFactors.empty();   // the RT-lighting variant: only the materials with a factor (the course's lit surfaces) get steps; the others stay the default's
+  const bool lighting = !lightingFactors.empty();   // the RT-lighting variant: every material the course may draw gets steps (one with no factor keeps the game's colour, and writes the albedo target: it hides what is behind it)
   const bool fromShader = stencilFromShader && !rayTraced && !lighting && objects == 0;
   const bool plainShader = !rayTraced && !lighting && objects == 0;
   const bool world = general != nullptr;
@@ -331,11 +333,7 @@ std::vector<PassSteps> makeMaterialSteps(rhi::Device& device, std::span<const Ma
     const Material& material = materials[materialIndex];
     const OutputState& state = material.state.output;
     PassSteps steps;
-    if (lighting && !(materialIndex < lightingFactors.size() && lightingFactors[materialIndex] > 0.0f)) {
-      all.push_back(steps);
-      continue;
-    }
-    if (world && carsOnly(material)) {   // no world pass draws it
+    if ((world || lighting) && carsOnly(material)) {   // no world pass draws it
       all.push_back(steps);
       continue;
     }
