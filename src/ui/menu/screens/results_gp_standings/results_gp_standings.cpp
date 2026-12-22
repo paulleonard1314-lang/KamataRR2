@@ -163,6 +163,16 @@ void listFadeIn(MenuKit& kit, Words& w, const Round& r) {
   }
 }
 
+// To the standings (state 0xE), their two step words at 0 (a load left half way by the host is not carried on).
+void openStandings(MenuKit& kit, Words& w) {
+  w.state = kStateStandings;
+  kit.state().outside[outside_word::kGpStandingsLoad] = 0;
+  kit.state().outside[outside_word::kResultsBankStep] = 0;
+}
+
+// The class whose trophy the standings show. RR2 project: a championship of the team career has the trophy of its own standing (`assets::team::trophyClass`).
+std::int32_t trophyClassOf(std::int32_t classWord) { return assets::team::racing() ? assets::team::trophyClass() : classWord; }
+
 // State 0xB, a decision faded out on NEXT or RETRY: RETRY of a round the player did not pass (K8 H4, walk W9c: the retry flag 0x1E2D142, a chance spent, the history entry with the round as its fourth argument:
 // `a3` holds it at 0x26C588); NEXT stores the place and enters the next round, or, after the class's last round, completes the class and opens the standings (state 0xE).
 int listNextOrRetry(MenuKit& kit, Words& w, const Round& r) {
@@ -173,6 +183,11 @@ int listNextOrRetry(MenuKit& kit, Words& w, const Round& r) {
     return kResultRetry;
   }
   if (assets::team::racing()) {   // RR2 project: the team career counts its own points and money, and shows them in the menus
+    const assets::team::Report& report = assets::team::settle();
+    if (report.last && report.standing == 0) {   // the champion sees the game's own page of a Grand Prix won first
+      openStandings(kit, w);
+      return kResultStay;
+    }
     enterCareerReport(kit);
     return kResultNextRound;
   }
@@ -182,10 +197,8 @@ int listNextOrRetry(MenuKit& kit, Words& w, const Round& r) {
   if (r.round == runner::lastRound(r.classWord)) {
     if (tour) assets::winActiveRr2Tour();   // RR2 project: a tour is kept in the mod's own file, not in the career
     else completeClass(kit, r.classWord);
-    w.state = kStateStandings;
+    openStandings(kit, w);
     kit.word(blockIndex(0x1E30850)) = !tour && kit.record().gp_progress > 4 && r.classWord != 0 ? 1u : 0u;
-    kit.state().outside[outside_word::kGpStandingsLoad] = 0;   // the standings' two step words start at 0 (a load left half way by the host is not carried on)
-    kit.state().outside[outside_word::kResultsBankStep] = 0;
     return kResultStay;
   }
   kit.enterScreen(0x26CB34, 0x1B, 5, 1);
@@ -370,12 +383,14 @@ int stepPointsPage(MenuKit& kit, Words& w, std::int32_t classWord) {
   w.sub = 0;
   kit.sound(0x26D144, SoundFn::Fn2A0898, {});
   bank::resultsBankRelease(kit, 0x26D14C);
-  if (kit.word(blockIndex(0x1E30850)) != 1) {
+  const bool career = assets::team::racing();   // RR2 project: the team career saves by itself, and goes on to its report (the caller enters it, once this tick is drawn)
+  if (!career && kit.word(blockIndex(0x1E30850)) != 1) {
     w.state = kStateSaveAsk;
     return kResultStay;
   }
   kit.sound(0x26D164, SoundFn::MusicStop, {});
   rampRaise(kit, 0x26D178, 2, 1);
+  if (career) return kResultNextRound;
   kit.word(blockIndex(0x1E30870)) = 0;
   w.state = kStateRoundsDone;
   w.selV = 0;
@@ -448,10 +463,11 @@ MenuResult stepResultsGpStandings(MenuKit& kit, std::size_t row) {
     }
     case kStateQuitAsk: stepQuitAsk(kit, w, r); break;
     case kStateLeave: result = stepLeave(kit, w, r.classWord); break;
-    case kStateStandings: stepStandingsLoad(kit, w, r.classWord); return MenuResult{};
+    case kStateStandings: stepStandingsLoad(kit, w, trophyClassOf(r.classWord)); return MenuResult{};
     case kStatePoints: {
       result = stepPointsPage(kit, w, r.classWord);
-      gp_standings::drawPointsPage(kit, r.classWord);   // 0x26B030, then the scene's library calls (0x25A8C0, 0x2668F0, 0x220E10, 0x220ED0: not logged)
+      gp_standings::drawPointsPage(kit, trophyClassOf(r.classWord));   // 0x26B030, then the scene's library calls (0x25A8C0, 0x2668F0, 0x220E10, 0x220ED0: not logged)
+      if (result == kResultNextRound) enterCareerReport(kit);
       return resultOf(result);
     }
     case kStateSaveAsk: result = stepSaveAsk(kit, w); break;
