@@ -7,6 +7,7 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -14,6 +15,7 @@
 #include <vector>
 
 #include "assets/car_livery.h"
+#include "assets/mod_handling.h"
 #include "assets/rr2_tours.h"
 
 namespace kamata::assets::team {
@@ -99,6 +101,25 @@ inline constexpr std::int32_t kTopSkill = 5;
 inline constexpr std::int32_t kDriverShare = 50;   // the team's part of the driver's prize money, in percent
 std::span<const Driver> drivers();
 
+// The rivalries, a value for each rival (team_career_rivalry.cpp).
+using Rivalries = std::array<std::int32_t, kRivals>;
+enum class RivalryLevel : std::uint8_t { None, Tense, Rival, Nemesis };
+RivalryLevel rivalryLevel(std::int32_t rivalry);
+const char* rivalryName(RivalryLevel level);   // empty for `None`
+inline constexpr std::int32_t kRivalPay = 25;   // for finishing ahead of the race's rival, in percent of the winner's money; and a point of fame
+
+// The workshop's parts (team_career_tuning.cpp): each has a few levels, bought one by one for one car. Every car has a weak point, where a level does twice as much.
+inline constexpr std::size_t kTuningParts = 4;
+inline constexpr std::int32_t kTuningLevels = 3;
+using TuningLevels = std::array<std::int32_t, kTuningParts>;
+struct TuningPart {
+  const char* name;
+  const char* text;
+};
+const TuningPart& tuningPart(std::size_t part);
+std::size_t weakPoint(std::int32_t row);
+ModHandling tuningOf(std::int32_t row, const TuningLevels& levels);   // multipliers over the car's own handling
+
 // ---- The team ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 struct Contract {
   std::int32_t sponsor = 0;      // of `sponsors`
@@ -123,6 +144,8 @@ struct Team {
   std::int32_t driver = -1;         // of `drivers`, on contract; -1: none
   Season season;
   EventSlots events{};
+  Rivalries rivalry{};              // 0 to 100
+  std::map<std::string, TuningLevels> tuned;   // by `carKey`
   LiveryPick livery;                // its scheme and colours; the stickers are the contracts'
 };
 
@@ -159,6 +182,7 @@ std::optional<CarLivery> liveryOf(const LiveryPick& pick);
 // The classes.
 bool isExtra(std::int32_t row);          // an EXTRA car, by its row
 std::int32_t raceCar();                  // the row of the car the team races (the last chosen, else its first); -1: none
+std::int32_t ownCar();                   // the garage's car last raced or picked; -1: none
 std::vector<std::int32_t> raceRows();    // the cars that may race the next round: the one the championship lends, or the garage's, the last raced first (those of the season's class after its first round)
 bool rivalExtra(std::size_t rival);      // in the season's championship
 std::int32_t targetPlace();              // of the next race, overall, from 1, for `raceCar`
@@ -185,6 +209,12 @@ bool canSign(std::size_t sponsor);
 bool sign(std::size_t sponsor);
 bool signedWith(std::size_t sponsor);
 
+TuningLevels tuningLevels(std::int32_t row);
+std::int32_t tuningPrice(std::int32_t row, std::size_t part);   // of the next level; 0: there is none
+bool canTune(std::int32_t row, std::size_t part);
+bool tune(std::int32_t row, std::size_t part);
+std::optional<ModHandling> raceTuning();   // of the car of the next race; none: a stock car, or a lent one
+
 bool canHire(std::size_t driver);
 bool hire(std::size_t driver);   // in the place of the one on contract; races from the next championship on
 void dismiss();
@@ -199,13 +229,23 @@ struct TeamStanding {
 };
 std::vector<TeamStanding> teamStandings();   // the season's; empty when the player races alone
 
+// The rivalries' part in a race.
+std::int32_t raceRival();   // the driver of the player's class with the hottest rivalry, once it is one; -1: none
+struct RivalryRace {
+  std::vector<std::int32_t> classOrder;   // the entrants of the player's class as they finished
+  std::array<std::int32_t, kRivals> hits{};
+  std::int32_t rival = -1;                // `raceRival` before the race was counted
+  bool finished = false;
+};
+Rivalries rivalriesAfter(const RivalryRace& race);   // of the season's race just counted
+
 // ---- A race --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 // The places the menus race: the season's championship stands as the active tour (`setCareerTour`) from `beginRace` to `endRace`.
 void beginRace();
 void endRace();
 bool racing();
-// The race's finish as the host read it: the entrants in their order (0 the player, 1 + k the rival k), and whether the player finished.
-void noteFinish(std::span<const std::int32_t> order, bool finished);
+// The race's finish as the host read it: the entrants in their order (0 the player, 1 + k the rival k), whether the player finished, and how often the player's car and each entrant's touched.
+void noteFinish(std::span<const std::int32_t> order, bool finished, std::span<const std::int32_t> hits = {});
 
 struct SponsorReport {
   std::int32_t sponsor = 0;
@@ -228,6 +268,11 @@ struct Report {
   std::int32_t driverPlace = 0, driverMoney = 0;   // the class's place from 0; the team's share of the prize less the wage
   bool driverLeft = false;             // the team could not pay
   std::int32_t teamStanding = -1, teamBonus = 0;   // of the teams, with the championship's last race
+  std::int32_t rival = -1;             // the race's rival
+  bool rivalBeaten = false;
+  std::int32_t rivalMoney = 0;
+  std::int32_t hits = 0;               // the contacts with other cars
+  std::int32_t newRival = -1;          // a rivalry that has reached `RivalryLevel::Rival` or `Nemesis` with this race
   std::int32_t wonCar = -1;            // the row of the lent car the champion keeps
 };
 // Settles the race last noted: the points, the money, the sponsors, and at the last round the championship. Once for each race.

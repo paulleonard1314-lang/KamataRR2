@@ -39,7 +39,20 @@ std::vector<std::int32_t> finishOrder(const sim::SimState& state, std::size_t pl
 RaceSession::RaceSession(const SessionSetup& setup, std::unique_ptr<sim::SimData> data, sim::ViewData view)
     : state_(std::make_unique<sim::SimState>()), data_(std::move(data)), view_(std::move(view)), run_(sim::makeViewRun(view_, {.cycleCameraModes = setup.debugCameraCycle, .extraChaseCycle = setup.extraChaseCamera, .rearMirror = setup.view.rearMirror})), setup_(setup), adapter_(makeAdapter()) {}
 
-RaceSession::ResultsFacts RaceSession::resultsFacts() const { return resultsFactsOf(*state_, setup_.config); }
+RaceSession::ResultsFacts RaceSession::resultsFacts() const {
+  ResultsFacts facts = resultsFactsOf(*state_, setup_.config);
+  const std::uint32_t ref = state_->race.playerList[0];
+  if (ref == 0 || facts.order.empty()) return facts;
+  facts.hits.assign(1, 0);
+  for (std::size_t i = 0; i < facts.order.size() && i < hits_.hits.size(); ++i)
+    if (i != sim::poolIndexOfRef(ref)) facts.hits.push_back(hits_.hits[i]);
+  return facts;
+}
+
+void RaceSession::countHits() {
+  const std::uint32_t ref = state_->race.playerList[0];
+  if (ref != 0 && sim::poolIndexOfRef(ref) < state_->cars.size()) hits_.count(*state_, sim::poolIndexOfRef(ref), ticks_);
+}
 
 RaceSession::ResultsFacts RaceSession::resultsFactsOf(const sim::SimState& state, const sim::RaceConfig& config) {
   const sim::Race& race = state.race;
@@ -212,6 +225,7 @@ std::optional<std::string_view> RaceSession::devWin() {
 
 core::Status RaceSession::stepUnhashed(const sim::TickInput& input) {
   const core::Status made = stepWithTape(input, false);
+  if (made.ok() && !replay_.playing && !finished_) countHits();
   if (made.ok() && !replay_.playing && outcome() == sim::RaceOutcome::Finished) finished_ = true;
   return made;
 }

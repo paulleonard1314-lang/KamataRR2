@@ -23,15 +23,18 @@ struct Detail {
 };
 void drawCard(MenuKit& kit, const std::string& heading, const std::string& name, const std::vector<Detail>& lines, bool swatch);
 
-// The paint shop, in the manner of the factory's car page: the choices down the left with the chosen one's bar, and the team's car turning beside them in its paint. `row`: the car's (assets/team_career.h).
+// The paint shop and the workshop, in the manner of the factory's car page: the choices down the left with the chosen one's bar, and the team's car turning beside them in its paint. `row`: the car's (assets/team_career.h).
 struct PaintChoice {
   std::string label, value;                // the value between arrows
   std::int32_t colour = -1;                // or a colour, red | green << 8 | blue << 16
+  std::int32_t level = -1;                 // or the marks of the workshop: this many of `levels` are lit
+  std::int32_t levels = 0;
 };
-void drawPaintShop(MenuKit& kit, const std::vector<PaintChoice>& choices, std::int32_t row);
+void drawPaintShop(MenuKit& kit, const std::string& title, const std::vector<PaintChoice>& choices, std::int32_t row);
 
 void drawReport(MenuKit& kit);      // the money of the race just settled
 void drawStandings(MenuKit& kit);   // the season's points
+void drawRivals(MenuKit& kit);      // the rivals, the hottest rivalry first
 void drawTeams(MenuKit& kit);       // and the teams', with a second car
 void drawLoading(MenuKit& kit);
 

@@ -5,6 +5,7 @@
 #include <cstdint>
 
 #include "assets/car_livery.h"
+#include "assets/mod_handling.h"
 #include "assets/release.h"
 #include "core/race_mode.h"
 #include "core/status.h"
@@ -28,6 +29,7 @@ struct PlayerMenu {
   // a car of the game. Not in the replay's words: a replay of a mod car's race shows the car of its class.
   std::int32_t modCar = -1;
   assets::LiveryPick livery;   // the team career's paint of the car; ours too, and not in the replay's words
+  std::optional<assets::ModHandling> tuning;   // and its workshop's, over the car's own handling
 };
 
 struct RaceSelection {

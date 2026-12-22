@@ -57,7 +57,7 @@ void GameResults::takeFacts() {
   facts.player = words.winner;                 // 0x1DC0B6C: the player the two-player results speak of
   facts.sectorsRun = words.sectorsRun;         // 0x1DC0998: the run's three sector times
   facts.sectorsShown = words.sectorsShown;     // 0x1DC04B4: the three words the sector page shows beside the record's
-  assets::team::noteFinish(words.order, facts.lapCount + 1 == facts.modeSub);   // RR2 project: a race of the team career is settled from here (assets/team_career.h)
+  assets::team::noteFinish(words.order, facts.lapCount + 1 == facts.modeSub, words.hits);   // RR2 project: a race of the team career is settled from here (assets/team_career.h)
   facts_ = facts;
   raceMode_ = words.raceMode;
   analysisShown_ = false;

@@ -229,12 +229,62 @@ void hiredDriver() {
   CHECK(points == seasonPoints && std::all_of(seen.begin(), seen.end(), [](int n) { return n == 1; }));
   const team::Report& r = team::report();
   CHECK(r.driver == static_cast<std::int32_t>(who) && r.teamStanding >= 0);
-  std::int32_t total = r.purse + r.targetMoney + r.driverMoney + r.bonus + r.teamBonus;
+  std::int32_t total = r.purse + r.targetMoney + r.rivalMoney + r.driverMoney + r.bonus + r.teamBonus;
   for (const auto& s : r.sponsors) total += s.paid;
   CHECK(total == r.total);
   team::closeSeason();
   team::dismiss();
   CHECK(team::team().driver < 0 && team::moneyText(-1200) == "-1,200 CR" && team::moneyText(-100) == "-100 CR");
+}
+
+void rivalries() {
+  const fs::path mods = fs::temp_directory_path() / "kamata_team_career_test";
+  CHECK(team::rivalryLevel(0) == team::RivalryLevel::None && team::rivalryLevel(100) == team::RivalryLevel::Nemesis);
+  CHECK(team::enter(0));
+  const bool extra = team::team().season.extra;
+  std::size_t foe = 0;
+  while (team::rivalExtra(foe) != extra) ++foe;
+  std::array<std::int32_t, team::kEntrants> hits{};
+  hits[foe + 1] = 20;
+  const std::array<std::int32_t, team::kEntrants> order = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+  const std::int32_t before = team::team().rivalry[foe];
+  std::int32_t heat = before;
+  for (int round = 0; round < 2 && team::team().season.round < static_cast<std::int32_t>(team::championshipAt(0).tour.races.size()); ++round) {
+    const std::int32_t rival = team::raceRival();
+    team::beginRace();
+    team::noteFinish(order, true, hits);
+    const team::Report& r = team::settle();
+    CHECK(r.hits == 20 && r.rival == rival && r.rivalBeaten == (rival >= 0) && (r.rivalMoney > 0) == (rival >= 0));
+    CHECK(team::team().rivalry[foe] > heat || heat == 100);
+    heat = team::team().rivalry[foe];
+    team::endRace();
+  }
+  CHECK(team::rivalryLevel(heat) >= team::RivalryLevel::Rival && team::raceRival() >= 0);
+  team::closeSeason();
+  CHECK(team::raceRival() < 0);
+  team::configure(mods);
+  team::select("Test");
+  CHECK(team::team().rivalry[foe] == heat);
+}
+
+void workshop() {
+  const fs::path mods = fs::temp_directory_path() / "kamata_team_career_test";
+  const std::int32_t row = team::ownCar();
+  CHECK(row >= 0 && !team::canTune(row, team::kTuningParts));
+  const std::size_t weak = team::weakPoint(row);
+  const team::TuningLevels before = team::tuningLevels(row);
+  const std::int32_t money = team::team().money, price = team::tuningPrice(row, weak);
+  CHECK(price > 0 && team::canTune(row, weak) == (money >= price));
+  if (team::tune(row, weak)) CHECK(team::team().money == money - price && team::tuningLevels(row)[weak] == before[weak] + 1);
+  const team::TuningLevels now = team::tuningLevels(row);
+  team::configure(mods);
+  team::select("Test");
+  CHECK(team::tuningLevels(row) == now);
+  for (std::int32_t each = 0; each < 18; ++each) {   // never more than a few percent, and nothing from a stock car
+    const auto stock = team::tuningOf(each, {}), full = team::tuningOf(each, {3, 3, 3, 3});
+    CHECK(stock.torque == 1.0f && stock.mass == 1.0f && stock.steering == 1.0f && stock.brakes == 1.0f);
+    CHECK(full.torque > 1.0f && full.torque < 1.06f && full.mass < 1.0f && full.mass > 0.95f && full.steering < 1.06f);
+  }
 }
 
 }  // namespace
@@ -251,6 +301,8 @@ int main() {
   paint();
   openEvents();
   hiredDriver();
+  rivalries();
+  workshop();
   liveryPaint();
   fs::remove_all(mods);
   if (g_failures == 0) std::printf("team career: ok\n");

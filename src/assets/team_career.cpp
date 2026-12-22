@@ -37,6 +37,7 @@ struct State {
   bool showsLivery = false;
   bool racing = false, noted = false, finished = false;
   std::array<std::int32_t, kEntrants> order{};
+  std::array<std::int32_t, kEntrants> hits{};
   Report report;
   Rr2Tour raceTour;               // the season's championship as the menus race it: with the next race's target
   std::optional<Showroom> showroom;
@@ -148,6 +149,20 @@ void readLine(Team& t, const std::string& line) {
     if (!words.fail() && kind < kEventKinds && slot < kEventSlots && at.issue > 0) t.events[kind][slot] = at;
   }
   else if (word == "title") t.titles.push_back(restOf(words));
+  else if (word == "rivalry") {
+    for (std::int32_t& r : t.rivalry) {
+      words >> r;
+      r = std::clamp(r, 0, 100);
+    }
+  }
+  else if (word == "tuning") {
+    TuningLevels levels{};
+    for (std::int32_t& level : levels) {
+      words >> level;
+      level = std::clamp(level, 0, kTuningLevels);
+    }
+    if (!words.fail()) t.tuned[restOf(words)] = levels;
+  }
   else if (word == "driver") t.driver = driverNamed(restOf(words));
   else if (word == "mate") t.season.driver = driverNamed(restOf(words));   // stands after the season's line
   else if (word == "sponsor") {
@@ -186,6 +201,14 @@ void writeTeam(std::ostream& out, const std::string& name, const Team& t) {
   }
   for (const std::string& title : t.titles) out << "title " << title << "\n";
   for (const Contract& c : t.contracts) out << "sponsor " << c.racesLeft << " " << c.warnings << " " << sponsors()[static_cast<std::size_t>(c.sponsor)].name << "\n";
+  for (const auto& [car, levels] : t.tuned) {
+    out << "tuning";
+    for (const std::int32_t level : levels) out << " " << level;
+    out << " " << car << "\n";
+  }
+  out << "rivalry";
+  for (const std::int32_t r : t.rivalry) out << " " << r;
+  out << "\n";
   if (t.driver >= 0) out << "driver " << drivers()[static_cast<std::size_t>(t.driver)].name << "\n";
   for (std::size_t k = 0; k < kEventKinds; ++k)
     for (std::size_t slot = 0; slot < kEventSlots; ++slot)
@@ -457,6 +480,14 @@ std::int32_t raceCar() {
   return rows.empty() ? -1 : rows.front();
 }
 
+std::int32_t ownCar() {
+  const Team& t = team();
+  if (t.car >= 0 && static_cast<std::size_t>(t.car) < t.cars.size())
+    if (const std::int32_t row = rowOfKey(t.cars[static_cast<std::size_t>(t.car)]); row >= 0) return row;
+  const std::vector<std::int32_t> rows = garageRows();
+  return rows.empty() ? -1 : rows.front();
+}
+
 std::vector<std::int32_t> raceRows() {
   const Season& season = team().season;
   if (season.championship >= 0)
@@ -563,6 +594,22 @@ bool sign(std::size_t sponsor) {
   return true;
 }
 
+bool tune(std::int32_t row, std::size_t part) {
+  if (!canTune(row, part)) return false;
+  Team& t = mine();
+  t.money -= tuningPrice(row, part);
+  ++t.tuned[carKey(row)][part];
+  save();
+  return true;
+}
+std::optional<ModHandling> raceTuning() {
+  const std::int32_t row = raceCar(), championship = team().season.championship;
+  if (row < 0 || (championship >= 0 && championshipAt(static_cast<std::size_t>(championship)).loan >= 0)) return std::nullopt;
+  const TuningLevels levels = tuningLevels(row);
+  if (levels == TuningLevels{}) return std::nullopt;
+  return tuningOf(row, levels);
+}
+
 bool canHire(std::size_t driver) {
   const Team& t = team();
   return driver < drivers().size() && t.driver != static_cast<std::int32_t>(driver) && t.fame >= drivers()[driver].fame && t.money >= drivers()[driver].signing;
@@ -599,11 +646,13 @@ void endRace() {
 }
 bool racing() { return state().racing; }
 
-void noteFinish(std::span<const std::int32_t> order, bool finished) {
+void noteFinish(std::span<const std::int32_t> order, bool finished, std::span<const std::int32_t> hits) {
   State& s = state();
   if (!s.racing || order.size() != kEntrants) return;
   std::copy(order.begin(), order.end(), s.order.begin());
   s.finished = finished;
+  s.hits.fill(0);
+  std::copy_n(hits.begin(), std::min(hits.size(), s.hits.size()), s.hits.begin());
   s.noted = true;
 }
 
@@ -621,10 +670,16 @@ const Report& settle() {
   const std::int32_t rivalBefore = classRival();
   r.last = static_cast<std::size_t>(r.round) + 1 >= c.tour.races.size();
   const std::int32_t mate = mateSlot();
+  RivalryRace fight;
+  fight.rival = r.rival = raceRival();
+  fight.finished = s.finished;
+  for (std::size_t k = 0; k < kRivals; ++k) r.hits += fight.hits[k] = s.hits[k + 1];
   std::array<std::size_t, 2> placed{};   // of each class, the cars already in
   for (std::size_t place = 0; place < kEntrants; ++place) {
     const std::size_t entrant = static_cast<std::size_t>(s.order[place]);
-    const std::size_t inClass = placed[(entrant == 0 ? r.extra : rivalExtra(entrant - 1)) ? 1 : 0]++;
+    const bool extra = entrant == 0 ? r.extra : rivalExtra(entrant - 1);
+    const std::size_t inClass = placed[extra ? 1 : 0]++;
+    if (extra == r.extra) fight.classOrder.push_back(static_cast<std::int32_t>(entrant));
     if (entrant == 0) {
       r.place = static_cast<std::int32_t>(place);
       r.classPlace = static_cast<std::int32_t>(inClass);
@@ -642,9 +697,15 @@ const Report& settle() {
     r.purse = purse * shareOf(kPurseShare, r.classPlace) / 100 * pay / 100;
     r.onTarget = r.place < r.target;
     if (r.onTarget) r.targetMoney = purse * kTargetPay / 100 * pay / 100;
+    if (r.rival >= 0) {
+      const auto at = [&](std::int32_t entrant) { return std::find(fight.classOrder.begin(), fight.classOrder.end(), entrant); };
+      r.rivalBeaten = at(0) < at(r.rival + 1);
+      if (r.rivalBeaten) r.rivalMoney = purse * kRivalPay / 100 * pay / 100;
+    }
     r.fame = again || outgrown ? (r.classPlace < kRepeatFamePlaces ? 1 : 0) : shareOf(kRaceFame, r.classPlace) + (r.onTarget ? 1 : 0);
   }
-  r.total = r.purse + r.targetMoney;
+  if (r.rivalBeaten) ++r.fame;
+  r.total = r.purse + r.targetMoney + r.rivalMoney;
   settleSponsors(t, r, rivalBefore);
   if (mate >= 0) {
     r.driver = t.season.driver;
@@ -654,6 +715,10 @@ const Report& settle() {
   ++t.races;
   t.wins += r.finished && r.classPlace == 0 ? 1 : 0;
   ++t.season.round;
+  const Rivalries before = t.rivalry;
+  t.rivalry = rivalriesAfter(fight);
+  for (std::size_t k = 0; k < kRivals; ++k)
+    if (rivalryLevel(t.rivalry[k]) > rivalryLevel(before[k]) && t.rivalry[k] > before[k] && rivalryLevel(t.rivalry[k]) >= RivalryLevel::Rival && (r.newRival < 0 || t.rivalry[k] > t.rivalry[static_cast<std::size_t>(r.newRival)])) r.newRival = static_cast<std::int32_t>(k);
   const std::vector<Standing> table = standings();
   r.standing = static_cast<std::int32_t>(std::find_if(table.begin(), table.end(), [](const Standing& line) { return line.entrant == 0; }) - table.begin());
   if (r.last) {

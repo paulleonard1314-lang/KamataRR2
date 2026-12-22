@@ -35,19 +35,21 @@ void applyModHandling(const assets::ModHandling& handling, Specification& specif
 }
 
 core::Status placeModHandlings(const assets::ExecutableImage& image, const RaceSelection& selection, const GridEntries& entries, const EntryReader& readEntry, sim::SimData& data) {
-  if (!assets::modHandlingOn()) return core::done();
   bool placed = false;
   for (std::size_t p = 0; p < sim::kPlayerSpecCount && static_cast<std::int32_t>(p) < selection.playerCount; ++p) {
     const assets::ModCarPack* mod = assets::modCar(drawnModCarOf(selection, entries, p));
-    if (mod == nullptr || !mod->handling) continue;
-    const std::string who = "the handling of " + mod->name + ": ";
-    const auto number = playerSpecEntry(image, {mod->handling->carClass, std::clamp(selection.players[p].variant, 0, kLastVariant)});
+    const load::PlayerMenu& player = selection.players[p];
+    const assets::ModHandling* own = assets::modHandlingOn() && mod != nullptr && mod->handling ? &*mod->handling : nullptr;
+    if (own == nullptr && !player.tuning) continue;
+    const std::string who = "the handling of " + (mod != nullptr ? mod->name : "player " + std::to_string(p)) + ": ";
+    const auto number = playerSpecEntry(image, {own != nullptr ? own->carClass : player.carClass, own != nullptr ? std::clamp(player.variant, 0, kLastVariant) : player.variant});
     if (!number.ok()) return core::failed(who + number.error);
     const auto entry = readEntry(number.value);
     if (!entry.ok()) return core::failed(who + entry.error);
     auto specification = loadPlayerSpecification(entry.value);
     if (!specification.ok()) return core::failed(who + specification.error);
-    applyModHandling(*mod->handling, specification.value);
+    if (own != nullptr) applyModHandling(*own, specification.value);
+    if (player.tuning) applyModHandling(*player.tuning, specification.value);
     placeSpecification(data, sim::kClassSpecCount + p, specification.value);
     placed = true;
   }
