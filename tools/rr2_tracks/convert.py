@@ -38,12 +38,12 @@ def main():
     kcs.write(os.path.join(a.out, "scene.kcs"), made, blocks)
     with open(a.base, "rb") as f:
         pack = line.pack(f.read())
-    with open(os.path.join(a.out, "course.pack"), "wb") as f:
-        f.write(pack)
     some = [m for m in meshes if parts[m.part].stands]
     light = np.concatenate([m.vertices["c"][m.triangles][:, :, :3].mean((1, 2)) for m in some])
     near = cKDTree(world(lambda m: True).mean(1)).query_ball_point(line.points, 6.0)
     tunnels = line.tunnels(solid, np.array([light[i].mean() if len(i) else light.mean() for i in near]))
+    with open(os.path.join(a.out, "course.pack"), "wb") as f:
+        f.write(road.light_lamps(pack, tunnels))
     with open(os.path.join(a.out, "tunnels.txt"), "w", newline="\n") as f:
         f.write("; tunnels: node ranges [start, end) of course.pack\n" + "".join("%d %d\n" % t for t in tunnels))
     with open(os.path.join(a.out, "intro.txt"), "w", newline="\n") as f:
