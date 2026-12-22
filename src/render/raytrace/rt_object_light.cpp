@@ -63,6 +63,7 @@ RtObjectLight::RtObjectLight(rhi::Device& device, RayTraceScene& scene, const Rt
     m.params.gridDim[k] = grid.dim[k];
   }
   m.params.gridCell = grid.cell;
+  m.params.modCourse = bake.paintedLight > 0.0f;
   m.params.lamps = static_cast<std::uint32_t>(grid.lamps.size());
   m.params.rays = static_cast<std::uint32_t>(rays.size());
   m.probePass = std::make_unique<RtProbePass>(device);
