@@ -8,6 +8,13 @@
 #define TAA_SLOT_REACTIVE 3  // Texture2D<float>: 1 where the surface blends
 #define TAA_SLOT_HISTORY 4   // history texture i is entry TAA_SLOT_HISTORY + i
 
+// The disocclusion pass's set (RR2 project): the frame's depth and motion vectors, then the two depth textures the pass keeps (it reads one and writes the other).
+#define DISOCCLUSION_SLOT_DEPTH 0
+#define DISOCCLUSION_SLOT_MOTION 1
+#define DISOCCLUSION_SLOT_HISTORY 2
+#define DISOCCLUSION_STILL_PIXELS 0.5   // a motion vector this near the camera's own is a still thing's
+#define DISOCCLUSION_NEARER 1.03        // what covered a place was at least this much nearer
+
 // The compose pass set: the two pictures it may be asked to compose, then the HUD.
 #define COMPOSE_SLOT_PICTURE 0
 #define COMPOSE_SLOT_HUD 2
