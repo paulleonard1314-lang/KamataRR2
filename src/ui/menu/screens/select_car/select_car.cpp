@@ -440,7 +440,8 @@ void gearboxStep(MenuKit& kit, CarState& s, const CarLists& lists) {
   const int shown = shownCar(s, lists, v);
   const std::uint32_t cls = carHalf(kit, shown, 1);
   select_car::drawCarScreen(kit, s, lists.a, modPlateOr(lists.a[place] + asInt(s.colourSel), asInt(kit.exeByte(0x304D93 + cls * 0x2E))), place, asInt(cls), v.count, 3);
-  kit.word(word::kTextId) = asWord(static_cast<std::int8_t>(kit.exeByte(0x304DAC + cls * 0x2E)) * 2 + asInt(s.paint[2]) + 0x31);
+  const std::int32_t sheet = assets::modSheetRow(assets::modCarOfRow(shown), asInt(cls));   // RR2 project: the gears of the car it drives as
+  kit.word(word::kTextId) = asWord(static_cast<std::int8_t>(kit.exeByte(0x304DAC + asWord(sheet) * 0x2E)) * 2 + asInt(s.paint[2]) + 0x31);
 }
 
 // Case 10: the engine page (`0x268BD8`), then the leaving fade (the scene's fill rises to black over 0x50 ticks) and the hand-over to the runner: the flag word becomes 0xB and the state word moves on. A cancel
