@@ -13,6 +13,8 @@ import steady  # noqa: E402, F401  before numpy
 import cars  # noqa: E402
 import finish  # noqa: E402
 import glows  # noqa: E402
+import lamps  # noqa: E402
+import lantern  # noqa: E402
 import model  # noqa: E402
 import refine  # noqa: E402
 import swing  # noqa: E402
@@ -44,7 +46,7 @@ def settled(name, pack, patch):
             p.update(v=single.view(p["v"].dtype), i=corners.ravel().astype("<u4"))
     if hashlib.sha256(shape(done)).digest() != patch["whole"].tobytes():
         raise SystemExit(f"{name}: not the car it should be after its last steps")
-    added = [[patch[f"picture{k}"], None, 0] for k in range(int(patch["pictures"]))]
+    added = [[patch[f"new_{k}"], None, 0] for k in range(int(patch["new"]))]
     return dict(done, pics=pack["pics"] + added)
 
 
@@ -65,7 +67,12 @@ def made(name, archive, patches, sharpened):
 
 
 def whole(name, archive, patches, sharpened):
-    return settled(name, made(name, archive, patches, sharpened), patches[name])
+    pack = made(name, archive, patches, sharpened)
+    light = lamps.drawn(pack)
+    pack = settled(name, pack, patches[name])
+    if "lit" in patches[name]:      # the disc's own light, without its blotches
+        pack["pics"][int(patches[name]["lit"])] = lantern.lit(pack["pics"][light])[0]
+    return pack
 
 
 def make(work):
@@ -73,12 +80,16 @@ def make(work):
     archive, patches = cars.rr2.Archive(boot, dat), cars.load(path)
     for name, patch in patches.items():
         ours, theirs = made(name, archive, patches, lambda pack: pack), cars.kmc.read(os.path.join(installed, name, "car.kmc"))
-        new = theirs["pics"][len(ours["pics"]):]
-        if any(mask is not None or flags for _, mask, flags in new) or [p[0].shape for p in ours["pics"]] != [p[0].shape for p in theirs["pics"][:len(ours["pics"])]]:
-            raise SystemExit(f"{name}: not the pictures recess.py leaves")
-        for old in [k for k in patch if k in ("cut_at", "cut", "move_at", "move") or k.startswith("picture")]:
+        had = len(ours["pics"])
+        new = [p[0] for p in theirs["pics"][had:]]
+        if any(mask is not None or flags for _, mask, flags in theirs["pics"][had:]) or [p[2] for p in ours["pics"]] != [p[2] for p in theirs["pics"][:had]]:
+            raise ValueError(f"{name}: not the pictures recess.py leaves")
+        if name.startswith("prophetie"):    # its light is the disc's picture, cleaned: `whole` makes it
+            patch["lit"] = np.array(had + 2)
+            new[2] = new[2][:1, :1] * 0
+        for old in [k for k in patch if k in ("cut_at", "cut", "move_at", "move") or k.startswith("new")]:
             del patch[old]
-        patch.update({f"picture{k}": p[0] for k, p in enumerate(new)}, pictures=np.array(len(new)))
+        patch.update({f"new_{k}": p for k, p in enumerate(new)}, new=np.array(len(new)))
         patch.update(shape=np.frombuffer(bsdiff4.diff(laid_out(ours), laid_out(theirs)), np.uint8), whole=np.frombuffer(hashlib.sha256(shape(theirs)).digest(), np.uint8))
         settled(name, ours, patch)
     cars.save(path, patches)
