@@ -44,6 +44,7 @@ struct Championship {
   std::string loanName;
   bool event = false;            // an open event (below): the car lent goes back
   std::int32_t tier = 0;         // an event's
+  std::vector<Rr2TourRace> earlier;   // its rounds before some of them went to the game's courses
   std::int32_t bonus = 0;        // the champion's; the second takes half of it, the third a quarter (both for a STANDARD car: `kExtraPay`)
 };
 // The championships whose courses are all installed.
@@ -137,6 +138,7 @@ struct Season {
   std::int32_t driver = -1;         // of the second car, of `drivers`; -1: the player races alone
   std::int32_t cars = kSmallField;  // of its races, set when it is entered
   bool halves = false;              // of a larger grid, whether half of the cars are EXTRA ones; a season already raced when the rule came keeps its own numbers
+  bool gameRoads = false;           // whether its rounds are those with the game's courses among them; one begun before they came keeps `Championship::earlier`
   bool extra = false;               // the class the team races in, set by its car of the first round and kept to the last
   std::array<std::int32_t, kEntrants> points{};
 };

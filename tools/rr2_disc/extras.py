@@ -1,4 +1,4 @@
-"""The engine sounds (mods/engines), the makers' logos (mods/logos), the instruments (mods/rr2_hud_v3) and the music (mods/music), out of the player's own Ridge Racers 2.
+"""The engine sounds (mods/engines), the makers' logos (mods/logos) and the music (mods/music), out of the player's own Ridge Racers 2.
 
     python extras.py make <PSP_GAME folder> <mods folder> <patch file>       (the maker's side: checks that every file comes back byte for byte)
     python extras.py apply <PSP_GAME folder> <patch file> <mods folder out>  (the player's side)
@@ -130,36 +130,6 @@ def cook_logo(disc, r, name):
     return b"KLG1" + r["place"].astype("<i4").tobytes() + logo.resize(r["place"][:2].tolist(), Image.LANCZOS).tobytes()
 
 
-def instruments(disc, car):
-    return {k: next(iter(model.textures(v, bytes(16)).values()))[0] for k, v in disc.archive.files(car + "_M").items() if k.startswith("m_") and not k.endswith("MPH")}
-
-
-def cut(picture, w, h):
-    out = np.zeros((h, w, 4), np.uint8)
-    some = picture[:h, :w]
-    out[:some.shape[0], :some.shape[1]] = some
-    return out
-
-
-def find_hud(disc, b, car):
-    pictures, at, k, sheets, recipe = instruments(disc, car), 4, 0, [], {}
-    while at < len(b):
-        w, h = struct.unpack_from("<II", b, at + 4)
-        is_ = np.frombuffer(b, np.uint8, w * h * 4, at + 12).reshape(h, w, 4)
-        wrong, name = min((int((cut(p, w, h)[..., :3] != is_[..., :3]).sum()) + int((cut(p, w, h)[..., 3] != is_[..., 3]).sum()), n) for n, p in pictures.items())
-        sheets.append((int(name[2:], 16), w, h))
-        recipe[f"p{k}"] = (is_ - cut(pictures[name], w, h)).ravel()
-        at, k = at + 12 + w * h * 4, k + 1
-    return dict(recipe, sheets=np.array(sheets, "<i4"))
-
-
-def cook_hud(disc, r, car):
-    pictures, out = instruments(disc, car), [b"R2HD"]
-    for k, (name, w, h) in enumerate(r["sheets"].tolist()):
-        out += [b"R2TX", struct.pack("<II", w, h), (cut(pictures[f"m_{name:x}"], w, h).ravel() + r[f"p{k}"]).tobytes()]
-    return b"".join(out)
-
-
 def song(disc, number, blocks):
     """The disc's song in the game's order: its two channels in turns of 0x100 bytes (RR2's: 0x800)."""
     with open(disc.music, "rb") as f:
@@ -196,7 +166,6 @@ def cook_song(disc, r, name):
 KINDS = {   # by folder: the ending, the finder, the maker
     "engines": (".kme", lambda d, b, n: find_engine(d, b), lambda d, r, n: cook_engine(d, r)),
     "logos": (".klg", lambda d, b, n: find_logo(d, b), cook_logo),
-    "rr2_hud_v3": (".r2h", find_hud, cook_hud),
     "music": (".kms", find_song, cook_song),
 }
 

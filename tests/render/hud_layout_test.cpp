@@ -69,6 +69,10 @@ void theTachometerShowsTheSpeedAndGear() {
   CHECK(s[3].index == 6 && s[3].x == 0 && s[3].column == 1 && s[4].x == 20 && s[4].column == 4 && s[5].x == 40 && s[5].column == 1);
   CHECK(s[6].index == 7 && s[7].index == 1 && s[8].index == 0 && s[8].colour == kDimmedColour);
   CHECK(count<draw::Upload>(draws.value) == 4);   // the two panel packets (lit), the backdrop and the race sheet
+  LayoutArt metric = kLayoutArt;   // RR2 project: 228 km/h
+  metric.kmh = true;
+  const auto inKmh = layoutHud(raceFacts(), 14, metric);
+  CHECK(inKmh.ok() && sprites(inKmh.value)[3].column == 2 && sprites(inKmh.value)[4].column == 2 && sprites(inKmh.value)[5].column == 3 && sprites(inKmh.value)[5].row == 1);
 }
 
 void theMapMarkersNameTheirCars() {

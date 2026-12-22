@@ -48,6 +48,7 @@ struct State {
   std::vector<Championship> events;   // the selected team's, by kind and slot, made for `eventsOf` and `eventSlots`
   std::string eventsOf;
   EventSlots eventSlots{};
+  Championship begun;             // the season's, where it keeps its earlier rounds
   std::array<std::string, kTextSlots> texts;
 };
 State& state() {
@@ -176,6 +177,7 @@ void readLine(Team& t, const std::string& line) {
     if (!words.fail()) t.tuned[restOf(words)] = levels;
   }
   else if (word == "driver") t.driver = driverNamed(restOf(words));
+  else if (word == "roads") t.season.gameRoads = t.season.championship >= 0;   // stands after the season's line
   else if (word == "halves") t.season.halves = t.season.championship >= 0;   // stands after the season's line
   else if (word == "mate") t.season.driver = driverNamed(restOf(words));   // stands after the season's line
   else if (word == "sponsor") {
@@ -234,6 +236,7 @@ void writeTeam(std::ostream& out, const std::string& name, const Team& t) {
   for (std::size_t k = 0; k < static_cast<std::size_t>(t.season.cars); ++k) out << " " << t.season.points[k];
   out << (t.season.extra ? " extra " : " standard ") << seasonName(static_cast<std::size_t>(t.season.championship)) << "\n";
   if (t.season.halves) out << "halves\n";
+  if (t.season.gameRoads) out << "roads\n";
   if (t.season.driver >= 0) out << "mate " << drivers()[static_cast<std::size_t>(t.season.driver)].name << "\n";
 }
 
@@ -371,8 +374,8 @@ struct PackPrice {
   std::string_view name;
   std::int32_t price;
 };
-constexpr std::array<PackPrice, 10> kPackPrices = {{{"abeille", 14000}, {"fiera", 28000}, {"prophetie", 34000}, {"esperanza", 46000}, {"bayonet", 62000},
-                                                    {"bisonte", 88000}, {"eo", 125000}, {"fatalita_vita", 140000}, {"fatalita", 130000}, {"raggio", 150000}}};   // the longer of two names that start alike first
+constexpr std::array<PackPrice, 11> kPackPrices = {{{"abeille", 14000}, {"fiera", 28000}, {"prophetie", 34000}, {"esperanza", 46000}, {"bayonet", 62000},
+                                                    {"bisonte", 88000}, {"tramonto", 110000}, {"eo", 125000}, {"fatalita_vita", 140000}, {"fatalita", 130000}, {"raggio", 150000}}};   // the longer of two names that start alike first
 
 static std::int32_t packPrice(std::int32_t row) {
   static constexpr std::array<std::int32_t, 3> kClass = {30000, 75000, 130000};
@@ -461,7 +464,8 @@ void refreshEvents(Team& t) {
 }
 }  // namespace
 
-const Championship& championshipAt(std::size_t championship) {
+// As it is offered now.
+static const Championship& offeredAt(std::size_t championship) {
   if (championship < kFirstEvent) return championships()[championship];
   State& s = state();
   const Team& t = team();
@@ -473,6 +477,18 @@ const Championship& championshipAt(std::size_t championship) {
     s.eventSlots = t.events;
   }
   return s.events[std::min(championship - kFirstEvent, s.events.size() - 1)];
+}
+
+const Championship& championshipAt(std::size_t championship) {
+  const Championship& offered = offeredAt(championship);
+  const Season& season = team().season;
+  if (season.championship != static_cast<std::int32_t>(championship) || season.gameRoads || offered.earlier.empty()) return offered;
+  Championship& begun = state().begun;
+  if (begun.tour.name != offered.tour.name || begun.earlier.size() != offered.earlier.size()) {   // the callers keep the reference: made once
+    begun = offered;
+    begun.tour.races = offered.earlier;
+  }
+  return begun;
 }
 
 void select(std::string_view teamName) {
@@ -646,6 +662,7 @@ bool enter(std::size_t championship) {
   t.season.championship = static_cast<std::int32_t>(championship);
   t.season.cars = state().cars;
   t.season.halves = true;
+  t.season.gameRoads = true;
   t.season.driver = t.driver;
   t.season.extra = isExtra(raceCar());   // until a car is chosen for the first round
   save();

@@ -34,11 +34,12 @@ const assets::Rr2TourCourse* tourCourse(MenuKit& kit) { return assets::activeRr2
 }  // namespace
 
 std::uint32_t roundCourse(MenuKit& kit, std::uint32_t classRow, std::uint32_t round) {
+  if (const auto* race = assets::activeRr2Race(static_cast<std::int32_t>(round)); race != nullptr && race->gameCourse >= 0) return static_cast<std::uint32_t>(race->gameCourse);
   return assets::activeRr2Tour() != nullptr ? kTourCourse : tableWord(kit, kCourseByRound + classRow * 0x10 + round * 4);
 }
 
 std::uint32_t roundTimeOfDay(MenuKit& kit, std::uint32_t classRow, std::uint32_t round) {
-  if (const auto* course = assets::activeRr2Course(static_cast<std::int32_t>(round)); course != nullptr) return static_cast<std::uint32_t>(course->timeOfDay);
+  if (const auto* race = assets::activeRr2Race(static_cast<std::int32_t>(round)); race != nullptr) return static_cast<std::uint32_t>(assets::roadOf(*race).timeOfDay);
   return tableWord(kit, kTimeByRound + classRow * 0x10 + round * 4);
 }
 

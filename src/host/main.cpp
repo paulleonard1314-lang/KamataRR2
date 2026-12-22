@@ -11,6 +11,7 @@
 #include "assets/mod_car.h"
 #include "assets/mod_course.h"
 #include "assets/rr2_tours.h"
+#include "assets/speed_unit.h"
 #include "assets/team_career.h"
 #include "career/rr2_times.h"
 #include "host/apply_settings.h"
@@ -97,6 +98,7 @@ RunEnd run(int argc, char** argv, kamata::host::live::LaunchFiles& files) {
     if (const std::string said = live::offerRr2Setup(files.root.folder, kamata::host::pathFromUtf8(run.disc)); !said.empty()) std::printf("%s\n", said.c_str());   // it fills the mods folder, which is read next
   }
   kamata::assets::configureModCars(files.root.folder / "mods");   // RR2 project: mod cars beside the exe (assets/mod_car.h)
+  if (std::filesystem::is_directory(files.root.folder / "mods")) kamata::assets::loadSpeedUnit(files.root.folder / "mods");   // RR2 project: km/h or mph (assets/speed_unit.h)
   kamata::assets::configureModCourses(files.root.folder / "mods");   // RR2 project: a mod course raced in place of every course (assets/mod_course.h)
   kamata::assets::configureRr2Tours(files.root.folder / "mods");   // RR2 project: the World Tours of Ridge Racers 2 in the EXTRA class (assets/rr2_tours.h)
   kamata::assets::team::configure(files.root.folder / "mods");   // RR2 project: the team career, on their courses (assets/team_career.h)

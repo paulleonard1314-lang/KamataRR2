@@ -1,84 +1,137 @@
 #include "render/hud/rr2_gauge_layer.h"
-#include "render/hud/rr2_hud.h"
-#include "render/hud/hud_layer.h"
-#include "core/trig.h"
+
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
+
+#include "assets/hud/hud_art.h"
+#include "render/hud/hud_layer.h"
 
 namespace kamata::render::hud {
+
 namespace {
-constexpr Rgba shade{0.08f,0.08f,0.08f,0.8f};
-void ring(Layer2d& layer,const rr2hud::Draw& d,float x,float y,float scale,TextureId face) {
-  constexpr int steps=48;
-  const float cx=x+d.dst.x*scale,cy=y+d.dst.y*scale;
-  const auto point=[&](float radius,float a) {
-    return std::array<float,2>{cx+radius*scale*core::gameCos(a),cy+radius*scale*core::gameSin(a)};
-  };
-  for(int i=0;i<steps;++i) {
-    float a=d.start+(d.end-d.start)*float(i)/steps,b=d.start+(d.end-d.start)*float(i+1)/steps;
-    auto p=point(d.inner,a),q=point(d.outer,a),r=point(d.outer,b),s=point(d.inner,b);
-    Triangle2d t; t.colour0=t.colour1=t.colour2=shade; t.blend=Blend2d::Alpha;
-    t.texture=face;t.filter=Filter2d::Point;
-    const auto uv=[&](const std::array<float,2>& v) {
-      return std::array<float,2>{(v[0]-x)/(128*scale),(v[1]-y)/(128*scale)};
+
+using Gauge = assets::Rr2Gauge;
+using Place = Gauge::Place;
+
+// The PSP's picture is 272 rows high and the gauge stands in its bottom right corner, 128 a side. The layer's units are not square (layer2d.h): the output's height is 448 of them down and
+// 480 across, so a round face needs a scale for each way.
+constexpr float kAcross = kLayer2dShownRows / 272.0f, kDown = kLayer2dHeight / 272.0f;
+constexpr float kStill = 1e-6f;                         // an angle too small to see: a quad with none is moved to whole pixels, and the gauge's pieces must stay where its face has them
+constexpr float kRadians = 0.017453292519943295f;
+constexpr float kDigitStep = 10.0f, kMphInKmh = 0.621371f;
+constexpr std::int32_t kMostSpeed = 999;
+
+struct Cell {
+  float x, y, w, h;   // on the sheet of the pieces, in units
+};
+
+class Painter {
+ public:
+  Painter(Layer2d& layer, const Gauge& gauge, float width) : layer_(layer), gauge_(gauge), left_(width - Gauge::kUnits * kAcross), top_(kLayer2dHeight - Gauge::kUnits * kDown) {}
+
+  void whole(std::int32_t sheet) { quad(sheet, {0, 0, Gauge::kUnits, Gauge::kUnits}, {0, 0, 1, 1}); }
+
+  void piece(const Cell& cell, Place at) { quad(gauge_.pieces, {at[0], at[1], cell.w, cell.h}, onSheet(cell)); }
+
+  // A needle's piece points left: `hub` of it stands on `pivot` of the face, turned clockwise. Its corners are turned in the face's own units: the layer's turn of a quad would bend it, its units
+  // not being square.
+  void needle(const Cell& cell, Place pivot, Place hub, float degrees) {
+    const float c = std::cos(degrees * kRadians), s = std::sin(degrees * kRadians);
+    const auto corner = [&](float right, float down) {
+      const float dx = right * cell.w - hub[0], dy = down * cell.h - hub[1];
+      return Corner{x(pivot[0] + dx * c - dy * s), y(pivot[1] + dx * s + dy * c), (cell.x + right * cell.w) / Gauge::kUnits, (cell.y + down * cell.h) / Gauge::kPiecesHeight};
     };
-    const auto pu=uv(p),qu=uv(q),ru=uv(r),su=uv(s);
-    t.u0=pu[0];t.v0=pu[1];t.u1=qu[0];t.v1=qu[1];t.u2=ru[0];t.v2=ru[1];
-    t.quadsBefore=static_cast<std::uint32_t>(layer.quads.size());
-    t.x0=p[0];t.y0=p[1];t.x1=q[0];t.y1=q[1];t.x2=r[0];t.y2=r[1];
-    layer.triangles.push_back(t);
-    t.x1=r[0];t.y1=r[1];t.x2=s[0];t.y2=s[1];
-    t.u1=ru[0];t.v1=ru[1];t.u2=su[0];t.v2=su[1];layer.triangles.push_back(t);
+    const Corner a = corner(0, 0), b = corner(1, 0), d = corner(1, 1), e = corner(0, 1);
+    triangle(gauge_.pieces, a, b, d);
+    triangle(gauge_.pieces, a, d, e);
   }
-}
-}
-void appendRr2Gauge(Layer2d& layer,const assets::HudArt& art,const view::HudFacts& hud,float width) {
-  if(art.rr2Normal<0 || hud.raceMode==core::RaceMode::TwoPlayers) return;
-  const auto& needle=art.sheets[static_cast<std::size_t>(art.rr2Needle)];
-  const float aspect=float(needle.width)/float(needle.height);
-  const int speed=art.rr2Mph ? int(float(hud.shownSpeed)*0.621371f) : hud.shownSpeed;
-  const auto body=std::string_view(art.rr2Body);
-  const bool measured=body.starts_with("bisonte_") || body.starts_with("raggio_") ||
-      body=="yamasa_raggio" || body.starts_with("bayonet_") ||
-      body.starts_with("fatalita_") || body.starts_with("esperanza_");
-  bool smallGear=false;
-  if(art.rr2Shift>=0 && static_cast<std::size_t>(art.rr2Shift+1)<art.sheets.size()) {
-    const auto& g=art.sheets[static_cast<std::size_t>(art.rr2Shift+1)];
-    smallGear=g.width==8 && g.height==56;
+
+  // The part of the bars' picture between two of their lines.
+  void bar(std::int32_t sheet, const Gauge::Bar& from, const Gauge::Bar& to) {
+    triangle(sheet, onFace(from.outer), onFace(to.outer), onFace(to.inner));
+    triangle(sheet, onFace(from.outer), onFace(to.inner), onFace(from.inner));
   }
-  auto commands=rr2hud::build(art.rr2Body,float(hud.revs),speed,hud.gear,aspect,hud.manual,art.rr2Shift>=0,smallGear);
-  // Frame transform measured from the supplied 1920x1080 RR2 captures.
-  const float scale=measured ? 512.0f*448.0f/(1080.0f*128.0f) : 1.25f;
-  const float x=measured ? width-128.0f*scale : width-168.0f;
-  const float y=measured ? 571.0f*448.0f/1080.0f : 280.0f;
-  const auto face=hudTextureId(static_cast<std::size_t>(hud.lit ? art.rr2Lit : art.rr2Normal));
-  for(const auto& d:commands) {
-    if(d.kind==rr2hud::Kind::DarkRing) {ring(layer,d,x,y,scale,face);continue;}
+
+ private:
+  struct Corner {
+    float x, y, u, v;
+  };
+
+  float x(float unit) const { return left_ + unit * kAcross; }
+  float y(float unit) const { return top_ + unit * kDown; }
+  Corner onFace(Place at) const { return {x(at[0]), y(at[1]), at[0] / Gauge::kUnits, at[1] / Gauge::kUnits}; }
+  static Cell onSheet(const Cell& c) { return {c.x / Gauge::kUnits, c.y / Gauge::kPiecesHeight, c.w / Gauge::kUnits, c.h / Gauge::kPiecesHeight}; }
+
+  void quad(std::int32_t sheet, const Cell& place, const Cell& uv) {
     Quad2d q;
-    float dx=d.dst.x,dy=d.dst.y;
-    if(d.kind==rr2hud::Kind::Texture && d.texture==rr2hud::Texture::Needle) {
-      dx+=d.pivotX;dy+=d.pivotY;
-      q.pivotX=x+d.pivotX*scale;q.pivotY=y+d.pivotY*scale;q.angle=d.rotation;
-    }
-    q.x=x+dx*scale;q.y=y+dy*scale;q.width=d.dst.w*scale;q.height=d.dst.h*scale;
-    if(d.kind==rr2hud::Kind::DarkRect) {
-      q.colour=shade;q.texture=face;q.filter=Filter2d::Point;
-      q.u0=d.dst.x/128;q.v0=d.dst.y/128;
-      q.u1=(d.dst.x+d.dst.w)/128;q.v1=(d.dst.y+d.dst.h)/128;
-    }
-    else {
-      const auto index=d.texture==rr2hud::Texture::Face ? (hud.lit ? art.rr2Lit : art.rr2Normal)
-                       : d.texture==rr2hud::Texture::Needle ? art.rr2Needle
-                       : d.texture==rr2hud::Texture::Shift ? art.rr2Shift
-                       : d.texture==rr2hud::Texture::Gear ? art.rr2Shift+1 : art.rr2Digits;
-      q.texture=hudTextureId(static_cast<std::size_t>(index));
-      q.u0=d.uv.x;q.v0=d.uv.y;q.u1=d.uv.x+d.uv.w;q.v1=d.uv.y+d.uv.h;
-      q.filter=Filter2d::Point;
-    }
-    layer.quads.push_back(q);
+    q.x = x(place.x);
+    q.y = y(place.y);
+    q.width = place.w * kAcross;
+    q.height = place.h * kDown;
+    q.u0 = uv.x;
+    q.v0 = uv.y;
+    q.u1 = uv.x + uv.w;
+    q.v1 = uv.y + uv.h;
+    q.pivotX = q.x;
+    q.pivotY = q.y;
+    q.angle = kStill;
+    q.texture = hudTextureId(static_cast<std::size_t>(sheet));
+    layer_.quads.push_back(q);
   }
-  std::stable_sort(layer.triangles.begin(),layer.triangles.end(),
-    [](const Triangle2d& a,const Triangle2d& b){return a.quadsBefore<b.quadsBefore;});
-}
+
+  void triangle(std::int32_t sheet, const Corner& a, const Corner& b, const Corner& c) {
+    Triangle2d t;
+    t.x0 = a.x, t.y0 = a.y, t.u0 = a.u, t.v0 = a.v;
+    t.x1 = b.x, t.y1 = b.y, t.u1 = b.u, t.v1 = b.v;
+    t.x2 = c.x, t.y2 = c.y, t.u2 = c.u, t.v2 = c.v;
+    t.texture = hudTextureId(static_cast<std::size_t>(sheet));
+    t.quadsBefore = static_cast<std::uint32_t>(layer_.quads.size());
+    layer_.triangles.push_back(t);
+  }
+
+  Layer2d& layer_;
+  const Gauge& gauge_;
+  float left_, top_;
+};
+
+// The boost needle's part of its way. The race has no boost to show (its engines are RRV's), so it follows the revs: a little vacuum at idle, all of it from two thirds of the scale on.
+float boostAt(const Gauge& gauge, float revs) {
+  constexpr float kIdle = 0.15f, kFrom = 0.2f, kFull = 0.66f;
+  const float way = std::clamp((revs / gauge.top - kFrom) / (kFull - kFrom), 0.0f, 1.0f);
+  return kIdle + (0.94f - kIdle) * way * way * (3.0f - 2.0f * way);
 }
 
+}  // namespace
+
+void appendRr2Gauge(Layer2d& layer, const assets::HudArt& art, const view::HudFacts& hud, float width) {
+  const Gauge& gauge = art.rr2;
+  if (!gauge.present() || hud.raceMode == core::RaceMode::TwoPlayers) return;
+  const std::size_t night = hud.lit ? 1 : 0;
+  const float revs = static_cast<float>(std::max(hud.revs, 0));
+  Painter paint(layer, gauge, width);
+  paint.whole(gauge.face[night]);
+  if (!gauge.edges.empty()) {
+    const auto lit = std::clamp(static_cast<std::int32_t>(gauge.reading(revs)), 0, static_cast<std::int32_t>(gauge.edges.size()) - 1);
+    for (std::size_t k = 0; k < static_cast<std::size_t>(lit); ++k) paint.bar(gauge.bars[night], gauge.edges[k], gauge.edges[k + 1]);
+  }
+  if (revs >= gauge.redline) paint.piece({32, 48, 16, 16}, {gauge.lamp[0] - 4.0f, gauge.lamp[1] - 4.0f});   // the light around the 8 x 8 lamp
+  const std::size_t box = hud.manual != 0 ? 0 : 1;
+  paint.piece({16.0f * static_cast<float>(box), 48, 16, 8}, gauge.shift[box]);
+  const std::int32_t gear = std::clamp(hud.gear, 1, static_cast<std::int32_t>(gauge.gears.size())) - 1;
+  paint.piece({16.0f * static_cast<float>(gear), 32, gauge.gearCell, gauge.gearCell}, gauge.gears[static_cast<std::size_t>(gear)]);
+  const std::int32_t speed = std::clamp(art.kmh ? hud.shownSpeed : static_cast<std::int32_t>(static_cast<float>(hud.shownSpeed) * kMphInKmh), 0, kMostSpeed);
+  const std::array<std::int32_t, 3> digits{speed / 100, speed / 10 % 10, speed % 10};
+  for (std::size_t k = 0; k < digits.size(); ++k) {
+    const Cell cell{static_cast<float>(digits[k] % 8) * 16.0f, static_cast<float>(digits[k] / 8) * 16.0f, 16, 16};
+    paint.piece(cell, {gauge.digits[0] + kDigitStep * static_cast<float>(k), gauge.digits[1]});
+  }
+  paint.piece({(art.kmh ? 0.0f : 64.0f) + 32.0f * static_cast<float>(night), 80, 32, 8}, gauge.unit);
+  if (gauge.hasBoost) paint.needle({64, 64, 32, 8}, gauge.boostPivot, gauge.boostHub, gauge.boostFrom + (gauge.boostTo - gauge.boostFrom) * boostAt(gauge, revs));
+  if (gauge.edges.empty()) paint.needle({0, 64, 64, 8}, gauge.pivot, gauge.hub, gauge.reading(revs));
+  std::stable_sort(layer.triangles.begin(), layer.triangles.end(), [](const Triangle2d& a, const Triangle2d& b) { return a.quadsBefore < b.quadsBefore; });
+}
+
+}  // namespace kamata::render::hud
