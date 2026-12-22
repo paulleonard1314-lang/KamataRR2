@@ -137,6 +137,23 @@ std::array<std::array<std::uint8_t, 3>, 4> paintOf(const view::MenuCallFrame& fr
   return colours;
 }
 
+// RR2 project: the career's livery of the tick (`CarLivery`); none without one.
+assets::LiveryPick liveryOf(const view::MenuCallFrame& frame) {
+  namespace word = view::car_livery_word;
+  assets::LiveryPick pick;
+  for (const view::MenuSceneRequest& paint : frame.scenes) {
+    if (paint.kind != view::kindOf(view::MenuSceneKind::CarLivery)) continue;
+    pick.scheme = static_cast<std::int32_t>(paint.words[word::kScheme]);
+    for (std::size_t c = 0; c < 3; ++c) {
+      const std::uint32_t rgb = paint.words[word::kColours + c];
+      pick.colours[c] = {static_cast<std::uint8_t>(rgb), static_cast<std::uint8_t>(rgb >> 8), static_cast<std::uint8_t>(rgb >> 16)};
+      const std::uint32_t sponsor = (paint.words[word::kSponsors] >> (8 * c)) & 0xFF;
+      pick.sponsors[c] = sponsor == 0xFF ? -1 : static_cast<std::int32_t>(sponsor);
+    }
+  }
+  return pick;
+}
+
 }  // namespace
 
 std::optional<MenuCarPlan> menuTurntablePlan(const view::MenuCallFrame& frame) {
@@ -147,6 +164,7 @@ std::optional<MenuCarPlan> menuTurntablePlan(const view::MenuCallFrame& frame) {
     plan.rows = {request.words[set::kCarRow]};
     plan.colours = paintOf(frame);
     plan.turntable = MenuTurntablePlan{request.words[set::kModel], request.words[set::kEngine], request.words[set::kGarageDemo] != 0};
+    plan.livery = liveryOf(frame);
     plan.style = styleOf(frame);
     return plan;
   }
@@ -162,6 +180,7 @@ std::optional<MenuCarPlan> vsCarPlan(const view::MenuCallFrame& frame) {
     if (request.kind != view::kindOf(view::MenuSceneKind::VsCarSet)) continue;
     MenuCarPlan plan;
     plan.rows = {request.words[view::vs_car_set_word::kRow]};
+    plan.livery = liveryOf(frame);
     plan.style = styleOf(frame);
     plan.colours = paintOf(frame);
     plan.singleCar = true;   // the old paint's set stands in while a new one is built, as on the factory's page
@@ -179,6 +198,7 @@ std::optional<MenuCarPlan> menuCarPlan(const view::MenuCallFrame& frame) {
     namespace factory = view::factory_car_set_word;
     MenuCarPlan plan;
     plan.rows = {request.words[factory::kRow]};
+    plan.livery = liveryOf(frame);
     plan.style = styleOf(frame);
     plan.colours = paintOf(frame);
     plan.singleCar = true;
@@ -195,6 +215,7 @@ std::optional<MenuCarPlan> menuCarPlan(const view::MenuCallFrame& frame) {
       for (std::size_t i = 0; i < count && plan.rows.size() < view::kMaxCars; ++i) plan.rows.push_back(part.words[set::kFirstRow + i]);
     }
     plan.colours = paintOf(frame);
+    plan.livery = liveryOf(frame);
     plan.style = styleOf(frame);   // D1464: the list's six cars carry the team's number, style and wheel type (`0x2694D0`'s load of each)
     for (const view::MenuSceneRequest& engines : frame.scenes) {
       namespace engine_set = view::car_engine_set_word;
@@ -210,7 +231,7 @@ std::optional<MenuCarPlan> menuCarPlan(const view::MenuCallFrame& frame) {
 }
 
 bool menuSameCars(const MenuCarPlan& a, const MenuCarPlan& b) {
-  return a.rows == b.rows && a.courseGroup == b.courseGroup && a.colours == b.colours && a.turntable == b.turntable && a.style == b.style && a.singleCar == b.singleCar;
+  return a.rows == b.rows && a.courseGroup == b.courseGroup && a.colours == b.colours && a.turntable == b.turntable && a.style == b.style && a.livery == b.livery && a.singleCar == b.singleCar;
 }
 
 bool menuSameFactoryCar(const MenuCarPlan& a, const MenuCarPlan& b) { return a.singleCar && b.singleCar && a.rows == b.rows; }

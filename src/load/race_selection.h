@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 
+#include "assets/car_livery.h"
 #include "assets/release.h"
 #include "core/race_mode.h"
 #include "core/status.h"
@@ -26,6 +27,7 @@ struct PlayerMenu {
   // RR2 project (ours, not the game's): the mod car the menu chose (its number in `assets::modCars`), drawn over the class and variant above, which give its physics; -1 for
   // a car of the game. Not in the replay's words: a replay of a mod car's race shows the car of its class.
   std::int32_t modCar = -1;
+  assets::LiveryPick livery;   // the team career's paint of the car; ours too, and not in the replay's words
 };
 
 struct RaceSelection {

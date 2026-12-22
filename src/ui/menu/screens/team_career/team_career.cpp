@@ -35,6 +35,7 @@ enum State : std::uint32_t {
   kSponsors = 103,
   kSponsorCard = 104,
   kStandingsPage = 105,
+  kPaintShop = 106,
   kShowroomLeft = 110,
   kShowroom = 111,
   kShowroomChosen = 112,
@@ -45,7 +46,7 @@ enum State : std::uint32_t {
 };
 // The sub-mode word, as the garage's lists use it.
 enum Sub : std::uint32_t { kFadingIn = 0, kOpen = 1, kLeaving = 2, kCancelling = 3 };
-enum MenuRow : int { kRace, kDealer, kGarage, kSponsorRow, kStandingsRow, kExit };
+enum MenuRow : int { kRace, kDealer, kGarage, kPaintRow, kSponsorRow, kStandingsRow, kExit };
 
 constexpr int kRunnerScreen = 0x1B, kModeListScreen = 0x1A, kModeListGroup = 4;
 constexpr int kHintList = 2, kHintOkCancel = 0xC, kHintOk = 0xB;
@@ -140,6 +141,7 @@ std::vector<Row> menuRows() {
   return {{season ? "NEXT RACE" : "RACE", race, season || canRace},
           {"CAR DEALER", "buy a new car.", true},
           {"GARAGE", team.cars.empty() ? "no cars yet." : "choose your car / " + count(team.cars.size(), "car") + ".", !team.cars.empty()},
+          {"PAINT SHOP", team.cars.empty() ? "no cars yet." : "the team's paint on every car.", !team.cars.empty()},
           {"SPONSORS", std::to_string(team.contracts.size()) + " of " + std::to_string(rules::kSponsorSlots) + " contracts signed.", true},
           {"STANDINGS", season ? "see the championship points." : "no championship entered.", season},
           {"EXIT", "return to the race modes.", true}};
@@ -151,6 +153,7 @@ void setMenuTexts() {
   rules::setText(kMenuTexts + kRace, team.season.championship >= 0 ? "Head out to the next round of your championship. " + record : "Pick a championship for your team. " + record);
   rules::setText(kMenuTexts + kDealer, "Browse the cars on sale. A new car joins your garage as soon as you pay for it.");
   rules::setText(kMenuTexts + kGarage, "View the cars your team owns and pick the one to drive.");
+  rules::setText(kMenuTexts + kPaintRow, "Choose the paint scheme and the colors your team races in. Your sponsors' stickers go on by themselves.");
   rules::setText(kMenuTexts + kSponsorRow, "Sponsors pay for every race. Each one has an objective and a demand of its own.");
   rules::setText(kMenuTexts + kStandingsRow, "Check the points of the championship your team is racing in.");
   rules::setText(kMenuTexts + kExit, "Return to the race mode menu. Your team career is saved.");
@@ -186,12 +189,58 @@ void stepTeamMenu(MenuKit& kit, Local& local) {
       break;
     case kDealer:
     case kGarage: openShowroomPage(kit, row == kDealer); break;
+    case kPaintRow: openPage(kit, kPaintShop); break;
     case kSponsorRow: openPage(kit, kSponsors); break;
     case kStandingsRow: openPage(kit, kStandingsPage); break;
     default:
       kit.enterScreen(kSite, kModeListScreen, kModeListGroup, 1);
       break;
   }
+}
+
+// ---- The paint shop ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+// The paints on the shelf: the greys, then round the colour wheel, a deep and a bright one of most.
+constexpr std::array<assets::PaintColour, 24> kPaints = {{{236, 236, 236}, {176, 180, 186}, {104, 108, 116}, {52, 54, 60}, {18, 18, 22},   {110, 12, 20},  {200, 20, 26}, {236, 72, 40},
+                                                          {240, 120, 16}, {246, 168, 24},  {246, 208, 20},  {190, 160, 90}, {110, 72, 36},  {168, 214, 32}, {44, 156, 52}, {12, 84, 44},
+                                                          {20, 168, 148}, {110, 200, 236}, {28, 128, 220},  {20, 56, 172},  {14, 24, 74},   {104, 44, 168}, {214, 60, 150}, {244, 160, 190}}};
+
+std::int32_t packed(const assets::PaintColour& c) { return c[0] | c[1] << 8 | c[2] << 16; }
+
+// The next paint of the shelf each way; from a colour that is not on it, the nearest.
+assets::PaintColour paintBeside(const assets::PaintColour& now, int step) {
+  const auto away = [&](const assets::PaintColour& c) { int sum = 0; for (std::size_t k = 0; k < 3; ++k) sum += (c[k] - now[k]) * (c[k] - now[k]); return sum; };
+  const auto nearest = std::min_element(kPaints.begin(), kPaints.end(), [&](const auto& a, const auto& b) { return away(a) < away(b); });
+  if (away(*nearest) != 0) return *nearest;
+  const int count = static_cast<int>(kPaints.size());
+  return kPaints[static_cast<std::size_t>((static_cast<int>(nearest - kPaints.begin()) + step + count) % count)];
+}
+
+void stepPaintShop(MenuKit& kit, Local& local) {
+  constexpr std::uint32_t kExitRow = 4;
+  assets::LiveryPick pick = rules::livery();
+  const auto schemes = assets::liverySchemes();
+  std::vector<career_pages::PaintChoice> choices = {{"PAINT", std::string(schemes[static_cast<std::size_t>(pick.scheme)])}};
+  for (std::size_t k = 0; k < pick.colours.size(); ++k) choices.push_back({"COLOR " + std::to_string(k + 1), "", packed(pick.colours[k])});
+  choices.push_back({"OK", ""});
+  hintSet(kit, kSite, kHintList);
+  ++kit.word(word::kTimer20);
+  if (kit.word(word::kSubMode) == kOpen) {
+    if (kit.listNav(kSite, static_cast<int>(choices.size()), 0, 0, 0)) kit.word(word::kTimer20) = 0;
+    const std::uint16_t pad = kit.pads().pad[0].repeat;
+    const int step = (pad & kPadRight) != 0 ? 1 : (pad & kPadLeft) != 0 ? -1 : 0;
+    const std::uint32_t row = kit.word(word::kSelV);
+    if (step != 0 && row < kExitRow) {
+      cue(kit, kPageCue);
+      const int count = static_cast<int>(schemes.size());
+      if (row == 0) pick.scheme = (pick.scheme + step + count) % count;
+      else pick.colours[row - 1] = paintBeside(pick.colours[row - 1], step);
+      rules::setLivery(pick.scheme, pick.colours);
+    }
+  }
+  kit.word(word::kTextId) = rules::setText(kPageTexts + 4, kit.word(word::kSelV) == kExitRow ? "Leave the paint shop. Every car of the team wears this paint." : "Left and right change the paint. It is free, and every car of the team wears it.");
+  const Answer answer = stepPage(kit, local, true, true);
+  career_pages::drawPaintShop(kit, choices, rules::raceCar());
+  if (answer != Answer::None) openTeamMenu(kit, local);
 }
 
 // ---- The championships -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -201,8 +250,8 @@ void stepChampionships(MenuKit& kit, Local& local) {
   for (std::size_t i = 0; i < all.size(); ++i) {
     const rules::Championship& c = all[i];
     const bool known = rules::team().fame >= c.fame;
-    std::string hint = !known ? "needs fame " + std::to_string(c.fame) : "entry " + (c.fee == 0 ? std::string("free") : rules::moneyText(c.fee)) + " / win " + rules::moneyText(c.purse) + " a race";
-    if (known && c.loan >= 0) hint = "car lent : " + c.loanName + " / win " + rules::moneyText(c.purse) + " a race";
+    std::string hint = !known ? "needs fame " + std::to_string(c.fame) : "entry " + (c.fee == 0 ? std::string("free") : rules::moneyText(c.fee)) + " / win " + rules::moneyText(rules::purseOf(i)) + " a race";
+    if (known && c.loan >= 0) hint = "car lent : " + c.loanName + " / win " + rules::moneyText(rules::purseOf(i)) + " a race";
     if (rules::titleWon(i)) hint += " / won";
     rows.push_back({c.tour.name, hint, rules::canEnter(i)});
     rules::setText(kChampionshipTexts + i, c.tour.text + (c.bonus > 0 ? " The champion receives " + rules::moneyText(c.bonus) + "." : ""));
@@ -370,9 +419,17 @@ MenuResult stepTeamCareer(MenuKit& kit, std::size_t row) {
   Local local = readPool<Local>(kit.state(), row);
   selectCareerTeam(kit);
   if (kit.word(word::kState) == kEnter) enterPage(kit, local);
+  if (rules::team().founded && !rules::hasLivery()) {   // the team's own colours, until the paint shop changes them
+    constexpr std::int32_t kFirstScheme = 1;
+    const auto& own = kit.record().team_colours[static_cast<std::uint8_t>(kit.record().colour_slot) % kit.record().team_colours.size()];
+    std::array<assets::PaintColour, 3> colours;
+    for (std::size_t k = 0; k < colours.size(); ++k) colours[k] = {own[k].r, own[k].g, own[k].b};
+    rules::setLivery(kFirstScheme, colours);
+  }
   switch (kit.word(word::kState)) {
     case kFound: stepFound(kit, local); break;
     case kChampionships: stepChampionships(kit, local); break;
+    case kPaintShop: stepPaintShop(kit, local); break;
     case kSponsors: stepSponsors(kit, local); break;
     case kSponsorCard: stepSponsorCard(kit, local); break;
     case kStandingsPage: stepStandings(kit, local, false); break;
@@ -382,6 +439,8 @@ MenuResult stepTeamCareer(MenuKit& kit, std::size_t row) {
     case kReportStandings: stepStandings(kit, local, true); break;
     default: stepTeamMenu(kit, local); break;
   }
+  const std::uint32_t state = kit.word(word::kState);
+  rules::showLivery(state == kPaintShop || (state == kShowroom && rules::showroom() != nullptr && !rules::showroom()->dealer));
   writePool(kit.state(), row, local);
   return MenuResult{};
 }

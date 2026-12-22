@@ -1,9 +1,11 @@
 #include "ui/menu/screens/team_career/team_career_pages.h"
 
 #include <algorithm>
+#include <bit>
 
 #include "assets/team_career.h"
 #include "career/record.h"
+#include "core/rotation.h"
 #include "ui/menu/kit/ext/draw_primitives.h"
 #include "ui/menu/kit/ext/race_helpers.h"
 #include "ui/menu/kit/ext/runner_draw.h"
@@ -115,6 +117,55 @@ void drawCard(MenuKit& kit, const std::string& heading, const std::string& name,
   }
   kit::ext::race::helper(kit, kSite, kPacketGlow, {asWord(static_cast<int>(kit.gauge(kSite, c, kGlowTicks, kGlowA))), asWord(static_cast<int>(kit.gauge(kSite, c, kGlowTicks, kGlowB))), asWord(kMiddle), asWord(kGlowY)});
   runner::classBackdrop(kit, -1, 0);
+}
+
+void drawPaintShop(MenuKit& kit, const std::vector<PaintChoice>& choices, std::int32_t row) {
+  constexpr int kFirstY = 0x7C, kRowHeight = 0x24, kLabelX = 0x2E, kValueDown = 0x0F, kEnds = 0x0C;
+  constexpr int kSwatchX = 0x94, kSwatchWidth = 0x34, kSwatchHeight = 0x0C;
+  constexpr int kCorner = 0x5F, kBar = 0x52, kBarEnd = 0x56, kShade = 0x53, kShadeEnd = 0x57, kGrow = 0x12;   // the factory's cursor
+  constexpr int kPicked = 0xF8;
+  const int chosen = std::clamp(asInt(kit.word(word::kSelV)), 0, static_cast<int>(choices.size()) - 1), t = asInt(kit.word(word::kTimer20));
+  header(kit, "PAINT SHOP");
+  for (int i = 0; i < static_cast<int>(choices.size()); ++i) {
+    const PaintChoice& choice = choices[static_cast<std::size_t>(i)];
+    const int y = kFirstY + i * kRowHeight;
+    write(kit, kLineFont, kLabelX, y, choice.label, i == chosen ? kPicked : kText);
+    if (choice.colour >= 0) {
+      kit.fill(kSite, kRectangleBlock, kSwatchX, y, kSwatchWidth, kSwatchHeight, asWord(choice.colour) | 0x80000000u, 0xFFFFFF, 1);
+      kit.fill(kSite, kRectangleBlock, kSwatchX - 1, y - 1, kSwatchWidth + 2, kSwatchHeight + 2, kit.colour(kSite, kText), 0xFFFFFF, 1);
+    }
+    if (!choice.value.empty()) write(kit, kHintFont, kLabelX + 8, y + kValueDown, choice.value, i == chosen ? kPicked : kText);
+  }
+  const PaintChoice& choice = choices[static_cast<std::size_t>(chosen)];
+  const int y = kFirstY + chosen * kRowHeight;
+  const int width = static_cast<int>(kit.gauge(kSite, t, kGrow, static_cast<float>(widthOf(kit, kLineFont, choice.label))));
+  if (choice.colour >= 0 || !choice.value.empty()) {   // the two arrows of what left and right change
+    constexpr int kArrowSize = 6, kLeftArrow = 2, kRightArrow = 3;
+    const std::uint32_t light = kit.colour(kSite, kRule);
+    const bool swatch = choice.colour >= 0;
+    const int from = swatch ? kSwatchX - kEnds : kLabelX - 4, to = swatch ? kSwatchX + kSwatchWidth + kEnds : kLabelX + 8 + widthOf(kit, kHintFont, choice.value) + kEnds;
+    const int at = swatch ? y + kSwatchHeight / 2 : y + kValueDown + 5;
+    arrow(kit, kSite, from, at, kArrowSize, kLeftArrow, light);
+    arrow(kit, kSite, to, at, kArrowSize, kRightArrow, light);
+  }
+  kit.sprite(kSite, kCorner, 0xE, y - 2, 0xFFFFFF, 1, kit.colour(kSite, kText));
+  kit.spriteWidth(kSite, kBar, 0x23, y - 4, width + 0xC, kit.colour(kSite, kText));
+  kit.sprite(kSite, kBarEnd, width + 0x2F, y - 4, 0xFFFFFF, 1, kit.colour(kSite, kText));
+  kit.drawState(kSite, {0, 0, 0, 0, 0, 0, 0, 0});
+  // The car and its camera as the factory's car page has them (`0x28D288`): the platform, the eye before the car, and the car turning with the page's clock.
+  constexpr std::uint32_t kCameraPitch = 0x30C1A0, kCameraY = 0x30C1A8, kCameraX = 0x33383C, kSpin = 0x333830, kSpinLimit = 0x333834, kSpinStep = 0x333838;
+  constexpr float kCarZ = -2000.0f, kPlatform = 11.0f;
+  float spin = static_cast<float>(asInt(kit.word(word::kCounter))) * kit.exeReal(kSpin) * 0.5f;
+  while (kit.exeReal(kSpinLimit) < spin) spin -= kit.exeReal(kSpinStep);
+  const auto real = [](float v) { return std::bit_cast<std::uint32_t>(v); };
+  runner::sceneWords(kit, view::kindOf(view::MenuSceneKind::GaragePlatform), kSite, {real(0.0f), real(kCarZ), real(kPlatform), 0});
+  const float pitch = kit.exeReal(kCameraPitch);
+  const core::Vec4 eye = core::transform(core::rotateRows(core::rotationX(pitch), core::identity()), core::Vec4{0.0f, 0.0f, -100.0f, 1.0f});
+  runner::sceneWords(kit, view::kindOf(view::MenuSceneKind::CarCamera), kSite, {real(0.0f), real(pitch), real(eye.x + kit.exeReal(kCameraX)), real(eye.y - 10.0f + kit.exeReal(kCameraY)), real(eye.z + kCarZ), 0});
+  runner::sceneWords(kit, view::kindOf(view::MenuSceneKind::FactoryCarSet), kSite, {asWord(row)});
+  runner::teamPaint(kit, kSite);
+  runner::sceneWords(kit, view::kindOf(view::MenuSceneKind::FactoryCar), kSite, {asWord(row), real(spin)});
+  kit.drawState(kSite, {1, 6, 0x40, 1, 0, 0, 1, 2});
 }
 
 void drawReport(MenuKit& kit) {

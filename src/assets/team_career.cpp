@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <map>
 #include <optional>
@@ -17,8 +18,11 @@ constexpr std::int32_t kGameCars = 18, kColumns = 3;   // the car table's ordina
 constexpr std::int32_t kMostWarnings = 2;
 constexpr std::array<std::int32_t, 6> kPurseShare = {100, 60, 40, 25, 15, 10};   // of the race's purse, in percent, by place
 constexpr std::array<std::int32_t, 4> kBonusShare = {100, 50, 25, 10};           // of the championship's bonus
-constexpr std::array<std::int32_t, 6> kRaceFame = {5, 3, 2, 1, 1, 1};
-constexpr std::array<std::int32_t, 3> kTitleFame = {15, 8, 4};
+constexpr std::array<std::int32_t, 6> kRaceFame = {3, 2, 1, 0, 0, 0};
+constexpr std::array<std::int32_t, 3> kTitleFame = {12, 6, 3};
+constexpr std::int32_t kRepeatPay = 50;      // of the money of a championship the team has won before, in percent: the way up is through the next one
+constexpr std::int32_t kRepeatFamePlaces = 2;   // its races bring a point of fame, to this many first places of the class
+constexpr std::int32_t kExtraPrice = 3;      // an EXTRA car's price, in those of its STANDARD version
 
 // The careers by the team's name; the one selected; the race in progress.
 struct State {
@@ -26,6 +30,8 @@ struct State {
   std::map<std::string, Team> teams;
   std::string selected;
   std::int32_t emblem = -1;       // of modMakerSprite
+  std::vector<LiverySticker> stickers;   // by sponsor; one with no picture is empty. Read once, before any car is made
+  bool showsLivery = false;
   bool racing = false, noted = false, finished = false;
   std::array<std::int32_t, kEntrants> order{};
   Report report;
@@ -62,6 +68,31 @@ std::int32_t sponsorNamed(const std::string& name) {
   return at == all.end() ? -1 : static_cast<std::int32_t>(at - all.begin());
 }
 
+// RIDGE CITY FM -> RIDGE_CITY_FM
+std::string fileNameOf(std::string name) {
+  std::replace(name.begin(), name.end(), ' ', '_');
+  return name;
+}
+
+// A sticker's picture: 'KLG1', width, height, two words not used here, RGBA. Empty when it cannot be read.
+LiverySticker stickerIn(const std::filesystem::path& file) {
+  std::ifstream in(file, std::ios::binary);
+  const std::vector<char> bytes((std::istreambuf_iterator<char>(in)), {});
+  constexpr std::size_t kHeader = 20;
+  constexpr std::int32_t kMost = 1024;
+  LiverySticker out;
+  std::array<std::int32_t, 2> size{};
+  if (bytes.size() < kHeader || std::memcmp(bytes.data(), "KLG1", 4) != 0) return out;
+  std::memcpy(size.data(), bytes.data() + 4, sizeof size);
+  if (size[0] <= 0 || size[1] <= 0 || size[0] > kMost || size[1] > kMost) return out;
+  const std::size_t texels = static_cast<std::size_t>(size[0]) * static_cast<std::size_t>(size[1]);
+  if (bytes.size() < kHeader + texels * 4) return out;
+  out.width = static_cast<std::uint32_t>(size[0]), out.height = static_cast<std::uint32_t>(size[1]);
+  out.rgba.resize(texels);
+  std::memcpy(out.rgba.data(), bytes.data() + kHeader, texels * 4);
+  return out;
+}
+
 // A line of the file: a word and its values. What names a car, a championship or a sponsor that is not there is passed over (a car is kept by its key: its pack may come back).
 void readLine(Team& t, const std::string& line) {
   std::istringstream words(line);
@@ -72,6 +103,17 @@ void readLine(Team& t, const std::string& line) {
   else if (word == "races") words >> t.races >> t.wins;
   else if (word == "car") t.cars.push_back(restOf(words));
   else if (word == "racing") words >> t.car;
+  else if (word == "livery") {
+    LiveryPick pick;
+    words >> pick.scheme;
+    for (PaintColour& colour : pick.colours)
+      for (std::uint8_t& c : colour) {
+        std::int32_t value = 0;
+        words >> value;
+        c = static_cast<std::uint8_t>(std::clamp(value, 0, 255));
+      }
+    if (!words.fail() && pick.scheme >= 0 && static_cast<std::size_t>(pick.scheme) < liverySchemes().size()) t.livery = pick;
+  }
   else if (word == "title") t.titles.push_back(restOf(words));
   else if (word == "sponsor") {
     Contract c;
@@ -94,6 +136,11 @@ void writeTeam(std::ostream& out, const std::string& name, const Team& t) {
   out << "[" << name << "]\nmoney " << t.money << "\nfame " << t.fame << "\nraces " << t.races << " " << t.wins << "\n";
   for (const std::string& car : t.cars) out << "car " << car << "\n";
   out << "racing " << t.car << "\n";
+  if (t.livery.scheme >= 0) {
+    out << "livery " << t.livery.scheme;
+    for (const PaintColour& colour : t.livery.colours) for (const std::uint8_t c : colour) out << " " << int{c};
+    out << "\n";
+  }
   for (const std::string& title : t.titles) out << "title " << title << "\n";
   for (const Contract& c : t.contracts) out << "sponsor " << c.racesLeft << " " << c.warnings << " " << sponsors()[static_cast<std::size_t>(c.sponsor)].name << "\n";
   if (t.season.championship < 0 || t.season.round >= static_cast<std::int32_t>(championships()[static_cast<std::size_t>(t.season.championship)].tour.races.size())) return;
@@ -214,19 +261,19 @@ std::int32_t rowOfKey(const std::string& key) {
 }
 
 std::int32_t carPrice(std::int32_t row) {
-  static constexpr std::array<std::int32_t, 6> kGame = {14000, 16500, 18000, 21000, 24000, 27000};
-  static constexpr std::array<std::int32_t, 3> kClass = {15000, 30000, 48000};
+  static constexpr std::array<std::int32_t, 6> kGame = {14000, 26000, 30000, 38000, 46000, 56000};
+  static constexpr std::array<std::int32_t, 3> kClass = {28000, 70000, 130000};
   const bool mod = isModCarRow(row);
   const std::int32_t column = mod ? modColumnOfRow(row) : row % kColumns;
   std::int32_t price = 0;
   if (mod) {
     const ModFamily& family = modFamilies()[static_cast<std::size_t>(modFamilyOfRow(row))];
     const std::int32_t rung = std::clamp(family.rr2Class, 1, 3);
-    price = kClass[static_cast<std::size_t>(rung - 1)] + modFamilyOfRow(row) % 9 * 500;   // a class's cars stand a little apart
+    price = kClass[static_cast<std::size_t>(rung - 1)] + modFamilyOfRow(row) % 9 * 1500;   // a class's cars stand a little apart
   } else {
     price = kGame[static_cast<std::size_t>(std::clamp(row / kColumns, 0, 5))];
   }
-  return column == 0 ? price : price * 5 / 2;
+  return column == 0 ? price : price * kExtraPrice;
 }
 
 std::vector<std::int32_t> dealerRows() {
@@ -248,7 +295,37 @@ void configure(const std::filesystem::path& modsFolder) {
   if (championships().empty()) return;
   read();
   s.emblem = readModLogo(modsFolder, "TEAM_CAREER");
+  s.stickers.clear();
+  for (const Sponsor& sponsor : sponsors()) s.stickers.push_back(stickerIn(modsFolder / "stickers" / (fileNameOf(sponsor.name) + ".klg")));
 }
+LiveryPick livery() {
+  LiveryPick pick = team().livery;
+  const std::vector<Contract>& contracts = team().contracts;
+  for (std::size_t k = 0; k < pick.sponsors.size(); ++k) pick.sponsors[k] = k < contracts.size() ? contracts[k].sponsor : -1;
+  return pick;
+}
+bool hasLivery() { return team().livery.scheme >= 0; }
+void setLivery(std::int32_t scheme, const std::array<PaintColour, 3>& colours) {
+  LiveryPick pick;
+  pick.scheme = std::clamp<std::int32_t>(scheme, 0, static_cast<std::int32_t>(liverySchemes().size()) - 1);
+  pick.colours = colours;
+  if (mine().livery == pick) return;
+  mine().livery = pick;
+  if (mine().founded) save();
+}
+void showLivery(bool shown) { state().showsLivery = shown; }
+bool showsLivery() { return (state().showsLivery || state().racing) && hasLivery(); }
+std::optional<CarLivery> liveryOf(const LiveryPick& pick) {
+  if (pick.scheme < 0) return std::nullopt;
+  CarLivery out;
+  out.scheme = pick.scheme;
+  out.colours = pick.colours;
+  const std::vector<LiverySticker>& stickers = state().stickers;
+  for (const std::int32_t sponsor : pick.sponsors)
+    if (sponsor >= 0 && static_cast<std::size_t>(sponsor) < stickers.size() && !stickers[static_cast<std::size_t>(sponsor)].rgba.empty()) out.stickers.push_back(&stickers[static_cast<std::size_t>(sponsor)]);
+  return out;
+}
+
 std::int32_t emblemSprite() { return modMakerSprite(state().emblem); }
 
 void select(std::string_view teamName) { state().selected = std::string(teamName); }
@@ -322,8 +399,8 @@ std::int32_t targetPlace() {
   const std::int32_t row = raceCar(), championship = team().season.championship;
   if (row < 0 || championship < 0) return static_cast<std::int32_t>(kEntrants);
   const bool extra = isExtra(row);
-  const std::int32_t price = extra ? carPrice(row) * 2 / 5 : carPrice(row);   // what its STANDARD version costs
-  constexpr std::int32_t kMiddle = 20000, kTop = 40000;
+  const std::int32_t price = extra ? carPrice(row) / kExtraPrice : carPrice(row);   // what its STANDARD version costs
+  constexpr std::int32_t kMiddle = 28000, kTop = 70000;
   const std::int32_t inClass = price < kMiddle ? 4 : price < kTop ? 3 : 2;
   return inClass + (extra ? 0 : championships()[static_cast<std::size_t>(championship)].tour.extras);
 }
@@ -351,6 +428,7 @@ std::string moneyText(std::int32_t money) {
   return digits + " CR";
 }
 
+std::int32_t purseOf(std::size_t championship) { return championships()[championship].purse * (titleWon(championship) ? kRepeatPay : 100) / 100; }
 bool titleWon(std::size_t championship) {
   const Team& t = team();
   return championship < championships().size() && std::find(t.titles.begin(), t.titles.end(), championships()[championship].tour.name) != t.titles.end();
@@ -450,12 +528,14 @@ const Report& settle() {
     t.season.points[entrant] += r.gained[entrant];
   }
   r.points = r.gained[0];
-  const std::int32_t pay = r.extra ? kExtraPay : 100;
+  const std::size_t championship = static_cast<std::size_t>(t.season.championship);
+  const bool again = titleWon(championship);
+  const std::int32_t pay = r.extra ? kExtraPay : 100, purse = purseOf(championship);
   if (r.finished) {
-    r.purse = c.purse * shareOf(kPurseShare, r.classPlace) / 100 * pay / 100;
+    r.purse = purse * shareOf(kPurseShare, r.classPlace) / 100 * pay / 100;
     r.onTarget = r.place < r.target;
-    if (r.onTarget) r.targetMoney = c.purse * kTargetPay / 100 * pay / 100;
-    r.fame = shareOf(kRaceFame, r.classPlace) + (r.onTarget ? 1 : 0);
+    if (r.onTarget) r.targetMoney = purse * kTargetPay / 100 * pay / 100;
+    r.fame = again ? (r.classPlace < kRepeatFamePlaces ? 1 : 0) : shareOf(kRaceFame, r.classPlace) + (r.onTarget ? 1 : 0);
   }
   r.total = r.purse + r.targetMoney;
   settleSponsors(t, r, rivalBefore);
@@ -465,10 +545,10 @@ const Report& settle() {
   const std::vector<Standing> table = standings();
   r.standing = static_cast<std::int32_t>(std::find_if(table.begin(), table.end(), [](const Standing& line) { return line.entrant == 0; }) - table.begin());
   if (r.last) {
-    r.bonus = c.bonus * shareOf(kBonusShare, r.standing) / 100 * pay / 100;
-    r.fame += shareOf(kTitleFame, r.standing);
+    r.bonus = c.bonus * shareOf(kBonusShare, r.standing) / 100 * pay / 100 * (again ? kRepeatPay : 100) / 100;
+    if (!again) r.fame += shareOf(kTitleFame, r.standing);
     r.total += r.bonus;
-    if (r.standing == 0 && !titleWon(static_cast<std::size_t>(t.season.championship))) t.titles.push_back(c.tour.name);
+    if (r.standing == 0 && !again) t.titles.push_back(c.tour.name);
     if (r.standing == 0 && c.loan >= 0 && !owns(c.loan)) {
       t.cars.push_back(carKey(c.loan));
       r.wonCar = c.loan;

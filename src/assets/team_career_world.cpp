@@ -36,31 +36,31 @@ struct Entry {
 };
 
 constexpr std::array<Entry, 13> kEntries = {{
-    {"Rookie Cup", "Two short races for new teams. No entry fee.", 1, 4, 0, 0, 3000, 4000, {{{"novice", 2}, {"mountain", 2}}}},
-    {"Toreador Challenge", "Tame a heavy V8 on two mountain roads. The organizers lend the car.", 1, 4, 5, 0, 4000, 5000, {{{"mountain", 2}, {"novice_r", 2}}}, "rr5 3", "TOREADOR"},
-    {"Skyway Series", "Three rounds on the city's fast roads.", 1, 4, 10, 500, 4000, 6000, {{{"helterskelter", 2}, {"plateau", 3}, {"novice_r", 3}}}},
-    {"Abeille Cup", "Little cars, tight corners. The organizers lend the car.", 1, 4, 20, 0, 5000, 7000, {{{"city", 2}, {"mountain_r", 2}}}, "abeille_0_s 0", "ABEILLE"},
-    {"Coast Line Trophy", "The seaside roads, from the parkway to the bay.", 2, 5, 25, 1000, 5500, 9000, {{{"lakesidegate", 2}, {"mythicalcoast", 3}, {"outofblue", 3}}}},
-    {"City Lights", "Three night races downtown.", 2, 5, 45, 1500, 7000, 12000, {{{"city", 3}, {"shootinghoops", 3}, {"brightestnite", 3}}}},
-    {"Mercurio Night Run", "Two nights at the wheel of a MERCURIO. The organizers lend the car.", 3, 5, 55, 0, 8000, 12000, {{{"shootinghoops", 3}, {"brightestnite", 3}}}, "rr5 12", "MERCURIO"},
-    {"Mountain Masters", "Four rounds of climbs and blind corners.", 3, 5, 70, 2500, 9000, 17000, {{{"wonderhill", 3}, {"mountain_r", 3}, {"heavenandhell", 3}, {"expert", 3}}}},
-    {"Raggio Trial", "A RAGGIO forgives nothing. The organizers lend the car.", 4, 6, 85, 0, 11000, 18000, {{{"heavenandhell", 3}, {"overpasscity", 3}}}, "raggio_0_s 1", "RAGGIO"},
-    {"Oval Invitational", "A single race flat out. The organizers lend the oval car.", 4, 6, 95, 0, 20000, 0, {{{"theextremeoval", 6}}}, "rr5 5", "TOREADOR OVAL"},
-    {"Grand Touring League", "Four rounds against stronger machines.", 4, 6, 120, 4000, 12000, 24000, {{{"overpasscity", 3}, {"advanced", 3}, {"phantomile", 5}, {"outofblue_r", 3}}}},
-    {"Midnight Masters", "The fastest teams of the city meet after dark.", 5, 6, 160, 6000, 16000, 32000, {{{"edgeoftheearth", 3}, {"town", 3}, {"brightestnite_r", 3}, {"city_r", 4}}}},
-    {"Ridge City Championship", "Six rounds for the title every team wants.", 6, 6, 210, 10000, 22000, 60000,
+    {"Rookie Cup", "Two short races for new teams. No entry fee.", 1, 4, 0, 0, 1800, 1900, {{{"novice", 2}, {"mountain", 2}}}},
+    {"Toreador Challenge", "Tame a heavy V8 on two mountain roads. The organizers lend the car.", 1, 4, 10, 0, 2100, 2300, {{{"mountain", 2}, {"novice_r", 2}}}, "rr5 3", "TOREADOR"},
+    {"Skyway Series", "Three rounds on the city's fast roads.", 1, 4, 24, 1000, 2500, 3800, {{{"helterskelter", 2}, {"plateau", 3}, {"novice_r", 3}}}},
+    {"Abeille Cup", "Little cars, tight corners. The organizers lend the car.", 1, 4, 40, 0, 2800, 3000, {{{"city", 2}, {"mountain_r", 2}}}, "abeille_0_s 0", "ABEILLE"},
+    {"Coast Line Trophy", "The seaside roads, from the parkway to the bay.", 2, 5, 60, 2500, 3500, 6800, {{{"lakesidegate", 2}, {"mythicalcoast", 3}, {"outofblue", 3}}}},
+    {"City Lights", "Three night races downtown.", 2, 5, 85, 4000, 4500, 9800, {{{"city", 3}, {"shootinghoops", 3}, {"brightestnite", 3}}}},
+    {"Mercurio Night Run", "Two nights at the wheel of a MERCURIO. The organizers lend the car.", 3, 5, 110, 0, 4900, 6800, {{{"shootinghoops", 3}, {"brightestnite", 3}}}, "rr5 12", "MERCURIO"},
+    {"Mountain Masters", "Four rounds of climbs and blind corners.", 3, 5, 140, 7000, 6000, 15000, {{{"wonderhill", 3}, {"mountain_r", 3}, {"heavenandhell", 3}, {"expert", 3}}}},
+    {"Raggio Trial", "A RAGGIO forgives nothing. The organizers lend the car.", 4, 6, 175, 0, 7000, 10500, {{{"heavenandhell", 3}, {"overpasscity", 3}}}, "raggio_0_s 1", "RAGGIO"},
+    {"Oval Invitational", "A single race flat out. The organizers lend the oval car.", 4, 6, 205, 0, 11000, 0, {{{"theextremeoval", 6}}}, "rr5 5", "TOREADOR OVAL"},
+    {"Grand Touring League", "Four rounds against stronger machines.", 4, 6, 240, 14000, 9000, 25500, {{{"overpasscity", 3}, {"advanced", 3}, {"phantomile", 5}, {"outofblue_r", 3}}}},
+    {"Midnight Masters", "The fastest teams of the city meet after dark.", 5, 6, 285, 20000, 12000, 36000, {{{"edgeoftheearth", 3}, {"town", 3}, {"brightestnite_r", 3}, {"city_r", 4}}}},
+    {"Ridge City Championship", "Six rounds for the title every team wants.", 6, 6, 340, 35000, 17000, 75000,
      {{{"advanced_r", 3}, {"helterskelter_r", 3}, {"heavenandhell_r", 3}, {"overpasscity_r", 3}, {"edgeoftheearth_r", 3}, {"expert_r", 3}}}},
 }};
 
 constexpr std::array<Sponsor, 8> kSponsorTable = {{
-    {"RIDGE CITY FM", 0, 1000, 300, 700, 6, Objective::Finish, 5, Demand::None, nullptr},
-    {"NAVIWAY", 0, 500, 500, 900, 6, Objective::Finish, 4, Demand::FinishRaces, nullptr},
-    {"MAPPY PARTS", 15, 2000, 600, 1500, 6, Objective::Finish, 3, Demand::FinishRaces, nullptr},
-    {"GALAXIAN", 30, 3000, 900, 2200, 8, Objective::BeatRival, 1, Demand::FinishRaces, nullptr},
-    {"DRUAGA", 60, 5000, 1200, 3500, 8, Objective::Finish, 2, Demand::Podium, nullptr},
-    {"KAMATA MOTORS", 80, 6000, 1500, 3000, 8, Objective::Finish, 3, Demand::Maker, "KAMATA"},
-    {"BOSCONIAN", 110, 8000, 1800, 6000, 10, Objective::Win, 1, Demand::FinishRaces, nullptr},
-    {"XEVIOUS", 170, 15000, 2500, 9000, 10, Objective::Win, 1, Demand::Podium, nullptr},
+    {"RIDGE CITY FM", 0, 400, 200, 400, 6, Objective::Finish, 5, Demand::None, nullptr},
+    {"NAVIWAY", 0, 200, 250, 500, 6, Objective::Finish, 4, Demand::FinishRaces, nullptr},
+    {"MAPPY PARTS", 20, 800, 350, 850, 6, Objective::Finish, 3, Demand::FinishRaces, nullptr},
+    {"GALAXIAN", 50, 1200, 500, 1300, 8, Objective::BeatRival, 1, Demand::FinishRaces, nullptr},
+    {"DRUAGA", 95, 2000, 700, 2000, 8, Objective::Finish, 2, Demand::Podium, nullptr},
+    {"KAMATA MOTORS", 130, 2500, 900, 1800, 8, Objective::Finish, 3, Demand::Maker, "KAMATA"},
+    {"BOSCONIAN", 190, 3500, 1100, 3600, 10, Objective::Win, 1, Demand::FinishRaces, nullptr},
+    {"XEVIOUS", 260, 6000, 1600, 5500, 10, Objective::Win, 1, Demand::Podium, nullptr},
 }};
 
 // "1st" to "12th".

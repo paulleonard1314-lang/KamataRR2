@@ -8,6 +8,7 @@
 #include <span>
 #include <vector>
 
+#include "assets/car_livery.h"
 #include "assets/vs_camera_rows.h"
 #include "core/vec4.h"
 #include "render/frontend/menu_floor_frame.h"
@@ -40,6 +41,7 @@ struct MenuCarPlan {
   std::vector<std::uint32_t> awards;    // playtest 4: the awards (trophies and medals) the set also holds, by model number (R5.ALL `menuAwardFirst + 2 n`), ascending, each once
   std::optional<MenuTurntablePlan> turntable;   // playtest 4: the status report's car (`rows` holds its row) and engine, and their paths
   MenuCarStyle style;                           // K8 U5, issue #29, D1464: the cars' pattern, wheel type and number (the team's)
+  assets::LiveryPick livery;                    // RR2 project: the team career's paint, over the cars' designs
   bool singleCar = false;                       // K8 U5: a page of one car, the factory's (`FactoryCarSet`) or D2009's VS car page (`VsCarSet`): its car keeps drawing while a new paint of it is built (D1946)
   friend bool operator==(const MenuCarPlan&, const MenuCarPlan&) = default;
 };

@@ -7,17 +7,19 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "assets/car_livery.h"
 #include "assets/rr2_tours.h"
 
 namespace kamata::assets::team {
 
 // ---- The world ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-inline constexpr std::int32_t kStartMoney = 20000;
+inline constexpr std::int32_t kStartMoney = 15000;   // the first car's price and little more
 inline constexpr std::size_t kRivals = 11, kEntrants = kRivals + 1;   // of a championship: the player's car is entrant 0
 inline constexpr std::array<std::int32_t, 8> kPoints = {10, 8, 6, 5, 4, 3, 2, 1};
 
@@ -81,6 +83,7 @@ struct Team {
   std::vector<std::string> titles;  // championships won, by name
   std::vector<Contract> contracts;
   Season season;
+  LiveryPick livery;                // its scheme and colours; the stickers are the contracts'
 };
 
 // A car's name in the file: a row of the game's car table (`rr5 3`) or a mod family's column (`fiera_0_s 1`).
@@ -102,6 +105,15 @@ bool canBuy(std::int32_t row);
 bool buy(std::int32_t row);   // false: not enough money, or the team has it
 std::vector<std::int32_t> garageRows();
 void setRaceCar(std::int32_t row);
+
+// The team's paint (assets/car_livery.h) with its sponsors' stickers, in the order they signed. Its first is made of the team's colours; the paint shop changes it.
+LiveryPick livery();
+bool hasLivery();
+void setLivery(std::int32_t scheme, const std::array<PaintColour, 3>& colours);
+void showLivery(bool shown);   // the menus' cars wear it (the garage, the paint shop, a race of the season)
+bool showsLivery();
+// The paint a pick stands for, with the stickers' pictures (mods/stickers/<SPONSOR>.klg); none for a pick with no scheme.
+std::optional<CarLivery> liveryOf(const LiveryPick& pick);
 
 // The classes.
 bool isExtra(std::int32_t row);          // an EXTRA car, by its row
@@ -126,6 +138,7 @@ bool enter(std::size_t championship);   // pays the fee and starts its season; o
 void abandon();                         // the season ends with no money
 void closeSeason();                     // after the last race, once its standings have been seen
 bool titleWon(std::size_t championship);
+std::int32_t purseOf(std::size_t championship);   // the winner's money of a race: a championship already won pays half
 
 bool canSign(std::size_t sponsor);
 bool sign(std::size_t sponsor);

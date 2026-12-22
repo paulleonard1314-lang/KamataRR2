@@ -1,6 +1,7 @@
 // RR2 project: the team career's rules (assets/team_career.h) over a mods folder made here: the start, the dealer, the two classes of a grid, a race's points and money, the sponsors, and the saved file.
 #include "assets/team_career.h"
 
+#include <algorithm>
 #include <array>
 #include <filesystem>
 #include <fstream>
@@ -113,7 +114,55 @@ void lentCar() {
   CHECK(last.standing == 0 && last.wonCar == kToreador && team::owns(kToreador));   // the champion keeps it
   team::closeSeason();
   CHECK(team::enter(0) && team::raceRows().size() == 2);
+  // A championship won before pays half, and little fame.
+  team::setRaceCar(kFiaro);
+  const std::int32_t fame = team::team().fame;
+  const team::Report again = race(kBestStandard, true);
+  CHECK(team::purseOf(0) == team::championships()[0].purse / 2 && again.purse == team::purseOf(0) && again.fame == 1 && team::team().fame == fame + 1);
   team::abandon();
+}
+
+// The team's paint: kept in the file, with the sponsors under contract, and shown in the career only.
+void paint() {
+  CHECK(!team::hasLivery() && !team::liveryOf(team::livery()));
+  team::setLivery(4, {{{200, 20, 26}, {236, 236, 236}, {18, 18, 22}}});
+  team::configure(fs::temp_directory_path() / "kamata_team_career_test");
+  const kamata::assets::LiveryPick pick = team::livery();
+  CHECK(pick.scheme == 4 && pick.colours[0][0] == 200 && pick.colours[2][2] == 22);
+  for (std::size_t k = 0; k < pick.sponsors.size(); ++k) CHECK(pick.sponsors[k] == (k < team::team().contracts.size() ? team::team().contracts[k].sponsor : -1));
+  CHECK(!team::showsLivery());
+  team::showLivery(true);
+  CHECK(team::showsLivery() && team::liveryOf(pick) && team::liveryOf(pick)->scheme == 4);
+  team::showLivery(false);
+}
+
+// A plate of 32 x 8 units seen from the side, its picture all paint but for one print that only one of two designs has.
+void liveryPaint() {
+  namespace as = kamata::assets;
+  constexpr std::uint32_t kW = 256, kH = 64;
+  as::LiverySheet plain{kW, kH, std::vector<std::uint32_t>(kW * kH, 0xFF000000u), std::vector<std::uint8_t>(kW * kH, 255), {}};
+  as::LiverySheet printed = plain;
+  for (std::uint32_t y = 20; y < 40; ++y) for (std::uint32_t x = 100; x < 140; ++x) printed.base[y * kW + x] = 0xFFFFFFFFu, printed.paint[y * kW + x] = 0;
+  const std::array<as::LiverySheet, 2> designs = {printed, plain};
+  const as::LiverySheet clean = as::withoutPrints(designs);
+  CHECK(clean.paint[30 * kW + 120] == 255 && (clean.base[30 * kW + 120] & 0xFFFFFF) == 0);
+  std::vector<as::LiveryTriangle> plate(2);
+  const std::array<std::array<float, 2>, 4> corners = {{{0, 0}, {1, 0}, {1, 1}, {0, 1}}};
+  for (std::size_t t = 0; t < 2; ++t) for (std::size_t k = 0; k < 3; ++k) {
+    const auto& c = corners[k == 0 ? 0 : t + k];
+    plate[t].uv[k] = c;
+    plate[t].position[k] = {10, c[1] * 8 - 8, c[0] * 32};
+    plate[t].normal[k] = {1, 0, 0};
+  }
+  const as::LiverySticker sticker{8, 4, std::vector<std::uint32_t>(32, 0xFF00FF00u)};
+  as::CarLivery livery;
+  livery.colours[0] = {200, 10, 20};
+  const auto bare = as::paintLivery({&clean, 1}, plate, livery);
+  CHECK(bare.size() == 1 && bare[0][30 * kW + 120] == 0xFF140AC8u);
+  livery.stickers = {&sticker};
+  const auto stuck = as::paintLivery({&clean, 1}, plate, livery);
+  const auto green = std::count(stuck[0].begin(), stuck[0].end(), 0xFF00FF00u);
+  CHECK(green > 1000 && green < static_cast<std::ptrdiff_t>(kW * kH));
 }
 
 }  // namespace
@@ -127,6 +176,8 @@ int main() {
   seasonInTheStandardClass();
   classKeptThroughASeason();
   lentCar();
+  paint();
+  liveryPaint();
   fs::remove_all(mods);
   if (g_failures == 0) std::printf("team career: ok\n");
   return g_failures == 0 ? 0 : 1;

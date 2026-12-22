@@ -2,6 +2,7 @@
 #include "host/menu_race_start.h"
 
 #include "assets/mod_car.h"
+#include "assets/team_career.h"
 #include "assets/rr2_tours.h"
 
 #include <algorithm>
@@ -165,6 +166,7 @@ core::Status applyChosenCar(RaceStart& start, const career::Record& record, cons
   const int row = record.selected_car;
   // RR2 project: the mod car the car select chose races as the record's row (its pack's base row) and is drawn as itself (load::PlayerMenu::modCar).
   start.selection.players[0].modCar = assets::modBaseRowOfRow(assets::chosenModRow()) == row ? assets::chosenModCar() : -1;
+  if (assets::team::racing()) start.selection.players[0].livery = assets::team::livery();
   if (row < 0 || static_cast<std::size_t>(row) >= cars.size()) return core::failed("the record's car " + std::to_string(row) + " is no row of the car table");
   load::PlayerMenu& player = start.selection.players[0];
   player.carClass = cars[static_cast<std::size_t>(row)][ui::menu::kit::ext::exe::kCarRowClass];
