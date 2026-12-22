@@ -163,12 +163,27 @@ void liveryPaint() {
   const as::LiverySticker sticker{8, 4, std::vector<std::uint32_t>(32, 0xFF00FF00u)};
   as::CarLivery livery;
   livery.colours[0] = {200, 10, 20};
-  const auto bare = as::paintLivery({&clean, 1}, plate, livery);
+  const auto bare = as::paintLivery({&clean, 1}, plate, {}, livery);
   CHECK(bare.size() == 1 && bare[0][30 * kW + 120] == 0xFF140AC8u);
   livery.stickers = {&sticker};
-  const auto stuck = as::paintLivery({&clean, 1}, plate, livery);
+  const auto stuck = as::paintLivery({&clean, 1}, plate, {}, livery);
   const auto green = std::count(stuck[0].begin(), stuck[0].end(), 0xFF00FF00u);
   CHECK(green > 1000 && green < static_cast<std::ptrdiff_t>(kW * kH));
+  // A post before the plate's middle and a gap at a quarter of it: the sticker lies whole between them, or nowhere.
+  const std::vector<as::LiveryFacet> post = {{{{11, -9, 15}, {11, -9, 17}, {11, 1, 17}}}, {{{11, -9, 15}, {11, 1, 17}, {11, 1, 15}}}};
+  as::LiverySheet split = clean;
+  for (std::uint32_t y = 0; y < kH; ++y) for (std::uint32_t x = 64; x < 66; ++x) split.paint[y * kW + x] = 0;
+  std::optional<std::vector<as::StickerPlace>> places;
+  const auto whole = as::paintLivery({&split, 1}, plate, post, livery, &places);
+  CHECK(places && !places->empty());
+  if (places) for (const as::StickerPlace& p : *places) {
+    if (p.view != as::StickerPlace::View::Right) continue;
+    std::ptrdiff_t shown = 0;
+    float from = 1e9f, to = -1e9f;
+    for (std::uint32_t y = 0; y < kH; ++y) for (std::uint32_t x = 0; x < kW; ++x) if (whole[0][y * kW + x] == 0xFF00FF00u) ++shown, from = std::min(from, static_cast<float>(x) / 8), to = std::max(to, static_cast<float>(x + 1) / 8);
+    CHECK(shown > 100 && (to <= 8 || from >= 8.25f) && (to <= 15 || from >= 17));
+    CHECK(std::abs(static_cast<float>(shown) / 64 - p.width * p.height) < 0.2f * p.width * p.height);
+  }
 }
 
 // The open events: the same numbers make the same event; one raced makes room for another; the file keeps them, a season among them.
