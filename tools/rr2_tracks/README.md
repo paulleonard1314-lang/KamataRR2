@@ -80,7 +80,12 @@ Python 3 with numpy (OpenCV for `glass.py --sheet`, scipy for `visible.py`). The
   windows, lit and dark, as RR5's own pictures have them; walls, frames and signs get none. Run after `sharpen.py`, once or more, the courses before their reversed ones:
 
       python panes.py <course folder>...
-- `fog.py` gives the fog the colour that the course's own sky has over the horizon (RR2's has its own by stretches of the road, a red brown under Midtown Expressway's near black sky).
+- `sounds.py` lists which moving objects are heard (`sounds.txt`), after `moving.py`: the helicopters, the aeroplanes and the trains, with RR5's own positional sounds of its helicopter, aeroplanes and
+  monorail (`src/sim/mod_scenery_sound.h`):
+
+      python sounds.py BOOT.BIN RRP.DAT City_N <course folder>
+- `fog.py` gives the course RR5's haze, which ends some 620 m away by day and 900 m by night, in the colour that the course's own sky has over the horizon: blue under a blue sky, orange at dusk, near
+  black at night, and less of it inside the tunnels. RR2's own ended at 1,300 m or more and was hardly seen. The game keeps a quarter of what is farther still (`FogFacts::leastSeen`).
   After `light.py` and `night_sky.py`:
 
       python fog.py <course folder>...

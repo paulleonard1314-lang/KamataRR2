@@ -231,7 +231,7 @@ float rtFogAmount(float3 world, MaterialGpu m)
     if (fog.z <= 0.5 || (m.flags & MAT_FOGGED) == 0)
         return 1.0;
     const float depth = abs(mul(float4(world, 1.0), loadMatrix(fc, FC_VIEW_PROJECTION)).w);   // (a hit behind the camera is as far as it is in front of it)
-    return saturate((fog.y - depth) / max(fog.y - fog.x, 1e-3));
+    return max(saturate((fog.y - depth) / max(fog.y - fog.x, 1e-3)), fog.w);
 }
 
 // One mirror ray from `origin` along `direction`, from a surface owned by `owner` (`rtOwnerOf`: its own car, or scenery part, is not a hit). The beam's width at distance t from the surface is `width0 + spread * t`. true on a hit: the colour (unfaded) and the fog's amount at the hit.

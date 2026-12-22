@@ -127,10 +127,11 @@ std::uint64_t mixCourse(std::uint64_t h, const CourseFacts& course) {
   return h;
 }
 
-static_assert(sizeof(FogFacts) == 24);
+static_assert(sizeof(FogFacts) == 28);
 std::uint64_t mixFog(std::uint64_t h, const FogFacts& fog) {
-  const auto& [nearDistance, farDistance, colour, rampStart] = fog;
-  return mixValue(mixColour(mixValue(mixValue(h, nearDistance), farDistance), colour), rampStart);
+  const auto& [nearDistance, farDistance, colour, rampStart, leastSeen] = fog;
+  h = mixValue(mixColour(mixValue(mixValue(h, nearDistance), farDistance), colour), rampStart);
+  return leastSeen == 0.0f ? h : mixValue(h, leastSeen);   // (a race on the game's own courses keeps its hash)
 }
 
 static_assert(sizeof(BillboardFacts) == 4);
@@ -264,7 +265,7 @@ std::uint64_t mixViewport(std::uint64_t h, const ViewportFacts& viewport) {
   return mixValue(mixValue(mixValue(mixValue(h, x), y), width), height);
 }
 
-static_assert(sizeof(ViewFacts) == 4748 + kMaxCars * (376 + 12) + 24 + sizeof(ColourGradeFacts) + kMaxCars * (sizeof(TrailFacts) + sizeof(GlowFacts) + sizeof(RiggedFrames) + sizeof(ExtraPieceFacts) + sizeof(ShadowFacts)) + sizeof(ParticleFacts) + sizeof(SparkFacts) + sizeof(SceneryFacts));
+static_assert(sizeof(ViewFacts) == 4752 + kMaxCars * (376 + 12) + 24 + sizeof(ColourGradeFacts) + kMaxCars * (sizeof(TrailFacts) + sizeof(GlowFacts) + sizeof(RiggedFrames) + sizeof(ExtraPieceFacts) + sizeof(ShadowFacts)) + sizeof(ParticleFacts) + sizeof(SparkFacts) + sizeof(SceneryFacts));
 
 }  // namespace
 

@@ -687,7 +687,7 @@ PSOut main_ps(VSOut i)
 
     const float4 fog = asfloat(fc.Load4(FC_FOG));
     if (fog.z > 0.5 && (m.flags & MAT_FOGGED) != 0) {
-        const float amount = saturate((fog.y - i.pos.w) / max(fog.y - fog.x, 1e-3));
+        const float amount = max(saturate((fog.y - i.pos.w) / max(fog.y - fog.x, 1e-3)), fog.w);
         rgb = lerp(asfloat(fc.Load3(FC_FOG_COLOUR)), rgb, amount);
 #if defined(KAMATA_RT_LIGHTING) || defined(KAMATA_RT_OBJECTS)
         rtAlbedo.rgb *= amount;

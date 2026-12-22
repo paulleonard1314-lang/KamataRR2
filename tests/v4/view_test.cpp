@@ -454,6 +454,7 @@ void testHashSeesEveryField() {
   changes.push_back([](ViewFacts& f) { f.fog.nearDistance += 1; });
   changes.push_back([](ViewFacts& f) { f.fog.farDistance += 1; });
   changes.push_back([](ViewFacts& f) { f.fog.rampStart += 1; });
+  changes.push_back([](ViewFacts& f) { f.fog.leastSeen += 1; });
   changes.push_back([](ViewFacts& f) { f.fog.colour.red += 1; });
   changes.push_back([](ViewFacts& f) { f.billboard.weight += 1; });
   changes.push_back([](ViewFacts& f) { f.hud.kind += 1; });

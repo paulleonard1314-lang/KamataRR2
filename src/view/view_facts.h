@@ -208,6 +208,7 @@ struct FogFacts {
   float farDistance = 0.0f;
   Colour colour;
   float rampStart = 0.0f;   // the view depth from which the fog applies: it is 0 at `farDistance` and linear in the depth, from `rampStart` (docs/behaviour/course-draw-passes.md 5.2)
+  float leastSeen = 0.0f;   // RR2 project: the share of what is far that stays in the fog however far it is (0: the game's, nothing). A mod course's hills beyond `farDistance` would else be flat shapes against the sky
 };
 
 // The roadside trees' colour: each billboard carries two colours and the program blends them by this weight, 0 to 1 (how far the camera's heading is from the course's angle; `sim::billboardWeight`,

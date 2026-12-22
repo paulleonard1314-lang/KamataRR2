@@ -1030,3 +1030,5 @@ if(TARGET kamata_menu_trace)   # playtest 4: the status report's turntable as fa
 endif()
 # RR2 project: a mod course's lamps (lamps.txt, assets/mod_course.h): the file's lines.
 kamata_add_test(mod_lamps_unit kamata_mod_lamps_tests SOURCES mod_lamps_test.cpp LIBS kamata_core kamata_sim kamata_assets)
+# RR2 project: the sound of a mod course's moving objects (sounds.txt, sim/mod_scenery_sound.h).
+kamata_add_test(mod_scenery_sound_unit kamata_mod_scenery_sound_tests SOURCES mod_scenery_sound_test.cpp LIBS kamata_core kamata_sim)
