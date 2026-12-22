@@ -76,6 +76,7 @@ struct ModCarPack {
   std::int32_t engineModel = -1;
   // `handling = fortune mass=0.90 ...`: how the car drives when a player has it (assets/mod_handling.h); none: as its base row's car.
   std::optional<ModHandling> handling;
+  bool onlyHere = false;        // `only_here` in cars.txt (`ModFamily`): this PC's own car
   std::int32_t baseModel = 0;   // the game's model whose level tables and part layout the pack follows
   // The car's own measures for the sim, in metres in the body's frame (as the body file's record, sim/car_model_record.h): the wheels' anchors (0 and 1 the front pair,
   // -x first) and the body's sides and reaches. They replace the menu car's for the car the pack draws, so the wheels turn where the pack's arches are.
@@ -172,6 +173,8 @@ struct ModFamily {
   std::int32_t rr2Class = 1;   // `class = N`: the family's RR2 class (1 to 3): a Grand Prix won with a class N car opens the class N + 1 family in its place (mods/progress.txt)
   std::string openedBy;        // `opened_by = CAR`: locked until a Grand Prix is won with that car, in place of the class rule: a car of the game's (`gameCarName`) or a mod car's Standard pack, its paint left out
 };
+// A line's last word `only_here`: a car the released game does not have. The online rooms neither compare it nor race it (host/online_match.cpp, load/grid_order.cpp), so a PC with it still
+// plays with one without. Such lines come last, so that the other cars have the same numbers on both, and their packs are in no other line.
 
 // The mod families' own progression (mods/progress.txt beside the cars, written when it changes), as the game's cars': 0 locked, 1 available (it can be raced in the Grand Prix to win it), 2 won.
 // Unsaid: the RR2 class 1 families' Standard rows won (but the `opened_by` ones), the rest locked. A car's paints share it: what one has, all have.

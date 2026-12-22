@@ -37,6 +37,7 @@ std::uint32_t readGame() {
   h = hashValue(assets::modHandlingOn(), h);
   h = hashValue(assets::modRivals(), h);
   for (const assets::ModCarPack& car : assets::modCars()) {
+    if (car.onlyHere) continue;   // (never in a room's race)
     h = hashText(car.name, h);
     h = hashValue(car.baseRow, h);
     h = hashValue(car.redline, h);

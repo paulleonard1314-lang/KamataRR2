@@ -73,6 +73,7 @@ kamata_add_test(assets_course_assets_unit kamata_assets_course_assets_tests SOUR
 
 # The loader: the executable's image (an ELF file made here, with its refusals) and the tables read from it, each word at its own address (src/load, docs/formats/EXECUTABLE.md).
 kamata_add_test(load_unit kamata_load_tests SOURCES load_test.cpp LIBS kamata_core kamata_assets kamata_load)
+kamata_add_test(load_only_here_unit kamata_load_only_here_tests SOURCES load_only_here_test.cpp LIBS kamata_core kamata_assets kamata_load)
 # The course loader over a pack and an executable made here: the direction choice, the ring, group 2's shift and the refusals (src/load/course_load.h).
 kamata_add_test(load_course_unit kamata_load_course_tests SOURCES load_course_test.cpp LIBS kamata_core kamata_assets kamata_load)
 # The loader over the user's disc: every course group in both directions, and the tables of the modes the recordings do not run (KAMATA_DISC_FOLDER or

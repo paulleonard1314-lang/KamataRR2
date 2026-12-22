@@ -358,7 +358,7 @@ void startRace(MenuKit& kit, online::RaceCard race) {
   online::room().setRace(race);
 }
 
-PaintChoice choiceOf(MenuKit& kit, const online::RaceCard& race, Seat seat, bool maker, bool ready, bool canStart) {
+PaintChoice choiceOf(MenuKit& kit, const online::RaceCard& race, Seat seat, bool maker, bool ready, bool canStart, bool shared) {
   switch (seat) {
     case Seat::Mode: return {.label = "MODE", .value = race.kind == online::MatchKind::Coop ? "CO-OP" : "VS", .open = maker};
     case Seat::Course: return {.label = "COURSE", .value = words::courseName(kit, race.course), .open = maker};
@@ -366,13 +366,14 @@ PaintChoice choiceOf(MenuKit& kit, const online::RaceCard& race, Seat seat, bool
     case Seat::Laps: return {.label = "LAPS", .value = std::to_string(race.laps), .open = maker};
     case Seat::Rivals: return {.label = "RIVALS", .value = words::rivalsName(race.rivals), .open = maker};
     case Seat::Car: return {.label = "CAR", .value = "", .open = maker || !ready};
-    case Seat::Start: return maker ? PaintChoice{.label = "START", .value = "", .open = canStart} : PaintChoice{.label = ready ? "NOT READY" : "READY", .value = ""};
+    case Seat::Start: return maker ? PaintChoice{.label = "START", .value = "", .open = canStart} : PaintChoice{.label = ready ? "NOT READY" : "READY", .value = "", .open = ready || shared};
     case Seat::Exit: return {.label = "EXIT", .value = ""};
   }
   return {};
 }
 
-const char* lineOf(Seat seat, bool maker, bool ready, bool otherReady, const online::RaceCard& race) {
+const char* lineOf(Seat seat, bool maker, bool ready, bool otherReady, bool shared, const online::RaceCard& race) {
+  if (seat == Seat::Start && !shared) return "Only your game has this car. Choose another one.";
   if (!maker && (seat == Seat::Mode || seat == Seat::Course || seat == Seat::Time || seat == Seat::Laps || seat == Seat::Rivals)) return "The one who made the room chooses the race.";
   switch (seat) {
     case Seat::Mode: return race.kind == online::MatchKind::Coop ? "The two of you race as one team against the teams of the computer. The points of both cars count." : "The two of you race against each other.";
@@ -424,17 +425,19 @@ void stepRoom(MenuKit& kit, Local& local) {
   moveRow(kit, local, seats.size());
   const Seat seat = seats[kit.word(word::kSelV) % seats.size()];
   const bool otherReady = other && other->ready && other->game != 0 && mine.game != 0 && (race.race == 0 || other->left == race.race);
+  const assets::ModCarPack* car = assets::isModCarRow(mine.row) ? assets::modCarOfRow(mine.row) : nullptr;
+  const bool shared = car == nullptr || !car->onlyHere;   // the other PC has the car too
   std::vector<PaintChoice> choices;
-  for (const Seat s : seats) choices.push_back(choiceOf(kit, race, s, maker, mine.ready, otherReady));
+  for (const Seat s : seats) choices.push_back(choiceOf(kit, race, s, maker, mine.ready, otherReady && shared, shared));
   if (const int step = sideStep(kit); step != 0 && choices[static_cast<std::size_t>(seat)].open) {
     if (maker) changeRace(kit, race, seat, step);
     race = racePutRight(race);
   }
   if (maker) room.setRace(race);
-  say(kit, 20 + static_cast<std::size_t>(seat), lineOf(seat, maker, mine.ready, otherReady, race));
+  say(kit, 20 + static_cast<std::size_t>(seat), lineOf(seat, maker, mine.ready, otherReady, shared, race));
 
   const bool acts = seat == Seat::Car || seat == Seat::Start || seat == Seat::Exit;
-  const bool toggles = !maker && seat == Seat::Start;   // the page stays
+  const bool toggles = !maker && seat == Seat::Start && (mine.ready || shared);   // the page stays
   drawRoom(kit, choices, mine, other);
   if (toggles && kit.word(word::kSubMode) == kOpen && kit.pads().pad[0].decision != 0) {
     ++kit.word(word::kCounter);
@@ -447,7 +450,7 @@ void stepRoom(MenuKit& kit, Local& local) {
   if (answer == Answer::None) return;
   if (answer == Answer::Cancelled || seat == Seat::Exit) leaveRoom(kit);
   else if (seat == Seat::Car) openCarSelect(kit, local, true);
-  else if (otherReady) startRace(kit, race);
+  else if (otherReady && shared) startRace(kit, race);
   else openPage(kit, kRoom, kit.word(word::kSelV));   // the other changed their mind while the page faded
 }
 
@@ -465,7 +468,7 @@ MenuResult stepStarting(MenuKit& kit, Local& local) {
   hintSet(kit, kSite, kHintOk);
   ++kit.word(word::kCounter);
   std::vector<PaintChoice> choices;
-  for (const Seat s : seatsOf()) choices.push_back(choiceOf(kit, race, s, false, true, true));
+  for (const Seat s : seatsOf()) choices.push_back(choiceOf(kit, race, s, false, true, true, true));
   drawRoom(kit, choices, mine, other);
   if (mine.entryRace != race.race || other->entryRace != race.race) return {};
   local.row = kit.word(word::kSelV);
