@@ -49,6 +49,9 @@ OUT, ROUND = .08, .14                   # how far a lens stands out of the body,
 WALL = ((74, 72, 74), (14, 12, 13))     # at the edge, at the bottom
 SHADE = .5                              # how far in from the edge the shade reaches
 LIFT = .02
+DOME = .12                              # how far the middle of a small round lens stands out
+THIN, GLINT = (26, 20, 21, 34), (196, 204, 208, 120)
+CURVE = .8                              # how far its edge turns away
 SIZE = 96
 
 
@@ -161,6 +164,65 @@ def shade(outline, reach=SHADE, strength=1.):
     return [picture, None, 0], place
 
 
+def glint(outline, tint=THIN):
+    """The picture of a small round lens, which is too flat for the car's own reflections to show in it: clear in the middle, whiter at the edge, with the sky's light in a crescent under its upper edge
+    and a fainter one above the lower. (picture, flat place -> place in the picture)"""
+    low, high = outline.bounds[:2], outline.bounds[2:]
+    span = max(high[0] - low[0], high[1] - low[1]) * 1.08
+    corner_ = (np.array(low) + high) / 2 - span / 2
+    place = lambda q: (np.asarray(q) - corner_) / span
+    n = SIZE * 4
+    lit = np.zeros((n, n), np.uint8)
+    for part in pieces(outline):
+        cv2.fillPoly(lit, [np.int32(place(part.exterior.coords) * n * 16)], 255, 16, 4)
+    inside = cv2.distanceTransform((lit > 127).astype(np.uint8), cv2.DIST_L2, 5)
+    half = inside.max()
+    core = (inside > .2 * half).astype(np.uint8)
+
+    def crescent(shift, wide):
+        """what of the core is left when it is laid over itself `shift` lower or higher"""
+        moved = cv2.warpAffine(core, np.float32([[1, 0, 0], [0, 1, shift * half]]), (n, n))
+        return cv2.GaussianBlur(np.float32(core & (1 - moved)), (0, 0), wide * half)
+    edge = np.clip(1 - inside / (.22 * half), 0, 1) * (inside > 0)
+    light = np.clip(1. * crescent(.5, .1) + .35 * crescent(-.22, .08) + .45 * edge, 0, 1)
+    whole_ = np.zeros((n, n, 4), np.float32)
+    whole_[..., :3] = np.array(tint[:3]) * (1 - light[..., None]) + np.array(GLINT[:3]) * light[..., None]
+    whole_[..., 3] = tint[3] + (GLINT[3] - tint[3]) * light
+    return [np.uint8(np.rint(cv2.resize(whole_, (SIZE, SIZE), interpolation=cv2.INTER_AREA))), None, 0], place
+
+
+def dome(own, flat, shape, out, place):
+    """A small lens, round all the way to its middle, so that it takes the sky above and the road below as RRV's do"""
+    low, top = shape.bounds[:2], shape.bounds[2:]
+    half = .5 * min(top[0] - low[0], top[1] - low[1])
+    zones, last = [], shape
+    for inset in (.12, .3, .55, .8):
+        inner = shape.buffer(-inset * half)
+        zones.append(last.difference(inner))
+        last = inner
+    zones.append(last)
+    made = []
+    for v in own:
+        q = flat(v['p'])
+        if abs(twice(*q)) < 1e-6:
+            continue
+        for zone in zones:
+            for part in pieces(Polygon(q).intersection(zone)):
+                made += cut(v, q, part)
+    panes = np.concatenate(made)
+    on = flat(panes['p'])
+    spots = shapely.points(on)
+    t = np.clip(shapely.distance(shape.exterior, spots) / half, 0, 1)
+    spine = shape.buffer(-.8 * half).exterior
+    side = on - shapely.get_coordinates(shapely.line_interpolate_point(spine, shapely.line_locate_point(spine, spots)))
+    side = side / np.maximum(np.linalg.norm(side, axis=1), 1e-6)[:, None] * (1 - t)[:, None] * (t < .8)[:, None]
+    ways = np.array([out(x) for x in panes['p'].astype(float)])
+    panes['p'] = panes['p'] + ways * (DOME * np.sqrt(1 - (1 - t) ** 2))[:, None]
+    panes['n'] = [seals.unit(n) for n in ways + CURVE * (side[:, :1] * flat.right + side[:, 1:] * flat.down)]
+    panes['uv'] = place(on)
+    return panes
+
+
 def rim():
     t = np.linspace(0, 1, 16)[:, None]
     row = (1 - t) * WALL[0] + t * WALL[1]
@@ -192,6 +254,7 @@ class Work:
         s = self.shell
         self.ranges = [(r[2], r[3], [s['v'][t] for t in s['i'][r[0]:r[0] + r[1]].reshape(-1, 3)]) for r in s['r']]
         self.pictures, self.laid, self.lights, self.panes, self.tint = [], [], [], [], COVER
+        self.lenses = []                    # (picture, triangles) of those with one of their own
 
     def add(self, picture):
         self.pictures.append(picture)
@@ -216,9 +279,15 @@ class Work:
             return dict(old, v=unique.view(kmc.VT), i=back.ravel().astype('<u4'), r=ranges)
         shell = part(self.shell, self.ranges + self.laid + self.lights)
         c = self.cabin
-        glass = np.concatenate(self.panes) if self.panes else c['v'][:0]
-        cabin = dict(c, v=np.concatenate([c['v'], glass]), i=np.concatenate([c['i'], np.arange(len(glass), dtype='<u4') + len(c['v'])]),
-                     r=c['r'] + ([(len(c['i']), len(glass), self.add([np.full((8, 8, 4), self.tint, np.uint8), None, 0]), 3)] if len(glass) else []))
+        lenses = list(self.lenses)
+        if self.panes:
+            lenses.append((self.add([np.full((8, 8, 4), self.tint, np.uint8), None, 0]), np.concatenate(self.panes)))
+        vertices, indices, ranges = c['v'], c['i'], list(c['r'])
+        for picture, glass in lenses:
+            ranges.append((len(indices), len(glass), picture, 3))
+            indices = np.concatenate([indices, np.arange(len(glass), dtype='<u4') + len(vertices)])
+            vertices = np.concatenate([vertices, glass])
+        cabin = dict(c, v=vertices, i=indices, r=ranges)
         return dict(self.pack, pics=self.pack['pics'] + self.pictures, parts=[shell if p is self.shell else cabin if p is c else p for p in self.pack['parts']])
 
 
@@ -464,7 +533,12 @@ def openings(work, wanted, picture, light):
                         work.lights.append((p, k, inner))
                 work.ranges[number] = (p, k, rest)
             work.laid += [(walls, 6, sides(edges, flat.at, lambda x: x - flat.out * deep))] + [(p, k, group) for (p, k), group in sunk.items()] + [(dark, 6, overlay)]
-            work.panes.append(lens(bearing, flat, shape, lambda x: flat.out, OUT * .8))
+            low, high = shape.bounds[:2], shape.bounds[2:]
+            if max(high[0] - low[0], high[1] - low[1]) < 2 * min(high[0] - low[0], high[1] - low[1]):
+                picture_, spot = glint(shape)
+                work.lenses.append((work.add(picture_), dome(bearing, flat, shape, lambda x: flat.out, spot)))
+            else:                           # a slot has no room for a dome: it would only turn grey
+                work.panes.append(lens(bearing, flat, shape, lambda x: flat.out, OUT * .8))
             made += 1
     if made != wanted.get('sides', 2) * len(wanted['holes']):
         raise SystemExit(f'{made} openings')
