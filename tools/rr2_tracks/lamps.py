@@ -4,7 +4,7 @@ RR2 stands a picture of a glow at each lamp's head (its Event file's steady ligh
 RT lighting the light on the road, the walls and the trees. A lamp post RR2 left dark (it is not near the road) takes the lamp of a lit one of its shape.
 
     lamp <x y z> <r g b>    a street lamp: its place in the RR5's units and its colour (0 to 255)
-    panel <x y z> <r g b>   the light of a panel, weaker and with no halo
+    panel <x y z> <r g b> [reach]   the light of a panel, weaker and with no halo: a big screen's, and with a reach of its own a sign's, an arrow's or a tunnel's lamp's (shine.py)
     lit <part> ...          the parts of props.kcs that have their picture's own colours, by day and night
 
 Usage: python lamps.py <BOOT.BIN> <RRP.DAT> <RR2 course, e.g. City_N> <mod course folder, already through light.py and moving.py>
@@ -17,9 +17,13 @@ import numpy as np
 
 import moving
 import rr2
+import shine
 from scene import TO_WORLD
 
 STEADY, SCREEN = 0x01, 0x17     # kinds of event
+SHINING = re.compile("kanran|merrygoround|screen", re.I)   # moving parts covered with lamps: the big wheel, the roundabout; and the boards that count the laps
+WHEEL = re.compile("kanran", re.I)
+WHEEL_LAMPS, WHEEL_COLOUR = 8, (110, 96, 100)   # the wheel's light on what stands around it, from this many places of its rim
 SAME = 0.5 * 16                 # lamps this near are one, listed for two stretches of the road
 AT_POST = 1.5                   # metres from a post's head to its glow
 POST = re.compile("lam?pp?ost|gaitou", re.I)
@@ -99,7 +103,7 @@ def main():
     with open(os.path.join(a.folder, "light.txt")) as f:
         night = "painted 1.00" in f.read()
 
-    glows, screens = [], []   # (place in metres, colour), (place in RR5's units, the turn's front)
+    glows, screens, shining = [], [], []   # (place in metres, colour), (place in RR5's units, part) twice
     for kind, words, floats in moving.events(files["Event"]):
         part, place = words[7], np.array(floats[4:7]) / 1000
         if kind == STEADY and part in by_part:
@@ -109,6 +113,8 @@ def main():
                 glows.append((place, colour * (1 - WHITE) + 255 * WHITE))
         elif kind == SCREEN and part in by_part:
             screens.append((np.array(floats[4:7]) * TO_WORLD, part))
+        elif kind in (moving.TURNING, moving.STILL) and part in by_part and SHINING.search(parts[part].name):
+            shining.append((np.array(floats[4:7]) * TO_WORLD, part))
 
     posts = [Post(p) for i, part in enumerate(parts) if part.stands and POST.search(part.name) and i in by_part
              for p in pieces(np.concatenate([m.vertices["p"][m.triangles] for m in by_part[i]]))]
@@ -145,6 +151,18 @@ def main():
                     for side in (1, -1):   # (which side it is seen from the event does not say)
                         lines.append("panel %.2f %.2f %.2f %d %d %d" % (*(centre + side * 24 * front), *(colour_of(by_part[part], pictures) * PANEL).round()))
                 break
+    for at, part in shining:
+        for still in stills:
+            if np.abs(np.array(still[8:11], float) - at).max() < 0.01:
+                shown.update(map(int, still[20:]))
+                if night and WHEEL.search(parts[part].name):
+                    turn = np.array(still[11:20], float).reshape(3, 3)
+                    rim = np.ptp(np.concatenate([m.vertices["p"] for m in by_part[part]]) * TO_WORLD, axis=0).max() / 2 * 0.8
+                    for angle in np.arange(WHEEL_LAMPS) * 2 * np.pi / WHEEL_LAMPS:
+                        lines.append("panel %.2f %.2f %.2f %d %d %d" % (*(at + turn @ [rim * np.cos(angle), rim * np.sin(angle), 0]), *WHEEL_COLOUR))
+                break
+    around = shine.lights(a.folder, a.course, night)
+    lines += ["panel %.2f %.2f %.2f %d %d %d %.0f" % (*place, *colour.round(), reach) for place, colour, reach in around]
     if shown:
         lines.append("lit " + " ".join(map(str, sorted(shown))))
     path = os.path.join(a.folder, "lamps.txt")
@@ -153,7 +171,7 @@ def main():
     if lines:
         with open(path, "w", newline="\n") as f:
             f.write(f"; RR2 {a.course}: its lamps and the panels that shine (tools/rr2_tracks/lamps.py; src/assets/mod_course.cpp reads them)\n" + "\n".join(dict.fromkeys(lines)) + "\n")
-    print(f"{a.course}: {'night' if night else 'day'}; {len(places)} lamps, {len(posts)} posts ({len(lit)} lit by RR2, {added} given a lamp, {len(dark) - added} left dark); {len(screens)} screens, {len(shown)} lit parts")
+    print(f"{a.course}: {'night' if night else 'day'}; {len(places)} lamps, {len(posts)} posts ({len(lit)} lit by RR2, {added} given a lamp, {len(dark) - added} left dark); {len(screens)} screens, {len(shown)} lit parts; {len(around)} lights of the scenery")
 
 
 if __name__ == "__main__":

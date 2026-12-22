@@ -61,7 +61,7 @@ RtDynamicPass::~RtDynamicPass() {
 
 void RtDynamicPass::record(rhi::CommandList& cl, RayTraceScene& scene, unsigned unit, const FrameConstants& frame, std::uint32_t lights, const RtLampGrid* lamps, float ambient, rhi::Texture& colour, rhi::Texture& reactive, rhi::Texture& lightTarget,
                            rhi::Texture& depth, std::uint32_t depthIndex, std::uint32_t width, std::uint32_t height) {
-  const std::uint32_t lampCount = lamps != nullptr ? static_cast<std::uint32_t>(lamps->lamps.size()) : 0u;
+  const std::uint32_t lampCount = lamps != nullptr && lamps->shadowing != 0 ? static_cast<std::uint32_t>(lamps->lamps.size()) : 0u;
   if (lights == 0 && lampCount == 0) return;
   scene.set(unit).set(RT_SLOT_LIGHT_TARGET, &lightTarget);
   RootWords words{};

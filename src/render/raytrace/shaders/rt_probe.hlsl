@@ -155,6 +155,7 @@ groupshared float gGain[64];
     // The nearest four lamps (squared distance, then index): an insertion into a sorted list of four.
     uint nearest[4] = {0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu};
     float nearestD[4] = {1e30, 1e30, 1e30, 1e30};
+    float nextD = 1e30;   // the fifth's
     if (gridDim.w != 0u)
     {
         StructuredBuffer<uint> cellStart = KAMATA_HEAP(StructUint, ids.x + RT_SLOT_LAMP_CELLS);
@@ -178,7 +179,8 @@ groupshared float gGain[64];
                     {
                         const uint lamp = lampOfCell[e];
                         const float3 toLamp = lampData[lamp * 2u].xyz - centre;
-                        const float d2 = dot(toLamp, toLamp);
+                        const float range = lampData[lamp * 2u].w;
+                        const float d2 = dot(toLamp, toLamp) * (range < params.z ? (params.z * params.z) / (range * range) : 1.0);   // (a lamp of a shorter reach is so much the farther)
                         if (d2 >= params.z * params.z)
                             continue;
                         // (a lamp is listed in one cell only: no duplicate to skip)
@@ -188,6 +190,7 @@ groupshared float gGain[64];
                             if (at == 4u && (d2 < nearestD[s] || (d2 == nearestD[s] && lamp < nearest[s])))
                                 at = s;
                         }
+                        nextD = min(nextD, at < 4u ? nearestD[3] : d2);
                         if (at < 4u)
                         {
                             [unroll] for (uint m = 3; m > 0; --m)
@@ -207,5 +210,14 @@ groupshared float gGain[64];
         }
     }
     probe.lamps = uint4(nearest[0], nearest[1], nearest[2], nearest[3]);
+    // RR2 project: a mod course's panels (a tunnel's lamps, a sign's) stand close together: one fades out before the next takes its place, so the light goes over a car and does not jump.
+    {
+        StructuredBuffer<float4> lampData = KAMATA_HEAP(StructFloat4, ids.x + RT_SLOT_LAMP_DATA);
+        [unroll] for (uint k = 0; k < 4; ++k)
+        {
+            const bool panel = nearest[k] != 0xFFFFFFFFu && lampData[nearest[k] * 2u + 1u].w != 0.0;
+            probe.cube[2u + k].w = panel ? saturate((1.0 - sqrt(nearestD[k] / nextD)) * 4.0) : 1.0;
+        }
+    }
     probes[transform] = probe;
 }

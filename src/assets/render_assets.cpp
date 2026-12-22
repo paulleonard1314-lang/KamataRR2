@@ -189,7 +189,7 @@ void addModLamps(const ModCourse& mod, geometry::CourseGeometry& made) {
   for (const ModLamp& lamp : mod.lamps) {
     std::size_t nearest = 0;
     float least = std::numeric_limits<float>::max();
-    for (std::size_t b = 0; b < mod.blocks.size(); ++b) {
+    for (std::size_t b = 0; lamp.halo && b < mod.blocks.size(); ++b) {   // (only a halo is drawn with its block: a panel's light is the whole course's)
       for (const geometry::CourseVertex& v : mod.blocks[b].vertices) {
         const float x = v.position[0] - lamp.position[0], y = v.position[1] - lamp.position[1], z = v.position[2] - lamp.position[2];
         const float distance = x * x + y * y + z * z;
@@ -202,7 +202,7 @@ void addModLamps(const ModCourse& mod, geometry::CourseGeometry& made) {
     if (nearest >= made.blocks.size()) return;
     geometry::PassGeometry& glow = made.blocks[nearest].passes[2];
     glow.order.push_back({geometry::BatchKind::Glow, 0x60, static_cast<std::uint32_t>(glow.glows.size())});
-    glow.glows.push_back({{lamp.colour[0], lamp.colour[1], lamp.colour[2], lamp.halo ? kLampAlpha : std::uint8_t{0}}, lamp.halo ? kHaloAlpha : std::uint8_t{0}, {lamp.position}});
+    glow.glows.push_back({{lamp.colour[0], lamp.colour[1], lamp.colour[2], lamp.halo ? kLampAlpha : std::uint8_t{0}}, lamp.halo ? kHaloAlpha : std::uint8_t{0}, {lamp.position}, lamp.range});
   }
 }
 

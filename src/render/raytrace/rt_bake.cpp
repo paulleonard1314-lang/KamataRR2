@@ -61,13 +61,14 @@ struct BakeBuffers {
 // The lamps', emitters' and materials' uploads, then the stream the dispatch writes and the first pass's light.
 BakeBuffers createBakeBuffers(rhi::Device& device, const RtLightingBake& input, std::uint32_t vertices, std::span<const std::uint32_t> pointSets, RtBakeStats& stats) {
   const RtLampGrid& grid = input.lamps;
-  // The lamps' data: two float4 each (the position, the colour).
+  // The lamps' data: two float4 each (the position and the range, the colour).
   std::vector<float> lampData(grid.lamps.size() * 8, 0.0f);
   for (std::size_t i = 0; i < grid.lamps.size(); ++i) {
     for (int k = 0; k < 3; ++k) {
       lampData[i * 8 + static_cast<std::size_t>(k)] = grid.lamps[i].position[k];
       lampData[i * 8 + 4 + static_cast<std::size_t>(k)] = grid.lamps[i].colour[k];
     }
+    lampData[i * 8 + 3] = grid.lamps[i].range;
   }
   BakeBuffers b;
   std::uint64_t inputBytes = 0;

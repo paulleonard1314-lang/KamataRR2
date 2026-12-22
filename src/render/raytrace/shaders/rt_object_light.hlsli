@@ -40,7 +40,7 @@ float3 rtLampLight(uint rtBase, RtProbeGpu probe, float3 position, float3 n)
             continue;
         float reach = saturate(1.0 - d / head.w);
         reach *= reach;
-        sum += lamps[lamp * 2u + 1u].xyz * (reach * facing);
+        sum += lamps[lamp * 2u + 1u].xyz * (reach * facing * probe.cube[2u + k].w);
     }
     return sum;
 }
