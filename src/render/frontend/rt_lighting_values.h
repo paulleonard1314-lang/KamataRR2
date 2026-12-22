@@ -42,9 +42,9 @@ inline constexpr float kRtHemisphereHorizonBias = 0.2f;
 inline constexpr float kRtVerticalFill[3] = {0.56f, 0.54f, 0.50f};
 // RR2 project: a mod course by day (it keeps a part of the light painted into it: `Scene::paintedLight` between 0 and 1). RR2's own numbers for the sun are far under the RR5's while the sky here is the RR5 course's picture, so
 // the sky's even light was three times the sun's and nothing told where the sun stood. The sun is brought to this luminance, its colour kept, and the even lights are taken down so that a sunlit road stays as bright as it was.
-inline constexpr float kRtModSunLuminance = 1.8f;
-inline constexpr float kRtModSkyScale = 0.4f;
-inline constexpr float kRtModFillScale = 0.25f;
+inline constexpr float kRtModSunLuminance = 2.2f;
+inline constexpr float kRtModSkyScale = 0.7f;
+inline constexpr float kRtModFillScale = 0.8f;
 // L2c, a variant and not the default (0): the share of the game's own vertex colour kept as a multiplier on the light, on courses with a sun (its baked shade where something really occludes). 0.25 darkens a road the game bakes dark.
 inline constexpr float kRtGameColourShare = 0.0f;
 // L2b: the picture's average is pushed away from its own grey by this factor before the strength (the game's sky is a saturated blue; an average washes it out).

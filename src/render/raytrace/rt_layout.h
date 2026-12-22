@@ -71,6 +71,8 @@
 #define RT_BAKE_SET_SIZE 12
 #define RT_BAKE_ONE_LIGHT 0x40000000u   // in a vertex's set: `CourseSamplePoints::kOneLight`
 #define RT_BAKE_POINTS 16           // `CourseSamplePoints::kPoints` (rt_bake.cpp checks it)
+#define RT_SHADOW_ROOF 400.0         // world units: a course's side this near overhead is a roof, and a car under it casts no sun shadow (rt_shadow.hlsl)
+#define RT_SHADOW_UNDER_ROOF 24.0    // world units: how far from the car the dark under it reaches there
 #define RT_SHADE_BYTES 128
 #define RT_LIGHT_BYTES 48
 

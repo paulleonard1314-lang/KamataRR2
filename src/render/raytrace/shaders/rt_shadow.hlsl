@@ -116,7 +116,24 @@ Out main_ps(float4 position : SV_Position)
             }
             if (!shaded)
             {
-                o.colour = float4(sun.w, sun.w, sun.w, 1.0);
+                float kept = sun.w;
+                if (kind == 1u)
+                {
+                    // Under a roof (a tunnel, a bridge) there is no sun to cast a car's outline: only the dark close under the car stays. A ray straight up against the course, for the pixels a car darkens.
+                    RayDesc up = ray;
+                    up.Direction = float3(0.0, -1.0, 0.0);   // (the world's y is down)
+                    up.TMax = RT_SHADOW_ROOF;
+                    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_FORCE_OPAQUE> r;
+                    r.TraceRayInline(tlas, 0, 0x1, up);
+                    while (r.Proceed())
+                    {
+                        if (r.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE)
+                            r.CommitNonOpaqueTriangleHit();
+                    }
+                    if (r.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
+                        kept = lerp(sun.w, 1.0, saturate(q.CommittedRayT() / RT_SHADOW_UNDER_ROOF));
+                }
+                o.colour = float4(kept, kept, kept, 1.0);
                 // Only a car's shadow moves against the road: the reactive mask is raised there (a prop's or a scenery object's shadow stays where the road is and the temporal resolve keeps it, edges smoothed).
                 o.reactive = kind == 1u ? 1.0 : 0.0;
             }

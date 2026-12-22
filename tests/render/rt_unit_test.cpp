@@ -3,6 +3,7 @@
 // record's place in the stream's hash (only when on).
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 #include "check.h"
 #include "render/frontend/command_stream.h"
