@@ -4,7 +4,7 @@ The patches fit only what they were made on, and the online rooms compare the co
 - OpenBLAS and numpy choose their code by the processor, and add in another order or with fused steps: they are held to what every x86-64 processor has;
 - sines, logarithms and the like are the system's own, with a last bit of its own: here they are made of sums and products (the series of fdlibm).
 
-    python steady.py      prints a digest of all of it: the same number is wanted on Linux and on Windows (.github/workflows/rr2-setup.yml)
+    python steady.py      prints digests of all of it, steady.txt: the same are wanted on Linux and on Windows (.github/workflows/rr2-setup.yml)
 """
 import os
 import sys
@@ -36,6 +36,7 @@ def series(x, factors):
 def ours(function):
     """In double precision, and out as numpy's own function has it."""
     def called(*values):
+        values = [np.asarray(v) if isinstance(v, (list, tuple)) else v for v in values]
         kind = np.result_type(*values)
         kind = kind if kind.kind == "f" else np.float64
         with np.errstate(all="ignore"):
@@ -96,27 +97,38 @@ def hold():
 hold()
 
 
-def digest():
+def digests():
+    """(what, digest) of each kind of sum."""
     import hashlib
-    draw, total = np.random.default_rng(5), hashlib.sha256()
-    def note(x):
-        total.update(np.ascontiguousarray(x).tobytes())
+    draw = np.random.default_rng(5)
+    def note(what, x):
+        return what, hashlib.sha256(np.ascontiguousarray(x).tobytes()).hexdigest()[:12]
     for kind in np.float64, np.float32:
         for shape in ((3,), (4,), (3, 3), (4, 4), (7, 3), (200, 3), (5000, 3), (300, 90), (64, 5000)):
             x = draw.normal(size=shape).astype(kind)
             square = draw.normal(size=(shape[-1], shape[-1])).astype(kind)
-            for y in x @ square, x @ square.T[:, 0], x @ x.T if len(x) < 400 else x.T @ x, x[..., ::-1] @ square, np.linalg.norm(x), np.linalg.norm(x, axis=-1), x.sum(), x.mean(-1), np.cumsum(x):
-                note(y)
+            of = f"{kind.__name__} {shape} "
+            yield note(of + "drawn", x)
+            yield note(of + "x @ square", x @ square)
+            yield note(of + "x @ vector", x @ square.T[:, 0])
+            yield note(of + "x @ x.T", x @ x.T if len(x) < 400 else x.T @ x)
+            yield note(of + "turned round", x[..., ::-1] @ square)
+            yield note(of + "norm", np.linalg.norm(x))
+            yield note(of + "norms", np.linalg.norm(x, axis=-1))
+            yield note(of + "sum", x.sum())
+            yield note(of + "means", x.mean(-1))
+            yield note(of + "cumsum", np.cumsum(x))
             if x.ndim == 2:
-                note(np.einsum("ij,ij->i", x, x))
-                note(np.einsum("ij,jk->ik", x, square))
-                note(x[None, :, :3] @ np.stack([square[:3, :3]] * 5))
+                yield note(of + "einsum", np.einsum("ij,ij->i", x, x))
+                yield note(of + "einsum product", np.einsum("ij,jk->ik", x, square))
+                yield note(of + "stack", x[None, :, :3] @ np.stack([square[:3, :3]] * 5))
         x = draw.normal(size=20001).astype(kind) * 9
-        for y in np.sin(x), np.cos(x), np.tan(x), np.arctan2(x, x[::-1]), np.arccos(np.sin(x)), np.exp(x), np.log(np.abs(x)), np.hypot(x, x[::-1]), np.sqrt(np.abs(x)), np.convolve(x, x[:91], "valid"), \
-                np.interp(x, np.sort(x[:500]), x[500:1000]), np.linalg.inv(x[:9].reshape(3, 3)), np.cross(x[:3000].reshape(-1, 3), x[3000:6000].reshape(-1, 3)), x / x[::-1], x ** 2:
-            note(y)
-    return total.hexdigest()
+        for name, y in (("sin", np.sin(x)), ("cos", np.cos(x)), ("tan", np.tan(x)), ("arctan2", np.arctan2(x, x[::-1])), ("arccos", np.arccos(np.sin(x))), ("exp", np.exp(x)), ("log", np.log(np.abs(x))),
+                        ("hypot", np.hypot(x, x[::-1])), ("sqrt", np.sqrt(np.abs(x))), ("convolve", np.convolve(x, x[:91], "valid")), ("interp", np.interp(x, np.sort(x[:500]), x[500:1000])),
+                        ("inv", np.linalg.inv(x[:9].reshape(3, 3))), ("cross", np.cross(x[:3000].reshape(-1, 3), x[3000:6000].reshape(-1, 3))), ("divide", x / x[::-1]), ("square", x ** 2)):
+            yield note(f"{kind.__name__} {name}", y)
 
 
 if __name__ == "__main__":
-    print(digest())
+    for line in digests():
+        print(*line, sep="\t")
