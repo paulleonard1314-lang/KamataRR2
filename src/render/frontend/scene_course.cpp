@@ -191,6 +191,7 @@ core::Status addGlowLamps(const geo::PassGeometry& glowPass, SceneBlockLamps& ou
       std::copy(position.begin(), position.end(), lamp.position);
       std::copy(glow.colour, glow.colour + 4, lamp.colour);
       lamp.haloAlpha = glow.haloAlpha;
+      lamp.range = glow.range;
       out.lamps.push_back(lamp);
     }
   }

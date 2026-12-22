@@ -957,7 +957,7 @@ core::Status Executor::recordPart(rhi::CommandList& cl, const CommandStream& str
   }
   // RT lighting L4: once the cars' bodies are drawn (the slot of the game's shadow volume) the cars' lights and the lamps' shadows from objects are added to what the scene's pixels stored (rt_dynamic.hlsl).
   if (objectsLit && !m.dynamicPass) core::contractViolation("a frame says its objects are lit by RT lighting and the executor made no dynamic light pass at the load");
-  const bool dynamicDrawn = objectsLit && (!rays.lights.empty() || !m.lighting->lamps.lamps.empty());
+  const bool dynamicDrawn = objectsLit && (!rays.lights.empty() || m.lighting->lamps.shadowing != 0);
   if ((rayShadowsDrawn && !sunBeforeObjects) || dynamicDrawn) {
     recorder.rayPasses = [&] {
       cl.endScope();

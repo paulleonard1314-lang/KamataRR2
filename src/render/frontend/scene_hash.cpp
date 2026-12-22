@@ -122,10 +122,11 @@ std::uint64_t mixLamps(std::uint64_t h, const SceneBlockLamps& block) {
   const auto& [lamps, glares, strips] = block;
   h = mixValue(h, static_cast<std::uint64_t>(lamps.size()));
   for (const SceneLamp& lamp : lamps) {
-    const auto& [position, colour, haloAlpha] = lamp;
+    const auto& [position, colour, haloAlpha, range] = lamp;
     for (const float v : position) h = mixValue(h, v);
     for (const std::uint8_t b : colour) h = mixValue(h, b);
     h = mixValue(h, haloAlpha);
+    if (range != 0.0f) h = mixValue(h, range);   // (the game's lamps have none: they hash as before)
   }
   h = mixValue(h, static_cast<std::uint64_t>(glares.size()));
   for (const SceneGlare& glare : glares) {
