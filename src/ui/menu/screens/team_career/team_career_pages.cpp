@@ -185,7 +185,7 @@ void drawReport(MenuKit& kit) {
   constexpr std::size_t kFullLines = 6;
   const rules::Report& r = rules::report();
   const rules::Championship& c = rules::championshipAt(static_cast<std::size_t>(rules::team().season.championship));
-  const assets::Rr2TourCourse& course = assets::rr2TourCourses()[c.tour.races[static_cast<std::size_t>(r.round)].course];
+  const assets::RaceRoad course = assets::roadOf(c.tour.races[static_cast<std::size_t>(r.round)]);
   const int t = asInt(kit.word(word::kCounter));
   header(kit, "RACE REPORT");
   write(kit, kLabelFont, kLeft, kHeadY, "ROUND " + std::to_string(r.round + 1) + "  " + course.name, kText, levelAt(kit, t));

@@ -151,6 +151,7 @@ void enterCourseState(MenuKit& kit, RunnerState& s, int classRow, int tableRow) 
   s.resultOfClass2 = classRow == 2 ? 1u : 0u;
   s.laps = runner::roundLaps(kit, static_cast<std::uint32_t>(classRow), round);
   s.reverse = classRow == 3 ? 1u : 0u;
+  if (const auto* race = assets::activeRr2Race(static_cast<std::int32_t>(round)); race != nullptr && race->gameCourse >= 0) s.reverse = race->reversed ? 1u : 0u;   // RR2 project: a round on a course of the game
   s.loadingWordD14 = 0xE;
   ++kit.word(word::kState);
   SelectCourseArgs args;

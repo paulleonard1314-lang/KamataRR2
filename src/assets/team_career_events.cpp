@@ -20,21 +20,22 @@ struct Kind {
   std::array<const char*, 6> words;     // the first word of an event's name
   Direction direction = Direction::Any;
   bool lent = false;                    // raced with a car of the organisers
+  std::vector<std::int32_t> gameCourses;   // of `kGameCourses`, those of the kind
 };
 // [the roads' measures: a technical course turns 270 degrees a kilometre or more, a fast one under 235; a mountain one climbs]
-constexpr std::array<Kind, kEventKinds> kKinds = {{
-    {{"CITY STREETS", "city streets"}, {"city", "town", "helterskelter", "overpasscity", "brightestnite", "shootinghoops"}, {"Downtown", "Midtown", "Skyline", "Boulevard", "Metro", "Uptown"}},
-    {{"MOUNTAIN ROADS", "mountain roads"}, {"mountain", "heavenandhell", "wonderhill", "plateau", "expert"}, {"Summit", "Canyon", "Timberline", "Highland", "Ridgeline", "Eagle Pass"}},
-    {{"SEASIDE", "seaside roads"}, {"lakesidegate", "mythicalcoast", "outofblue", "advanced", "novice"}, {"Seaside", "Bay", "Palm", "Lagoon", "Coral", "Harbor"}},
-    {{"NIGHT RACES", "roads by night"}, {"city", "town", "edgeoftheearth", "brightestnite", "shootinghoops"}, {"Midnight", "Neon", "Moonlight", "After Dark", "Starlight", "Blackout"}},
+const std::array<Kind, kEventKinds> kKinds = {{
+    {{"CITY STREETS", "city streets"}, {"city", "town", "helterskelter", "overpasscity", "brightestnite", "shootinghoops"}, {"Downtown", "Midtown", "Skyline", "Boulevard", "Metro", "Uptown"}, Direction::Any, false, {4, 2, 5}},
+    {{"MOUNTAIN ROADS", "mountain roads"}, {"mountain", "heavenandhell", "wonderhill", "plateau", "expert"}, {"Summit", "Canyon", "Timberline", "Highland", "Ridgeline", "Eagle Pass"}, Direction::Any, false, {1, 3}},
+    {{"SEASIDE", "seaside roads"}, {"lakesidegate", "mythicalcoast", "outofblue", "advanced", "novice"}, {"Seaside", "Bay", "Palm", "Lagoon", "Coral", "Harbor"}, Direction::Any, false, {0, 5}},
+    {{"NIGHT RACES", "roads by night"}, {"city", "town", "edgeoftheearth", "brightestnite", "shootinghoops"}, {"Midnight", "Neon", "Moonlight", "After Dark", "Starlight", "Blackout"}, Direction::Any, false, {0, 2, 4, 5}},
     {{"HIGH SPEED", "fast roads"},
      {"theextremeoval", "shootinghoops", "city", "helterskelter", "town", "edgeoftheearth", "brightestnite"},
-     {"Full Throttle", "Slipstream", "Top Speed", "Jetstream", "Redline", "Mach"}},
+     {"Full Throttle", "Slipstream", "Top Speed", "Jetstream", "Redline", "Mach"}, Direction::Any, false, {6, 4, 5, 1}},
     {{"TECHNICAL", "twisty roads"},
      {"mountain", "advanced", "plateau", "expert", "lakesidegate", "wonderhill", "novice"},
-     {"Hairpin", "Apex", "Precision", "Chicane", "Late Brake", "Counter Steer"}},
-    {{"REVERSED", "reversed courses"}, {}, {"Mirror", "Reverse", "Turnabout", "Backtrack", "Rewind", "Other Way"}, Direction::Reversed},
-    {{"ONE MAKE", "roads of every kind"}, {}, {}, Direction::Any, true},
+     {"Hairpin", "Apex", "Precision", "Chicane", "Late Brake", "Counter Steer"}, Direction::Any, false, {3, 2, 0, 1}},
+    {{"REVERSED", "reversed courses"}, {}, {"Mirror", "Reverse", "Turnabout", "Backtrack", "Rewind", "Other Way"}, Direction::Reversed, false, {0, 1, 2, 3, 4, 5}},
+    {{"ONE MAKE", "roads of every kind"}, {}, {}, Direction::Any, true, {0, 1, 2, 3, 4, 5, 6}},
 }};
 
 // ---- The formats ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -98,6 +99,32 @@ std::vector<std::size_t> drawnCourses(const Kind& kind, Dice& dice) {
   return out;
 }
 
+std::int32_t lapsOf(float distance, std::int32_t feet) {
+  const float length = std::max(static_cast<float>(feet) / kFeetPerKilometre, 1.0f);
+  return std::clamp(static_cast<std::int32_t>(std::lround(distance / length)), 2, kMostLaps);
+}
+
+// Every second round goes to a course of the game, as far as the kind has them. Drawn after all else, so that the rest of the event is what it was before there were any.
+void mixGameCourses(Championship& c, const Kind& kind, float distance, Dice& dice) {
+  std::vector<std::int32_t> courses = kind.gameCourses;
+  for (std::size_t k = courses.size(); k > 1; --k) std::swap(courses[k - 1], courses[dice.next(static_cast<std::uint32_t>(k))]);
+  constexpr std::int32_t kNight = 2, kOval = 6;
+  const bool night = kind.shown.name == std::string_view("NIGHT RACES");
+  c.earlier = c.tour.races;
+  for (std::size_t round = dice.next(2), k = 0; round < c.tour.races.size() && k < courses.size(); round += 2, ++k) {
+    const GameCourse& course = kGameCourses[static_cast<std::size_t>(courses[k])];
+    const std::uint32_t times = static_cast<std::uint32_t>(std::count_if(course.times.begin(), course.times.end(), [](std::int32_t time) { return time >= 0; }));
+    const std::int32_t drawn = course.times[dice.next(times)];
+    const bool turned = dice.next(2) == 0;
+    Rr2TourRace& race = c.tour.races[round];
+    race.course = 0;
+    race.laps = lapsOf(distance, course.feet);
+    race.gameCourse = courses[k];
+    race.reversed = kind.direction == Direction::Reversed || (turned && courses[k] != kOval);
+    race.timeOfDay = night ? kNight : drawn;
+  }
+}
+
 std::string carName(std::int32_t row) {
   static constexpr std::array<const char*, 6> kGame = {"FIARO", "TOREADOR", "SOLARE", "FORTUNE", "MERCURIO", "E.O."};
   if (const ModCarPack* pack = modCarOfRow(row); pack != nullptr) return pack->displayName;
@@ -142,11 +169,8 @@ Championship makeEvent(std::string_view teamName, std::size_t kindIndex, std::si
   c.tier = tierIndex;
   const std::vector<std::size_t> courses = drawnCourses(kind, dice);
   const std::int32_t purse = rounded(tier.purse * format.purse / 100);
-  std::int32_t laps = 0;
   for (std::size_t r = 0; r < courses.size() && r < static_cast<std::size_t>(format.rounds); ++r) {
-    const float length = std::max(static_cast<float>(rr2TourCourses()[courses[r]].feet) / kFeetPerKilometre, 1.0f);
-    laps = std::clamp(static_cast<std::int32_t>(std::lround(format.distance / length)), 2, kMostLaps);
-    c.tour.races.push_back({courses[r], laps, kSmallField, kSmallField - 1});
+    c.tour.races.push_back({courses[r], lapsOf(format.distance, rr2TourCourses()[courses[r]].feet), kSmallField, kSmallField - 1});
   }
   const std::int32_t rounds = static_cast<std::int32_t>(c.tour.races.size());
   if (kind.lent) {
@@ -154,12 +178,13 @@ Championship makeEvent(std::string_view teamName, std::size_t kindIndex, std::si
     if (c.loan < 0) c.tour.races.clear();
     else c.loanName = carName(c.loan);
   }
+  mixGameCourses(c, kind, format.distance, dice);
   const std::string first = kind.lent ? c.loanName : kind.words[(static_cast<std::size_t>(at.issue) + slot) % kind.words.size()];
   c.tour.name = first + " " + format.name;
   c.tour.series = "TEAM CAREER";
   c.tour.level = tier.level;
   c.tour.extras = tier.extras;
-  c.tour.text = (rounds == 1 ? "A single race of " + std::to_string(laps) + " laps on " : std::to_string(rounds) + " races on ") + kind.shown.roads + "." + (kind.lent ? " Every round is raced in the car the organizers lend." : "");
+  c.tour.text = (rounds == 1 ? std::string("A single long race on ") : std::to_string(rounds) + " races on ") + kind.shown.roads + "." + (kind.lent ? " Every round is raced in the car the organizers lend." : "");
   c.fame = tier.fame;
   c.purse = purse;
   c.fee = kind.lent || tierIndex < kFirstFeeTier ? 0 : rounded(purse * rounds * kFeeShare / 100);
