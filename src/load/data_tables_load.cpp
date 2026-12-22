@@ -32,6 +32,7 @@ core::Outcome<std::array<std::uint16_t, sim::kSoundPanWeights>> loadPanWeights(c
 core::Outcome<std::int32_t> loadFinishRankLimit(const assets::ExecutableImage& image, const RaceSelection& selection) {
   using Result = core::Outcome<std::int32_t>;
   if (const core::Status valid = validateSelection(selection); !valid.ok()) return Result::failure(valid.error);
+  if (selection.finishPlace > 0) return Result::success(selection.finishPlace);
   assets::ImageReader reader(image);
   const std::int32_t limit = reader.s32(kFinishRankTable + 4 * static_cast<std::uint32_t>(rankTableEntry(selection)));
   if (const core::Status status = reader.status(); !status.ok()) return Result::failure(status.error);

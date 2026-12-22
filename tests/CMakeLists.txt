@@ -239,6 +239,7 @@ kamata_add_test(load_close_grid_unit kamata_load_close_grid_tests SOURCES load_c
 kamata_add_test(load_mod_handling_unit kamata_load_mod_handling_tests SOURCES load_mod_handling_test.cpp LIBS kamata_core kamata_assets kamata_load)
 # RR2 project: the team's number on a mod car's plates (mods/number_plates.txt).
 kamata_add_test(assets_car_number_unit kamata_assets_car_number_tests SOURCES assets_car_number_test.cpp LIBS kamata_core kamata_assets)
+kamata_add_test(assets_mod_brake_glow_unit kamata_assets_mod_brake_glow_tests SOURCES assets_mod_brake_glow_test.cpp LIBS kamata_core kamata_assets)
 kamata_add_test(assets_car_wheel_type_disc kamata_assets_car_wheel_type_disc_tests SOURCES assets_car_wheel_type_disc_test.cpp LIBS kamata_core kamata_assets)   # issue #29: the wheel type's bundle
 set_tests_properties(assets_car_wheel_type_disc PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 LABELS disc)
 kamata_add_test(assets_turntable_path_unit kamata_assets_turntable_path_tests SOURCES assets_turntable_path_test.cpp LIBS kamata_core kamata_assets)

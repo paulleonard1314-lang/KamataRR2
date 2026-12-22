@@ -99,6 +99,14 @@ void theFirstLapSignShowsItsTextRuleAndRank() {
   CHECK(text != nullptr && text->font == 0x10 && text->x == 0x41 && text->y == 0x178 && text->text == "QUALIFYING RANK" && text->colour.alpha == 0x80);
   CHECK(stroke != nullptr && stroke->x == 0x1A && stroke->y == 0x187 && stroke->length == 0x118 - 0x1A);
   CHECK(rank != nullptr && rank->x == 0xA4 && rank->y == 0x18E && rank->column == 4);   // the column is the art's rank
+  LayoutArt career = kLayoutArt;   // a two-digit rank (the team career's target): two digits about the one's place
+  career.rankLimit = 12;
+  const auto wide = layoutHud(hud, 22, career);
+  std::vector<const draw::Sprite*> digits;
+  if (wide.ok())
+    for (const HudDraw& d : wide.value)
+      if (const auto* p = std::get_if<draw::Sprite>(&d); p != nullptr && p->index == 0x111) digits.push_back(p);
+  CHECK(digits.size() == 2 && digits[0]->column == 1 && digits[1]->column == 2 && digits[0]->x + digits[1]->x == 2 * 0xA4 && digits[0]->x < digits[1]->x);
   hud.banner.timer = 0x78 + 0x0F;   // half way into the fade in
   const auto fading = layoutHud(hud, 14, kLayoutArt);
   CHECK(fading.ok() && count<draw::Text>(fading.value) == 1);

@@ -26,6 +26,7 @@ constexpr std::uint32_t kMessageTableIndex = 0xE3;
 // sign shows early (the timer under 0x78) is not laid out.
 constexpr std::int32_t kSignStart = 0x78, kSignFadeTicks = 0x1E, kSignHoldEnd = 0xD2, kSignEnd = 0xF0;
 constexpr std::int32_t kFirstLapRuleX = 0x1A, kFirstLapRuleEnd = 0x118, kFirstLapRuleY = 0x187, kRankSprite = 0x111, kRankX = 0xA4, kRankY = 0x18E;
+constexpr std::int32_t kRankDigitStep = 0x12;   // ours: a digit of a two-digit rank to the next (the time signs' advance of most digits)
 constexpr std::uint32_t kSignTextColour = 0xEC, kSignRuleColour = 0xE8, kRankTableIndex = 0xEB;
 
 // The pre-banner line's places and colours (`0x254870`'s tail).
@@ -99,7 +100,12 @@ void firstLapSign(DrawList& out, const view::HudFacts& hud, const LayoutArt& art
   if (alpha == 0) return;
   out.push_back(draw::Text{assets::kSignFont, kSignTextX, kSignTextY, art.signs.firstLap, table(kSignTextColour, alpha)});
   out.push_back(draw::Stroke{kFirstLapRuleX, kFirstLapRuleY, kFirstLapRuleEnd - kFirstLapRuleX, table(kSignRuleColour, alpha)});
-  out.push_back(draw::Sprite{kRankSprite, kRankX, kRankY, art.rankLimit, 0, table(kRankTableIndex, alpha)});
+  if (art.rankLimit < 10) {
+    out.push_back(draw::Sprite{kRankSprite, kRankX, kRankY, art.rankLimit, 0, table(kRankTableIndex, alpha)});
+  } else {   // RR2 project: the team career's targets reach two digits, which the game's ranks never do; the pair is centred where the one digit is
+    out.push_back(draw::Sprite{kRankSprite, kRankX - kRankDigitStep / 2, kRankY, art.rankLimit / 10 % 10, 0, table(kRankTableIndex, alpha)});
+    out.push_back(draw::Sprite{kRankSprite, kRankX + kRankDigitStep / 2, kRankY, art.rankLimit % 10, 0, table(kRankTableIndex, alpha)});
+  }
   signPanel(out, signPanelAlpha(art.fade, hud.banner.timer));   // last: the first thing drawn is on top
 }
 

@@ -8,6 +8,7 @@
 #include <map>
 #include <optional>
 #include <sstream>
+#include <string_view>
 
 #include "assets/mod_car.h"
 
@@ -165,6 +166,7 @@ void readLine(Team& t, const std::string& line) {
     if (!words.fail()) t.tuned[restOf(words)] = levels;
   }
   else if (word == "driver") t.driver = driverNamed(restOf(words));
+  else if (word == "halves") t.season.halves = t.season.championship >= 0;   // stands after the season's line
   else if (word == "mate") t.season.driver = driverNamed(restOf(words));   // stands after the season's line
   else if (word == "sponsor") {
     Contract c;
@@ -180,6 +182,7 @@ void readLine(Team& t, const std::string& line) {
     while (words >> kind && kind.find_first_not_of("0123456789") == std::string::npos)
       if (static_cast<std::size_t>(s.cars) < kEntrants) s.points[static_cast<std::size_t>(s.cars++)] = std::atoi(kind.c_str());
     s.extra = kind == "extra";
+    s.halves = s.round == 0;   // a season begun before the rule and not yet raced takes it
     s.championship = seasonNamed(restOf(words));
     if (s.championship >= 0 && s.cars >= kSmallField) t.season = s;   // its round is checked once the team is whole (`read`)
   }
@@ -220,6 +223,7 @@ void writeTeam(std::ostream& out, const std::string& name, const Team& t) {
   out << "season " << t.season.round;
   for (std::size_t k = 0; k < static_cast<std::size_t>(t.season.cars); ++k) out << " " << t.season.points[k];
   out << (t.season.extra ? " extra " : " standard ") << seasonName(static_cast<std::size_t>(t.season.championship)) << "\n";
+  if (t.season.halves) out << "halves\n";
   if (t.season.driver >= 0) out << "mate " << drivers()[static_cast<std::size_t>(t.season.driver)].name << "\n";
 }
 
@@ -352,20 +356,30 @@ std::int32_t rowOfKey(const std::string& key) {
   return -1;
 }
 
+// What the STANDARD version of a car of the RR2 pack costs, by the start of its folder's name. A price goes by the kind of road car the model is drawn after: a hatchback, a coupe, a grand tourer, a
+// supercar. A car this list does not know goes by its RR2 class.
+struct PackPrice {
+  std::string_view name;
+  std::int32_t price;
+};
+constexpr std::array<PackPrice, 10> kPackPrices = {{{"abeille", 14000}, {"fiera", 28000}, {"prophetie", 34000}, {"esperanza", 46000}, {"bayonet", 62000},
+                                                    {"bisonte", 88000}, {"eo", 125000}, {"fatalita_vita", 140000}, {"fatalita", 130000}, {"raggio", 150000}}};   // the longer of two names that start alike first
+
+static std::int32_t packPrice(std::int32_t row) {
+  static constexpr std::array<std::int32_t, 3> kClass = {30000, 75000, 130000};
+  const ModFamily& family = modFamilies()[static_cast<std::size_t>(modFamilyOfRow(row))];
+  if (const ModCarPack* pack = modCar(family.packs[0]); pack != nullptr)
+    for (const PackPrice& known : kPackPrices)
+      if (pack->name.starts_with(known.name) && (pack->name.size() == known.name.size() || pack->name[known.name.size()] == '_')) return known.price;
+  return kClass[static_cast<std::size_t>(std::clamp(family.rr2Class, 1, 3) - 1)];
+}
+
 std::int32_t carPrice(std::int32_t row) {
-  static constexpr std::array<std::int32_t, 6> kGame = {14000, 26000, 30000, 38000, 46000, 56000};
-  static constexpr std::array<std::int32_t, 3> kClass = {28000, 70000, 130000};
+  // The game's six: FIARO, a coupe; TOREADOR, a muscle car; SOLARE, a supercar; FORTUNE, a hatchback; MERCURIO, a grand tourer; E.O., a rear-engined turbo.
+  static constexpr std::array<std::int32_t, 6> kGame = {15000, 30000, 100000, 14500, 54000, 82000};
   const bool mod = isModCarRow(row);
-  const std::int32_t column = mod ? modColumnOfRow(row) : row % kColumns;
-  std::int32_t price = 0;
-  if (mod) {
-    const ModFamily& family = modFamilies()[static_cast<std::size_t>(modFamilyOfRow(row))];
-    const std::int32_t rung = std::clamp(family.rr2Class, 1, 3);
-    price = kClass[static_cast<std::size_t>(rung - 1)] + modFamilyOfRow(modModelRow(row)) % 9 * 1500;   // a class's cars stand a little apart, a car's paints do not
-  } else {
-    price = kGame[static_cast<std::size_t>(std::clamp(row / kColumns, 0, 5))];
-  }
-  return column == 0 ? price : price * kExtraPrice;
+  const std::int32_t price = mod ? packPrice(row) : kGame[static_cast<std::size_t>(std::clamp(row / kColumns, 0, 5))];
+  return (mod ? modColumnOfRow(row) : row % kColumns) == 0 ? price : price * kExtraPrice;
 }
 
 std::int32_t standardPrice(std::int32_t row) { return isExtra(row) ? carPrice(row) / kExtraPrice : carPrice(row); }
@@ -494,6 +508,14 @@ std::vector<std::int32_t> garageRows() {
   return rows;
 }
 
+// What of the race depends on the player's car: the cars of the two classes, and the place asked for.
+static void fillRace() {
+  Rr2Tour& tour = state().raceTour;
+  tour.extras = fieldExtras();
+  tour.finishPlace = targetPlace();   // the voice at the line is glad of the target met, not of the game's own fourth place
+  tour.goal = "Target: place " + std::to_string(tour.finishPlace);
+}
+
 void setRaceCar(std::int32_t row) {
   Team& t = mine();
   if (const std::size_t at = placeOfCar(t, row); row >= 0 && at < t.cars.size()) {
@@ -501,6 +523,7 @@ void setRaceCar(std::int32_t row) {
     t.cars[at] = carKey(row);   // in the paint it was chosen in
   }
   if (t.season.championship >= 0 && t.season.round == 0) t.season.extra = isExtra(row);
+  if (state().racing) fillRace();   // the runner chooses the car once the race is begun: the grid and the target are of this one
 }
 
 bool isExtra(std::int32_t row) { return (isModCarRow(row) ? modColumnOfRow(row) : row % kColumns) != 0; }
@@ -532,12 +555,15 @@ std::vector<std::int32_t> raceRows() {
 
 std::int32_t fieldCars() { return team().season.championship >= 0 ? team().season.cars : state().cars; }
 std::size_t fieldRivals() { return static_cast<std::size_t>(fieldCars() - 1); }
-// Three in ten of the cars a larger grid adds are EXTRA ones: a class's cars go from its fastest to its slowest, and past these an EXTRA car would be no faster than the STANDARD ones.
+// Half of a larger grid's cars are EXTRA ones and half STANDARD ones, the player's among them. A small grid has its championship's own number.
 std::int32_t fieldExtras() {
-  const std::int32_t championship = team().season.championship;
-  if (championship < 0) return 0;
-  constexpr std::int32_t kOf = 10, kAdded = 3;
-  return championshipAt(static_cast<std::size_t>(championship)).tour.extras + ((fieldCars() - kSmallField) * kAdded + kOf / 2) / kOf;
+  const Season& season = team().season;
+  if (season.championship < 0) return 0;
+  const std::int32_t small = championshipAt(static_cast<std::size_t>(season.championship)).tour.extras;
+  if (season.cars <= kSmallField) return small;
+  if (season.halves) return season.cars / 2 - (season.extra ? 1 : 0);
+  constexpr std::int32_t kOf = 10, kAdded = 3;   // a season begun before: three in ten of the cars added
+  return small + ((season.cars - kSmallField) * kAdded + kOf / 2) / kOf;
 }
 
 bool rivalExtra(std::size_t rival) {
@@ -606,8 +632,9 @@ bool enter(std::size_t championship) {
   t.season = Season{};
   t.season.championship = static_cast<std::int32_t>(championship);
   t.season.cars = state().cars;
+  t.season.halves = true;
   t.season.driver = t.driver;
-  t.season.extra = championshipAt(championship).loan >= 0 && isExtra(championshipAt(championship).loan);
+  t.season.extra = isExtra(raceCar());   // until a car is chosen for the first round
   save();
   return true;
 }
@@ -679,10 +706,9 @@ void beginRace() {
   s.noted = false;
   if (s.racing) {
     s.raceTour = championshipAt(static_cast<std::size_t>(season.championship)).tour;
-    s.raceTour.extras = fieldExtras();
     s.raceTour.gridGap = kGridGap;
     for (Rr2TourRace& race : s.raceTour.races) race.place = fieldCars(), race.rivals = fieldCars() - 1;
-    s.raceTour.goal = "Target: place " + std::to_string(targetPlace());
+    fillRace();
   }
   setCareerTour(s.racing ? &s.raceTour : nullptr);
 }

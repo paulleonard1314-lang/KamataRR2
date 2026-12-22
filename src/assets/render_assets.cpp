@@ -625,6 +625,10 @@ geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarMod
   geometry::Material lensMaterial = bodyMaterial;
   lensMaterial.alphaTest = {true, geometry::Compare::Never, geometry::kNoDepthWriteReference, geometry::AlphaFail::ColourOnly};
   const geometry::Material rubberMaterial = templateMaterial(base.wheels, 0, 4, rubberType);
+  // RR2 project: the brake disc's glow, as the base's own (block type 15: the alpha of the car's table, the picture's over the disc). It writes no depth: it only tints the disc.
+  std::uint8_t brakeGlowType = 15;
+  geometry::Material brakeGlowMaterial = templateMaterial(base.wheels, 0, 15, brakeGlowType);
+  brakeGlowMaterial.alphaTest = {true, geometry::Compare::Never, geometry::kNoDepthWriteReference, geometry::AlphaFail::ColourOnly};
   geometry::Material untextured = bodyMaterial;
   untextured.primitive.textured = false;
   geometry::CarModel model;
@@ -639,10 +643,11 @@ geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarMod
     made.mesh.vertices = part.vertices;
     made.mesh.indices = part.indices;
     for (const ModCarPart::Range& range : part.ranges) {
-      static constexpr std::size_t kKinds = 9;
-      const geometry::Material* materials[kKinds] = {&bodyMaterial, &wheelMaterial, &fixedMaterial, &glassOver, &headMaterial, &tailMaterial, &trimMaterial, &rubberMaterial, &lensMaterial};
-      const std::uint8_t types[kKinds] = {bodyType, wheelType, fixedType, glassType, headType, tailType, trimType, rubberType, bodyType};
+      static constexpr std::size_t kKinds = kModBrakeGlowKind + 1;
+      const geometry::Material* materials[kKinds] = {&bodyMaterial, &wheelMaterial, &fixedMaterial, &glassOver, &headMaterial, &tailMaterial, &trimMaterial, &rubberMaterial, &lensMaterial, &brakeGlowMaterial};
+      const std::uint8_t types[kKinds] = {bodyType, wheelType, fixedType, glassType, headType, tailType, trimType, rubberType, bodyType, brakeGlowType};
       const std::size_t kind = range.kind < kKinds ? range.kind : 0;
+      if (kind == kModBrakeGlowKind && brakeGlowType != 15) continue;   // a base with no glow of its own has no state to draw one with
       geometry::Material material = *materials[kind];
       if (range.texture < 0) material.primitive.textured = false;
       else material.texture = modKey(material.texture, pack, range.texture);
@@ -656,10 +661,11 @@ geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarMod
 }
 
 // The triangles of a car's painted shell, for the livery.
-void addLiveryTriangles(const std::vector<geometry::CarVertex>& vertices, std::span<const std::uint32_t> indices, std::uint32_t sheet, std::vector<LiveryTriangle>& out) {
+void addLiveryTriangles(const std::vector<geometry::CarVertex>& vertices, std::span<const std::uint32_t> indices, std::uint32_t sheet, bool nearest, std::vector<LiveryTriangle>& out) {
   for (std::size_t i = 0; i + 2 < indices.size(); i += 3) {
     LiveryTriangle t;
     t.sheet = sheet;
+    t.nearest = nearest;
     for (std::size_t k = 0; k < 3; ++k) {
       const geometry::CarVertex& v = vertices[indices[i + k]];
       t.position[k] = {v.position[0], v.position[1], v.position[2]};
@@ -670,8 +676,18 @@ void addLiveryTriangles(const std::vector<geometry::CarVertex>& vertices, std::s
   }
 }
 
+// The triangles of the rest of its body.
+void addLiveryFacets(const std::vector<geometry::CarVertex>& vertices, std::span<const std::uint32_t> indices, std::vector<LiveryFacet>& out) {
+  for (std::size_t i = 0; i + 2 < indices.size(); i += 3) {
+    LiveryFacet t;
+    for (std::size_t k = 0; k < 3; ++k) t[k] = {vertices[indices[i + k]].position[0], vertices[indices[i + k]].position[1], vertices[indices[i + k]].position[2]};
+    out.push_back(t);
+  }
+}
+
 // The pictures of a mod car that take paint, in the livery's. A body comes in packs that differ by their prints (`fiera_0_s`, `_r`, `_z`), laid out alike: together they show the body without them.
 std::map<std::size_t, std::vector<std::uint32_t>> modLiveryPictures(const ModCarPack& pack, const std::map<std::size_t, std::vector<std::uint32_t>>& numbered, const CarLivery& livery) {
+  constexpr std::uint32_t kNearestParts = 1;   // the body and the underbody of the nearest level of detail are the parts 0 and 1
   std::vector<const ModCarPack*> designs = {&pack};
   const std::string body = pack.name.substr(0, pack.name.find_last_of('_') + 1);
   for (const ModCarPack& other : modCars()) if (&other != &pack && !body.empty() && other.name.size() == body.size() + 1 && other.name.compare(0, body.size(), body) == 0) designs.push_back(&other);
@@ -704,12 +720,21 @@ std::map<std::size_t, std::vector<std::uint32_t>> modLiveryPictures(const ModCar
     for (const ModCarPart& part : pack.parts) {
       if (part.wheelSet) continue;
       for (const ModCarPart::Range& r : part.ranges)
-        if (r.texture == static_cast<std::int32_t>(p) && (r.kind == 0 || r.kind == 8)) addLiveryTriangles(part.vertices, std::span<const std::uint32_t>(part.indices).subspan(r.first, r.count), sheet, triangles);
+        if (r.texture == static_cast<std::int32_t>(p) && (r.kind == 0 || r.kind == 8)) addLiveryTriangles(part.vertices, std::span<const std::uint32_t>(part.indices).subspan(r.first, r.count), sheet, part.index <= kNearestParts, triangles);
     }
     sheets.push_back(withoutPrints(prints));
     pictures.push_back(p);
   }
-  std::vector<std::vector<std::uint32_t>> made = paintLivery(sheets, triangles, livery);
+  std::vector<LiveryFacet> others;
+  for (const ModCarPart& part : pack.parts) {
+    if (part.wheelSet || part.index > kNearestParts) continue;
+    for (const ModCarPart::Range& r : part.ranges) {
+      const bool shell = (r.kind == 0 || r.kind == 8) && r.texture >= 0 && std::find(pictures.begin(), pictures.end(), static_cast<std::size_t>(r.texture)) != pictures.end();
+      const bool glow = r.kind == 4 || r.kind == 5;   // drawn into the lamps, behind their lenses
+      if (!shell && !glow) addLiveryFacets(part.vertices, std::span<const std::uint32_t>(part.indices).subspan(r.first, r.count), others);
+    }
+  }
+  std::vector<std::vector<std::uint32_t>> made = paintLivery(sheets, triangles, others, livery);
   std::map<std::size_t, std::vector<std::uint32_t>> out;
   for (std::size_t s = 0; s < made.size(); ++s) out.emplace(pictures[s], std::move(made[s]));
   return out;
@@ -893,11 +918,13 @@ core::Status paintGameCar(PreparedCar& car, const geometry::CarModel& model, con
     if (const core::Status s = makeCarLevels(car.designs[d].white, model, car.car.model, car.name, assets, designs[d].whites, designs[d].white); !s.ok()) return s;
     if (const core::Status s = makeCarLevels(car.designs[d].black, model, car.car.model, car.name, assets, designs[d].blacks, designs[d].black); !s.ok()) return s;
   }
+  std::optional<std::vector<StickerPlace>> places;   // the nearest level's, for all
   for (unsigned level = 0; level < geometry::kCarLodLevels; ++level) {
     // One sheet a picture: a picture that several keys or states name is painted once.
     std::map<std::uint32_t, std::uint32_t> sheetOf;   // by the car's own picture
     std::vector<LiverySheet> sheets;
     std::vector<LiveryTriangle> triangles;
+    std::vector<LiveryFacet> others;
     for (const CarDrawnPart& drawn : carDrawnParts(assets.carLod, static_cast<unsigned>(car.car.model), level)) {
       if (drawn.set != CarPartSet::Body) continue;
       const geometry::CarMesh& mesh = model.body[drawn.part].mesh;
@@ -906,7 +933,11 @@ core::Status paintGameCar(PreparedCar& car, const geometry::CarModel& model, con
       if (state == states.end()) continue;
       const std::size_t at = static_cast<std::size_t>(state - states.begin());
       for (const geometry::CarRange& range : mesh.ranges) {
-        if (range.blockType != kPaintType || !range.draw.material.primitive.textured) continue;
+        const auto indices = std::span<const std::uint32_t>(mesh.indices).subspan(range.draw.firstIndex, range.draw.indexCount);
+        if (range.blockType != kPaintType || !range.draw.material.primitive.textured) {
+          addLiveryFacets(mesh.vertices, indices, others);
+          continue;
+        }
         const geometry::TextureKey& key = range.draw.material.texture;
         const std::uint32_t own = state->textures.at(key);
         const auto [sheet, fresh] = sheetOf.try_emplace(own, static_cast<std::uint32_t>(sheets.size()));
@@ -928,10 +959,10 @@ core::Status paintGameCar(PreparedCar& car, const geometry::CarModel& model, con
           }
           sheets.push_back(withoutPrints(prints));
         }
-        addLiveryTriangles(mesh.vertices, std::span<const std::uint32_t>(mesh.indices).subspan(range.draw.firstIndex, range.draw.indexCount), sheet->second, triangles);
+        addLiveryTriangles(mesh.vertices, indices, sheet->second, true, triangles);
       }
     }
-    std::vector<std::vector<std::uint32_t>> painted = paintLivery(sheets, triangles, *car.livery);
+    std::vector<std::vector<std::uint32_t>> painted = paintLivery(sheets, triangles, others, *car.livery, &places);
     for (RenderCarState& state : car.car.levels[level]) {
       for (auto& [key, index] : state.textures) {
         const auto sheet = sheetOf.find(index);

@@ -61,6 +61,10 @@ void startAndDealer() {
   CHECK(team::buy(kFiaro) && team::owns(kFiaro) && !team::buy(kFiaro));
   CHECK(team::team().money == team::kStartMoney - team::carPrice(kFiaro));
   CHECK(!team::isExtra(kFiaro) && team::isExtra(kFiaroExtra));
+  // Prices go by the kind of car: a hatchback under a coupe, that under a muscle car, a grand tourer, a rear-engined turbo and a supercar.
+  constexpr std::array<std::int32_t, 6> kByPrice = {9, 0, 3, 12, 15, 6};   // FORTUNE, FIARO, TOREADOR, MERCURIO, E.O., SOLARE
+  for (std::size_t k = 0; k + 1 < kByPrice.size(); ++k) CHECK(team::carPrice(kByPrice[k]) < team::carPrice(kByPrice[k + 1]) && team::carPrice(kByPrice[k] + 1) < team::carPrice(kByPrice[k + 1] + 1));
+  CHECK(team::carPrice(9) < team::kStartMoney && team::carPrice(1) > 2 * team::kStartMoney);
 }
 
 void seasonInTheStandardClass() {
@@ -159,12 +163,27 @@ void liveryPaint() {
   const as::LiverySticker sticker{8, 4, std::vector<std::uint32_t>(32, 0xFF00FF00u)};
   as::CarLivery livery;
   livery.colours[0] = {200, 10, 20};
-  const auto bare = as::paintLivery({&clean, 1}, plate, livery);
+  const auto bare = as::paintLivery({&clean, 1}, plate, {}, livery);
   CHECK(bare.size() == 1 && bare[0][30 * kW + 120] == 0xFF140AC8u);
   livery.stickers = {&sticker};
-  const auto stuck = as::paintLivery({&clean, 1}, plate, livery);
+  const auto stuck = as::paintLivery({&clean, 1}, plate, {}, livery);
   const auto green = std::count(stuck[0].begin(), stuck[0].end(), 0xFF00FF00u);
   CHECK(green > 1000 && green < static_cast<std::ptrdiff_t>(kW * kH));
+  // A post before the plate's middle and a gap at a quarter of it: the sticker lies whole between them, or nowhere.
+  const std::vector<as::LiveryFacet> post = {{{{11, -9, 15}, {11, -9, 17}, {11, 1, 17}}}, {{{11, -9, 15}, {11, 1, 17}, {11, 1, 15}}}};
+  as::LiverySheet split = clean;
+  for (std::uint32_t y = 0; y < kH; ++y) for (std::uint32_t x = 64; x < 66; ++x) split.paint[y * kW + x] = 0;
+  std::optional<std::vector<as::StickerPlace>> places;
+  const auto whole = as::paintLivery({&split, 1}, plate, post, livery, &places);
+  CHECK(places && !places->empty());
+  if (places) for (const as::StickerPlace& p : *places) {
+    if (p.view != as::StickerPlace::View::Right) continue;
+    std::ptrdiff_t shown = 0;
+    float from = 1e9f, to = -1e9f;
+    for (std::uint32_t y = 0; y < kH; ++y) for (std::uint32_t x = 0; x < kW; ++x) if (whole[0][y * kW + x] == 0xFF00FF00u) ++shown, from = std::min(from, static_cast<float>(x) / 8), to = std::max(to, static_cast<float>(x + 1) / 8);
+    CHECK(shown > 100 && (to <= 8 || from >= 8.25f) && (to <= 15 || from >= 17));
+    CHECK(std::abs(static_cast<float>(shown) / 64 - p.width * p.height) < 0.2f * p.width * p.height);
+  }
 }
 
 // The open events: the same numbers make the same event; one raced makes room for another; the file keeps them, a season among them.
@@ -282,13 +301,20 @@ void largeGrid() {
   CHECK(team::fieldCars() == kMost && team::enter(0));
   team::setRaceCar(team::ownCar());
   const std::int32_t extras = team::fieldExtras(), small = team::championshipAt(0).tour.extras;
-  CHECK(extras > small && extras < kMost / 2);
+  const bool mine = team::team().season.extra;
+  CHECK(extras > small && extras + (mine ? 1 : 0) == kMost / 2);   // half of the grid, the player's car counted
   std::vector<std::int32_t> order;
   for (std::int32_t k = 1; k < kMost; ++k) order.push_back(k);
   order.push_back(0);
   team::beginRace();
   const kamata::assets::Rr2Tour* tour = kamata::assets::activeRr2Tour();
   CHECK(tour != nullptr && tour->extras == extras && tour->gridGap > 0.0f && tour->races[0].rivals == kMost - 1 && tour->races[0].place == kMost);
+  // The other class chosen for the first round, once the race is begun: still half and half, with the target of that car.
+  const std::int32_t own = team::ownCar(), other = own % 2 == 0 ? own + 1 : own - 1;
+  team::setRaceCar(other);
+  if (team::isExtra(other) != mine) CHECK(tour->extras + (mine ? 0 : 1) == kMost / 2 && tour->finishPlace == team::targetPlace());
+  team::setRaceCar(own);
+  CHECK(tour->extras == extras && tour->finishPlace == team::targetPlace());   // what the finish's voice and the first-lap sign ask for
   team::noteFinish(std::array<std::int32_t, 3>{0, 1, 2}, true);   // not this race's cars
   CHECK(team::team().season.round == 0);
   team::noteFinish(order, true);
@@ -299,6 +325,7 @@ void largeGrid() {
   const auto points = team::team().season.points;
   team::configure(mods);
   team::select("Test");
+  CHECK(team::fieldExtras() == extras);
   CHECK(team::fieldCars() == kMost && team::team().season.points == points && team::team().season.round == 1);
   for (std::size_t k = 0; k < team::kRivals; ++k)
     for (std::size_t other = k + 1; other < team::kRivals; ++other) CHECK(team::rival(k).name != team::rival(other).name);

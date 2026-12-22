@@ -27,6 +27,8 @@ inline constexpr std::int32_t kFirstModCarModel = 40;
 inline constexpr std::uint16_t kModTextureBase = 0xF000;   // the texture keys of a pack's pictures: this plus the picture's number
 inline constexpr std::uint16_t kModGlassKey = 0xFFFF;      // the palette field of a glass range's key (kind 3): the glass's own texture, hidden in the underbody's first call apart from the picture's other users
 
+inline constexpr std::uint32_t kModBrakeGlowKind = 9;
+
 struct ModCarPart {
   bool wheelSet = false;      // false: the body set
   std::uint8_t kind = 0;      // the part's: 0 body, 1 wheel, 2 fixed piece at a wheel, 3 glass
@@ -36,6 +38,7 @@ struct ModCarPart {
   // A range's kind picks the base model's material it draws with: 0 paint (block type 6), 1 wheel, 2 fixed piece, 3 glass (type 8, the glass pass, source over by the picture's alpha), 4 head lamp (type 10)
   // and 5 tail and brake lamp (type 11): the lamps take their colour from the car's table, which the race lights.
   // RR2 project: 8, a lamp's lens (RR2's translucent cover over the lamps' glow): the paint, which writes no depth, so the glow behind it is not cut where its alpha is above the car pass's 0x40.
+  // 9 (`kModBrakeGlowKind`), the brake disc's glow (type 15), which no pack holds: the reader makes it (mod_car.cpp, `addBrakeGlow`).
   struct Range { std::uint32_t first = 0, count = 0; std::int32_t texture = -1; std::uint32_t kind = 0; };
   std::vector<Range> ranges;
 };

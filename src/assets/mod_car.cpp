@@ -2,12 +2,16 @@
 #include "assets/mod_car.h"
 #include "assets/mod_engine_model.h"
 
+#include <array>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <sstream>
 #include <iterator>
+#include <optional>
+#include <utility>
 
 namespace kamata::assets {
 namespace {
@@ -35,6 +39,78 @@ class Reader {
   std::size_t at_ = 0;
   bool ok_ = true;
 };
+
+// ---- The brake discs' glow: RRV draws, just outside the disc of each of its wheels, a square of block type 15 (`kModBrakeGlowKind`), whose alpha is the car's ramp word: it rises while the car
+// brakes hard at speed and falls slowly after (sim/player_flags.h, sim/lamp_table.h). RR2's wheels have the disc and no such square: it is made here, from the disc the pack holds.
+constexpr std::uint16_t kNearWheels = 4, kGlowingWheels = 12;   // the wheel set's parts: four a level of detail; RRV's glow at the first three levels
+constexpr float kLeastDisc = 2.1f, kGreatestDisc = 3.3f;         // a brake disc's radius (1/16 m): a wheel's back plate and its tyre are wider, the hub's cap narrower
+constexpr float kFlat = 0.03f, kGlowGap = 0.05f;                 // the glow's plane lies this far outside the disc's, short of the calliper's
+
+struct BrakeDisc { std::size_t range = 0; float x = 0.0f, radius = 0.0f; };
+
+// The range of a wheel that is its brake disc: flat across the axle, centred on it and of a disc's size, either a square with the disc in its picture (RR2's) or a round mesh.
+std::optional<BrakeDisc> brakeDiscOf(const ModCarPart& wheel) {
+  for (std::size_t i = 0; i < wheel.ranges.size(); ++i) {
+    const ModCarPart::Range& range = wheel.ranges[i];
+    if (range.count < 6 || range.texture < 0) continue;
+    float least[3] = {1e30f, 1e30f, 1e30f}, most[3] = {-1e30f, -1e30f, -1e30f}, nearest = 1e30f, farthest = 0.0f;
+    for (std::uint32_t k = 0; k < range.count; ++k) {
+      const geometry::CarVertex& v = wheel.vertices[wheel.indices[range.first + k]];
+      for (int a = 0; a < 3; ++a) { least[a] = std::min(least[a], v.position[a]); most[a] = std::max(most[a], v.position[a]); }
+      const float reach = std::hypot(v.position[1], v.position[2]);
+      nearest = std::min(nearest, reach);
+      farthest = std::max(farthest, reach);
+    }
+    if (most[0] - least[0] > kFlat) continue;
+    const bool square = range.count == 6 && nearest > 0.98f * farthest;   // (it may be turned about the axle: its corners' reach says its size)
+    const bool centred = square || (std::fabs(least[1] + most[1]) < 0.1f * farthest && std::fabs(least[2] + most[2]) < 0.1f * farthest);
+    const float radius = square ? farthest / std::sqrt(2.0f) : farthest;
+    if (centred && radius >= kLeastDisc && radius <= kGreatestDisc) return BrakeDisc{i, (least[0] + most[0]) * 0.5f, radius};
+  }
+  return std::nullopt;
+}
+
+// RRV's picture of the glow (one colour, a ring from 0.64 to 0.96 of the disc's radius), drawn finer and with soft edges.
+ModCarPicture brakeGlowPicture() {
+  constexpr std::uint32_t kSize = 128, kColour = 0x0031CDu;   // (205, 49, 0), red in the low byte
+  constexpr float kInner = 0.64f, kOuter = 0.96f, kSoft = 0.05f;
+  ModCarPicture picture;
+  picture.width = picture.height = kSize;
+  picture.rgba.reserve(std::size_t{kSize} * kSize);
+  for (std::uint32_t y = 0; y < kSize; ++y) {
+    for (std::uint32_t x = 0; x < kSize; ++x) {
+      const float half = kSize * 0.5f, reach = std::hypot((static_cast<float>(x) + 0.5f) / half - 1.0f, (static_cast<float>(y) + 0.5f) / half - 1.0f);
+      const float strength = std::clamp(std::min(reach - kInner, kOuter - reach) / kSoft + 0.5f, 0.0f, 1.0f);
+      picture.rgba.push_back(kColour | static_cast<std::uint32_t>(std::lround(strength * 255.0f)) << 24);
+    }
+  }
+  return picture;
+}
+
+void addBrakeGlow(ModCarPack& pack) {
+  std::array<std::optional<BrakeDisc>, kNearWheels> near;   // by wheel: a far wheel made without its disc takes the near one's place and size
+  const std::int32_t picture = static_cast<std::int32_t>(pack.pictures.size());
+  bool any = false;
+  for (std::uint16_t index = 0; index < kGlowingWheels; ++index) {
+    const auto wheel = std::find_if(pack.parts.begin(), pack.parts.end(), [&](const ModCarPart& p) { return p.wheelSet && p.index == index; });
+    if (wheel == pack.parts.end() || wheel->ranges.empty()) continue;
+    std::optional<BrakeDisc> disc = brakeDiscOf(*wheel);
+    if (index < kNearWheels) near[index] = disc;
+    const bool own = disc.has_value();
+    if (!own) disc = near[index % kNearWheels];
+    if (!disc) continue;
+    const float side = disc->x < 0.0f ? -1.0f : 1.0f;   // outwards
+    const std::uint32_t firstVertex = static_cast<std::uint32_t>(wheel->vertices.size()), firstIndex = static_cast<std::uint32_t>(wheel->indices.size());
+    for (const auto& [y, z] : {std::pair{-1.0f, -1.0f}, std::pair{-1.0f, 1.0f}, std::pair{1.0f, 1.0f}, std::pair{1.0f, -1.0f}})
+      wheel->vertices.push_back({{disc->x + side * kGlowGap, y * disc->radius, z * disc->radius}, {side, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f, 1.0f}, {(z + 1.0f) * 0.5f, (y + 1.0f) * 0.5f}});
+    for (const std::uint32_t corner : {0u, 1u, 2u, 0u, 2u, 3u}) wheel->indices.push_back(firstVertex + corner);
+    // Drawn right after the disc: the spokes, drawn later and blended at their edges, stay over it.
+    const std::size_t place = own ? disc->range + 1 : wheel->ranges.size();
+    wheel->ranges.insert(wheel->ranges.begin() + static_cast<std::ptrdiff_t>(place), {firstIndex, 6, picture, kModBrakeGlowKind});
+    any = true;
+  }
+  if (any) pack.pictures.push_back(brakeGlowPicture());
+}
 
 }  // namespace
 
@@ -122,6 +198,7 @@ core::Outcome<ModCarPack> readModCarPack(const std::filesystem::path& file) {
     pack.parts.push_back(std::move(part));
   }
   if (!r.ok()) return Result::failure(file.string() + " ends early");
+  addBrakeGlow(pack);
   return Result::success(std::move(pack));
 }
 
