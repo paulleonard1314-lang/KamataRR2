@@ -511,6 +511,7 @@ struct PreparedCar {
   RenderCar car;
   const ModCarPack* mod = nullptr;   // a mod car (RR2 project): its pictures come from the pack, not from chains
   std::array<std::uint8_t, 3> modPaint{};   // the mod car's paint: the car's first colour, added where its pictures' paint masks say (RR2's paint)
+  std::optional<std::uint32_t> modNumber;   // the number its plates are repainted with (assets/car_number.h); none: RR2's stays
 };
 
 // ---- Mod cars (RR2 project) ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -650,11 +651,24 @@ geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarMod
 }
 
 // A mod car's levels: every state its parts draw with holds every key its parts name, read from the pack's pictures.
-core::Status makeModCarLevels(const ModCarPack& pack, const std::array<std::uint8_t, 3>& paint, const geometry::CarModel& model, std::int32_t modelNumber, const RenderAssets& assets, CarPictures& pictures, RenderCar& out) {
+// `number`: the car's (the player's team's or the rival's own), written on the plates in copies of the pack's pictures.
+core::Status makeModCarLevels(const ModCarPack& pack, const std::array<std::uint8_t, 3>& paint, std::optional<std::uint32_t> number, const geometry::CarModel& model, std::int32_t modelNumber, const RenderAssets& assets, CarPictures& pictures, RenderCar& out) {
   // The window glass as the game's (car-draw-passes 9): in the underbody's slots with the cabin, which the draw calls twice: first before the bodies (the glass's texels are then at alpha 0: nothing of
   // them is drawn) and last in the glass pass (the cabin's texels at alpha 0 there, the glass's its own): so the glass is drawn as the game's glass, over every body.
   // RR2 project: the glass is hidden by its own key (kModGlassKey, modCarGeometry), not by its picture: a picture the glass shares with the body's pieces (the lamps, the trim's cut-out pieces)
   // keeps its alpha for them in that call, and the glass's texels are never hidden as the cabin's.
+  std::map<std::size_t, std::vector<std::uint32_t>> numbered;
+  if (number) {
+    const std::string digits = carNumberDigits(*number);
+    for (const CarNumberPlate& plate : pack.numberPlates) {
+      for (const std::size_t picture : plate.pictures) {
+        if (picture >= pack.pictures.size()) continue;
+        const ModCarPicture& own = pack.pictures[picture];
+        const auto copy = numbered.try_emplace(picture, own.rgba).first;
+        paintCarNumber(copy->second, own.width, own.height, plate, digits);
+      }
+    }
+  }
   std::vector<bool> cabinPicture(pack.pictures.size(), false);
   for (const ModCarPart& part : pack.parts) {
     if (part.wheelSet || (part.index != 1 && part.index != 3)) continue;
@@ -681,7 +695,8 @@ core::Status makeModCarLevels(const ModCarPack& pack, const std::array<std::uint
         RenderTexture texture;
         texture.width = pack.pictures[picture].width;
         texture.height = pack.pictures[picture].height;
-        texture.levels.push_back(pack.pictures[picture].rgba);
+        const auto withNumber = numbered.find(picture);
+        texture.levels.push_back(withNumber != numbered.end() ? withNumber->second : pack.pictures[picture].rgba);
         const bool glassKey = key.paletteBase == kModGlassKey;
         const bool hidden = (firstUnderbody && state == *firstUnderbody && glassKey) || (glassState && state == *glassState && !glassKey && cabinPicture[picture]);
         if (hidden) for (std::uint32_t& px : texture.levels[0]) px &= 0x00FFFFFFu;
@@ -730,6 +745,7 @@ core::Status prepareRenderCar(GameFiles& game, const ExecutableImage& image, con
       if (const auto entry = carColourEntry(mod->baseModel, 0, request.colour); entry.ok()) colours = pack->colours[entry.value];
     }
     out.modPaint = colours[0];
+    out.modNumber = request.number;
     out.car.model = request.model;
     out.car.bodyVariant = 0;
     out.car.partSet = 0;
@@ -789,7 +805,7 @@ core::Status makeRenderCars(std::vector<PreparedCar>& prepared, RenderAssets& as
     for (std::size_t k = 0; k < count; ++k) blocks.push_back({k, k + 1});
     core::runBlocks(blocks, [&](std::size_t, const core::IndexRange& block) {
       PreparedCar& car = prepared[first + block.begin];
-      made[block.begin] = car.mod != nullptr ? makeModCarLevels(*car.mod, car.modPaint, assets.carModels.at(car.car.model), car.car.model, assets, pictures[block.begin], car.car)
+      made[block.begin] = car.mod != nullptr ? makeModCarLevels(*car.mod, car.modPaint, car.modNumber, assets.carModels.at(car.car.model), car.car.model, assets, pictures[block.begin], car.car)
                                              : makeCarLevels(car.chains, assets.carModels.at(car.car.model), car.car.model, car.name, assets, pictures[block.begin], car.car);
     });
     for (std::size_t k = 0; k < count; ++k) {
