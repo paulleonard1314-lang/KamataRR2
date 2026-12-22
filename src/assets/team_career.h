@@ -87,6 +87,18 @@ std::string objectiveText(const Sponsor& sponsor);
 std::string demandText(const Sponsor& sponsor);
 inline constexpr std::size_t kSponsorSlots = 3;
 
+// The drivers for hire. The one the team signs races its second car in the championships entered from then on: in the place of a computer car of the player's class, a better driver in a faster one's. The
+// team takes a share of the driver's prize money and pays the wage of each race, and the two cars' points count together in the table of the teams.
+struct Driver {
+  const char* name;
+  std::int32_t fame, signing, wage;
+  std::int32_t skill;            // 1 to `kTopSkill`
+  const char* text;
+};
+inline constexpr std::int32_t kTopSkill = 5;
+inline constexpr std::int32_t kDriverShare = 50;   // the team's part of the driver's prize money, in percent
+std::span<const Driver> drivers();
+
 // ---- The team ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 struct Contract {
   std::int32_t sponsor = 0;      // of `sponsors`
@@ -97,6 +109,7 @@ struct Contract {
 struct Season {
   std::int32_t championship = -1;   // of `championshipAt`; -1: none
   std::int32_t round = 0;           // the next race
+  std::int32_t driver = -1;         // of the second car, of `drivers`; -1: the player races alone
   bool extra = false;               // the class the team races in, set by its car of the first round and kept to the last
   std::array<std::int32_t, kEntrants> points{};
 };
@@ -107,6 +120,7 @@ struct Team {
   std::int32_t car = 0;             // the one it last raced
   std::vector<std::string> titles;  // championships won, by name
   std::vector<Contract> contracts;
+  std::int32_t driver = -1;         // of `drivers`, on contract; -1: none
   Season season;
   EventSlots events{};
   LiveryPick livery;                // its scheme and colours; the stickers are the contracts'
@@ -171,6 +185,20 @@ bool canSign(std::size_t sponsor);
 bool sign(std::size_t sponsor);
 bool signedWith(std::size_t sponsor);
 
+bool canHire(std::size_t driver);
+bool hire(std::size_t driver);   // in the place of the one on contract; races from the next championship on
+void dismiss();
+// The second car in the season's championship.
+std::int32_t mateSlot();                          // the rival whose place it takes; -1: none
+std::int32_t mateCar();                           // its row: another car of the team in the class of the player's, else one like it
+std::string entrantName(std::int32_t entrant);    // of the season; empty for the player
+std::string entrantTeam(std::int32_t entrant);    // empty for the player's team
+struct TeamStanding {
+  std::array<std::int32_t, 2> entrants{};
+  std::int32_t points = 0;
+};
+std::vector<TeamStanding> teamStandings();   // the season's; empty when the player races alone
+
 // ---- A race --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 // The places the menus race: the season's championship stands as the active tour (`setCareerTour`) from `beginRace` to `endRace`.
 void beginRace();
@@ -196,6 +224,10 @@ struct Report {
   std::int32_t total = 0;              // the money of the race
   std::int32_t standing = 0;           // the player's place in its class in the championship after it
   std::int32_t bonus = 0;              // the championship's, with its last race
+  std::int32_t driver = -1;            // of the second car
+  std::int32_t driverPlace = 0, driverMoney = 0;   // the class's place from 0; the team's share of the prize less the wage
+  bool driverLeft = false;             // the team could not pay
+  std::int32_t teamStanding = -1, teamBonus = 0;   // of the teams, with the championship's last race
   std::int32_t wonCar = -1;            // the row of the lent car the champion keeps
 };
 // Settles the race last noted: the points, the money, the sponsors, and at the last round the championship. Once for each race.

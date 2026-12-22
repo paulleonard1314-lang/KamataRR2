@@ -198,6 +198,45 @@ void openEvents() {
   for (std::int32_t fame = 0; fame < 400; fame += 20) CHECK(team::slotTier(3, fame) >= team::tierOf(fame) && team::slotTier(0, fame) <= team::tierOf(fame));
 }
 
+void hiredDriver() {
+  const fs::path mods = fs::temp_directory_path() / "kamata_team_career_test";
+  std::size_t who = team::drivers().size();
+  for (std::size_t i = 0; i < team::drivers().size(); ++i) {
+    CHECK(team::drivers()[i].skill >= 1 && team::drivers()[i].skill <= team::kTopSkill);
+    if (who == team::drivers().size() && team::canHire(i)) who = i;
+  }
+  CHECK(who < team::drivers().size());
+  if (who >= team::drivers().size()) return;
+  const std::int32_t money = team::team().money;
+  CHECK(team::hire(who) && !team::canHire(who) && team::team().money == money - team::drivers()[who].signing && team::mateSlot() < 0);
+  CHECK(team::enter(0));
+  team::configure(mods);
+  team::select("Test");
+  CHECK(team::team().driver == static_cast<std::int32_t>(who) && team::team().season.driver == team::team().driver);
+  const std::int32_t mate = team::mateSlot();
+  CHECK(mate >= 0 && team::rivalExtra(static_cast<std::size_t>(mate)) == team::team().season.extra && team::mateCar() >= 0);
+  CHECK(team::entrantName(mate + 1) == team::drivers()[who].name && team::classRival() != mate);
+  while (team::team().season.round < static_cast<std::int32_t>(team::championshipAt(0).tour.races.size())) race(kBestStandard, true);
+  const auto teams = team::teamStandings();
+  CHECK(teams.size() == team::kEntrants / 2);
+  std::int32_t points = 0, seasonPoints = 0;
+  std::array<int, team::kEntrants> seen{};
+  for (const auto& line : teams) {
+    points += line.points;
+    for (const std::int32_t entrant : line.entrants) ++seen[static_cast<std::size_t>(entrant)];
+  }
+  for (const std::int32_t p : team::team().season.points) seasonPoints += p;
+  CHECK(points == seasonPoints && std::all_of(seen.begin(), seen.end(), [](int n) { return n == 1; }));
+  const team::Report& r = team::report();
+  CHECK(r.driver == static_cast<std::int32_t>(who) && r.teamStanding >= 0);
+  std::int32_t total = r.purse + r.targetMoney + r.driverMoney + r.bonus + r.teamBonus;
+  for (const auto& s : r.sponsors) total += s.paid;
+  CHECK(total == r.total);
+  team::closeSeason();
+  team::dismiss();
+  CHECK(team::team().driver < 0 && team::moneyText(-1200) == "-1,200 CR" && team::moneyText(-100) == "-100 CR");
+}
+
 }  // namespace
 
 int main() {
@@ -211,6 +250,7 @@ int main() {
   lentCar();
   paint();
   openEvents();
+  hiredDriver();
   liveryPaint();
   fs::remove_all(mods);
   if (g_failures == 0) std::printf("team career: ok\n");

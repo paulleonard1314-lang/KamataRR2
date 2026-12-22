@@ -59,8 +59,8 @@ void header(MenuKit& kit, const std::string& title) {
   kit.text(kSite, kTitleFont, kRight - widthOf(kit, kTitleFont, money), kTitleY, textOf(kit, money), kit.colour(kSite, kText));
 }
 
-std::string nameOf(const rules::Standing& line, MenuKit& kit) {
-  if (line.entrant != 0) return rules::rival(static_cast<std::size_t>(line.entrant - 1)).name;
+std::string nameOf(std::int32_t entrant, MenuKit& kit) {
+  if (entrant != 0) return rules::entrantName(entrant);
   const auto& name = kit.record().name_long;
   return std::string(name.begin(), std::find(name.begin(), name.end(), 0));
 }
@@ -68,8 +68,9 @@ std::string nameOf(const rules::Standing& line, MenuKit& kit) {
 }  // namespace
 
 void drawList(MenuKit& kit, const std::string& title, const std::vector<Row>& rows, bool exitApart) {
-  constexpr int kFirstY = 0x79, kRowHeight = 0x1C, kExitGap = 0x12, kLabelX = 0x58, kHintX = 0x74;
-  constexpr int kMostRows = 7, kClosed = 0x38;   // what a closed row keeps of its light
+  constexpr int kFirstY = 0x79, kExitGap = 0x12, kLabelX = 0x58, kHintX = 0x74;
+  const int kRowHeight = exitApart ? 0x18 : 0x1C, kMostRows = exitApart ? 8 : 7;
+  constexpr int kClosed = 0x38;   // what a closed row keeps of its light
   const int count = static_cast<int>(rows.size()), chosen = std::clamp(asInt(kit.word(word::kSelV)), 0, count - 1);
   const int first = std::clamp(chosen - kMostRows / 2, 0, std::max(count - kMostRows, 0));
   const auto rowY = [&](int row) { return kFirstY + (row - first) * kRowHeight + (exitApart && row == count - 1 ? kExitGap : 0); };
@@ -169,7 +170,8 @@ void drawPaintShop(MenuKit& kit, const std::vector<PaintChoice>& choices, std::i
 }
 
 void drawReport(MenuKit& kit) {
-  constexpr int kNoteX = 0x130, kHeadY = 0x62, kRuleY = 0x78, kFirstY = 0x84, kLineHeight = 0x18;
+  constexpr int kNoteX = 0x130, kHeadY = 0x62, kRuleY = 0x78, kFirstY = 0x84, kFullLine = 0x18, kTightLine = 0x15;
+  constexpr std::size_t kFullLines = 6;
   const rules::Report& r = rules::report();
   const rules::Championship& c = rules::championshipAt(static_cast<std::size_t>(rules::team().season.championship));
   const assets::Rr2TourCourse& course = assets::rr2TourCourses()[c.tour.races[static_cast<std::size_t>(r.round)].course];
@@ -178,6 +180,7 @@ void drawReport(MenuKit& kit) {
   write(kit, kLabelFont, kLeft, kHeadY, "ROUND " + std::to_string(r.round + 1) + "  " + course.name, kText, levelAt(kit, t));
   writeRight(kit, kLabelFont, kRight, kHeadY, (r.finished ? "PLACE " + std::to_string(r.place + 1) : std::string("NOT FINISHED")) + "   +" + std::to_string(r.points) + " PTS", kChosen, levelAt(kit, t));
   rule(kit, kLeft, kRight, kRuleY);
+  const int kLineHeight = 2 + r.sponsors.size() + (r.driver >= 0 ? 1u : 0u) + (r.last ? 1u : 0u) + (r.teamStanding >= 0 ? 1u : 0u) > kFullLines ? kTightLine : kFullLine;
   int y = kFirstY, at = 2;
   const auto line = [&](const std::string& label, const std::string& note, std::int32_t money, int noteColour) {
     const int level = levelAt(kit, t - at++ * 2 * kStagger);
@@ -192,7 +195,9 @@ void drawReport(MenuKit& kit) {
     const std::string note = !paid.demand ? (paid.ended ? "contract lost" : "warning") : paid.objective ? "objective met" : "objective missed";
     line(rules::sponsors()[static_cast<std::size_t>(paid.sponsor)].name, paid.ended && paid.demand ? note + ", contract over" : note, paid.paid, paid.demand && paid.objective ? kSpecial : kText);
   }
+  if (r.driver >= 0) line(rules::drivers()[static_cast<std::size_t>(r.driver)].name, "place " + std::to_string(r.driverPlace + 1) + ", wage paid", r.driverMoney, r.driverPlace == 0 ? kSpecial : kText);
   if (r.last) line("CHAMPIONSHIP", r.standing == 0 ? "champion" : "place " + std::to_string(r.standing + 1), r.bonus, r.standing == 0 ? kSpecial : kText);
+  if (r.teamStanding >= 0) line("TEAMS", r.teamStanding == 0 ? "champions" : "place " + std::to_string(r.teamStanding + 1), r.teamBonus, r.teamStanding == 0 ? kSpecial : kText);
   rule(kit, kLeft, kRight, y);
   y += 0xA;
   const int level = levelAt(kit, t - at * 2 * kStagger);
@@ -207,15 +212,35 @@ void drawStandings(MenuKit& kit) {
   const std::vector<rules::Standing> table = rules::standings();
   const int t = asInt(kit.word(word::kCounter));
   header(kit, rules::team().season.extra ? "EXTRA CLASS" : "STANDARD CLASS");
+  const std::int32_t mate = rules::mateSlot() + 1;   // 0: none
   int y = kFirstY;
   for (std::size_t i = 0; i < table.size(); ++i, y += kLineHeight) {
     const rules::Standing& line = table[i];
-    const int level = levelAt(kit, t - static_cast<int>(i) * 3), colour = line.entrant == 0 ? kChosen : kText;
+    const int level = levelAt(kit, t - static_cast<int>(i) * 3), colour = line.entrant == 0 || line.entrant == mate ? kChosen : kText;
     writeRight(kit, kLineFont, kNumberRight, y, std::to_string(i + 1), colour, level);
-    write(kit, kLineFont, kNameX, y, nameOf(line, kit), colour, level);
-    if (line.entrant != 0) write(kit, kLineFont, kTeamX, y, rules::rival(static_cast<std::size_t>(line.entrant - 1)).team, colour, level);
+    write(kit, kLineFont, kNameX, y, nameOf(line.entrant, kit), colour, level);
+    if (line.entrant != 0) write(kit, kLineFont, kTeamX, y, line.entrant == mate ? nameOf(0, kit) : rules::entrantTeam(line.entrant), colour, level);
     if (const std::int32_t gained = rules::report().gained[static_cast<std::size_t>(line.entrant)]; gained > 0) writeRight(kit, kLineFont, kGainedRight, y, "+" + std::to_string(gained), kSpecial, level);
     writeRight(kit, kLineFont, kRight, y, std::to_string(line.points), colour, level);
+  }
+  runner::classBackdrop(kit, -1, 0);
+}
+
+void drawTeams(MenuKit& kit) {
+  constexpr int kNumberRight = 0x34, kNameX = 0x44, kDown = 0x11, kGainedRight = 0x210, kFirstY = 0x68, kLineHeight = 0x24;
+  const std::vector<rules::TeamStanding> table = rules::teamStandings();
+  const int t = asInt(kit.word(word::kCounter));
+  header(kit, "TEAMS");
+  int y = kFirstY;
+  for (std::size_t i = 0; i < table.size(); ++i, y += kLineHeight) {
+    const std::int32_t a = table[i].entrants[0], b = table[i].entrants[1];
+    const int level = levelAt(kit, t - static_cast<int>(i) * 3), colour = a == 0 ? kChosen : kText;
+    writeRight(kit, kLabelFont, kNumberRight, y, std::to_string(i + 1), colour, level);
+    write(kit, kLabelFont, kNameX, y, a == 0 ? nameOf(0, kit) : rules::entrantTeam(a), colour, level);
+    write(kit, kHintFont, kNameX + 8, y + kDown, (a == 0 ? "You" : nameOf(a, kit)) + " / " + nameOf(b, kit), colour, level);
+    const std::int32_t gained = rules::report().gained[static_cast<std::size_t>(a)] + rules::report().gained[static_cast<std::size_t>(b)];
+    if (gained > 0) writeRight(kit, kLineFont, kGainedRight, y, "+" + std::to_string(gained), kSpecial, level);
+    writeRight(kit, kLabelFont, kRight, y, std::to_string(table[i].points), colour, level);
   }
   runner::classBackdrop(kit, -1, 0);
 }

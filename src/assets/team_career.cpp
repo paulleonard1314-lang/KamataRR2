@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <map>
@@ -21,6 +22,7 @@ constexpr std::array<std::int32_t, 4> kBonusShare = {100, 50, 25, 10};          
 constexpr std::array<std::int32_t, 6> kRaceFame = {3, 2, 1, 0, 0, 0};
 constexpr std::array<std::int32_t, 3> kTitleFame = {12, 6, 3};
 constexpr std::array<std::int32_t, 3> kEventTitleFame = {6, 3, 1};   // of an open event of the team's tier or above; below it, its races bring what a repeated championship's do
+constexpr std::array<std::int32_t, 3> kTeamBonusShare = {40, 20, 10};   // of the championship's bonus, by the place in the table of the teams
 constexpr std::int32_t kRepeatPay = 50;      // of the money of a championship the team has won before, in percent: the way up is through the next one
 constexpr std::int32_t kRepeatFamePlaces = 2;   // its races bring a point of fame, to this many first places of the class
 constexpr std::int32_t kExtraPrice = 3;      // an EXTRA car's price, in those of its STANDARD version
@@ -87,6 +89,12 @@ std::int32_t sponsorNamed(const std::string& name) {
   return at == all.end() ? -1 : static_cast<std::int32_t>(at - all.begin());
 }
 
+std::int32_t driverNamed(const std::string& name) {
+  const auto all = drivers();
+  const auto at = std::find_if(all.begin(), all.end(), [&](const Driver& d) { return name == d.name; });
+  return at == all.end() ? -1 : static_cast<std::int32_t>(at - all.begin());
+}
+
 // RIDGE CITY FM -> RIDGE_CITY_FM
 std::string fileNameOf(std::string name) {
   std::replace(name.begin(), name.end(), ' ', '_');
@@ -140,6 +148,8 @@ void readLine(Team& t, const std::string& line) {
     if (!words.fail() && kind < kEventKinds && slot < kEventSlots && at.issue > 0) t.events[kind][slot] = at;
   }
   else if (word == "title") t.titles.push_back(restOf(words));
+  else if (word == "driver") t.driver = driverNamed(restOf(words));
+  else if (word == "mate") t.season.driver = driverNamed(restOf(words));   // stands after the season's line
   else if (word == "sponsor") {
     Contract c;
     words >> c.racesLeft >> c.warnings;
@@ -176,6 +186,7 @@ void writeTeam(std::ostream& out, const std::string& name, const Team& t) {
   }
   for (const std::string& title : t.titles) out << "title " << title << "\n";
   for (const Contract& c : t.contracts) out << "sponsor " << c.racesLeft << " " << c.warnings << " " << sponsors()[static_cast<std::size_t>(c.sponsor)].name << "\n";
+  if (t.driver >= 0) out << "driver " << drivers()[static_cast<std::size_t>(t.driver)].name << "\n";
   for (std::size_t k = 0; k < kEventKinds; ++k)
     for (std::size_t slot = 0; slot < kEventSlots; ++slot)
       if (const EventSlot& at = t.events[k][slot]; at.issue > 0) out << "event " << k << " " << slot << " " << at.issue << " " << at.tier << "\n";
@@ -183,6 +194,7 @@ void writeTeam(std::ostream& out, const std::string& name, const Team& t) {
   out << "season " << t.season.round;
   for (const std::int32_t p : t.season.points) out << " " << p;
   out << (t.season.extra ? " extra " : " standard ") << seasonName(static_cast<std::size_t>(t.season.championship)) << "\n";
+  if (t.season.driver >= 0) out << "mate " << drivers()[static_cast<std::size_t>(t.season.driver)].name << "\n";
 }
 
 // The whole file again, by a second one put in its place: a run that ends half way through a write loses nothing.
@@ -477,7 +489,7 @@ std::int32_t classRival() {
   const Season& season = team().season;
   std::int32_t best = -1;
   for (std::size_t k = 0; k < kRivals; ++k)
-    if (rivalExtra(k) == season.extra && (best < 0 || season.points[k + 1] > season.points[static_cast<std::size_t>(best) + 1])) best = static_cast<std::int32_t>(k);
+    if (static_cast<std::int32_t>(k) != mateSlot() && rivalExtra(k) == season.extra && (best < 0 || season.points[k + 1] > season.points[static_cast<std::size_t>(best) + 1])) best = static_cast<std::int32_t>(k);
   return std::max(best, 0);
 }
 
@@ -498,9 +510,9 @@ void closeShowroom() { state().showroom.reset(); }
 const Showroom* showroom() { return state().showroom ? &*state().showroom : nullptr; }
 
 std::string moneyText(std::int32_t money) {
-  std::string digits = std::to_string(money);
+  std::string digits = std::to_string(std::abs(money));
   for (std::size_t at = digits.size(); at > 3;) digits.insert(at -= 3, ",");
-  return digits + " CR";
+  return (money < 0 ? "-" : "") + digits + " CR";
 }
 
 std::int32_t purseOf(std::size_t championship) { return championshipAt(championship).purse * (titleWon(championship) ? kRepeatPay : 100) / 100; }
@@ -522,6 +534,7 @@ bool enter(std::size_t championship) {
   t.money -= championshipAt(championship).fee;
   t.season = Season{};
   t.season.championship = static_cast<std::int32_t>(championship);
+  t.season.driver = t.driver;
   t.season.extra = championshipAt(championship).loan >= 0 && isExtra(championshipAt(championship).loan);
   save();
   return true;
@@ -548,6 +561,23 @@ bool sign(std::size_t sponsor) {
   t.money += sponsors()[sponsor].signing;
   save();
   return true;
+}
+
+bool canHire(std::size_t driver) {
+  const Team& t = team();
+  return driver < drivers().size() && t.driver != static_cast<std::int32_t>(driver) && t.fame >= drivers()[driver].fame && t.money >= drivers()[driver].signing;
+}
+bool hire(std::size_t driver) {
+  if (!canHire(driver)) return false;
+  Team& t = mine();
+  t.money -= drivers()[driver].signing;
+  t.driver = static_cast<std::int32_t>(driver);
+  save();
+  return true;
+}
+void dismiss() {
+  mine().driver = -1;
+  save();
 }
 
 // ---- A race --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -590,6 +620,7 @@ const Report& settle() {
   r.target = targetPlace();
   const std::int32_t rivalBefore = classRival();
   r.last = static_cast<std::size_t>(r.round) + 1 >= c.tour.races.size();
+  const std::int32_t mate = mateSlot();
   std::array<std::size_t, 2> placed{};   // of each class, the cars already in
   for (std::size_t place = 0; place < kEntrants; ++place) {
     const std::size_t entrant = static_cast<std::size_t>(s.order[place]);
@@ -598,6 +629,7 @@ const Report& settle() {
       r.place = static_cast<std::int32_t>(place);
       r.classPlace = static_cast<std::int32_t>(inClass);
     }
+    if (mate >= 0 && entrant == static_cast<std::size_t>(mate) + 1) r.driverPlace = static_cast<std::int32_t>(inClass);
     const bool scores = inClass < kPoints.size() && (entrant != 0 || s.finished);
     r.gained[entrant] = scores ? kPoints[inClass] : 0;
     t.season.points[entrant] += r.gained[entrant];
@@ -614,6 +646,11 @@ const Report& settle() {
   }
   r.total = r.purse + r.targetMoney;
   settleSponsors(t, r, rivalBefore);
+  if (mate >= 0) {
+    r.driver = t.season.driver;
+    r.driverMoney = purse * shareOf(kPurseShare, r.driverPlace) / 100 * pay / 100 * kDriverShare / 100 - drivers()[static_cast<std::size_t>(r.driver)].wage;
+    r.total += r.driverMoney;
+  }
   ++t.races;
   t.wins += r.finished && r.classPlace == 0 ? 1 : 0;
   ++t.season.round;
@@ -623,6 +660,11 @@ const Report& settle() {
     r.bonus = c.bonus * shareOf(kBonusShare, r.standing) / 100 * pay / 100 * (again ? kRepeatPay : 100) / 100;
     if (!again && !outgrown) r.fame += shareOf(c.event ? kEventTitleFame : kTitleFame, r.standing);
     r.total += r.bonus;
+    if (const std::vector<TeamStanding> teams = teamStandings(); !teams.empty()) {
+      r.teamStanding = static_cast<std::int32_t>(std::find_if(teams.begin(), teams.end(), [](const TeamStanding& line) { return line.entrants[0] == 0; }) - teams.begin());
+      r.teamBonus = c.bonus * shareOf(kTeamBonusShare, r.teamStanding) / 100 * pay / 100 * (again ? kRepeatPay : 100) / 100;
+      r.total += r.teamBonus;
+    }
     if (r.standing == 0 && !again && !c.event) t.titles.push_back(c.tour.name);
     if (r.standing == 0 && c.loan >= 0 && !c.event && !owns(c.loan)) {
       t.cars.push_back(carKey(c.loan));
@@ -630,6 +672,11 @@ const Report& settle() {
     }
   }
   t.money += r.total;
+  if (t.money < 0) {   // a wage the team cannot pay: the driver races to the end of the season and no further
+    t.money = 0;
+    r.driverLeft = t.driver >= 0;
+    t.driver = -1;
+  }
   t.fame += r.fame;
   s.report = r;
   save();

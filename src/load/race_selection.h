@@ -48,6 +48,9 @@ struct RaceSelection {
   // RR2 project (ours, not the game's): a grid of two classes. The first `extraCars` computer cars are those of the class table of `extraClassWord`, the others those of `standardClassWord`'s, each from its
   // table's first car on; -1: the game's one table. Not in the replay's words, as `PlayerMenu::modCar`.
   std::int32_t extraCars = -1, extraClassWord = 0, standardClassWord = 0;
+  // RR2 project: the computer car (from 0) that is the player's team's second car, and what it is drawn as; it keeps the record's pace. -1: none.
+  std::int32_t mateCar = -1;
+  PlayerMenu mate;
 };
 
 // The entry of the rank table the menu's words name (`validateSelection` refuses a class or round outside the table, so the result is in 0 .. assets::kRankTableEntries - 1 for a valid selection).

@@ -184,6 +184,23 @@ core::Status applyChosenCar(RaceStart& start, const career::Record& record, cons
   return core::done();
 }
 
+// RR2 project: the car of the driver the team career has hired (assets/team_career.h): another car of the team in its livery, with the next number, on the wheels of the player's.
+core::Status applyTeamsSecondCar(load::RaceSelection& selection, const MenuCarRows& cars) {
+  if (!assets::team::racing() || assets::team::mateSlot() < 0) return core::done();
+  const std::int32_t row = assets::team::mateCar(), base = assets::isModCarRow(row) ? assets::modBaseRowOfRow(row) : row;
+  if (base < 0 || static_cast<std::size_t>(base) >= cars.size()) return core::failed("the car " + std::to_string(row) + " is no row of the car table");
+  const load::PlayerMenu& player = selection.players[0];
+  load::PlayerMenu& mate = selection.mate;
+  mate = player;
+  mate.carClass = cars[static_cast<std::size_t>(base)][ui::menu::kit::ext::exe::kCarRowClass];
+  mate.variant = cars[static_cast<std::size_t>(base)][ui::menu::kit::ext::exe::kCarRowVariant];
+  mate.modCar = assets::modPackOfRow(row);
+  constexpr std::int32_t kNumbers = 100;
+  mate.number = (player.number + 1) % kNumbers;
+  selection.mateCar = assets::team::mateSlot();
+  return core::done();
+}
+
 // The records the race starts from, as `0x27FCD8` copies them from the career's tables at the race's set-up (the rule is `career::recordedStart`; hub +0x994 the best lap, +0x998 the Time Attack's three sections).
 // A table the record holds as 0 (no record was ever initialised: a bare `career::Record{}`) leaves the recordings' defaults of `sim::recordStartOf`.
 void applyRecordedStart(RaceStart& start, core::RaceMode mode, const MenuRaceChoice& choice, const career::Record& record) {
@@ -223,6 +240,7 @@ core::Outcome<RaceStart> raceStartOfMenus(const MenuRaceChoice& choice, const ca
   // The team's car number (issue #29): every mode's runner copies the record's byte 0x83 (`team_number`, a signed byte) into the hub's +0xDC at its race start (`0x2824B0`, `0x282A00`, `0x282D88`,
   // `0x283308`, `0x2836F8`, `0x2839E0`), the word the grid entry paints on the car (a model under 12: `grid_order.cpp`). Until then the player's car was number 0 whatever the factory set.
   start.value.selection.players[0].number = static_cast<std::int32_t>(choice.number);
+  if (const core::Status mate = applyTeamsSecondCar(start.value.selection, cars); !mate.ok()) return Result::failure("the team's second car: " + mate.error);
   start.value.config.trackChoice = choice.track;   // the card's music: the set-up `0x213D58` copies `0x1DC0040` to the race's track word, and the sound's load reads its stream (`soundWantsOf`)
   if (const core::Status valid = load::validateSelection(start.value.selection); !valid.ok()) return Result::failure("the menus' race: " + valid.error);
   return start;

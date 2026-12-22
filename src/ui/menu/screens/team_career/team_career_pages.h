@@ -32,6 +32,7 @@ void drawPaintShop(MenuKit& kit, const std::vector<PaintChoice>& choices, std::i
 
 void drawReport(MenuKit& kit);      // the money of the race just settled
 void drawStandings(MenuKit& kit);   // the season's points
+void drawTeams(MenuKit& kit);       // and the teams', with a second car
 void drawLoading(MenuKit& kit);
 
 }  // namespace kamata::ui::menu::career_pages
