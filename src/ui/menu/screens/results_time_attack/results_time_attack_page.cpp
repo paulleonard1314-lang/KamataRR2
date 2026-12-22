@@ -10,7 +10,10 @@
 #include "ui/menu/kit/ext/draw_primitives.h"
 #include "ui/menu/kit/ext/entry_text.h"
 #include "ui/menu/kit/ext/race_helpers.h"
+#include "assets/rr2_tours.h"
+#include "career/rr2_times.h"
 #include "ui/menu/kit/ext/results_history.h"
+#include "ui/menu/kit/ext/rr2_free_course.h"
 #include "ui/menu/kit/ext/runner_support.h"
 #include "ui/menu/kit/ext/u1b_primitives.h"
 #include "ui/menu/kit/text_ref.h"
@@ -34,7 +37,6 @@ namespace {
 // ---- The game's numbers ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 constexpr std::uint32_t kHandlerMenus = 0x50001;   // the flow's handler word while the page is drawn over the menus
 constexpr std::uint32_t kRectResults = 0x1D6AC70;
-constexpr std::uint32_t kCourseLengths = 0x30527E;   // a halfword per course, 0x24 bytes apart
 constexpr std::uint32_t kTextTotalLabel = 0x333FD8, kTextDash = 0x32C960, kTextDashSpeed = 0x32C970, kFormatLapRow = 0x32C980, kFormatSpeed = 0x32C950, kFormatTime = 0x32D920;
 constexpr std::uint32_t kTextSectionTitle = 0x32C990, kTextSectionRun = 0x333FE0, kTextSectionBest = 0x32C9A8, kFormatSectionFirst = 0x32C9B8, kFormatSectionNext = 0x32C9C8, kTextBestLap = 0x333FE8;
 constexpr std::uint32_t kTextCongratulations = 0x32C9F0, kTextNewRecord = 0x32C9D8, kTextBestLapLabel = 0x333FF0, kTextTotalTime = 0x32CA08, kTextEnterName = 0x32CA18, kTextOk = 0x333FB8, kFormatName = 0x334018;
@@ -86,7 +88,7 @@ void drawLists(MenuKit& kit, std::uint32_t state, const Run& run) {
 }
 
 // The two rules, the sprite and the upload at the top (the page's common part).
-void drawRules(MenuKit& kit) {
+void drawRules(MenuKit& kit, const Run& run) {
   {
     const std::uint32_t a = kit.colour(0x26E2F0, 0xF3), b = kit.colour(0x26E300, 0xF3);
     gradientLine(kit, 0x26E328, 200, 0x62, 600, 0x62, a, b, 0xFFFFFF);
@@ -95,9 +97,13 @@ void drawRules(MenuKit& kit) {
     const std::uint32_t a = kit.colour(0x26E338, 0xF3), b = kit.colour(0x26E344, 0xF3);
     gradientLine(kit, 0x26E368, 200, 0x88, 600, 0x88, a, b, 0xFFFFFF);
   }
-  kit.sprite(0x26E390, 0x2F, 0xD0, 0x6B, 0xFFFFFF, 1, kit.colour(0x26E370, 0xFB));
-  race::send(kit, 0x26E3A8, 0x1E307A0);
-  if (kit.state().race.direction == 1) line(kit, 0x26E3C8, 0xFA, 0x26E3E0, 0x11, 0x223, 0x8B, exeText(0x333FD0));   // the reverse course's mark
+  if (run.rr2Course >= 0) {
+    kit::ext::rr2::namePlate(kit, 0x26E390, static_cast<std::size_t>(run.rr2Course), 0xFB, 0);
+  } else {
+    kit.sprite(0x26E390, 0x2F, 0xD0, 0x6B, 0xFFFFFF, 1, kit.colour(0x26E370, 0xFB));
+    race::send(kit, 0x26E3A8, 0x1E307A0);
+  }
+  if (run.rr2Course >= 0 ? assets::rr2CourseReversed(static_cast<std::size_t>(run.rr2Course)) : kit.state().race.direction == 1) line(kit, 0x26E3C8, 0xFA, 0x26E3E0, 0x11, 0x223, 0x8B, exeText(0x333FD0));   // the reverse course's mark
   line(kit, 0x26E3F4, 0xFB, 0x26E410, 0x11, 0xDD, 0x98, exeText(0x333F70));
   race::send(kit, 0x26E428, race::kSendPacket0 + 4 * 3);
 }
@@ -105,7 +111,7 @@ void drawRules(MenuKit& kit) {
 // State 0xB, the first page: the total and its speed, then the three laps.
 void drawRunPage(MenuKit& kit, const Run& run) {
   const RaceFacts& racef = kit.state().race;
-  const std::int32_t length = static_cast<std::int16_t>(kit.exeHalf(kCourseLengths + racef.course * 0x24));
+  const std::int32_t length = kit::ext::rr2::raceFeet(kit, racef.course);
   const std::int32_t time = asInt(racef.raceTime);
   line(kit, 0x26E45C, 0xFB, 0x26E474, 0x12, 0xF0, 0xEC, exeText(kTextTotalLabel));
   if (run.finished) {
@@ -132,7 +138,7 @@ void drawRunPage(MenuKit& kit, const Run& run) {
 // State 0xB, the sector page (the cursor on SECTION): the record's sector times beside the shown ones, and the best lap.
 void drawSectorPage(MenuKit& kit, const Run& run) {
   const RaceFacts& racef = kit.state().race;
-  const career::TimeAttackClass& block = kit.record().time_attack[static_cast<std::size_t>(run.timeClass)];
+  const career::TimeAttackClass& block = timesOf(kit, run).time_attack[static_cast<std::size_t>(run.timeClass)];
   line(kit, 0x26E794, 0xF8, 0x26E7B0, 0x13, 0xD8, 0xA6, exeText(kTextSectionTitle));
   line(kit, 0x26E7C0, 0xFB, 0x26E7D8, 0x12, 0x14A, 0xBC, exeText(kTextSectionRun));
   line(kit, 0x26E7E8, 0xFC, 0x26E800, 0x12, 0x1C2, 0xBC, exeText(kTextSectionBest));
@@ -203,7 +209,7 @@ struct TableSites {
 };
 
 void drawTableRow(MenuKit& kit, const TableSites& s, int i, bool highlighted, const career::NamedValue& value, float speedScale) {
-  const std::int32_t length = static_cast<std::int16_t>(kit.exeHalf(kCourseLengths + kit.state().race.course * 0x24));
+  const std::int32_t length = kit::ext::rr2::raceFeet(kit, kit.state().race.course);
   view::MenuCallFrame& frame = kit.context().frame;
   const int y = i * 0x10 + 0xBE;
   const int colour = highlighted ? 0xFC : 0xFB;
@@ -217,7 +223,7 @@ void drawTableRow(MenuKit& kit, const TableSites& s, int i, bool highlighted, co
 
 // State 0xD: the table of the totals (the cursor's second item on 0) or of the best laps, the foot line and the two arrow boxes.
 void drawTables(MenuKit& kit, const Run& run) {
-  const career::TimeAttackClass& block = kit.record().time_attack[static_cast<std::size_t>(run.timeClass)];
+  const career::TimeAttackClass& block = timesOf(kit, run).time_attack[static_cast<std::size_t>(run.timeClass)];
   if (kit.state().outside[outside_word::kFlowHandler] == kHandlerMenus) {
     line(kit, 0x26F024, 0xF8, 0x26F03C, 7, 0xC4, 0xA6, exeText(kTextTotalTable));
     return;
@@ -256,8 +262,12 @@ Run runOf(MenuKit& kit) {
   run.timeClass = static_cast<std::int16_t>(kit::ext::runner::prefixHalf(kit, 0x1E2D14C));
   run.kind = career::course_kind(racef.course, racef.direction);
   run.finished = racef.modeSub == 4;
+  run.rr2Course = assets::freeRr2CourseIndex();
+  if (run.rr2Course >= 0) run.kind = career::kRr2TimesKind;
   return run;
 }
+
+career::Record& timesOf(MenuKit& kit, const Run& run) { return run.rr2Course >= 0 ? kit::ext::rr2::timesOf(kit, static_cast<std::size_t>(run.rr2Course)) : kit.record(); }
 
 void drawPage(MenuKit& kit) {
   const RaceFacts& racef = kit.state().race;
@@ -273,7 +283,7 @@ void drawPage(MenuKit& kit) {
     }
     drawLists(kit, state, run);
   }
-  drawRules(kit);
+  drawRules(kit, run);
   if (state == kStateList) {
     if (kit.word(word::kSelV) == 1) drawSectorPage(kit, run);
     else drawRunPage(kit, run);
@@ -283,7 +293,7 @@ void drawPage(MenuKit& kit) {
   } else if (state == kStateChoice) {
     drawTables(kit, run);
   }
-  resultsBackdrop(kit, asInt(racef.course));
+  resultsBackdrop(kit, kit::ext::rr2::raceEntry(asInt(racef.course)));
   if (racef.padsHeld == 1) kit.fill(0x26F6AC, kRectResults, 0, 0, 0x280, 0x1C0, 0x80000000u, 0xFFFFFF, 0);
 }
 

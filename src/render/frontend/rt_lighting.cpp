@@ -322,11 +322,13 @@ std::shared_ptr<const RtLightingBake> makeLightingBake(Scene& scene, const view:
   std::copy(std::begin(kRtVerticalFill), std::end(kRtVerticalFill), bake->fill);
   if (bake->sunOn && scene.paintedLight > 0.0f && scene.paintedLight < 1.0f) {   // RR2 project: a mod course by day
     const float luminance = 0.2126f * bake->sunColour[0] + 0.7152f * bake->sunColour[1] + 0.0722f * bake->sunColour[2];
+    const auto clouded = [&](float clear, float overcast) { return clear + (overcast - clear) * scene.overcast; };
     for (int k = 0; k < 3; ++k) {
-      if (luminance > 0.0f) bake->sunColour[k] *= kRtModSunLuminance / luminance;
-      bake->skyColour[k] *= kRtModSkyScale;
-      bake->fill[k] *= kRtModFillScale;
+      if (luminance > 0.0f) bake->sunColour[k] *= clouded(kRtModSunLuminance, kRtModOvercastSunLuminance) / luminance;
+      bake->skyColour[k] *= clouded(kRtModSkyScale, kRtModOvercastSkyScale);
+      bake->fill[k] *= clouded(kRtModFillScale, kRtModOvercastFillScale);
     }
+    state.sun.w = scene.overcast;   // (the shadow pass's: `RayTracingFrame::sun`)
   }
   bake->lamps = buildLampGrid(collectStreetLamps(scene, &bake->rawLamps), kRtLampGridCell);
   bake->emitters = collectStripEmitters(scene);

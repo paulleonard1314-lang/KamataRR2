@@ -1,6 +1,7 @@
 #include "render/execute/gpu_scene.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstddef>
 #include <cstring>
 #include <initializer_list>
@@ -8,6 +9,7 @@
 #include <span>
 #include <string>
 
+#include "assets/geometry/material.h"
 #include "render/execute/execute_layout.h"
 #include "render/frontend/character_geometry.h"
 #include "rhi/error.h"
@@ -20,6 +22,10 @@ namespace {
 static_assert(static_cast<int>(Compare::Never) == PASS_COMPARE_NEVER && static_cast<int>(Compare::Always) == PASS_COMPARE_ALWAYS && static_cast<int>(Compare::Less) == PASS_COMPARE_LESS &&
               static_cast<int>(Compare::LessEqual) == PASS_COMPARE_LESS_EQUAL && static_cast<int>(Compare::Equal) == PASS_COMPARE_EQUAL && static_cast<int>(Compare::GreaterEqual) == PASS_COMPARE_GREATER_EQUAL &&
               static_cast<int>(Compare::Greater) == PASS_COMPARE_GREATER && static_cast<int>(Compare::NotEqual) == PASS_COMPARE_NOT_EQUAL);
+
+using assets::geometry::Untile;
+static_assert(Untile::kAxisU == UNTILE_AXIS_U && Untile::kAxisV == UNTILE_AXIS_V && Untile::kStepsUShift == UNTILE_STEPS_U_SHIFT && Untile::kStepsVShift == UNTILE_STEPS_V_SHIFT &&
+              Untile::kMostSteps == UNTILE_STEPS_MASK && Untile::kShadeShift == UNTILE_SHADE_SHIFT);
 
 // The material table's row, as scene.hlsl reads it.
 struct MaterialGpu {
@@ -56,6 +62,11 @@ MaterialGpu toGpu(const Material& m, const SceneTextureCrop& crop) {
   g.wrapV = static_cast<std::uint32_t>(m.wrapV);
   g.regionU = m.regionMinU | (std::uint32_t{m.regionMaxU} << 16);
   g.regionV = m.regionMinV | (std::uint32_t{m.regionMaxV} << 16);
+  if (m.untile != 0 && m.texture != kNoTexture) {   // (its wraps are plain: nothing else reads the region words)
+    g.flags |= MAT_UNTILE;
+    g.regionU = std::bit_cast<std::uint32_t>(static_cast<float>(std::max(m.untileUnits, 1u)));
+    g.regionV = m.untile;
+  }
   g.maxMip = m.maxMipLevel;
   g.lodBias = m.lodBias;
   const OutputState& output = m.state.output;

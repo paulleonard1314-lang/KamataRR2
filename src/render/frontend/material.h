@@ -34,6 +34,8 @@ struct Material {
   // Anisotropic filtering (`enableAnisotropicFiltering`, texture_filtering.h): the surface is read through the 16x anisotropic sampler at the hardware's gradient level of detail, over every level its texture holds
   // (`maxMipLevel` is then the last level); the game's own filter, level bias and cap are ignored. Set only by the player's "Texture filtering" choice, at the load; never by the game's data.
   bool aniso = false;
+  // RR2 project: the picture's repeats are broken up (`assets::geometry::Untile`: the word, 0 for none, and the patches' size). Only with plain wraps.
+  std::uint32_t untile = 0, untileUnits = 0;
 
   bool operator==(const Material&) const = default;
 };

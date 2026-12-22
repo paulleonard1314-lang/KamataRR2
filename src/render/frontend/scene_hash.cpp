@@ -246,7 +246,7 @@ std::uint64_t mixWheelFacing(std::uint64_t h, const SceneWheelFacing& wheelFacin
 
 std::uint64_t hashScene(const Scene& scene) {
   // Every field of the scene, and of the cinematic's and the menus' records, is named, so that one added does not compile until it is hashed here.
-  const auto& [meshes, materials, textures, courseBlocks, courseLamps, paintedLight, sky, cars, props, scenery, shadowMaterial, wheelFacing, reflection, smoke, haloMaterial, trails, sparks, effects, cinematic, menus, animation] = scene;
+  const auto& [meshes, materials, textures, courseBlocks, courseLamps, paintedLight, overcast, sky, cars, props, scenery, shadowMaterial, wheelFacing, reflection, smoke, haloMaterial, trails, sparks, effects, cinematic, menus, animation] = scene;
   const auto& [character] = cinematic;
   const auto& [floor, models, sweep] = menus;
   std::uint64_t h = mixValue(core::kFnvOffset, kSceneVersion);
@@ -256,6 +256,7 @@ std::uint64_t hashScene(const Scene& scene) {
   h = mixList(h, courseBlocks, [](std::uint64_t acc, const std::array<MeshDraws, 2>& passes) { return mixDraws(mixDraws(acc, passes[0]), passes[1]); });
   h = mixList(h, courseLamps, mixLamps);
   if (paintedLight != 0.0f) h = mixValue(h, paintedLight);   // (the game's courses have none: they hash as before)
+  if (overcast != 0.0f) h = mixValue(h, overcast);
   h = mixDrawList(h, sky);
   h = mixList(h, cars, mixCar);
   h = mixProps(h, props);

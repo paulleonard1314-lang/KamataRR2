@@ -89,7 +89,8 @@ struct RayTracingFrame {
   bool on = false;
   std::vector<RtInstance> instances;
   bool shadows = false, reflections = false;   // the passes the frame draws (`RtOptions`); hashed with the record
-  // RT2: the sun the shadow pass casts towards (the game's own light, `chooseRtSun`): unit length, in the world, pointing at the sun. `sunOn` false: no sun this frame (a tunnel, lights of zero), no shadow pass.
+  // RT2: the sun the shadow pass casts towards (the game's own light, `chooseRtSun`): unit length, in the world, pointing at the sun. `sunOn` false: no sun this frame (a tunnel, lights of zero), no shadow pass. Its w (RR2 project): how much the
+  // clouds hide it, 0 to 1 (`Scene::overcast`): the shadows are lighter for it.
   bool sunOn = false;
   core::Vec4 sun;
   // RT3: the materials the animated chains change this frame (`SceneAnimation::choose`): a hit reads a geometry row's base material and takes the one named here (base, then what the frame draws it as); only those that differ.

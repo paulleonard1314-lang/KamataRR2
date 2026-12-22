@@ -309,6 +309,7 @@ struct Scene {
   std::vector<std::array<MeshDraws, 2>> courseBlocks;  // per block, passes 0 and 1
   std::vector<SceneBlockLamps> courseLamps;            // per block: the lamps of pass 2 and the glares of pass 3 (empty for a course that is not lit)
   float paintedLight = 0;                              // RR2 project: `CourseGeometry::paintedLight`, a mod course's
+  float overcast = 0;                                  // RR2 project: `CourseGeometry::overcast`, a mod course's
   std::vector<MeshDraws> sky;                          // one per sky record (at most `behaviour::kSkyRecordCount`, pass_behaviour.h: the gradient, the clouds, the added piece)
   std::vector<SceneCar> cars;                          // in the race's order
   SceneProps props;

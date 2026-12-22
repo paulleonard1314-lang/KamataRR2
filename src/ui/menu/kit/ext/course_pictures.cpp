@@ -1,7 +1,9 @@
 #include "ui/menu/kit/ext/course_pictures.h"
 
+#include "assets/menu/rr2_course_art.h"
 #include "ui/menu/kit/ext/draw_primitives.h"
 #include "ui/menu/kit/ext/race_helpers.h"
+#include "ui/menu/kit/ext/rr2_free_course.h"
 
 namespace kamata::ui::menu::kit::ext {
 
@@ -31,6 +33,21 @@ void draw(MenuKit& kit, Site sprite, Site sendA, Site sendB, int id, int x, int 
   race::send(kit, sendB, slot);
 }
 
+// RR2 project: an RR2 course's own road or photograph (assets/menu/rr2_course_art.h), a sprite of its own picture. False for a course of the game.
+constexpr int kRr2RoadShift = 0x30;   // the road stands in the middle of the oval
+
+bool drawRr2Road(MenuKit& kit, Site site, std::int32_t entry, int alpha) {
+  if (!rr2::isRr2Entry(entry)) return false;
+  if (const auto sprite = assets::rr2CourseRoadSprite(rr2::courseOfEntry(entry))) kit.sprite(site, static_cast<int>(*sprite), kRr2RoadShift, 0, 0xFFFFFF, 1, tinted(alpha));
+  return true;
+}
+
+bool drawRr2Photo(MenuKit& kit, Site site, std::int32_t entry, int alpha) {
+  if (!rr2::isRr2Entry(entry)) return false;
+  if (const auto sprite = assets::rr2CoursePhotoSprite(rr2::courseOfEntry(entry))) kit.sprite(site, static_cast<int>(*sprite), 0, 0, 0xFFFFFF, 1, tinted(alpha));
+  return true;
+}
+
 }  // namespace
 
 void coursePictures(MenuKit& kit, std::int32_t courseA, std::int32_t courseB, std::int32_t timeA, std::int32_t timeB, std::int32_t withoutTiles) {
@@ -44,28 +61,28 @@ void coursePictures(MenuKit& kit, std::int32_t courseA, std::int32_t courseB, st
   if (courseA >= 0) {
     int alpha = 0x33;
     if (courseB >= 0) alpha = static_cast<int>(kit.gauge(kGaugeA, counter, kFade, 0x33));
-    if (alpha != 0) {
+    if (alpha != 0 && !drawRr2Road(kit, kSpriteA, courseA, alpha)) {
       const int n = mod7(courseA);
       draw(kit, kSpriteA, kSendA0, kSendA1, n + 0x22, 0xE0, 0x46, alpha, kCourseSlots + static_cast<std::uint32_t>(n + 7) * 4u);
     }
   }
   if (courseB >= 0) {
     const int alpha = static_cast<int>(51.0f - kit.gauge(kGaugeB, counter, kFade, 0x33));
-    if (alpha != 0) {
+    if (alpha != 0 && !drawRr2Road(kit, kSpriteB, courseB, alpha)) {
       const int n = mod7(courseB);
       draw(kit, kSpriteB, kSendB0, kSendB1, n + 0x22, 0xE0, 0x46, alpha, kCourseSlots + static_cast<std::uint32_t>(n + 7) * 4u);
     }
   }
   if (timeA >= 0) {
     const int alpha = static_cast<int>(kit.gauge(kGaugeC, counter, kFade, 0x50));
-    if (alpha != 0) {
+    if (alpha != 0 && !drawRr2Photo(kit, kSpriteC, timeA, alpha)) {
       const int n = mod7(timeA);
       draw(kit, kSpriteC, kSendC0, kSendC1, 0x29, 0, 0, alpha, kCourseSlots + static_cast<std::uint32_t>(n + 14) * 4u);
     }
   }
   if (timeB >= 0) {
     const int alpha = static_cast<int>(80.0f - kit.gauge(kGaugeD, counter, kFade, 0x50));
-    if (alpha != 0) {
+    if (alpha != 0 && !drawRr2Photo(kit, kSpriteD, timeB, alpha)) {
       const int n = mod7(timeB);
       draw(kit, kSpriteD, kSendD0, kSendD1, 0x29, 0, 0, alpha, kCourseSlots + static_cast<std::uint32_t>(n + 14) * 4u);
     }

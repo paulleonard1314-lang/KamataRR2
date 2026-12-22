@@ -239,7 +239,7 @@ core::Status applyModCourseScene(const ModCourse& mod, RenderAssets& assets) {
   };
   geometry::CourseGeometry made;
   made.sky = std::move(assets.course.geometry.sky);
-  if (mod.light) made.paintedLight = mod.light->painted;
+  if (mod.light) made.paintedLight = mod.light->painted, made.overcast = mod.light->overcast;
   // RR2 project: the course's own sky (sky.kcs), as the game's records: its first block the dome (the record drawn first, 1), the others blended over it (record 0)
   if (!mod.sky.empty()) {
     constexpr std::int32_t kSkyTexture = 0xC00;   // (after the scene's pictures and the props': `applyModMovers`)
@@ -289,6 +289,7 @@ core::Status applyModCourseScene(const ModCourse& mod, RenderAssets& assets) {
         if ((range.flags & 64u) != 0) material.blend = geometry::Blend{geometry::ColourSource::Source, geometry::ColourSource::Zero, geometry::AlphaSource::Source, geometry::ColourSource::Destination, 0};   // additive (KCS 64: RR2's BLEND 0xA2)
         material.wrap = geometry::Wrap{(range.flags & 4u) ? geometry::WrapMode::Clamp : geometry::WrapMode::Repeat,
                                        (range.flags & 8u) ? geometry::WrapMode::Clamp : geometry::WrapMode::Repeat};
+        material.untile = untileOf(mod, range);
         // the glass leaves its alpha in the picture (0 on a pane), which is what lets the reflection through (`convertRedrawnCourseMaterial`). A wall's is drawn as it is, neither blended nor tested by it;
         // see-through glass (KCS flag 1 as well) is blended as ever, and its panes' own alpha, under a half, is what it leaves.
         const bool isGlass = (range.flags & 16u) != 0 && (range.flags & 64u) == 0 && range.count > 0 && range.picture >= 0;

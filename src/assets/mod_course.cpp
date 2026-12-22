@@ -272,6 +272,16 @@ std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, 
       if (!readRoughLine(line, course.rough)) std::fprintf(stderr, "kamata: mod course %s: rough.txt: a line that does not read: %s\n", folder.c_str(), line.c_str());
     }
   }
+  {
+    std::ifstream untile{dir / "untile.txt"};
+    if (!untile && folder.ends_with("_r")) untile.open(dir.parent_path() / folder.substr(0, folder.size() - 2) / "untile.txt");   // (its pictures are the same, in the same order)
+    std::string line;
+    while (std::getline(untile, line)) {
+      if (!line.empty() && line.back() == '\r') line.pop_back();
+      if (line.empty() || line[0] == ';') continue;
+      if (!readUntileLine(line, course.untile)) std::fprintf(stderr, "kamata: mod course %s: untile.txt: a line that does not read: %s\n", folder.c_str(), line.c_str());
+    }
+  }
   if (std::ifstream seen{dir / "seen.txt"}) {
     std::string line;
     while (std::getline(seen, line)) {
@@ -360,6 +370,9 @@ std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, 
         read3(in, light.ambient);
       } else if (word == "painted") {
         in >> light.painted;
+      } else if (word == "overcast") {
+        in >> light.overcast;
+        reads = light.overcast >= 0.0f && light.overcast <= 1.0f;
       } else if (word == "colours") {
         in >> light.pictures >> light.paint;
       } else if (word == "fog") {
@@ -582,6 +595,36 @@ bool readRoughLine(const std::string& line, std::vector<sim::RoughRow>& rows) {
   if (rows.size() <= static_cast<std::size_t>(node)) rows.resize(static_cast<std::size_t>(node) + 1);
   rows[static_cast<std::size_t>(node)] = std::move(row);
   return true;
+}
+
+bool readUntileLine(const std::string& line, std::vector<geometry::Untile>& untile) {
+  using geometry::Untile;
+  constexpr std::int64_t kMostPictures = 0x800, kMostSteps = Untile::kMostSteps, kMostMetres = 1000, kMostShade = 50;
+  std::istringstream in{line};
+  std::string word, axes;
+  std::int64_t picture = 0, stepsU = 0, stepsV = 0, shade = 0;
+  double metres = 0;
+  if (!(in >> word >> picture >> axes >> stepsU >> stepsV >> metres >> shade) || word != "untile") return false;
+  if (picture < 0 || picture >= kMostPictures || stepsU < 0 || stepsU > kMostSteps || stepsV < 0 || stepsV > kMostSteps || !(metres >= 1.0 && metres <= kMostMetres) || shade < 0 || shade > kMostShade) return false;
+  std::uint32_t moved = 0;
+  if (axes == "u" || axes == "uv") moved |= Untile::kAxisU;
+  if (axes == "v" || axes == "uv") moved |= Untile::kAxisV;
+  if (moved == 0 && axes != "-") return false;
+  if (untile.size() <= static_cast<std::size_t>(picture)) untile.resize(static_cast<std::size_t>(picture) + 1);
+  untile[static_cast<std::size_t>(picture)] = {moved | static_cast<std::uint32_t>(stepsU) << Untile::kStepsUShift | static_cast<std::uint32_t>(stepsV) << Untile::kStepsVShift | static_cast<std::uint32_t>(shade) << Untile::kShadeShift,
+                                               static_cast<std::uint32_t>(metres * 16.0)};
+  return true;
+}
+
+geometry::Untile untileOf(const ModCourse& course, const ModCourseRange& range) {
+  constexpr std::uint32_t kNotGround = 1 | 2 | 16 | 64, kHeldU = 4, kHeldV = 8;
+  if (range.picture < 0 || static_cast<std::size_t>(range.picture) >= course.untile.size() || (range.flags & kNotGround) != 0) return {};
+  geometry::Untile untile = course.untile[static_cast<std::size_t>(range.picture)];
+  if ((range.flags & kHeldU) != 0) untile.word &= ~geometry::Untile::kAxisU;
+  if ((range.flags & kHeldV) != 0) untile.word &= ~geometry::Untile::kAxisV;
+  constexpr std::uint32_t kMoves = geometry::Untile::kAxisU | geometry::Untile::kAxisV;
+  if ((untile.word & kMoves) == 0 && untile.word >> geometry::Untile::kShadeShift == 0) return {};
+  return untile;
 }
 
 const ModCourse* activeModCourse() { return g_course ? &*g_course : nullptr; }

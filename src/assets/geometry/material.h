@@ -91,6 +91,16 @@ struct Primitive {
   auto operator<=>(const Primitive&) const = default;
 };
 
+// RR2 project: how the repeats of a mod course's picture are broken up (untile.txt, assets/mod_course.h; render/execute/shaders/scene.hlsl `sampleSurface`). The zero word: they are not.
+struct Untile {
+  static constexpr std::uint32_t kAxisU = 1, kAxisV = 2, kStepsUShift = 4, kStepsVShift = 12, kMostSteps = 0xFF, kShadeShift = 24;   // the word's parts (UNTILE_* of render/execute/execute_layout.h)
+
+  std::uint32_t word = 0;        // the axes the picture is moved along, the steps of a whole picture on each (0: any place), and the shade in percent
+  std::uint32_t patchUnits = 0;  // the size of the noise that parts the patches, in the world's units (16 a metre)
+
+  auto operator<=>(const Untile&) const = default;
+};
+
 struct Material {
   Primitive primitive;
   TextureKey texture;  // meaningful when primitive.textured
@@ -102,6 +112,7 @@ struct Material {
   AlphaTest alphaTest;
   DepthTest depthTest;
   DestinationAlphaTest destinationAlpha;
+  Untile untile;
 
   auto operator<=>(const Material&) const = default;
 };
