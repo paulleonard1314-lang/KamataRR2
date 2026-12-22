@@ -11,7 +11,7 @@ import numpy as np
 import kcs
 import road
 import rr2
-from visible import node_points
+from visible import SECTION, node_points
 
 TO_EYE = np.array([0.016, -0.016, -0.016])   # RR2's millimetres, y up, in the eye's units, y down
 LAP = 2             # of the file's seven laps, the one that RR2 has its trackside cameras placed for
@@ -42,18 +42,37 @@ def lens(angle):
 
 
 class Sight:
-    """What stands between a camera and the car: RR2 shows less of its scenery than the port does, and its cameras look through the hills it leaves out."""
+    """What stands between a camera and the car, of the blocks that the course draws for the camera's place (seen.txt)."""
 
     def __init__(self, folder, points):
+        self.points = points * 16
+        path = os.path.join(folder, "seen.txt")
+        self.lists = []
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                self.lists = [np.array(line.split()[2:], int) for line in f if line.startswith("seen ")]
         pictures, blocks = kcs.read(os.path.join(folder, "scene.kcs"))
         solid = [(p.palette[p.indices] if p.palette is not None else p.indices)[..., 3].mean() > 128 for p in pictures]
-        corners = [b.vertices[b.indices[f:f + n], :3].reshape(-1, 3, 3) for b in blocks for f, n, p, flags in b.ranges
+        corners = [(k, b.vertices[b.indices[f:f + n], :3].reshape(-1, 3, 3)) for k, b in enumerate(blocks) for f, n, p, flags in b.ranges
                    if not flags & 1 and (not flags & 2 or p < 0 or solid[p])]
-        t = np.concatenate(corners).astype(np.float64)
+        self.block = np.concatenate([np.full(len(c), k) for k, c in corners])
+        self.blocks = len(blocks)
+        t = np.concatenate([c for _, c in corners]).astype(np.float64)
         self.at, self.sides = t[:, 0], (t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
         self.low, self.high = t.min(1), t.max(1)
         self.cars = points * 16 + [0, -20, 0]   # the car's roof, over the road's middle
-        self.known = {}
+        self.known, self.drawn = {}, {}
+
+    def shown(self, eye):
+        """The triangles drawn for a camera at `eye`: its nearest node's section's."""
+        section = int(np.argmin(((self.points - eye) ** 2).sum(1))) // SECTION
+        if section not in self.drawn:
+            blocks = np.ones(self.blocks, bool)
+            if section < len(self.lists) and len(self.lists[section]):
+                blocks[:] = False
+                blocks[self.lists[section]] = True
+            self.drawn[section] = blocks[self.block]
+        return self.drawn[section]
 
     def clear(self, eye, node):
         key = (tuple(eye), node)
@@ -65,7 +84,7 @@ class Sight:
         way = car - eye
         if np.linalg.norm(way) > FAR:
             return False
-        k = np.nonzero(((self.low <= np.maximum(eye, car)) & (self.high >= np.minimum(eye, car))).all(1))[0]
+        k = np.nonzero(((self.low <= np.maximum(eye, car)) & (self.high >= np.minimum(eye, car))).all(1) & self.shown(eye))[0]
         e, g = self.sides[0][k], self.sides[1][k]
         h = np.cross(way, g)
         d = (e * h).sum(1)

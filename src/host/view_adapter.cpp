@@ -403,7 +403,11 @@ constexpr view::ViewportFacts kTopHalf{0.0f, 0.0f, 1.0f, 0.5f}, kBottomHalf{0.0f
 core::Status applyViewPart(view::ViewFacts& facts, const sim::SimState& state, const sim::CarDrawFrames& frames, const sim::CameraState& camera, const sim::DrawSelection& selection, const sim::LightTrails& trails, std::size_t bank,
                            float halfLines, const sim::BillboardTint& billboard, const CameraScales& scales, const ViewChoices& choices, const sim::DrawData* draw) {
   facts.camera = cameraFacts(camera, scales, halfLines);
-  facts.course = choices.drawDistance != 0 && draw != nullptr ? reachedCourseFacts(reachedBlocks(*draw, selection, choices.drawDistance)) : courseFacts(selection.blocks);
+  // A mod course's own lists (seen.txt) already hold all that is to be seen from a section, and leave out scenery made to be seen from elsewhere only, which stands across the road (RR2 has a hill in a
+  // tunnel's way): the player's longer draw distance adds nothing to them.
+  const assets::ModCourse* mod = assets::activeModCourse();
+  const bool ownLists = mod != nullptr && !mod->seen.empty();
+  facts.course = choices.drawDistance != 0 && !ownLists && draw != nullptr ? reachedCourseFacts(reachedBlocks(*draw, selection, choices.drawDistance)) : courseFacts(selection.blocks);
   facts.fog = fogFacts(selection.fog, camera.focal);
   facts.billboard.weight = sim::billboardWeight(billboard, camera.angles.y);
   facts.light = {};
