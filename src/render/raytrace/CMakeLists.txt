@@ -8,7 +8,7 @@ kamata_warnings(kamata_render_raytrace)
 kamata_sanitize(kamata_render_raytrace)
 kamata_shaders(kamata_render_raytrace
   INCLUDE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}/shaders ${CMAKE_CURRENT_SOURCE_DIR}
-  SHARED_HEADERS ${CMAKE_CURRENT_SOURCE_DIR}/rt_layout.h ${CMAKE_CURRENT_SOURCE_DIR}/shaders/rt_depth_normal.hlsli)
+  SHARED_HEADERS ${CMAKE_CURRENT_SOURCE_DIR}/rt_layout.h ${CMAKE_CURRENT_SOURCE_DIR}/shaders/rt_depth_normal.hlsli ${CMAKE_CURRENT_SOURCE_DIR}/shaders/rt_finite.hlsli)
 kamata_bake_shader(kamata_render_raytrace ${CMAKE_CURRENT_SOURCE_DIR}/shaders/rt_debug.hlsl main_cs cs_6_5 g_rt_debug_cs)
 # The look checkpoint's shadow test (K9, docs/status/k9/look-check.md).
 target_sources(kamata_render_raytrace PRIVATE rt_shadow_pass.cpp)

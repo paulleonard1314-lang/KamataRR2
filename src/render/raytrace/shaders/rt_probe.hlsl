@@ -5,6 +5,7 @@
 // reduced to an ambient cube by the table's weights. The thread also picks the object's nearest street lamps (the bake's grid, the 27 cells around the point; ties by lamp index) for the shader's analytic lamp light.
 #include "rhi/shaders/rhi_heap.hlsli"
 #include "rt_layout.h"
+#include "render/raytrace/shaders/rt_finite.hlsli"
 
 cbuffer Root : register(b0)
 {
@@ -63,6 +64,8 @@ float3 radianceAlong(RaytracingAccelerationStructure tlas, float3 origin, float3
     ray.Direction = d;
     ray.TMin = 0.0;
     ray.TMax = params.x;
+    if (!rtFinite(origin, d, ray.TMax))
+        return hemisphere(float3(0.0, -1.0, 0.0));
     RayQuery<RAY_FLAG_FORCE_OPAQUE> q;
     q.TraceRayInline(tlas, 0, 0x1, ray);
     while (q.Proceed())

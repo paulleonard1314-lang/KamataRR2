@@ -6,6 +6,7 @@
 // Included after rt_layout.h. Called from rt_dynamic.hlsl's pixel shader; the caller picks the normals.
 #include "rhi/shaders/rhi_heap.hlsli"
 #include "render/raytrace/rt_layout.h"
+#include "render/raytrace/shaders/rt_finite.hlsli"
 
 struct RtLightGpu
 {
@@ -35,6 +36,8 @@ float rtCarLightReach(RtLightGpu l, float3 unit, float d)
 // Whether anything of `mask`'s instances is between `origin + direction * skip` and `origin + direction * length_`.
 bool rtBlockedBy(RaytracingAccelerationStructure tlas, uint mask, float3 origin, float3 direction, float length_, float skip = 0.0)
 {
+    if (!rtFinite(origin, direction, length_))
+        return false;
     RayDesc ray;
     ray.Origin = origin;
     ray.Direction = direction;
