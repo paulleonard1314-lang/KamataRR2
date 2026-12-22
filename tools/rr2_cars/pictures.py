@@ -16,8 +16,8 @@ def double(x, how=cv2.INTER_LINEAR):
 
 
 class Sharpener:
-    def __init__(self, network, cache):
-        self.session, self.cache = onnxruntime.InferenceSession(network), cache
+    def __init__(self, network, cache, session=onnxruntime.InferenceSession):
+        self.session, self.cache = session(network), cache
         os.makedirs(cache, exist_ok=True)
 
     def drawn(self, x):

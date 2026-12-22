@@ -1,0 +1,8 @@
+bsdiff4==1.4.4
+imagequant==1.1.6
+numpy==2.5.3
+onnx==1.24.0
+opencv-python-headless==5.1.0.95
+pillow==13.0.0.post1
+pyinstaller
+scipy==1.18.1

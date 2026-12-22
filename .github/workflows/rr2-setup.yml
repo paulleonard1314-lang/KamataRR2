@@ -1,0 +1,39 @@
+name: rr2-setup
+on:
+  push:
+    paths: ["tools/**", ".github/workflows/rr2-setup.yml"]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Libraries
+        run: pip install -r tools/rr2_disc/requirements.txt onnxruntime-directml
+      - name: The networks (Real-ESRGAN, BSD 3-Clause)
+        run: |
+          mkdir networks
+          curl -fsSL -o x4plus.pth https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth
+          curl -fsSL -o general-x4v3.pth https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-general-x4v3.pth
+          echo "4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1 *x4plus.pth" > sums
+          echo "8dc7edb9ac80ccdc30c3a5dca6616509367f05fbc184ad95b731f05bece96292 *general-x4v3.pth" >> sums
+          sha256sum -c sums
+          for n in x4plus general-x4v3; do python tools/rr2_cars/network.py $n.pth networks/$n.onnx; done
+          curl -fsSL -o networks/LICENSE-Real-ESRGAN.txt https://raw.githubusercontent.com/xinntao/Real-ESRGAN/master/LICENSE
+      - name: rocks.exe
+        run: g++ -O3 -std=c++20 -static -pthread tools/rr2_tracks/rocks.cpp -o rocks.exe
+      - name: rr2_setup.exe
+        run: |
+          python -m PyInstaller --noconfirm tools/rr2_disc/rr2_setup.spec
+          cp -r networks rocks.exe dist/rr2_setup/
+          dist/rr2_setup/rr2_setup.exe --check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rr2-setup-${{ github.sha }}
+          path: dist/rr2_setup

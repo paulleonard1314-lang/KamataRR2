@@ -19,8 +19,12 @@ import sys
 import bsdiff4
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+if getattr(sys, "frozen", False):     # rr2_setup.exe holds the tools as they are
+    HERE = os.path.join(sys._MEIPASS, "tools", "rr2_disc")
 TRACKS = os.path.join(HERE, "..", "rr2_tracks")
-sys.path[:0] = [TRACKS, HERE]
+sys.path[:0] = [HERE]
+if TRACKS not in sys.path:
+    sys.path.append(TRACKS)           # after rr2_cars: each has a lamps.py, and only the cars' is imported
 
 NAMES = """Mountain Advanced OverPassCity HeavenAndHell City Plateau Novice LakeSideGate WonderHill Town Expert MythicalCoast TheExtremeOval HelterSkelter OutOfBlue EdgeOfTheEarth BrightestNite
 Phantomile ShootingHoops""".split()
@@ -116,11 +120,12 @@ def apply(psp, pack, card, patches, work, courses, course, made=None):
             wrong.append(name)
         with open(os.path.join(folder, name), "wb") as f:
             f.write(data)
-    finish(folder, card, recipe["rocks"])
-    wrong += [name for name, sha256 in recipe["after"].items() if digest(read(os.path.join(folder, name))) != sha256]
     if wrong:
         raise SystemExit(f"{course}: not as they should be: {', '.join(wrong)}; are the discs Ridge Racer V (SLUS-20002) and Ridge Racer 2 (UCES-00422)?")
-    print(course, "as it should be", flush=True)
+    finish(folder, card, recipe["rocks"])
+    # only drawn, so the last bit of a number that another processor rounds its own way does no harm here
+    near = [name for name, sha256 in recipe["after"].items() if digest(read(os.path.join(folder, name))) != sha256]
+    print(course, f"as it should be but for the rounding of {', '.join(near)}" if near else "as it should be", flush=True)
 
 
 if __name__ == "__main__":

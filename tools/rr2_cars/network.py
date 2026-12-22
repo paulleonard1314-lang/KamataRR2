@@ -1,4 +1,7 @@
-"""RealESRGAN_x4plus(_anime_6B).pth -> ONNX (input `in`, output `out`), with no torch: the weights are read out of the archive."""
+"""RealESRGAN_x4plus(_anime_6B).pth or realesr-general-x4v3.pth -> ONNX (input `in`, output `out`), with no torch: the weights are read out of the archive.
+
+    python network.py <file.pth> <out.onnx>
+"""
 import pickle,zipfile,sys,collections,numpy as np,onnx
 from onnx import helper as H,numpy_helper as N,TensorProto as T
 def weights(path):
@@ -39,4 +42,16 @@ def rrdb(path,out):
     conv(lr(conv(x,'conv_hr','hr')),'conv_last','out')
     g=H.make_graph(n,'g',[H.make_tensor_value_info('in',T.FLOAT,[1,3,'h','w'])],[H.make_tensor_value_info('out',T.FLOAT,None)],ini)
     m=H.make_model(g,opset_imports=[H.make_opsetid('',17)]);m.ir_version=8;onnx.save(m,out)
-if __name__=='__main__':rrdb(*sys.argv[1:3])
+def compact(path,out):
+    w=weights(path);n=[];ini=[];x='in'
+    for k in sorted({int(name.split('.')[1]) for name in w}):
+        v=w[f'body.{k}.weight'].astype('f4')
+        if v.ndim==4:
+            ini+=[N.from_array(v,f'w{k}'),N.from_array(w[f'body.{k}.bias'].astype('f4'),f'b{k}')];n.append(H.make_node('Conv',[x,f'w{k}',f'b{k}'],[f'o{k}'],pads=[1]*4))
+        else:ini.append(N.from_array(v.reshape(-1,1,1),f's{k}'));n.append(H.make_node('PRelu',[x,f's{k}'],[f'o{k}']))
+        x=f'o{k}'
+    ini.append(N.from_array(np.array([1,1,4,4],'f4'),'s'))
+    n+=[H.make_node('DepthToSpace',[x],['d'],blocksize=4,mode='CRD'),H.make_node('Resize',['in','','s'],['u'],mode='nearest',coordinate_transformation_mode='asymmetric',nearest_mode='floor'),H.make_node('Add',['d','u'],['out'])]
+    g=H.make_graph(n,'g',[H.make_tensor_value_info('in',T.FLOAT,[1,3,'h','w'])],[H.make_tensor_value_info('out',T.FLOAT,None)],ini)
+    m=H.make_model(g,opset_imports=[H.make_opsetid('',17)]);m.ir_version=8;onnx.save(m,out)
+if __name__=='__main__':(rrdb if 'conv_first.weight' in weights(sys.argv[1]) else compact)(*sys.argv[1:3])

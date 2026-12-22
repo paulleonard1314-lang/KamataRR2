@@ -323,12 +323,15 @@ def relief(folder):
     lists, stay, before = lists_of(folder, len(blocks)), np.zeros((0, 3)), sum(len(b.indices) // 3 for b in blocks)
     with tempfile.TemporaryDirectory() as work:
         program, was, now = (os.path.join(work, name) for name in ("rocks", "was", "now"))
-        subprocess.run([os.environ.get("CXX", "c++"), "-O3", "-std=c++20", "-pthread", os.path.join(os.path.dirname(os.path.abspath(__file__)), "rocks.cpp"), "-o", program], check=True)
+        if (ready := os.environ.get("RR2_ROCKS")):   # compiled already (the setup's)
+            program = ready
+        else:
+            subprocess.run([os.environ.get("CXX", "c++"), "-O3", "-std=c++20", "-pthread", os.path.join(os.path.dirname(os.path.abspath(__file__)), "rocks.cpp"), "-o", program], check=True)
         write_view(was, blocks, points, lists)
         for look in range(LOOKS):
             made, text = shape(folder, stay)
             write_view(now, made, points, lists)
-            found = [line.split()[1:] for line in subprocess.run([program, was, now, str(VIEW_STEP)], check=True, capture_output=True, text=True).stdout.splitlines()]
+            found = [line.split()[1:] for line in subprocess.run([program, was, now, str(VIEW_STEP)], check=True, capture_output=True, text=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.splitlines()]
             gaps = sum(int(f[0]) for f in found)
             print(folder, f"look {look + 1}: {gaps} pixels of gaps in {len(found)} views", flush=True)
             if not found:

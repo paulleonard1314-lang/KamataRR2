@@ -208,6 +208,14 @@ def pack_bytes(pack):
     return out
 
 
+def checked(name, archive, patch):
+    """The car's file, when it is what it should be."""
+    made = pack_bytes(apply(model.Car(archive.files(name + "_S")), patch))
+    if hashlib.sha256(made).digest() != patch["sha256"].tobytes():
+        raise SystemExit(f"{name}: not the car it should be; is this the European Ridge Racer 2 (UCES-00422)?")
+    return made
+
+
 def save(path, patches):
     file = io.BytesIO()
     np.savez(file, **{f"{car}/{k}": v for car, p in patches.items() for k, v in p.items()})
@@ -246,9 +254,7 @@ def apply_family(work):
     boot, dat, path, folder = work
     archive = rr2.Archive(boot, dat)
     for name, patch in load(path).items():
-        made = pack_bytes(apply(model.Car(archive.files(name + "_S")), patch))
-        if hashlib.sha256(made).digest() != patch["sha256"].tobytes():
-            raise SystemExit(f"{name}: not the car it should be; is this the European Ridge Racer 2 (UCES-00422)?")
+        made = checked(name, archive, patch)
         os.makedirs(os.path.join(folder, name), exist_ok=True)
         with open(os.path.join(folder, name, "car.kmc"), "wb") as f:
             f.write(made)
