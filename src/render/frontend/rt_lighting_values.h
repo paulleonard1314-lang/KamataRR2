@@ -20,7 +20,7 @@ inline constexpr float kRtCreaseCosine = 0.76604444f;   // cos 40 degrees
 inline constexpr unsigned kRtBakeSkySamples = 128;      // cosine-weighted rays per vertex and side against the course, for the sky's visibility
 inline constexpr float kRtBakeExposure = 1.15f;          // the baked light times this is what the picture is multiplied by (the albedo is the texture times its class factor)
 inline constexpr float kRtBakeRayBias = 2.0f;           // a bake ray starts this far (world units) off the vertex along the side's normal
-inline constexpr float kRtBakeRayLength = 60000.0f;     // how far the sun's and the sky's rays look (the sun's is `kRtSunRayLength`)
+inline constexpr float kRtBakeRayLength = 60000.0f;     // how far the sun's and the sky's rays look
 
 // The sun: the game's own light colour (its sum over the three of `LitConstants::lightColour`, 1.0 is the game's byte 0x80) times this.
 // The game's lights are small (the course's sun is 0.27 of the byte 0x80 on g0s0: the game's course carries its light in vertex colours and its cars add an ambient of 0.45 to them), so the sun is scaled up.
@@ -40,6 +40,11 @@ inline constexpr float kRtSkyAmbientStrength = 5.0f;
 inline constexpr float kRtHemisphereHorizonBias = 0.2f;
 // L2c: the vertical-face fill, on courses with a sun: a light every side gets times (1 - n.y^2), so a wall (n.y 0) gets all of it and a floor none. The game's facades are bright whichever way they face; ambient, sun and bounce leave them at a third.
 inline constexpr float kRtVerticalFill[3] = {0.56f, 0.54f, 0.50f};
+// RR2 project: a mod course by day (it keeps a part of the light painted into it: `Scene::paintedLight` between 0 and 1). RR2's own numbers for the sun are far under the RR5's while the sky here is the RR5 course's picture, so
+// the sky's even light was three times the sun's and nothing told where the sun stood. The sun is brought to this luminance, its colour kept, and the even lights are taken down so that a sunlit road stays as bright as it was.
+inline constexpr float kRtModSunLuminance = 2.2f;
+inline constexpr float kRtModSkyScale = 0.7f;
+inline constexpr float kRtModFillScale = 0.8f;
 // L2c, a variant and not the default (0): the share of the game's own vertex colour kept as a multiplier on the light, on courses with a sun (its baked shade where something really occludes). 0.25 darkens a road the game bakes dark.
 inline constexpr float kRtGameColourShare = 0.0f;
 // L2b: the picture's average is pushed away from its own grey by this factor before the strength (the game's sky is a saturated blue; an average washes it out).

@@ -1,6 +1,7 @@
 #include "assets/mod_course.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -383,6 +384,13 @@ std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, 
     if (reads && light.fog.size() != 1) course.light = std::move(light);
     else std::fprintf(stderr, "kamata: mod course %s: light.txt: a line that does not read: %s; the RR5 course's light stays\n", folder.c_str(), line.c_str());
   }
+  if (std::ifstream lamps{dir / "lamps.txt"}) {
+    std::string line;
+    while (std::getline(lamps, line)) {
+      if (line.empty() || line[0] == ';') continue;
+      if (!readLampLine(line, course.lamps, course.propParts)) std::fprintf(stderr, "kamata: mod course %s: lamps.txt: a line that does not read: %s\n", folder.c_str(), line.c_str());
+    }
+  }
   if (std::ifstream slides{dir / "slide.txt"}) {
     std::string line;
     while (std::getline(slides, line)) {
@@ -535,6 +543,34 @@ std::optional<ModGrandPrixRound> rr2GrandPrixRound(std::uint32_t classId, std::u
   const auto& [folder, sub] = kCourses[(classId * 4 + round) % 8];
   if (!std::filesystem::exists(g_modsFolder / "courses" / folder / "course.pack")) return std::nullopt;
   return ModGrandPrixRound{folder, sub};
+}
+
+bool readLampLine(const std::string& line, std::vector<ModLamp>& lamps, std::vector<ModCourseBlock>& parts) {
+  constexpr std::size_t kMostLamps = 4096;
+  std::istringstream in{line};
+  std::string word;
+  in >> word;
+  if (word == "lit") {
+    std::size_t part = 0;
+    while (in >> part) {
+      if (part >= parts.size()) return false;
+      for (ModCourseRange& range : parts[part].ranges) range.flags |= 32u;
+    }
+    return in.eof();
+  }
+  if ((word != "lamp" && word != "panel") || lamps.size() >= kMostLamps) return false;
+  ModLamp lamp;
+  lamp.halo = word == "lamp";
+  for (float& v : lamp.position) in >> v;
+  for (std::uint8_t& c : lamp.colour) {
+    int value = -1;
+    in >> value;
+    if (value < 0 || value > 255) return false;
+    c = static_cast<std::uint8_t>(value);
+  }
+  if (!in || !std::isfinite(lamp.position[0] + lamp.position[1] + lamp.position[2])) return false;
+  lamps.push_back(lamp);
+  return true;
 }
 
 bool readRoughLine(const std::string& line, std::vector<sim::RoughRow>& rows) {

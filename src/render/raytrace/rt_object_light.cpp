@@ -58,7 +58,7 @@ RtObjectLight::RtObjectLight(rhi::Device& device, RayTraceScene& scene, const Rt
   for (int k = 0; k < 3; ++k) {
     m.params.sky[k] = bake.skyColour[k] * kRtBakeExposure;
     m.params.ground[k] = kRtGroundAmbient[k] * kRtBakeExposure;
-    m.params.fill[k] = bake.sunOn ? kRtVerticalFill[k] * kRtBakeExposure * kRtProbeFillScale : 0.0f;
+    m.params.fill[k] = bake.sunOn ? bake.fill[k] * kRtBakeExposure * kRtProbeFillScale : 0.0f;
     m.params.gridOrigin[k] = grid.origin[k];
     m.params.gridDim[k] = grid.dim[k];
   }

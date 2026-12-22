@@ -319,6 +319,15 @@ std::shared_ptr<const RtLightingBake> makeLightingBake(Scene& scene, const view:
     const float saturated = std::max(skyGrey + (sky[static_cast<std::size_t>(k)] - skyGrey) * kRtSkySaturation, 0.0f);
     bake->skyColour[k] = std::max(saturated * kRtSkyAmbientStrength, kRtSkyAmbientFloor[k]);
   }
+  std::copy(std::begin(kRtVerticalFill), std::end(kRtVerticalFill), bake->fill);
+  if (bake->sunOn && scene.paintedLight > 0.0f && scene.paintedLight < 1.0f) {   // RR2 project: a mod course by day
+    const float luminance = 0.2126f * bake->sunColour[0] + 0.7152f * bake->sunColour[1] + 0.0722f * bake->sunColour[2];
+    for (int k = 0; k < 3; ++k) {
+      if (luminance > 0.0f) bake->sunColour[k] *= kRtModSunLuminance / luminance;
+      bake->skyColour[k] *= kRtModSkyScale;
+      bake->fill[k] *= kRtModFillScale;
+    }
+  }
   bake->lamps = buildLampGrid(collectStreetLamps(scene, &bake->rawLamps), kRtLampGridCell);
   bake->emitters = collectStripEmitters(scene);
   // The albedo factor of each material by its texture's class (M0's signals), 0 where the course pipeline is not used.

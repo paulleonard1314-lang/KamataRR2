@@ -76,6 +76,7 @@ struct RtLightingBake {
   bool sunOn = false;
   core::Vec4 sun;                 // unit, towards the sun, in the world
   float sunColour[3] = {};        // the game's light colour (1.0 is its byte 0x80) times `kRtSunStrength`
+  float fill[3] = {};             // the vertical-face fill (`kRtVerticalFill`), on a course with a sun
   float skyColour[3] = {};        // the hemisphere ambient's sky colour: the picture's average times `kRtSkyAmbientStrength`
   RtLampGrid lamps;
   RtEmitterSet emitters;

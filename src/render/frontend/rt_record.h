@@ -12,7 +12,6 @@
 
 namespace kamata::render {
 
-class RtCourseOccluder;
 struct RtLightingBake;
 
 // What the ray-traced world is built with: on when either ray-tracing setting is (`rtOptionsOf`).
@@ -30,12 +29,11 @@ inline RtOptions rtOptionsOf(const Settings& settings) {
   return {shadows || settings.rayReflections, 1, shadows, settings.rayReflections, rtLighting};
 }
 
-// What a race scene's load decided beyond the options, and the one thing its frames settle (K9 RT2), carried by the scene's frame builder and given to every frame of it: the course's triangles on the CPU for the per-car
-// "does the course block the sun" test; whether the course is a lit one (a night variant: it has street lamps, its light is the local lights and there is no sun); and **the sun, fixed for the whole race**: the game's own
+// What a race scene's load decided beyond the options, and the one thing its frames settle (K9 RT2), carried by the scene's frame builder and given to every frame of it: whether the
+// course is a lit one (a night variant: it has street lamps, its light is the local lights and there is no sun); and **the sun, fixed for the whole race**: the game's own
 // light chosen once, by the first frame that is outside a tunnel and has a light of a direction (`chooseRtSun`), and never chosen again, so the shadows do not swing with the car's place on the course. A frame builder
 // is the one writer (it builds the scene's frames one after the other).
 struct RtSceneState {
-  std::shared_ptr<const RtCourseOccluder> occluder;
   bool litCourse = false;
   bool sunChosen = false;
   core::Vec4 sun;

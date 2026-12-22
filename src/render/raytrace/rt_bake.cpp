@@ -153,7 +153,7 @@ RootWords makeRootWords(RayTraceScene& scene, rhi::DescriptorSet& set, const RtL
   for (int k = 0; k < 3; ++k) {
     words.emitOriginAndCell[k] = emit.origin[k];
     words.emitDim[k] = emit.dim[k];
-    words.fillColour[k] = kRtVerticalFill[k];
+    words.fillColour[k] = input.fill[k];
   }
   words.fillColour[3] = kRtGameColourShare;
   words.emitOriginAndCell[3] = emit.cell;
