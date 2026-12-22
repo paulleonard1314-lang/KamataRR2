@@ -239,7 +239,7 @@ core::Status applyModCourseScene(const ModCourse& mod, RenderAssets& assets) {
   };
   geometry::CourseGeometry made;
   made.sky = std::move(assets.course.geometry.sky);
-  if (mod.light) made.paintedLight = mod.light->painted;
+  if (mod.light) made.paintedLight = mod.light->painted, made.overcast = mod.light->overcast;
   // RR2 project: the course's own sky (sky.kcs), as the game's records: its first block the dome (the record drawn first, 1), the others blended over it (record 0)
   if (!mod.sky.empty()) {
     constexpr std::int32_t kSkyTexture = 0xC00;   // (after the scene's pictures and the props': `applyModMovers`)

@@ -68,7 +68,7 @@ void RtShadowPass::record(rhi::CommandList& cl, RayTraceScene& scene, unsigned u
   words.sun[0] = sun.x;
   words.sun[1] = sun.y;
   words.sun[2] = sun.z;
-  words.sun[3] = kRtShadowKeep;
+  words.sun[3] = kRtShadowKeep + (kRtShadowKeepOvercast - kRtShadowKeep) * sun.w;
   words.cameraAndBias[0] = frame.cameraPosition.x;
   words.cameraAndBias[1] = frame.cameraPosition.y;
   words.cameraAndBias[2] = frame.cameraPosition.z;

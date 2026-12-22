@@ -360,6 +360,9 @@ std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, 
         read3(in, light.ambient);
       } else if (word == "painted") {
         in >> light.painted;
+      } else if (word == "overcast") {
+        in >> light.overcast;
+        reads = light.overcast >= 0.0f && light.overcast <= 1.0f;
       } else if (word == "colours") {
         in >> light.pictures >> light.paint;
       } else if (word == "fog") {

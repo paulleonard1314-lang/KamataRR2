@@ -22,6 +22,7 @@ struct CourseGeometry {
   std::vector<CourseBlock> blocks;
   std::vector<PassGeometry> sky;   // one per sky record: the gradient bands and the cloud bands
   float paintedLight = 0;          // RR2 project: with RT lighting, how much of the course's light stays the one its vertices are painted with (a mod course's; 0 the game's courses)
+  float overcast = 0;              // RR2 project: with RT lighting, how much the clouds hide a mod course's sun (0 to 1)
   CourseVisibility visibility;     // which blocks to draw from where (not part of the geometry hash)
   std::size_t textureChainOffset = 0;  // where the course's texture chain starts in the file, and
   std::size_t textureChainBytes = 0;   // how long it is (the texture lift reads it)

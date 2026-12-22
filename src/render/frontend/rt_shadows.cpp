@@ -82,7 +82,7 @@ void addRtObjectLight(CommandStream& stream, const RtOptions& options) {
   if (!options.rtLighting || !options.bake || !stream.rayTracing.on) return;
   stream.rayTracing.objectsLit = true;
   const bool sun = stream.rayTracing.sunOn;
-  const core::Vec4 direction = stream.rayTracing.sun;
+  const core::Vec4 direction = {stream.rayTracing.sun.x, stream.rayTracing.sun.y, stream.rayTracing.sun.z, 0.0f};
   const core::Vec4 colour = {options.bake->sunColour[0] * kRtBakeExposure, options.bake->sunColour[1] * kRtBakeExposure, options.bake->sunColour[2] * kRtBakeExposure, 0.0f};
   for (LitConstants& lit : stream.constants) {
     const bool isCar = rtOwnerKind(lit.rtOwner) == RtKind::Car;
