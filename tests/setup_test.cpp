@@ -47,7 +47,9 @@ void theOpponentsOfMostModesAreTheClassesInOrderOnTheLastSlots() {
   CHECK(placed(planComputers(kamata::core::RaceMode::Demo, 0, 0, 2, none), {{0, 11}, {1, 12}}));           // a race with no player counts one
   CHECK(placed(planComputers(kamata::core::RaceMode::NinetyNineTrial, 7, 1, 1, none), {{0, 12}}));
   CHECK(planComputers(kamata::core::RaceMode::GrandPrix, 0, 1, 0, none).count == 0);
-  CHECK(planComputers(kamata::core::RaceMode::GrandPrix, 0, 1, 14, none).count == 0);  // beyond the pool's room: nothing
+  CHECK(planComputers(kamata::core::RaceMode::GrandPrix, 0, 1, kMaxRaceCars, none).count == 0);  // beyond the pool's room: nothing
+  const ComputerPlan large = planComputers(kamata::core::RaceMode::GrandPrix, 0, 1, kMaxRaceCars - 1, none);   // RR2 project: more cars than the game's grid, from its first slot on
+  CHECK(large.count == kMaxRaceCars - 1 && large.places[0].slot == 0 && large.places[static_cast<std::size_t>(large.count) - 1].slot == kMaxRaceCars - 2);
   CHECK(none.used == 0);
 }
 
