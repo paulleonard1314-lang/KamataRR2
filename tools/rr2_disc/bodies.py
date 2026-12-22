@@ -12,6 +12,7 @@ sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "
 import steady  # noqa: E402, F401  before numpy
 import cars  # noqa: E402
 import finish  # noqa: E402
+import glows  # noqa: E402
 import model  # noqa: E402
 import refine  # noqa: E402
 import swing  # noqa: E402
@@ -57,6 +58,9 @@ def made(name, archive, patches, sharpened):
         pack, _ = finish.finish(pack, pack if name == plain else improved(plain)[0], name)
     if name[:-2] in POP_UP:
         swing.swing(pack, files["Mdl"])
+    for p in pack["parts"]:
+        if p["ws"] == 0 and p["index"] < 6:
+            glows.give_back(p)
     return pack
 
 

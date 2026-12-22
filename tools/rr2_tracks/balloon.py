@@ -54,6 +54,17 @@ def glow(y, badge):
     return level[:, None] * tint * (0.8 if badge else 1.0)
 
 
+def whole_badge(block):
+    """The badge in one range again: moving.py puts its few solid triangles in one of their own, before the flame. The skin keeps five ranges: basket, envelope, flame, skirt, badge."""
+    if len(block.ranges) != 6:
+        return
+    basket, envelope, solid, flame, skirt, badge = block.ranges
+    corners = [block.indices[r[0]:r[0] + r[1]] for r in (basket, envelope, flame, skirt, solid, badge)]
+    starts = np.cumsum([0] + [len(c) for c in corners])
+    block.indices = np.concatenate(corners)
+    block.ranges = [(int(at), r[1], r[2], r[3]) for at, r in zip(starts, (basket, envelope, flame, skirt))] + [(int(starts[4]), solid[1] + badge[1], badge[2], badge[3])]
+
+
 def light(block, pictures):
     ranges, vertices, indices = [], [block.vertices], [block.indices]
     first_vertex, first_index = len(block.vertices), len(block.indices)
@@ -82,7 +93,8 @@ def main(folders):
         pictures, blocks = kcs.read(f"{folder}/props.kcs")
         lit = 0
         for block in blocks:
-            if len(block.vertices) and abs(block.vertices[:, 1].min() - TOP) < 0.1 and len(block.ranges) == 5:   # (six once it is lit)
+            if len(block.vertices) and abs(block.vertices[:, 1].min() - TOP) < 0.1 and not any(r[3] & OWN_LIGHT for r in block.ranges):
+                whole_badge(block)
                 light(block, pictures)
                 lit += 1
         if lit:
