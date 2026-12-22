@@ -107,10 +107,44 @@ core::Outcome<sim::IntroPath> loadIntroPath(const assets::CameraPath& path) {
   return Result::success(std::move(out));
 }
 
+namespace {
+
+sim::DemoPath modDemoPath(const assets::ModCourse& mod) {
+  sim::DemoPath out;
+  for (const assets::ModReplayShot& s : mod.replay) {
+    sim::DemoEntry made;
+    made.firstNode = static_cast<std::uint16_t>(s.highNode);
+    made.lastNode = static_cast<std::uint16_t>(s.lowNode);
+    made.shot.from = {static_cast<sim::IntroPointKind>(s.eyeKind), static_cast<sim::IntroPointKind>(s.targetKind), {s.pose[0], s.pose[1], s.pose[2], s.pose[3]}, {s.pose[4], s.pose[5], s.pose[6], s.pose[7]}};
+    made.shot.to = made.shot.from;
+    if (s.autoFocal) {
+      sim::ShotEffects lens;
+      lens.autoFocal = true;
+      lens.focalPerDistance = s.focalPerDistance;
+      lens.focalMin = s.focalMin;
+      lens.focalMax = s.focalMax;
+      made.shot.effects = lens;
+    }
+    out.sections[static_cast<std::size_t>(s.section - 1)].push_back(made);
+  }
+  if (mod.replay.empty()) {   // from behind the car, all the way round (one of the RR5's own shots)
+    sim::DemoEntry behind;
+    behind.firstNode = 0xFFFF;
+    behind.shot.from = {sim::IntroPointKind::CourseOfCar, sim::IntroPointKind::CourseOfCar, {14.0f, -37.0f, 0.0f, 1003.0f}, {-4.0f, -9.0f, 0.0f, 0.0f}};
+    behind.shot.to = behind.shot.from;
+    for (auto& section : out.sections) section = {behind};
+  }
+  return out;
+}
+
+}  // namespace
+
 core::Outcome<sim::DemoPath> loadDemoPath(const assets::CameraPath& path) {
   using Result = core::Outcome<sim::DemoPath>;
   static_assert(std::tuple_size_v<decltype(assets::CameraPath::demo)> == sim::kDemoSections, "the file has the three demo sections the simulation reads");
   sim::DemoPath out;
+  // RR2 project: a mod course's own replay cameras. The disc's file has the places and the nodes of the RR5 course: never the mod's.
+  if (const assets::ModCourse* mod = assets::activeModCourse(); mod != nullptr) return Result::success(modDemoPath(*mod));
   for (std::size_t section = 0; section < sim::kDemoSections; ++section) {
     if (path.demo[section].empty()) return Result::failure("the camera path's section " + std::to_string(section + 1) + " has no shots (every file of the disc has some), so the demo camera has nothing to pick");
     out.sections[section].reserve(path.demo[section].size());
