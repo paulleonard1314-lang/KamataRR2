@@ -45,6 +45,10 @@ inline constexpr float kRtVerticalFill[3] = {0.56f, 0.54f, 0.50f};
 inline constexpr float kRtModSunLuminance = 2.2f;
 inline constexpr float kRtModSkyScale = 0.7f;
 inline constexpr float kRtModFillScale = 0.8f;
+// The same three under a sky all of cloud (`Scene::overcast` 1), between the two by how much of it there is.
+inline constexpr float kRtModOvercastSunLuminance = 0.6f;
+inline constexpr float kRtModOvercastSkyScale = 1.1f;
+inline constexpr float kRtModOvercastFillScale = 1.0f;
 // L2c, a variant and not the default (0): the share of the game's own vertex colour kept as a multiplier on the light, on courses with a sun (its baked shade where something really occludes). 0.25 darkens a road the game bakes dark.
 inline constexpr float kRtGameColourShare = 0.0f;
 // L2b: the picture's average is pushed away from its own grey by this factor before the strength (the game's sky is a saturated blue; an average washes it out).

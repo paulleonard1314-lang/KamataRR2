@@ -102,6 +102,7 @@ struct ModCourseLight {
   std::array<Lamp, 3> lamps{};       // the sun, and what fills the side it leaves dark
   std::array<float, 3> ambient{};
   float painted = 0;                 // with RT lighting: how much of the course's light stays the one painted into its vertices (0 to 1)
+  float overcast = 0;                // with RT lighting: how much the clouds hide the sun (0 to 1): a weaker sun, more of the sky's even light, softer shadows
   std::vector<ModFogKey> fog;
   float pictures = 0, paint = 0;     // `colours`: what the scenery's pictures and the light painted on it are times to stand at the RR5's levels, their colours held to the RR5's (0: all as in the files)
 };
