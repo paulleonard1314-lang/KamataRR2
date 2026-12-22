@@ -31,10 +31,14 @@ Then, on every car, `glows.py` gives back to the lamps the light the first conve
 
     python glows.py <car.kmc> <car.kmc to write>
 
-Last of all, on every car, `recess.py` (needs shapely) sets the tail lamps into the body as RRV does: each lamp lies 1 to 2 cm behind the shell, with dark sides and the shade of the edge on it, and a lens stands 5 mm out of the body. RRV's own measure is .15 to .33 units (16 to a metre). Run it once:
+Then, on every car, `recess.py` (needs shapely) sets the tail lamps into the body as RRV does: each lamp lies 1 to 2 cm behind the shell, with dark sides and the shade of the edge on it, and a lens stands 5 mm out of the body. RRV's own measure is .15 to .33 units (16 to a metre). Run it once:
 
     python recess.py <car.kmc> <car.kmc to write> <the car's name, as raggio_0_r>
 
-The whole order is improve, check, finish (Himmel, Fatalita, Esperanza), swing (Raggio 0, Fatalita), glows, recess. RR2's own pictures and their order do not change; the new ones come last.
+The whole order is improve, check, finish (Himmel, Fatalita, Esperanza), swing (Raggio 0, Fatalita), glows, recess, soften. RR2's own pictures and their order do not change; the new ones come last.
 
 `lantern.py` draws the inside of two of these lamps anew for `recess.py`: the Prophetie's, which RR2 has in few, scattered colours, and the Himmel's, as light diodes, unlit and lit. Nothing in it comes from the game but the lamps' places in the cars' pictures.
+
+Last of all, on every car, `soften.py` brings the pictures to the sharpness of RRV's own cars, which carry half the texels ours do: a blur of .5 cm on the body, .35 on the lamps, .25 on the wheels. The pictures' sizes, the alphas and the meshes stay as they are. Run it once (a second run blurs again):
+
+    python soften.py <car.kmc> <car.kmc to write>
