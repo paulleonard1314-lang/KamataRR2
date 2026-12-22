@@ -36,11 +36,13 @@ core::Outcome<RaceHud> raceHud(const RaceStart& start) {
   using Result = core::Outcome<RaceHud>;
   RaceHud hud;
   for (std::size_t p = 0; p < hud.cars.size(); ++p) hud.cars[p] = {start.selection.players[p].carClass, start.selection.players[p].variant};
-  if (start.config.mode == core::RaceMode::TwoPlayers) {
+  const bool online = start.selection.onlinePlayer >= 0;   // each player of an online race has the HUD of their own car over a whole picture
+  if (start.config.mode == core::RaceMode::TwoPlayers && !online) {
     hud.kind = assets::kTwoPlayerHudKind;
     return Result::success(hud);
   }
-  const auto kind = assets::hudKindOfCar(hud.cars[0].carClass, hud.cars[0].variant);
+  const HudCar& own = hud.cars[start.selection.onlinePlayer == 1 ? 1 : 0];
+  const auto kind = assets::hudKindOfCar(own.carClass, own.variant);
   if (!kind.ok()) return Result::failure("the HUD's kind: " + kind.error);
   hud.kind = kind.value;
   return Result::success(hud);
@@ -109,7 +111,8 @@ core::Outcome<PreparedRace> prepareFrom(RaceSource source, const RaceOptions& op
   constexpr float kAfterLoad = 0.96f;
   PreparedRace race;
   const bool player = kind == RaceKind::Player;
-  race.source = player ? source.withCameraCycle(options.debugCameraCycle).withExtraChaseCamera(options.extraChaseCamera) : std::move(source);   // (the attract's demo race has no player's button; a replay file's race takes no cycle and keeps its own extra chase camera)
+  const bool online = source.start().selection.onlinePlayer >= 0;   // both PCs must run the same race: its options are the start's, which the host of the room sent, never this PC's
+  race.source = player && !online ? source.withCameraCycle(options.debugCameraCycle).withExtraChaseCamera(options.extraChaseCamera) : std::move(source);   // (the attract's demo race has no player's button; a replay file's race takes no cycle and keeps its own extra chase camera)
   const auto hud = raceHud(race.source.start());
   if (!hud.ok()) return Result::failure(hud.error);
   auto loaded = loadRace(disc, race.source.start(), hud.value.kind, options.threads, clock, {.flow = screens != nullptr, .soundAssets = true, .carSound = kind != RaceKind::Preview, .progress = progressPart(progress, 0.0f, kAfterLoad)});
@@ -160,7 +163,7 @@ core::Outcome<PreparedRace> prepareFrom(RaceSource source, const RaceOptions& op
   const RaceStart& start = race.source.start();
   sim::RaceConfig config = start.config;
   config.libraryRandom = libraryRandomAtStart(start, race.source.fromReplay(), player, loaded.value.data->sound);
-  const SessionSetup setup{config, start.seed, race.source.setups(), appearance.value, kFirstSceneCut, hud.value.kind, hud.value.cars, options.view, race.source.cameraCycle(), start.extraChaseCamera};
+  const SessionSetup setup{config, start.seed, race.source.setups(), appearance.value, kFirstSceneCut, hud.value.kind, hud.value.cars, options.view, race.source.cameraCycle(), start.extraChaseCamera, start.selection.onlinePlayer};
   auto session = RaceSession::start(setup, std::move(loaded.value.data), std::move(loaded.value.view));
   if (!session.ok()) return Result::failure(session.error);
   race.session = std::move(session.value);

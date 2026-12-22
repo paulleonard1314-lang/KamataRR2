@@ -42,6 +42,7 @@ struct SessionSetup {
   ViewChoices view;                   // ours: what the picture shows beyond the game's (the player's kamata.ini choices, host/view_choices.h); no part of the race
   bool debugCameraCycle = false;      // OURS (the host's KAMATA_DEBUG_CAMERA_CYCLE for a race the player plays, `RaceSource::cameraCycle`): the view button cycles the race camera's modes (`sim::ViewRun::cycleCameraModes`), for this race and its restarts
   bool extraChaseCamera = false;      // OURS (the race start's, `RaceStart::extraChaseCamera`): the view button has the extra chase camera (`sim::ViewRun::extraChaseCycle`), for this race and its restarts
+  std::int32_t onlinePlayer = -1;     // OURS (`load::RaceSelection::onlinePlayer`): the player of an online race who sits at this PC; -1 in every other race
 };
 
 struct TickHashes {

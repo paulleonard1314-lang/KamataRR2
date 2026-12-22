@@ -159,35 +159,6 @@ void applyRecord(RaceStart& start, const career::Record& record) {
   start.config.difficulty = start.selection.difficulty;
 }
 
-// The player's car as the car select hands it to the car's builder (`0x2694D0`, `select_car.cpp`: the words from hub +0xC0 on): the chosen row's class and variant (the car table's halfwords 4 and 5), the
-// gearbox choice, and for a class under 6 the emblem's two words and the player's own paint (colour -1: the four lines of the team colours of the slot `uint8(colour_slot) % 3`, black ones included, as the game's);
-// a special car (class 6 up) takes its entry's paint (colour 0). The class is read from the chosen row: the table's halfword 4 is the same on a car's three rows (the game reads the first row of the three).
-// Every mode's race comes through the car select, so every one takes it (D1421: until playtest 6 the race was the class-0 car whatever the player chose).
-core::Status applyChosenCar(RaceStart& start, const career::Record& record, const MenuCarRows& cars) {
-  const int row = record.selected_car;
-  // RR2 project: the mod car the car select chose races as the record's row (its pack's base row) and is drawn as itself (load::PlayerMenu::modCar).
-  start.selection.players[0].modCar = assets::modBaseRowOfRow(assets::chosenModRow()) == row ? assets::chosenModCar() : -1;
-  if (assets::team::racing()) {
-    start.selection.players[0].livery = assets::team::livery();
-    start.selection.players[0].tuning = assets::team::raceTuning();
-  }
-  if (row < 0 || static_cast<std::size_t>(row) >= cars.size()) return core::failed("the record's car " + std::to_string(row) + " is no row of the car table");
-  load::PlayerMenu& player = start.selection.players[0];
-  player.carClass = cars[static_cast<std::size_t>(row)][ui::menu::kit::ext::exe::kCarRowClass];
-  player.variant = cars[static_cast<std::size_t>(row)][ui::menu::kit::ext::exe::kCarRowVariant];
-  player.manual = record.car_select_choice;
-  if (player.carClass < kFirstSpecialClass) {
-    player.bodyVariant = static_cast<std::uint8_t>(record.emblem_index);
-    player.partSet = record.emblem_variant;   // the wheel type (issue #29); a style byte past 0 to 2 (a hand-edited save) fails the race's load, as the body variant always did
-    player.colour = -1;
-    const auto& colours = record.team_colours[static_cast<std::uint8_t>(record.colour_slot) % record.team_colours.size()];
-    for (std::size_t line = 0; line < colours.size(); ++line) player.ownColours[line] = {colours[line].r, colours[line].g, colours[line].b};
-  } else {
-    player.colour = 0;
-  }
-  return core::done();
-}
-
 // RR2 project: the car of the driver the team career has hired (assets/team_career.h): another car of the team in its livery, with the next number, on the wheels of the player's.
 core::Status applyTeamsSecondCar(load::RaceSelection& selection, const MenuCarRows& cars) {
   if (!assets::team::racing() || assets::team::mateSlot() < 0) return core::done();
@@ -227,6 +198,35 @@ const char* modeName(std::uint32_t mode) {
 
 }  // namespace
 
+// The player's car as the car select hands it to the car's builder (`0x2694D0`, `select_car.cpp`: the words from hub +0xC0 on): the chosen row's class and variant (the car table's halfwords 4 and 5), the
+// gearbox choice, and for a class under 6 the emblem's two words and the player's own paint (colour -1: the four lines of the team colours of the slot `uint8(colour_slot) % 3`, black ones included, as the game's);
+// a special car (class 6 up) takes its entry's paint (colour 0). The class is read from the chosen row: the table's halfword 4 is the same on a car's three rows (the game reads the first row of the three).
+// Every mode's race comes through the car select, so every one takes it (D1421: until playtest 6 the race was the class-0 car whatever the player chose).
+core::Status applyChosenCar(load::RaceSelection& selection, const career::Record& record, const MenuCarRows& cars) {
+  const int row = record.selected_car;
+  // RR2 project: the mod car the car select chose races as the record's row (its pack's base row) and is drawn as itself (load::PlayerMenu::modCar).
+  selection.players[0].modCar = assets::modBaseRowOfRow(assets::chosenModRow()) == row ? assets::chosenModCar() : -1;
+  if (assets::team::racing()) {
+    selection.players[0].livery = assets::team::livery();
+    selection.players[0].tuning = assets::team::raceTuning();
+  }
+  if (row < 0 || static_cast<std::size_t>(row) >= cars.size()) return core::failed("the record's car " + std::to_string(row) + " is no row of the car table");
+  load::PlayerMenu& player = selection.players[0];
+  player.carClass = cars[static_cast<std::size_t>(row)][ui::menu::kit::ext::exe::kCarRowClass];
+  player.variant = cars[static_cast<std::size_t>(row)][ui::menu::kit::ext::exe::kCarRowVariant];
+  player.manual = record.car_select_choice;
+  if (player.carClass < kFirstSpecialClass) {
+    player.bodyVariant = static_cast<std::uint8_t>(record.emblem_index);
+    player.partSet = record.emblem_variant;   // the wheel type (issue #29); a style byte past 0 to 2 (a hand-edited save) fails the race's load, as the body variant always did
+    player.colour = -1;
+    const auto& colours = record.team_colours[static_cast<std::uint8_t>(record.colour_slot) % record.team_colours.size()];
+    for (std::size_t line = 0; line < colours.size(); ++line) player.ownColours[line] = {colours[line].r, colours[line].g, colours[line].b};
+  } else {
+    player.colour = 0;
+  }
+  return core::done();
+}
+
 core::Outcome<RaceStart> raceStartOfMenus(const MenuRaceChoice& choice, const career::Record& record, const MenuCarRows& cars) {
   using Result = core::Outcome<RaceStart>;
   const std::optional<core::RaceMode> mode = core::raceModeOfWord(static_cast<std::int32_t>(choice.mode));
@@ -240,7 +240,7 @@ core::Outcome<RaceStart> raceStartOfMenus(const MenuRaceChoice& choice, const ca
   if (!start.ok()) return start;
   applyRecord(start.value, record);
   if (*mode != core::RaceMode::GrandPrix || assets::activeRr2Tour() == nullptr) applyRecordedStart(start.value, *mode, choice, record);
-  if (const core::Status car = applyChosenCar(start.value, record, cars); !car.ok()) return Result::failure("the menus' race: " + car.error);
+  if (const core::Status car = applyChosenCar(start.value.selection, record, cars); !car.ok()) return Result::failure("the menus' race: " + car.error);
   // The team's car number (issue #29): every mode's runner copies the record's byte 0x83 (`team_number`, a signed byte) into the hub's +0xDC at its race start (`0x2824B0`, `0x282A00`, `0x282D88`,
   // `0x283308`, `0x2836F8`, `0x2839E0`), the word the grid entry paints on the car (a model under 12: `grid_order.cpp`). Until then the player's car was number 0 whatever the factory set.
   start.value.selection.players[0].number = static_cast<std::int32_t>(choice.number);

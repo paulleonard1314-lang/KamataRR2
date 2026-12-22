@@ -73,6 +73,7 @@ class PlayerStage final : public PlayerRaces {
   std::unique_ptr<RaceStage> makeStage(PreparedRace race) const;
   void write();   // the race in place's recording, once
 
+  bool launchedOnline_ = false;   // the load in flight is an online race's
   std::unique_ptr<RaceStage> current_;
   SceneGpu& gpu_;
   MusicWord& music_;

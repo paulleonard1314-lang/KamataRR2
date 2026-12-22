@@ -37,7 +37,7 @@ std::vector<std::int32_t> finishOrder(const sim::SimState& state, std::size_t pl
 }  // namespace
 
 RaceSession::RaceSession(const SessionSetup& setup, std::unique_ptr<sim::SimData> data, sim::ViewData view)
-    : state_(std::make_unique<sim::SimState>()), data_(std::move(data)), view_(std::move(view)), run_(sim::makeViewRun(view_, {.cycleCameraModes = setup.debugCameraCycle, .extraChaseCycle = setup.extraChaseCamera, .rearMirror = setup.view.rearMirror})), setup_(setup), adapter_(makeAdapter()) {}
+    : state_(std::make_unique<sim::SimState>()), data_(std::move(data)), view_(std::move(view)), run_(sim::makeViewRun(view_, {.cycleCameraModes = setup.debugCameraCycle, .extraChaseCycle = setup.extraChaseCamera, .rearMirror = setup.view.rearMirror, .wholeViews = setup.onlinePlayer >= 0, .heardPlayer = setup.onlinePlayer})), setup_(setup), adapter_(makeAdapter()) {}
 
 RaceSession::ResultsFacts RaceSession::resultsFacts() const {
   ResultsFacts facts = resultsFactsOf(*state_, setup_.config);
@@ -121,7 +121,8 @@ ViewAdapter RaceSession::makeAdapter() const {
                                       .scenery = view_.scenery,
                                       .classWord = setup_.config.classWord,
                                       .choices = setup_.view,
-                                      .draw = &view_.draw});
+                                      .draw = &view_.draw,
+                                      .onlinePlayer = setup_.onlinePlayer});
 }
 
 core::Status RaceSession::setUp() {
@@ -148,7 +149,7 @@ core::Outcome<std::unique_ptr<RaceSession>> RaceSession::start(const SessionSetu
 core::Status RaceSession::restart() {
   ++setup_.sceneCut;
   state_ = std::make_unique<sim::SimState>();
-  run_ = sim::makeViewRun(view_, {.cycleCameraModes = setup_.debugCameraCycle, .extraChaseCycle = setup_.extraChaseCamera, .rearMirror = setup_.view.rearMirror});
+  run_ = sim::makeViewRun(view_, {.cycleCameraModes = setup_.debugCameraCycle, .extraChaseCycle = setup_.extraChaseCamera, .rearMirror = setup_.view.rearMirror, .wholeViews = setup_.onlinePlayer >= 0, .heardPlayer = setup_.onlinePlayer});
   replay_ = {};
   finished_ = false;
   events_.clear();

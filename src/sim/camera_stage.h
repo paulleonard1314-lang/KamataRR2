@@ -39,6 +39,7 @@ struct CameraInput {
   std::int32_t view = 0;         // which view this is: 0, or 1 for the second view of the two-player race (it follows `Race::allCars[1]`; its pad is the second player's)
   std::int32_t gameMode = 0;     // the game's mode word (0x1DC0140): 0 before the race, while the intro camera runs; above 0 while racing
   core::RaceMode raceMode = core::RaceMode::GrandPrix;  // the hub's first word (0x1DBFCE0)
+  bool wholeView = false;        // OURS: a view of an online race (`ViewRun::wholeViews`): the two-player race with the one-player race's button and focal length
   std::int32_t playerCount = 0;  // 0x1DBFD8C
   bool silent = false;           // 0x1DC0BD8: nonzero in a demo or a replay
   float positionScale = 0;       // 16.0, the word the car's first vector is scaled by (`GameConstants::positionScale`, 0x334D60)
@@ -58,7 +59,7 @@ enum class ViewButtonRule : std::uint8_t { GameToggle, CycleEveryPorted, ExtraCh
 inline void applyCameraButtons(CameraState& camera, const CameraInput& in, ViewButtonRule rule, bool& extraChase) {
   if (in.playerCount <= 0) return;
   // In the two-player race the button writes the mode word 0 (`0x200E28`): there is one view from the car, so a press changes nothing (also with the cycle).
-  if (in.pad.changeView && in.gameMode > 0 && in.raceMode != core::RaceMode::TwoPlayers) {
+  if (in.pad.changeView && in.gameMode > 0 && (in.raceMode != core::RaceMode::TwoPlayers || in.wholeView)) {
     if (rule == ViewButtonRule::ExtraChaseCycle && camera.mode == kChaseCamera && !extraChase) {
       extraChase = true;
     } else {
@@ -99,7 +100,7 @@ inline void endCameraView(CameraState& camera, const CameraPose& pose) {
 // 0x200518 mode 0, the view from the car (or the look back, while the button is held).
 inline CameraPose driverViewPose(CameraState& camera, const CameraInput& in, const CameraConstants& constants) {
   if (camera.lookingBack) return stepLookBack(camera, in, constants);
-  camera.focal = in.raceMode == core::RaceMode::TwoPlayers && !in.silent ? constants.twoPlayerFocal : constants.focal;   // 0x2001B8: the two-player word in race mode 6
+  camera.focal = in.raceMode == core::RaceMode::TwoPlayers && !in.silent && !in.wholeView ? constants.twoPlayerFocal : constants.focal;   // 0x2001B8: the two-player word in race mode 6
   return driverPose(in.car.bodyPosition, in.car.angles, in.car.footprintFront, in.positionScale, constants.driverDrop);
 }
 

@@ -45,6 +45,7 @@ kamata_add_test(unit_avx2_fma kamata_tests_avx2 SOURCES test_main.cpp LIBS kamat
 # The replay file: layout, refusals and compatibility (docs/formats/REPLAY.md).
 kamata_add_test(replay_unit kamata_replay_tests SOURCES replay_test.cpp LIBS kamata_core)
 kamata_add_test(core_lookup_hash_unit kamata_core_lookup_hash_tests SOURCES core_lookup_hash_test.cpp LIBS kamata_core)
+kamata_add_test(online_room_unit kamata_online_room_tests SOURCES online_room_test.cpp LIBS kamata_online kamata_core)
 
 # The PC settings menu's drawing layer (S0, docs/status/settings/s0.md): the calls it appends over made-up fonts, and, over the user's disc, which characters the game's fonts draw and the pixel hash of a mock page drawn
 # through the menus' picture path (skipped, exit 77, without the disc or an adapter). Named menu_* for the menus' test area.

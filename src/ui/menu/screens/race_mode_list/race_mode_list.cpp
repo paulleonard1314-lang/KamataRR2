@@ -1,14 +1,17 @@
 #include "ui/menu/screens/race_mode_list/race_mode_list.h"
 
+#include <algorithm>
 #include <array>
 
 #include "assets/team_career.h"
 #include "career/rules/mode_gate.h"
+#include "online/room.h"
 #include "ui/menu/kit/ext/draw_primitives.h"
 #include "ui/menu/kit/ext/runner_support.h"
 #include "ui/menu/kit/ext/u1b_primitives.h"
 #include "ui/menu/kit/text_ref.h"
 #include "ui/menu/screens/mode_carousel/mode_carousel.h"
+#include "ui/menu/screens/online/online.h"
 #include "ui/menu/screens/team_career/team_career.h"
 
 namespace kamata::ui::menu {
@@ -63,15 +66,37 @@ constexpr std::size_t kWord58 = blockIndex(0x1E30858);       // cleared every ti
 int asInt(std::uint32_t v) { return static_cast<std::int32_t>(v); }
 std::uint32_t asWord(int v) { return static_cast<std::uint32_t>(v); }
 
-// RR2 project: the team career (assets/team_career.h) stands in the list after the first mode, the Grand Prix, when its courses are installed. The game's own rules keep reading the list without it.
-constexpr int kCareerRow = 1;
-constexpr std::uint32_t kCareerItem = kTeamCareerScreen + 0xD;   // the item the list enters a runner by, for the career's screen
-constexpr std::size_t kCareerText = 0xD0;                        // its slot of the career's texts
-constexpr int kCareerPicture = 0;                                // without its emblem: the Grand Prix's picture
-constexpr std::int32_t kCareerCue = 2;                           // the menus' decision: no voice of the game's names the career
-bool careerListed() { return !assets::team::championships().empty(); }
-bool isCareerRow(int row) { return careerListed() && row == kCareerRow; }
-int gameRow(int row) { return careerListed() && row > kCareerRow ? row - 1 : row; }
+// Our own rows, which stand in the list after the first mode, the Grand Prix: the team career (RR2 project, assets/team_career.h) when its courses are installed, and the online races (src/online) when the run has a network. The
+// game's own rules keep reading the list without them.
+struct OwnRow {
+  bool (*listed)();
+  int screen;
+  const char* name;
+  const char* lineA;
+  const char* lineB;
+  const char* text;        // the information line's
+  std::size_t textSlot;    // of assets::team::setText
+  int picture;             // the mode whose picture it borrows
+};
+constexpr std::array<OwnRow, 2> kOwnRows = {{
+    {[] { return !assets::team::championships().empty(); }, kTeamCareerScreen, "TEAM CAREER", "Build a team of your own,", "from the first car to the city's title.",
+     "Found a team, buy its cars, sign its sponsors and race for the championships.", 0xD0, 0},
+    {[] { return online::room().usable(); }, kOnlineScreen, "ONLINE", "Race a friend over the internet,", "against each other or as one team.",
+     "Make a room and give its code to a friend, or type the code of a friend's room.", 0xD1, 1},
+}};
+constexpr int kFirstOwnRow = 1;
+constexpr std::int32_t kOwnCue = 2;   // the menus' decision: no voice of the game's names them
+
+int ownRowCount() { return static_cast<int>(std::count_if(kOwnRows.begin(), kOwnRows.end(), [](const OwnRow& own) { return own.listed(); })); }
+// The row of the list when it is one of ours, or null.
+const OwnRow* ownRowAt(int row) {
+  int at = kFirstOwnRow;
+  for (const OwnRow& own : kOwnRows)
+    if (own.listed() && at++ == row) return &own;
+  return nullptr;
+}
+int gameRow(int row) { return row >= kFirstOwnRow + ownRowCount() ? row - ownRowCount() : row; }
+std::uint32_t itemOf(const OwnRow& own) { return static_cast<std::uint32_t>(own.screen) + 0xD; }   // the item the list enters a runner by
 
 // 0x2750B0: the unlocked modes in order (the row's mode), the title, the mode's name and two lines, the picture, the backdrop.
 void drawModeList(MenuKit& kit) {
@@ -81,8 +106,8 @@ void drawModeList(MenuKit& kit) {
   int found = 0;
   for (int i = 0; i < kModes; ++i)
     if (record.mode_unlocked[static_cast<std::size_t>(i)] != 0) modes[static_cast<std::size_t>(found++)] = i;
-  const bool onCareer = isCareerRow(asInt(kit.word(word::kSelH)));
-  const int entry = onCareer ? kCareerPicture : modes[asWord(gameRow(asInt(kit.word(word::kSelH)))) & 7];   // -1: the exit row
+  const OwnRow* own = ownRowAt(asInt(kit.word(word::kSelH)));
+  const int entry = own != nullptr ? own->picture : modes[asWord(gameRow(asInt(kit.word(word::kSelH)))) & 7];   // -1: the exit row
 
   arrow(kit, kArrowLeft, 0x56, 0xC2, 0x1C, 2, 0x80000000u);
   arrow(kit, kArrowRight, 0x237, 0xC2, 0x1C, 3, 0x80000000u);
@@ -101,12 +126,12 @@ void drawModeList(MenuKit& kit) {
   gradientLine(kit, kRuleLine, 0x80, 0x67, 0x200, 0x67, rule0, rule1, 0xFFFFFF);
 
   const std::uint32_t slot = static_cast<std::uint32_t>(entry + 1);   // entry -1 reads the first table entry
-  const std::uint32_t name = onCareer ? runtimeText(frame, "TEAM CAREER") : exeText(kNameTable + slot * 16);
+  const std::uint32_t name = own != nullptr ? runtimeText(frame, own->name) : exeText(kNameTable + slot * 16);
   line(7, 0x120, u1b::bufferText(frame, kQuotedFormat, {Arg::text(name)}), kNameWidth, kNameColour, kNameText);
-  line(5, 0x134, onCareer ? runtimeText(frame, "Build a team of your own,") : exeText(kLineATable + slot * 56), kLineAWidth, kLineAColour, kLineAText);
-  line(5, 0x142, onCareer ? runtimeText(frame, "from the first car to the city's title.") : exeText(kLineBTable + slot * 44), kLineBWidth, kLineBColour, kLineBText);
+  line(5, 0x134, own != nullptr ? runtimeText(frame, own->lineA) : exeText(kLineATable + slot * 56), kLineAWidth, kLineAColour, kLineAText);
+  line(5, 0x142, own != nullptr ? runtimeText(frame, own->lineB) : exeText(kLineBTable + slot * 44), kLineBWidth, kLineBColour, kLineBText);
 
-  if (onCareer && assets::team::emblemSprite() >= 0) {   // RR2 project: the career's emblem, still, on the pictures' white band
+  if (own != nullptr && own->screen == kTeamCareerScreen && assets::team::emblemSprite() >= 0) {   // RR2 project: the career's emblem, still, on the pictures' white band
     constexpr int kBandY = 0x70, kBandWidth = 0x280, kBandHeight = 0xA0, kEmblemX = 0xCC, kEmblemY = 0x76;
     kit.sprite(kit::ext::runner::kSiteAddition, assets::team::emblemSprite(), kEmblemX, kEmblemY, 0xFFFFFF, 1, 0x80808080u);
     kit.fill(kit::ext::runner::kSiteAddition, kRectangleBlock, 0, kBandY, kBandWidth, kBandHeight, 0x80E4E4E4u, 0xFFFFFF, 1);
@@ -132,7 +157,7 @@ MenuResult stepRaceModeList(MenuKit& kit, std::size_t row) {
   std::uint32_t& timer = kit.word(word::kTimer18);
   std::uint32_t& textId = kit.word(word::kTextId);
   std::uint32_t& flag = kit.word(word::kFlag);
-  const int count = record.mode_unlocked_count + (careerListed() ? 1 : 0);
+  const int count = record.mode_unlocked_count + ownRowCount();
 
   hintSet(kit, kHintSet, 1);
   kit.sound(kModeSound, SoundFn::Fn2A0898, {});
@@ -144,8 +169,8 @@ MenuResult stepRaceModeList(MenuKit& kit, std::size_t row) {
     counter = 0;
   }
   timer += 1;
-  const bool onCareer = isCareerRow(asInt(selection));
-  if (asInt(timer) > 0) textId = onCareer ? assets::team::setText(kCareerText, "Found a team, buy its cars, sign its sponsors and race for the championships.") : career::mode_list_item(record, gameRow(asInt(selection)));
+  const OwnRow* own = ownRowAt(asInt(selection));
+  if (asInt(timer) > 0) textId = own != nullptr ? assets::team::setText(own->textSlot, own->text) : career::mode_list_item(record, gameRow(asInt(selection)));
 
   const bool confirmed = subMode == kSubModeLeaving || (subMode == kSubModeWait && kit.pads().pad[0].decision != 0);
   if (confirmed) {
@@ -170,13 +195,13 @@ MenuResult stepRaceModeList(MenuKit& kit, std::size_t row) {
       flag = 0;
       subMode = kSubModeFadeIn;
       kit.word(kWord54) = 0;
-      kit.enterScreen(kEnterRunner, asInt(onCareer ? kCareerItem : textId) - 0xD, 5, 1);
+      kit.enterScreen(kEnterRunner, asInt(own != nullptr ? itemOf(*own) : textId) - 0xD, 5, 1);
     } else {
       drawModeList(kit);
       if (kit.word(kWord54) == 0) {
         kit.word(kWord54) = 1;
         kit.sound(kSelectSound, SoundFn::Fn2A0898, {});
-        kit.sound(kSelectCue, SoundFn::Cue, {onCareer ? kCareerCue : asInt(textId) * 2 + 0x1D6, 0xFFFF, 3});
+        kit.sound(kSelectCue, SoundFn::Cue, {own != nullptr ? kOwnCue : asInt(textId) * 2 + 0x1D6, 0xFFFF, 3});
       }
       subMode = kSubModeLeaving;
     }

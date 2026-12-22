@@ -22,10 +22,8 @@ namespace runner = kit::ext::runner;
 namespace rules = assets::team;
 
 constexpr Site kSite = runner::kSiteAddition;   // the pages are ours: no call of the game's stands behind them
-constexpr int kText = 0xFB, kShadow = 0xF6, kRule = 0xF3, kSpecial = 0xFC, kChosen = 0xE8;   // entries of the game's colour table
-constexpr int kFull = 0x7F, kFadeTicks = 0x18, kStagger = 5;
-constexpr int kTitleFont = 0, kLabelFont = 7, kHintFont = 5, kLineFont = 6, kNameFont = 2;
-constexpr int kLeft = 0x18, kRight = 0x268;
+constexpr int kFadeTicks = 0x18, kStagger = 5;
+constexpr int kClosed = 0x38;   // what a closed row keeps of its light
 constexpr std::uint32_t kPacketGlow = 0x25A110;   // the oval of light of the course roll
 constexpr std::uint32_t kLoadingFormat = 0x32DBE0, kSpinner = 0x334110;   // "NOW LOADING...%c" and its four characters
 
@@ -33,32 +31,6 @@ int asInt(std::uint32_t v) { return static_cast<std::int32_t>(v); }
 std::uint32_t asWord(int v) { return static_cast<std::uint32_t>(v); }
 
 std::uint32_t textOf(MenuKit& kit, const std::string& words) { return runtimeText(kit.context().frame, words); }
-int widthOf(MenuKit& kit, int font, const std::string& words) { return kit.textWidth(kSite, font, textOf(kit, words)); }
-
-// How far something that begins at `since` has come, 0 to 0x7F.
-int levelAt(MenuKit& kit, int since) { return static_cast<int>(kit.gauge(kSite, since, kFadeTicks, kFull)); }
-
-void write(MenuKit& kit, int font, int x, int y, const std::string& words, int colourId, int level = kFull) {
-  if (level <= 0) return;
-  const std::uint32_t ref = textOf(kit, words);
-  runner::textFaded(kit, kSite, font, x, y, colourId, kFull - level, ref);
-  runner::textFaded(kit, kSite, font, x + 2, y + 2, kShadow, kFull - level, ref);
-}
-void writeRight(MenuKit& kit, int font, int right, int y, const std::string& words, int colourId, int level = kFull) { write(kit, font, right - widthOf(kit, font, words), y, words, colourId, level); }
-
-void rule(MenuKit& kit, int x0, int x1, int y) {
-  const std::uint32_t a = kit.colour(kSite, kRule), b = kit.colour(kSite, kRule);
-  gradientLine(kit, kSite, x0, y, x1, y, a, b, 0xFFFFFF);
-}
-
-// The page's title and, across from it, the team's money.
-void header(MenuKit& kit, const std::string& title) {
-  constexpr int kTitleX = 10, kTitleY = 0x46;
-  kit.text(kSite, kTitleFont, kTitleX, kTitleY, textOf(kit, title), kit.colour(kSite, kText));
-  const std::string money = rules::moneyText(rules::team().money);
-  kit.text(kSite, kTitleFont, kRight - widthOf(kit, kTitleFont, money), kTitleY, textOf(kit, money), kit.colour(kSite, kText));
-}
-
 std::string nameOf(std::int32_t entrant, MenuKit& kit) {
   if (entrant != 0) return rules::entrantName(entrant);
   const auto& name = kit.record().name_long;
@@ -67,14 +39,43 @@ std::string nameOf(std::int32_t entrant, MenuKit& kit) {
 
 }  // namespace
 
-void drawList(MenuKit& kit, const std::string& title, const std::vector<Row>& rows, bool exitApart) {
+int widthOf(MenuKit& kit, int font, const std::string& words) { return kit.textWidth(kSite, font, textOf(kit, words)); }
+
+int levelAt(MenuKit& kit, int since) { return static_cast<int>(kit.gauge(kSite, since, kFadeTicks, kFull)); }
+
+void write(MenuKit& kit, int font, int x, int y, const std::string& words, int colourId, int level) {
+  if (level <= 0) return;
+  const std::uint32_t ref = textOf(kit, words);
+  runner::textFaded(kit, kSite, font, x, y, colourId, kFull - level, ref);
+  runner::textFaded(kit, kSite, font, x + 2, y + 2, kShadow, kFull - level, ref);
+}
+void writeRight(MenuKit& kit, int font, int right, int y, const std::string& words, int colourId, int level) { write(kit, font, right - widthOf(kit, font, words), y, words, colourId, level); }
+
+void rule(MenuKit& kit, int x0, int x1, int y) {
+  const std::uint32_t a = kit.colour(kSite, kRule), b = kit.colour(kSite, kRule);
+  gradientLine(kit, kSite, x0, y, x1, y, a, b, 0xFFFFFF);
+}
+
+void header(MenuKit& kit, const std::string& title, const Corner& corner) {
+  constexpr int kTitleX = 10, kTitleY = 0x46;
+  kit.text(kSite, kTitleFont, kTitleX, kTitleY, textOf(kit, title), kit.colour(kSite, kText));
+  const std::string money = corner ? *corner : rules::moneyText(rules::team().money);
+  kit.text(kSite, kTitleFont, kRight - widthOf(kit, kTitleFont, money), kTitleY, textOf(kit, money), kit.colour(kSite, kText));
+}
+
+void glow(MenuKit& kit) {
+  constexpr int kMiddle = 0x140, kGlowA = 0x10E, kGlowB = 0xA0, kGlowY = 0xCC, kGlowTicks = 0x30;
+  const int c = asInt(kit.word(word::kCounter));
+  kit::ext::race::helper(kit, kSite, kPacketGlow, {asWord(static_cast<int>(kit.gauge(kSite, c, kGlowTicks, kGlowA))), asWord(static_cast<int>(kit.gauge(kSite, c, kGlowTicks, kGlowB))), asWord(kMiddle), asWord(kGlowY)});
+}
+
+void drawList(MenuKit& kit, const std::string& title, const std::vector<Row>& rows, bool exitApart, const Corner& corner) {
   constexpr int kFirstY = 0x79, kExitGap = 0x12, kLabelX = 0x58, kHintX = 0x74;
   const int kRowHeight = exitApart ? 0x16 : 0x1C, kMostRows = exitApart ? 9 : 7;
-  constexpr int kClosed = 0x38;   // what a closed row keeps of its light
   const int count = static_cast<int>(rows.size()), chosen = std::clamp(asInt(kit.word(word::kSelV)), 0, count - 1);
   const int first = std::clamp(chosen - kMostRows / 2, 0, std::max(count - kMostRows, 0));
   const auto rowY = [&](int row) { return kFirstY + (row - first) * kRowHeight + (exitApart && row == count - 1 ? kExitGap : 0); };
-  header(kit, title);
+  header(kit, title, corner);
   for (int i = first; i < std::min(first + kMostRows, count); ++i) {
     const Row& row = rows[static_cast<std::size_t>(i)];
     write(kit, kLabelFont, kLabelX, rowY(i), row.label, kText, row.open || i == chosen ? kFull : kClosed);
@@ -93,7 +94,6 @@ void drawList(MenuKit& kit, const std::string& title, const std::vector<Row>& ro
 
 void drawCard(MenuKit& kit, const std::string& heading, const std::string& name, const std::vector<Detail>& lines, bool swatch) {
   constexpr int kMiddle = 0x140, kHeadingY = 0x62, kNameY = 0x7C, kFirstLine = 0xA4, kLineHeight = 0x18, kGap = 6;
-  constexpr int kGlowA = 0x10E, kGlowB = 0xA0, kGlowY = 0xCC, kGlowTicks = 0x30;
   const int c = asInt(kit.word(word::kCounter));
   write(kit, kLabelFont, kMiddle - widthOf(kit, kLabelFont, heading) / 2, kHeadingY, heading, kText, levelAt(kit, c - kStagger));
   write(kit, kNameFont, kMiddle - widthOf(kit, kNameFont, name) / 2, kNameY, name, kText, levelAt(kit, c - 2 * kStagger));
@@ -116,21 +116,24 @@ void drawCard(MenuKit& kit, const std::string& heading, const std::string& name,
     write(kit, kLabelFont, kMiddle + kGap, y, line.value, kText, level);
     y += kLineHeight;
   }
-  kit::ext::race::helper(kit, kSite, kPacketGlow, {asWord(static_cast<int>(kit.gauge(kSite, c, kGlowTicks, kGlowA))), asWord(static_cast<int>(kit.gauge(kSite, c, kGlowTicks, kGlowB))), asWord(kMiddle), asWord(kGlowY)});
+  glow(kit);
   runner::classBackdrop(kit, -1, 0);
 }
 
-void drawPaintShop(MenuKit& kit, const std::string& title, const std::vector<PaintChoice>& choices, std::int32_t row) {
-  constexpr int kFirstY = 0x7C, kRowHeight = 0x24, kLabelX = 0x2E, kValueDown = 0x0F, kEnds = 0x0C;
+void drawPaintShop(MenuKit& kit, const std::string& title, const std::vector<PaintChoice>& choices, std::int32_t row, const Corner& corner) {
+  constexpr std::size_t kFewChoices = 6;
+  const bool tight = choices.size() > kFewChoices;   // the online room's
+  const int kFirstY = tight ? 0x64 : 0x7C, kRowHeight = tight ? 0x1D : 0x24, kValueDown = tight ? 0x0C : 0x0F;
+  constexpr int kLabelX = 0x2E, kEnds = 0x0C;
   constexpr int kSwatchX = 0x94, kSwatchWidth = 0x34, kSwatchHeight = 0x0C;
   constexpr int kCorner = 0x5F, kBar = 0x52, kBarEnd = 0x56, kShade = 0x53, kShadeEnd = 0x57, kGrow = 0x12;   // the factory's cursor
   constexpr int kPicked = 0xF8;
   const int chosen = std::clamp(asInt(kit.word(word::kSelV)), 0, static_cast<int>(choices.size()) - 1), t = asInt(kit.word(word::kTimer20));
-  header(kit, title);
+  header(kit, title, corner);
   for (int i = 0; i < static_cast<int>(choices.size()); ++i) {
     const PaintChoice& choice = choices[static_cast<std::size_t>(i)];
     const int y = kFirstY + i * kRowHeight;
-    write(kit, kLineFont, kLabelX, y, choice.label, i == chosen ? kPicked : kText);
+    write(kit, kLineFont, kLabelX, y, choice.label, i == chosen ? kPicked : kText, choice.open || i == chosen ? kFull : kClosed);
     if (choice.colour >= 0) {
       kit.fill(kSite, kRectangleBlock, kSwatchX, y, kSwatchWidth, kSwatchHeight, asWord(choice.colour) | 0x80000000u, 0xFFFFFF, 1);
       kit.fill(kSite, kRectangleBlock, kSwatchX - 1, y - 1, kSwatchWidth + 2, kSwatchHeight + 2, kit.colour(kSite, kText), 0xFFFFFF, 1);
@@ -139,12 +142,12 @@ void drawPaintShop(MenuKit& kit, const std::string& title, const std::vector<Pai
       constexpr int kMarkWidth = 0x16, kMarkStep = 0x1A, kMarkHeight = 5, kMarkDown = 0x13;
       kit.fill(kSite, kRectangleBlock, kLabelX + 2 + mark * kMarkStep, y + kMarkDown, kMarkWidth, kMarkHeight, mark < choice.level ? kit.colour(kSite, kChosen) : 0x80303030u, 0xFFFFFF, 1);
     }
-    if (!choice.value.empty()) write(kit, kHintFont, kLabelX + 8, y + kValueDown, choice.value, i == chosen ? kPicked : kText);
+    if (!choice.value.empty()) write(kit, kHintFont, kLabelX + 8, y + kValueDown, choice.value, i == chosen ? kPicked : kText, choice.open ? kFull : kClosed);
   }
   const PaintChoice& choice = choices[static_cast<std::size_t>(chosen)];
   const int y = kFirstY + chosen * kRowHeight;
   const int width = static_cast<int>(kit.gauge(kSite, t, kGrow, static_cast<float>(widthOf(kit, kLineFont, choice.label))));
-  if (choice.colour >= 0 || !choice.value.empty()) {   // the two arrows of what left and right change
+  if (choice.open && (choice.colour >= 0 || !choice.value.empty())) {   // the two arrows of what left and right change
     constexpr int kArrowSize = 6, kLeftArrow = 2, kRightArrow = 3;
     const std::uint32_t light = kit.colour(kSite, kRule);
     const bool swatch = choice.colour >= 0;

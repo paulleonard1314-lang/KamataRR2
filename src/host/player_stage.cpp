@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "host/loading_constants.h"
+#include "host/online_race.h"
 #include "host/prepared_race.h"
 #include "sim/pause_choice.h"
 
@@ -35,6 +36,7 @@ std::unique_ptr<RaceStage> PlayerStage::makeStage(PreparedRace race) const {
 // The load of the race `start` names on another thread: its data, session, frame builder and sound (its scene is staged for the GPU there too).
 void PlayerStage::launch(const RaceStart& start) {
   launched_ = true;
+  launchedOnline_ = start.selection.onlinePlayer >= 0;
   launchedTeamName_ = teamName_;
   swap_.launch([options = options_, disc = disc_, start = withSounds(start), vibration = vibration_, pads = pads_, teamName = teamName_, &clock = clock_]() -> core::Outcome<std::unique_ptr<PreparedRace>> {
     using Result = core::Outcome<std::unique_ptr<PreparedRace>>;
@@ -46,7 +48,7 @@ void PlayerStage::launch(const RaceStart& start) {
 
 void PlayerStage::load(const RaceStart& start) {
   music_.set(start.config.trackChoice);   // the menus' card (or the default race) wrote the game's word, and the set-up copies it to the race's track: the word is that track
-  if (current_ && !inPlaceRetired_ && current_->ticks() == 0 && !current_->closed() && sameRace(current_->source().start(), withSounds(start)) &&
+  if (current_ && start.selection.onlinePlayer < 0 && !inPlaceRetired_ && current_->ticks() == 0 && !current_->closed() && sameRace(current_->source().start(), withSounds(start)) &&
       samePads(current_->source().setups(), playerPadSetups(vibration_, pads_ ? &*pads_ : nullptr)) && inPlaceTeamName_ == teamName_) {   // the race in place is that race, with these controls, volumes (its start block holds them) and team name, and has not run: nothing to load
     swap_.keepInPlace();
     return;
@@ -70,7 +72,10 @@ bool PlayerStage::poll() {
     gpu_.retire();
     inPlaceRetired_ = true;
   }
-  return swap_.poll(kPlayerWaitTicks);
+  const bool loaded = swap_.poll(kPlayerWaitTicks);
+  if (!launchedOnline_) return loaded;
+  if (loaded) onlineRaceLoaded();
+  return loaded && onlineRaceReady();   // the two PCs' races begin together
 }
 
 core::Status PlayerStage::finish() {
@@ -78,7 +83,10 @@ core::Status PlayerStage::finish() {
   launched_ = false;
   // (the builder follows the window's size when it next builds, `RaceLoop`; with no race in place the load's size is the run's)
   auto fresh = current_ ? swap_.finish(current_->frames().settings().renderWidth, current_->frames().settings().renderHeight) : swap_.finish(options_.width, options_.height);
-  if (!fresh.ok()) return core::failed(fresh.error, fresh.kind);
+  if (!fresh.ok()) {
+    if (launchedOnline_) leaveOnlineRace();
+    return core::failed(fresh.error, fresh.kind);
+  }
   if (fresh.value == nullptr) return core::done();   // the race in place was the one chosen
   inPlaceRetired_ = false;   // the new race's scene is in place
   inPlaceTeamName_ = launchedTeamName_;

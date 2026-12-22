@@ -38,9 +38,10 @@ sim::PauseInput pauseChoiceOfTick(const RaceSource& source, std::uint64_t tick, 
   return sim::pauseChoiceFromPads(race, pads, samples);
 }
 
-TickResult stepTickCritical(RaceSession& session, const RaceSource& source, std::uint64_t tick, std::optional<ControlState> live, const RaceSound* sound, std::optional<sim::PauseInput> pause, std::optional<core::LiveSoundSteps> steps) {
+TickResult stepTickCritical(RaceSession& session, const RaceSource& source, std::uint64_t tick, std::optional<ControlState> live, const RaceSound* sound, std::optional<sim::PauseInput> pause, std::optional<core::LiveSoundSteps> steps,
+                            const sim::PadSamples* given) {
   if (const sim::RaceOutcome outcome = session.outcome(); outcome != sim::RaceOutcome::Running) return {.kind = TickKind::Ended, .message = "the race ended", .outcome = outcome};
-  auto input = source.input(tick, live);
+  auto input = given != nullptr ? core::Outcome<sim::TickInput>::success(tickInput(source.start(), *given, tick)) : source.input(tick, live);
   if (!input.ok()) return {.kind = TickKind::BadInput, .message = input.error};
   const SoundReadBack readBack = soundReadBackFor(source, tick, sound);
   input.value.soundReport = readBack.report;
@@ -59,9 +60,10 @@ TickResult stepTickCritical(RaceSession& session, const RaceSource& source, std:
   g_placeLap.store(static_cast<std::int32_t>(session.state().cars[0].lap), std::memory_order_relaxed);
   g_placeTick.store(tick + 1, std::memory_order_relaxed);
   const bool paused = sim::raceIsPaused(session.state().race);
+  const std::size_t me = session.setup().onlinePlayer == 1 ? 1 : 0;   // whose controller this PC's is
   return {.kind = TickKind::Stepped,
           .pads = input.value.pads,
-          .rumble = paused ? RumbleLevels{} : withRoad(rumbleOf(session.state().pads[0]), session.state(), session.data().course, session.setup().setups[0], assets::modRoadRumble()),
+          .rumble = paused ? RumbleLevels{} : withRoad(rumbleOf(session.state().pads[me]), session.state(), session.data().course, session.setup().setups[me], assets::modRoadRumble(), me),
           .pause = input.value.pause,
           .soundSteps = changed,
           .paused = paused,

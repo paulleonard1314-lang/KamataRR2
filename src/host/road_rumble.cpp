@@ -67,10 +67,10 @@ RumbleLevels roadRumble(const sim::Car& car, const sim::Course& course, std::int
   return {.large = levelOf(large), .road = levelOf(small)};
 }
 
-RumbleLevels withRoad(RumbleLevels game, const sim::SimState& state, const sim::Course& course, const sim::PadSetup& pad, std::int32_t percent) {
-  if (course.rough.empty() || pad.vibrationOff == 1 || state.pads[0].scheme == 0) return game;
+RumbleLevels withRoad(RumbleLevels game, const sim::SimState& state, const sim::Course& course, const sim::PadSetup& pad, std::int32_t percent, std::size_t player) {
+  if (course.rough.empty() || pad.vibrationOff == 1 || state.pads[player].scheme == 0) return game;
   if (!sim::rumbleActive(state.race.gameMode, state.race.inputMode) || state.race.silence == 1) return game;
-  const std::uint32_t ref = state.race.playerList[0];
+  const std::uint32_t ref = state.race.playerList[player];
   if (ref == 0 || sim::poolIndexOfRef(ref) >= state.cars.size()) return game;
   const RumbleLevels road = roadRumble(state.cars[sim::poolIndexOfRef(ref)], course, percent);
   game.large = std::max(game.large, road.large);

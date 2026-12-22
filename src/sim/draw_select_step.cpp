@@ -53,11 +53,11 @@ DrawSelectInput commonInput(const Course& course, const CameraState& camera, std
 }
 
 // A race's view (0x218968): the viewer is the view's player's car, the cars lit besides it are the other player (the two-player race) and the computer list, and the level of detail is the view's profile.
-ModeInput raceInput(const SimState& state, const Course& course, const CameraState& camera, std::int32_t view) {
+ModeInput raceInput(const SimState& state, const Course& course, const CameraState& camera, std::int32_t view, bool wholeView = false) {
   const Race& race = state.race;
   checkRaceView(race, view);
   const bool two = raceModeOf(race) == core::RaceMode::TwoPlayers;
-  const bool splitting = two && race.gameMode != 0;   // the two views are on from the countdown: in the flyover the first pass is still the one picture's (layout 0)
+  const bool splitting = two && race.gameMode != 0 && !wholeView;   // the two views are on from the countdown: in the flyover the first pass is still the one picture's (layout 0)
   if (race.silence != 0) throw SimFault("draw select: the demo's and a replay's camera is not ported");
   const std::int32_t viewer = viewedIndex(race.playerList[static_cast<std::size_t>(view)], "draw select: the race's view follows no car of the pool");
   ModeInput m;
@@ -192,8 +192,8 @@ void selectCore(DrawSelection& selection, const SimState& state, const SimData& 
 
 }  // namespace
 
-void stepDrawSelection(DrawSelection& selection, const SimState& state, const SimData& data, const CarDrawFrames& frames, const DrawData& draw, const CameraState& camera, std::int32_t view) {
-  selectCore(selection, state, data, frames, draw, camera, raceInput(state, data.course, camera, view));
+void stepDrawSelection(DrawSelection& selection, const SimState& state, const SimData& data, const CarDrawFrames& frames, const DrawData& draw, const CameraState& camera, std::int32_t view, bool wholeView) {
+  selectCore(selection, state, data, frames, draw, camera, raceInput(state, data.course, camera, view, wholeView));
 }
 
 void stepMirrorDrawSelection(DrawSelection& selection, const SimState& state, const SimData& data, const CarDrawFrames& frames, const DrawData& draw, const CameraState& mirrorCamera) {

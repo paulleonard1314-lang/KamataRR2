@@ -38,7 +38,8 @@ struct DemoDraw {
 // A race's selection (`silence` is nonzero in a demo or a replay: refused here), and the demo race's (`stepDemoDrawSelection`): two inputs over one core (light, fog, blocks, reflections, cull). The race's `view` defaults to the first.
 // `view` is 0, or 1 for the second view of the two-player race (the viewer is `playerList[view]`, the other player is handed over first, the level of detail is the split screen's row, K6 M2).
 // `frames` is the tick's draw frame of every car (`carDrawFrames`, made once by the caller: the cull reads the body matrix from it, register D81).
-void stepDrawSelection(DrawSelection& selection, const SimState& state, const SimData& data, const CarDrawFrames& frames, const DrawData& draw, const CameraState& camera, std::int32_t view = 0);
+void stepDrawSelection(DrawSelection& selection, const SimState& state, const SimData& data, const CarDrawFrames& frames, const DrawData& draw, const CameraState& camera, std::int32_t view = 0,
+                       bool wholeView = false);   // `wholeView`: an online race's view (`ViewRun::wholeViews`), chosen as the one-player race's
 void stepDemoDrawSelection(DrawSelection& selection, const SimState& state, const SimData& data, const CarDrawFrames& frames, const DrawData& draw, const CameraState& camera, const DemoDraw& demo);
 // The one-player race's rear-mirror view (`0x218968(1)`), over the mirror's camera (`stepMirrorCamera`): the first view's cars without the viewer, the level of detail's profile 1, the blocks of the layout 1.
 void stepMirrorDrawSelection(DrawSelection& selection, const SimState& state, const SimData& data, const CarDrawFrames& frames, const DrawData& draw, const CameraState& mirrorCamera);
