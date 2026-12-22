@@ -230,6 +230,9 @@ void stateIntroPage(MenuKit& kit) {
   drawStatusPage(kit);
 }
 
+// An Oval car's new car notice starts at its engine. RR2 project: not a notice that shows a mod car, whatever car won it.
+bool showsEngineOnly(const career::Record& record) { return kit::ext::turntable::newCarModRow(record) < 0 && status_rules::isLetterCar(record.selected_car); }
+
 void stateConfirm(MenuKit& kit) {
   std::uint32_t& sub = kit.word(word::kSubMode);
   if (sub == 1 && kit.listConfirm(kConfirm, 0) != 0) {
@@ -244,7 +247,7 @@ void stateConfirm(MenuKit& kit) {
       kit.word(word::kPrelude) = kPreludeNone;
       sub = 0;
       kit.word(word::kCounter) = 0;
-      if (status_rules::isLetterCar(kit.record().selected_car)) kit.word(word::kFlag) = 2;
+      if (showsEngineOnly(kit.record())) kit.word(word::kFlag) = 2;
     } else {
       kit.enterScreen(kEnterNext, 0x15, -1, 1);
       kit.word(word::kPrelude) = kPreludeProfileAndHelp;
@@ -264,7 +267,7 @@ MenuResult stepStatusStates(MenuKit& kit, std::size_t row) {
       kit::ext::turntable::dropStaleNewCar(kit.record());
       // (The game prints a debug line of the car's table entry here, through the console's printf: nothing drawn.)
       if (kit.record().new_car_notice == 1) {
-        kit.word(word::kCounter) = asWord(status_rules::isLetterCar(kit.record().selected_car) ? -1 : -2);
+        kit.word(word::kCounter) = asWord(showsEngineOnly(kit.record()) ? -1 : -2);
         ++state;
       } else {
         state = 3;
