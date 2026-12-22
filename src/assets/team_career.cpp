@@ -11,6 +11,7 @@
 #include <string_view>
 
 #include "assets/mod_car.h"
+#include "assets/texture/car_chain_bundle.h"
 
 namespace kamata::assets::team {
 
@@ -136,13 +137,21 @@ void readLine(Team& t, const std::string& line) {
   else if (word == "livery") {
     LiveryPick pick;
     words >> pick.scheme;
-    for (PaintColour& colour : pick.colours)
+    const auto read = [&](PaintColour& colour) {
       for (std::uint8_t& c : colour) {
         std::int32_t value = 0;
         words >> value;
         c = static_cast<std::uint8_t>(std::clamp(value, 0, 255));
       }
-    if (!words.fail() && pick.scheme >= 0 && static_cast<std::size_t>(pick.scheme) < liverySchemes().size()) t.livery = pick;
+    };
+    for (std::size_t k = 0; k < 3; ++k) read(pick.colours[k]);
+    if (!words.fail() && pick.scheme >= 0 && static_cast<std::size_t>(pick.scheme) < liverySchemes().size()) {
+      t.livery = pick;
+      read(pick.colours[3]);   // (a file from before the car designs ends here)
+      words >> pick.wheels;
+      if (words.fail()) t.livery.colours[3] = t.livery.colours[1];
+      else pick.wheels = std::clamp(pick.wheels, -1, kCarPartSets - 1), t.livery = pick;
+    }
   }
   else if (word == "event") {
     std::size_t kind = kEventKinds, slot = kEventSlots;
@@ -203,7 +212,7 @@ void writeTeam(std::ostream& out, const std::string& name, const Team& t) {
   if (t.livery.scheme >= 0) {
     out << "livery " << t.livery.scheme;
     for (const PaintColour& colour : t.livery.colours) for (const std::uint8_t c : colour) out << " " << int{c};
-    out << "\n";
+    out << " " << t.livery.wheels << "\n";
   }
   for (const std::string& title : t.titles) out << "title " << title << "\n";
   for (const Contract& c : t.contracts) out << "sponsor " << c.racesLeft << " " << c.warnings << " " << sponsors()[static_cast<std::size_t>(c.sponsor)].name << "\n";
@@ -415,10 +424,11 @@ LiveryPick livery() {
   return pick;
 }
 bool hasLivery() { return team().livery.scheme >= 0; }
-void setLivery(std::int32_t scheme, const std::array<PaintColour, 3>& colours) {
+void setLivery(std::int32_t scheme, const std::array<PaintColour, 4>& colours, std::int32_t wheels) {
   LiveryPick pick;
   pick.scheme = std::clamp<std::int32_t>(scheme, 0, static_cast<std::int32_t>(liverySchemes().size()) - 1);
   pick.colours = colours;
+  pick.wheels = std::clamp(wheels, -1, kCarPartSets - 1);
   if (mine().livery == pick) return;
   mine().livery = pick;
   if (mine().founded) save();
@@ -430,6 +440,7 @@ std::optional<CarLivery> liveryOf(const LiveryPick& pick) {
   CarLivery out;
   out.scheme = pick.scheme;
   out.colours = pick.colours;
+  out.wheels = pick.wheels;
   const std::vector<LiverySticker>& stickers = state().stickers;
   for (const std::int32_t sponsor : pick.sponsors)
     if (sponsor >= 0 && static_cast<std::size_t>(sponsor) < stickers.size() && !stickers[static_cast<std::size_t>(sponsor)].rgba.empty()) out.stickers.push_back(&stickers[static_cast<std::size_t>(sponsor)]);

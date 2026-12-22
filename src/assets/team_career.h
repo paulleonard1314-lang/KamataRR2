@@ -179,7 +179,7 @@ void setRaceCar(std::int32_t row);
 // The team's paint (assets/car_livery.h) with its sponsors' stickers, in the order they signed. Its first is made of the team's colours; the paint shop changes it.
 LiveryPick livery();
 bool hasLivery();
-void setLivery(std::int32_t scheme, const std::array<PaintColour, 3>& colours);
+void setLivery(std::int32_t scheme, const std::array<PaintColour, 4>& colours, std::int32_t wheels = -1);
 void showLivery(bool shown);   // the menus' cars wear it (the garage, the paint shop, a race of the season)
 bool showsLivery();
 // The paint a pick stands for, with the stickers' pictures (mods/stickers/<SPONSOR>.klg); none for a pick with no scheme.

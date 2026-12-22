@@ -131,10 +131,10 @@ void lentCar() {
 // The team's paint: kept in the file, with the sponsors under contract, and shown in the career only.
 void paint() {
   CHECK(!team::hasLivery() && !team::liveryOf(team::livery()));
-  team::setLivery(4, {{{200, 20, 26}, {236, 236, 236}, {18, 18, 22}}});
+  team::setLivery(4, {{{200, 20, 26}, {236, 236, 236}, {18, 18, 22}, {40, 50, 60}}}, 2);
   team::configure(fs::temp_directory_path() / "kamata_team_career_test");
   const kamata::assets::LiveryPick pick = team::livery();
-  CHECK(pick.scheme == 4 && pick.colours[0][0] == 200 && pick.colours[2][2] == 22);
+  CHECK(pick.scheme == 4 && pick.colours[0][0] == 200 && pick.colours[2][2] == 22 && pick.colours[3][1] == 50 && pick.wheels == 2);
   for (std::size_t k = 0; k < pick.sponsors.size(); ++k) CHECK(pick.sponsors[k] == (k < team::team().contracts.size() ? team::team().contracts[k].sponsor : -1));
   CHECK(!team::showsLivery());
   team::showLivery(true);
@@ -169,6 +169,17 @@ void liveryPaint() {
   const auto stuck = as::paintLivery({&clean, 1}, plate, {}, livery);
   const auto green = std::count(stuck[0].begin(), stuck[0].end(), 0xFF00FF00u);
   CHECK(green > 1000 && green < static_cast<std::ptrdiff_t>(kW * kH));
+  // One of the car's own designs: the finished picture stays as it is, its letters too, and the sticker lies beside them.
+  as::LiverySheet drawn = clean;
+  drawn.own.assign(kW * kH, 0xFF3040C0u);
+  for (std::uint32_t y = 0; y < kH; ++y) for (std::uint32_t x = 100; x < 156; x += 8) for (std::uint32_t k = 0; k < 4; ++k) drawn.own[y * kW + x + k] = 0xFF20E0E0u;
+  as::CarLivery design = livery;
+  design.scheme = static_cast<std::int32_t>(as::liverySchemes().size()) - 1;
+  CHECK(as::liveryDesign(design.scheme) == as::kLiveryDesigns - 1 && as::liveryDesign(4) == -1);
+  const auto kept = as::paintLivery({&drawn, 1}, plate, {}, design);
+  std::ptrdiff_t onLetters = 0, beside = 0;
+  for (std::uint32_t y = 0; y < kH; ++y) for (std::uint32_t x = 0; x < kW; ++x) if (kept[0][y * kW + x] != drawn.own[y * kW + x]) ++(x >= 100 && x < 156 ? onLetters : beside);
+  CHECK(onLetters == 0 && beside > 100);
   // A post before the plate's middle and a gap at a quarter of it: the sticker lies whole between them, or nowhere.
   const std::vector<as::LiveryFacet> post = {{{{11, -9, 15}, {11, -9, 17}, {11, 1, 17}}}, {{{11, -9, 15}, {11, 1, 17}, {11, 1, 15}}}};
   as::LiverySheet split = clean;

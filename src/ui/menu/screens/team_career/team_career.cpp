@@ -242,29 +242,68 @@ assets::PaintColour paintBeside(const assets::PaintColour& now, int step) {
   return kPaints[static_cast<std::size_t>((static_cast<int>(nearest - kPaints.begin()) + step + count) % count)];
 }
 
+// The colors by the four that the profile's CUSTOMIZE has and the ones the factory offers ready mixed.
+struct ColourSet { std::string name; std::array<assets::PaintColour, 4> colours; };
+std::vector<ColourSet> colourSets(MenuKit& kit) {
+  constexpr std::uint32_t kPresetTable = 0x3055F8, kPresets = 12, kPresetBytes = 12;   // the factory's (factory_car_page.cpp)
+  std::vector<ColourSet> out;
+  for (const auto& own : kit.record().team_colours) {
+    ColourSet set{"CUSTOMIZE " + std::to_string(out.size() + 1), {}};
+    for (std::size_t k = 0; k < set.colours.size(); ++k) set.colours[k] = {own[k].r, own[k].g, own[k].b};
+    out.push_back(std::move(set));
+  }
+  for (std::uint32_t p = 0; p < kPresets; ++p) {
+    ColourSet set{"READY MIX " + std::to_string(p + 1), {}};
+    for (std::uint32_t k = 0; k < kPresetBytes; ++k) set.colours[k / 3][k % 3] = static_cast<std::uint8_t>(kit.exeByte(kPresetTable + p * kPresetBytes + k));
+    out.push_back(std::move(set));
+  }
+  return out;
+}
+
 void stepPaintShop(MenuKit& kit, Local& local) {
-  constexpr std::uint32_t kExitRow = 4;
+  enum class Row { Paint, Set, Colour, Wheels, Ok };
+  constexpr std::int32_t kWheelTypes = 3, kGameCarRows = 18;
   assets::LiveryPick pick = rules::livery();
   const auto schemes = assets::liverySchemes();
-  std::vector<career_pages::PaintChoice> choices = {{"PAINT", std::string(schemes[static_cast<std::size_t>(pick.scheme)])}};
-  for (std::size_t k = 0; k < pick.colours.size(); ++k) choices.push_back({"COLOR " + std::to_string(k + 1), "", packed(pick.colours[k])});
-  choices.push_back({"OK", ""});
+  const std::vector<ColourSet> sets = colourSets(kit);
+  const auto wornSet = std::find_if(sets.begin(), sets.end(), [&](const ColourSet& set) { return set.colours == pick.colours; });
+  const bool gameCar = rules::raceCar() < kGameCarRows;
+  const std::size_t shownColours = assets::liveryDesign(pick.scheme) < 0 ? pick.colours.size() - 1 : gameCar ? pick.colours.size() : 1;   // (an RR2 car's designs take one)
+  const std::int32_t wheels = pick.wheels >= 0 ? pick.wheels : std::clamp<std::int32_t>(kit.record().emblem_variant, 0, kWheelTypes - 1);
+  std::vector<career_pages::PaintChoice> choices;
+  std::vector<std::pair<Row, std::size_t>> rows;
+  const auto add = [&](Row row, std::size_t which, career_pages::PaintChoice choice) { rows.push_back({row, which}), choices.push_back(std::move(choice)); };
+  add(Row::Paint, 0, {"PAINT", std::string(schemes[static_cast<std::size_t>(pick.scheme)])});
+  add(Row::Set, 0, {"COLOR SET", wornSet != sets.end() ? wornSet->name : "YOUR OWN"});
+  for (std::size_t k = 0; k < shownColours; ++k) add(Row::Colour, k, {"COLOR " + std::to_string(k + 1), "", packed(pick.colours[k])});
+  if (gameCar) add(Row::Wheels, 0, {"WHEELS", "TYPE " + std::to_string(wheels + 1)});   // (an RR2 car has its own)
+  add(Row::Ok, 0, {"OK", ""});
   hintSet(kit, kSite, kHintList);
   ++kit.word(word::kTimer20);
   if (kit.word(word::kSubMode) == kOpen) {
     if (kit.listNav(kSite, static_cast<int>(choices.size()), 0, 0, 0)) kit.word(word::kTimer20) = 0;
     const std::uint16_t pad = kit.pads().pad[0].repeat;
     const int step = (pad & kPadRight) != 0 ? 1 : (pad & kPadLeft) != 0 ? -1 : 0;
-    const std::uint32_t row = kit.word(word::kSelV);
-    if (step != 0 && row < kExitRow) {
+    const auto [row, which] = rows[std::min<std::size_t>(kit.word(word::kSelV), rows.size() - 1)];
+    if (step != 0 && row != Row::Ok) {
       cue(kit, kPageCue);
-      const int count = static_cast<int>(schemes.size());
-      if (row == 0) pick.scheme = (pick.scheme + step + count) % count;
-      else pick.colours[row - 1] = paintBeside(pick.colours[row - 1], step);
-      rules::setLivery(pick.scheme, pick.colours);
+      const int count = static_cast<int>(schemes.size()), all = static_cast<int>(sets.size());
+      switch (row) {
+        case Row::Paint: pick.scheme = (pick.scheme + step + count) % count; break;
+        case Row::Set: pick.colours = sets[static_cast<std::size_t>(wornSet != sets.end() ? (static_cast<int>(wornSet - sets.begin()) + step + all) % all : step > 0 ? 0 : all - 1)].colours; break;
+        case Row::Colour: pick.colours[which] = paintBeside(pick.colours[which], step); break;
+        case Row::Wheels: pick.wheels = (wheels + step + kWheelTypes) % kWheelTypes; break;
+        case Row::Ok: break;
+      }
+      rules::setLivery(pick.scheme, pick.colours, pick.wheels);
     }
   }
-  kit.word(word::kTextId) = rules::setText(kPageTexts + 4, kit.word(word::kSelV) == kExitRow ? "Leave the paint shop. Every car of the team wears this paint." : "Left and right change the paint. It is free, and every car of the team wears it.");
+  const Row at = rows[std::min<std::size_t>(kit.word(word::kSelV), rows.size() - 1)].first;
+  const char* const hint = at == Row::Ok ? "Leave the paint shop. Every car of the team wears this paint."
+                           : at == Row::Set ? "Left and right take the colors of your CUSTOMIZE sets and the ready mixes."
+                           : at == Row::Wheels ? "Left and right change the wheels of the RRV cars."
+                                               : "Left and right change the paint. It is free, and every car of the team wears it.";
+  kit.word(word::kTextId) = rules::setText(kPageTexts + 4, hint);
   const Answer answer = stepPage(kit, local, true, true);
   career_pages::drawPaintShop(kit, "PAINT SHOP", choices, rules::raceCar());
   if (answer != Answer::None) openTeamMenu(kit, local);
@@ -578,7 +617,7 @@ MenuResult stepTeamCareer(MenuKit& kit, std::size_t row) {
   if (rules::team().founded && !rules::hasLivery()) {   // the team's own colours, until the paint shop changes them
     constexpr std::int32_t kFirstScheme = 1;
     const auto& own = kit.record().team_colours[static_cast<std::uint8_t>(kit.record().colour_slot) % kit.record().team_colours.size()];
-    std::array<assets::PaintColour, 3> colours;
+    std::array<assets::PaintColour, 4> colours;
     for (std::size_t k = 0; k < colours.size(); ++k) colours[k] = {own[k].r, own[k].g, own[k].b};
     rules::setLivery(kFirstScheme, colours);
   }

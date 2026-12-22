@@ -144,9 +144,12 @@ assets::LiveryPick liveryOf(const view::MenuCallFrame& frame) {
   for (const view::MenuSceneRequest& paint : frame.scenes) {
     if (paint.kind != view::kindOf(view::MenuSceneKind::CarLivery)) continue;
     pick.scheme = static_cast<std::int32_t>(paint.words[word::kScheme]);
-    for (std::size_t c = 0; c < 3; ++c) {
+    pick.wheels = static_cast<std::int32_t>(paint.words[word::kWheels]);
+    for (std::size_t c = 0; c < pick.colours.size(); ++c) {
       const std::uint32_t rgb = paint.words[word::kColours + c];
       pick.colours[c] = {static_cast<std::uint8_t>(rgb), static_cast<std::uint8_t>(rgb >> 8), static_cast<std::uint8_t>(rgb >> 16)};
+    }
+    for (std::size_t c = 0; c < pick.sponsors.size(); ++c) {
       const std::uint32_t sponsor = (paint.words[word::kSponsors] >> (8 * c)) & 0xFF;
       pick.sponsors[c] = sponsor == 0xFF ? -1 : static_cast<std::int32_t>(sponsor);
     }

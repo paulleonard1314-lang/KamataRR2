@@ -123,7 +123,8 @@ void drawCard(MenuKit& kit, const std::string& heading, const std::string& name,
 void drawPaintShop(MenuKit& kit, const std::string& title, const std::vector<PaintChoice>& choices, std::int32_t row, const Corner& corner) {
   constexpr std::size_t kFewChoices = 6;
   const bool tight = choices.size() > kFewChoices;   // the online room's
-  const int kFirstY = tight ? 0x64 : 0x7C, kRowHeight = tight ? 0x1D : 0x24, kValueDown = tight ? 0x0C : 0x0F;
+  const bool full = choices.size() > kFewChoices + 1;
+  const int kFirstY = tight ? 0x64 : 0x7C, kRowHeight = full ? 0x1A : tight ? 0x1D : 0x24, kValueDown = tight ? 0x0C : 0x0F;
   constexpr int kLabelX = 0x2E, kEnds = 0x0C;
   constexpr int kSwatchX = 0x94, kSwatchWidth = 0x34, kSwatchHeight = 0x0C;
   constexpr int kCorner = 0x5F, kBar = 0x52, kBarEnd = 0x56, kShade = 0x53, kShadeEnd = 0x57, kGrow = 0x12;   // the factory's cursor
