@@ -165,6 +165,39 @@ void liveryPaint() {
   CHECK(green > 1000 && green < static_cast<std::ptrdiff_t>(kW * kH));
 }
 
+// The open events: the same numbers make the same event; one raced makes room for another; the file keeps them, a season among them.
+void openEvents() {
+  const fs::path mods = fs::temp_directory_path() / "kamata_team_career_test";
+  std::size_t made = 0;
+  for (std::size_t kind = 0; kind < team::kEventKinds; ++kind)
+    for (std::size_t slot = 0; slot < team::kEventSlots; ++slot) {
+      const team::EventSlot at = team::team().events[kind][slot];
+      CHECK(at.issue >= 1);
+      const team::Championship& c = team::championshipAt(team::eventIndex(kind, slot));
+      CHECK(c.event && c.tour.name == team::makeEvent("Test", kind, slot, at).tour.name);
+      made += c.tour.races.empty() ? 0 : 1;
+      for (const auto& r : c.tour.races) CHECK(r.laps >= 2 && r.laps <= 6 && (kind != 6 || kamata::assets::rr2CourseReversed(r.course)));
+    }
+  CHECK(made > team::kEventSlots);
+  constexpr std::size_t kLentKind = 7, kSlot = 1;
+  const std::size_t event = team::eventIndex(kLentKind, kSlot);
+  const team::Championship lent = team::championshipAt(event);
+  const std::size_t titles = team::team().titles.size(), cars = team::team().cars.size();
+  CHECK(lent.loan >= 0 && lent.fee == 0 && team::enter(event) && team::raceCar() == lent.loan);
+  if (lent.tour.races.size() > 1) {
+    race(kBestStandard, true);
+    team::configure(mods);
+    team::select("Test");
+    CHECK(team::team().season.championship == static_cast<std::int32_t>(event) && team::team().season.round == 1);
+  }
+  while (team::team().season.round < static_cast<std::int32_t>(lent.tour.races.size())) race(kBestStandard, true);
+  CHECK(team::report().last && team::report().standing == 0 && team::report().wonCar < 0);
+  const team::EventSlot before = team::team().events[kLentKind][kSlot];
+  team::closeSeason();
+  CHECK(team::team().events[kLentKind][kSlot].issue > before.issue && team::team().titles.size() == titles && team::team().cars.size() == cars);
+  for (std::int32_t fame = 0; fame < 400; fame += 20) CHECK(team::slotTier(3, fame) >= team::tierOf(fame) && team::slotTier(0, fame) <= team::tierOf(fame));
+}
+
 }  // namespace
 
 int main() {
@@ -177,6 +210,7 @@ int main() {
   classKeptThroughASeason();
   lentCar();
   paint();
+  openEvents();
   liveryPaint();
   fs::remove_all(mods);
   if (g_failures == 0) std::printf("team career: ok\n");

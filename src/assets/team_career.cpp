@@ -20,6 +20,7 @@ constexpr std::array<std::int32_t, 6> kPurseShare = {100, 60, 40, 25, 15, 10};  
 constexpr std::array<std::int32_t, 4> kBonusShare = {100, 50, 25, 10};           // of the championship's bonus
 constexpr std::array<std::int32_t, 6> kRaceFame = {3, 2, 1, 0, 0, 0};
 constexpr std::array<std::int32_t, 3> kTitleFame = {12, 6, 3};
+constexpr std::array<std::int32_t, 3> kEventTitleFame = {6, 3, 1};   // of an open event of the team's tier or above; below it, its races bring what a repeated championship's do
 constexpr std::int32_t kRepeatPay = 50;      // of the money of a championship the team has won before, in percent: the way up is through the next one
 constexpr std::int32_t kRepeatFamePlaces = 2;   // its races bring a point of fame, to this many first places of the class
 constexpr std::int32_t kExtraPrice = 3;      // an EXTRA car's price, in those of its STANDARD version
@@ -37,6 +38,9 @@ struct State {
   Report report;
   Rr2Tour raceTour;               // the season's championship as the menus race it: with the next race's target
   std::optional<Showroom> showroom;
+  std::vector<Championship> events;   // the selected team's, by kind and slot, made for `eventsOf` and `eventSlots`
+  std::string eventsOf;
+  EventSlots eventSlots{};
   std::array<std::string, kTextSlots> texts;
 };
 State& state() {
@@ -62,6 +66,21 @@ std::int32_t championshipNamed(const std::string& name) {
   const auto at = std::find_if(all.begin(), all.end(), [&](const Championship& c) { return c.tour.name == name; });
   return at == all.end() ? -1 : static_cast<std::int32_t>(at - all.begin());
 }
+// An event's name in the file: `event 3 1`, its kind and its slot.
+constexpr std::string_view kEventWord = "event ";
+std::string seasonName(std::size_t championship) {
+  if (championship < kFirstEvent) return championshipAt(championship).tour.name;
+  const std::size_t at = championship - kFirstEvent;
+  return std::string(kEventWord) + std::to_string(at / kEventSlots) + " " + std::to_string(at % kEventSlots);
+}
+std::int32_t seasonNamed(const std::string& name) {
+  if (!name.starts_with(kEventWord)) return championshipNamed(name);
+  std::istringstream words(name.substr(kEventWord.size()));
+  std::size_t kind = kEventKinds, slot = kEventSlots;
+  words >> kind >> slot;
+  return !words.fail() && kind < kEventKinds && slot < kEventSlots ? static_cast<std::int32_t>(eventIndex(kind, slot)) : -1;
+}
+
 std::int32_t sponsorNamed(const std::string& name) {
   const auto all = sponsors();
   const auto at = std::find_if(all.begin(), all.end(), [&](const Sponsor& s) { return name == s.name; });
@@ -114,6 +133,12 @@ void readLine(Team& t, const std::string& line) {
       }
     if (!words.fail() && pick.scheme >= 0 && static_cast<std::size_t>(pick.scheme) < liverySchemes().size()) t.livery = pick;
   }
+  else if (word == "event") {
+    std::size_t kind = kEventKinds, slot = kEventSlots;
+    EventSlot at;
+    words >> kind >> slot >> at.issue >> at.tier;
+    if (!words.fail() && kind < kEventKinds && slot < kEventSlots && at.issue > 0) t.events[kind][slot] = at;
+  }
   else if (word == "title") t.titles.push_back(restOf(words));
   else if (word == "sponsor") {
     Contract c;
@@ -127,9 +152,17 @@ void readLine(Team& t, const std::string& line) {
     std::string kind;
     words >> kind;
     s.extra = kind == "extra";
-    s.championship = championshipNamed(restOf(words));
-    if (s.championship >= 0 && s.round >= 0 && s.round < static_cast<std::int32_t>(championships()[static_cast<std::size_t>(s.championship)].tour.races.size())) t.season = s;
+    s.championship = seasonNamed(restOf(words));
+    if (s.championship >= 0) t.season = s;   // its round is checked once the team is whole (`read`)
   }
+}
+
+// The rounds of a team's season, whichever team is selected.
+std::int32_t roundsOf(const std::string& name, const Team& t) {
+  const std::size_t championship = static_cast<std::size_t>(t.season.championship);
+  if (championship < kFirstEvent) return static_cast<std::int32_t>(championships()[championship].tour.races.size());
+  const std::size_t kind = (championship - kFirstEvent) / kEventSlots, slot = (championship - kFirstEvent) % kEventSlots;
+  return static_cast<std::int32_t>(makeEvent(name, kind, slot, t.events[kind][slot]).tour.races.size());
 }
 
 void writeTeam(std::ostream& out, const std::string& name, const Team& t) {
@@ -143,10 +176,13 @@ void writeTeam(std::ostream& out, const std::string& name, const Team& t) {
   }
   for (const std::string& title : t.titles) out << "title " << title << "\n";
   for (const Contract& c : t.contracts) out << "sponsor " << c.racesLeft << " " << c.warnings << " " << sponsors()[static_cast<std::size_t>(c.sponsor)].name << "\n";
-  if (t.season.championship < 0 || t.season.round >= static_cast<std::int32_t>(championships()[static_cast<std::size_t>(t.season.championship)].tour.races.size())) return;
+  for (std::size_t k = 0; k < kEventKinds; ++k)
+    for (std::size_t slot = 0; slot < kEventSlots; ++slot)
+      if (const EventSlot& at = t.events[k][slot]; at.issue > 0) out << "event " << k << " " << slot << " " << at.issue << " " << at.tier << "\n";
+  if (t.season.championship < 0 || t.season.round >= roundsOf(name, t)) return;
   out << "season " << t.season.round;
   for (const std::int32_t p : t.season.points) out << " " << p;
-  out << (t.season.extra ? " extra " : " standard ") << championships()[static_cast<std::size_t>(t.season.championship)].tour.name << "\n";
+  out << (t.season.extra ? " extra " : " standard ") << seasonName(static_cast<std::size_t>(t.season.championship)) << "\n";
 }
 
 // The whole file again, by a second one put in its place: a run that ends half way through a write loses nothing.
@@ -185,6 +221,8 @@ void read() {
       readLine(*at, line);
     }
   }
+  for (auto& [name, t] : s.teams)
+    if (t.season.championship >= 0 && (t.season.round < 0 || t.season.round >= roundsOf(name, t))) t.season = Season{};
 }
 
 bool isOf(std::int32_t row, const std::string& maker) {
@@ -276,6 +314,8 @@ std::int32_t carPrice(std::int32_t row) {
   return column == 0 ? price : price * kExtraPrice;
 }
 
+std::int32_t standardPrice(std::int32_t row) { return isExtra(row) ? carPrice(row) / kExtraPrice : carPrice(row); }
+
 std::vector<std::int32_t> dealerRows() {
   std::vector<std::int32_t> rows;
   for (std::int32_t row = 0; row < kGameCars; ++row)
@@ -328,7 +368,34 @@ std::optional<CarLivery> liveryOf(const LiveryPick& pick) {
 
 std::int32_t emblemSprite() { return modMakerSprite(state().emblem); }
 
-void select(std::string_view teamName) { state().selected = std::string(teamName); }
+namespace {
+// The events the team is offered: each slot's first, and a new one for one that has been left far behind. None changes during a season.
+void refreshEvents(Team& t) {
+  if (t.season.championship >= 0) return;
+  for (auto& kind : t.events)
+    for (std::size_t slot = 0; slot < kEventSlots; ++slot)
+      if (const std::int32_t tier = slotTier(slot, t.fame); kind[slot].issue == 0 || kind[slot].tier + 1 < tier) kind[slot] = {kind[slot].issue + 1, tier};
+}
+}  // namespace
+
+const Championship& championshipAt(std::size_t championship) {
+  if (championship < kFirstEvent) return championships()[championship];
+  State& s = state();
+  const Team& t = team();
+  if (s.events.empty() || s.eventsOf != s.selected || s.eventSlots != t.events) {
+    s.events.clear();
+    for (std::size_t k = 0; k < kEventKinds; ++k)
+      for (std::size_t slot = 0; slot < kEventSlots; ++slot) s.events.push_back(makeEvent(s.selected, k, slot, t.events[k][slot]));
+    s.eventsOf = s.selected;
+    s.eventSlots = t.events;
+  }
+  return s.events[std::min(championship - kFirstEvent, s.events.size() - 1)];
+}
+
+void select(std::string_view teamName) {
+  state().selected = std::string(teamName);
+  if (mine().founded) refreshEvents(mine());
+}
 const Team& team() { return mine(); }
 
 void found() {
@@ -337,6 +404,7 @@ void found() {
   t = Team{};
   t.founded = true;
   t.money = kStartMoney;
+  refreshEvents(t);
   save();
 }
 
@@ -380,7 +448,7 @@ std::int32_t raceCar() {
 std::vector<std::int32_t> raceRows() {
   const Season& season = team().season;
   if (season.championship >= 0)
-    if (const std::int32_t loan = championships()[static_cast<std::size_t>(season.championship)].loan; loan >= 0) return {loan};
+    if (const std::int32_t loan = championshipAt(static_cast<std::size_t>(season.championship)).loan; loan >= 0) return {loan};
   std::vector<std::int32_t> rows = garageRows();
   if (season.championship >= 0 && season.round > 0) std::erase_if(rows, [&](std::int32_t row) { return isExtra(row) != season.extra; });
   const Team& t = team();
@@ -391,7 +459,7 @@ std::vector<std::int32_t> raceRows() {
 
 bool rivalExtra(std::size_t rival) {
   const std::int32_t championship = team().season.championship;
-  return championship >= 0 && static_cast<std::int32_t>(rival) < championships()[static_cast<std::size_t>(championship)].tour.extras;
+  return championship >= 0 && static_cast<std::int32_t>(rival) < championshipAt(static_cast<std::size_t>(championship)).tour.extras;
 }
 
 // Behind every EXTRA car for a STANDARD one; in the class, the dearer the car the better the place: fourth, third or second.
@@ -399,10 +467,10 @@ std::int32_t targetPlace() {
   const std::int32_t row = raceCar(), championship = team().season.championship;
   if (row < 0 || championship < 0) return static_cast<std::int32_t>(kEntrants);
   const bool extra = isExtra(row);
-  const std::int32_t price = extra ? carPrice(row) / kExtraPrice : carPrice(row);   // what its STANDARD version costs
+  const std::int32_t price = standardPrice(row);
   constexpr std::int32_t kMiddle = 28000, kTop = 70000;
   const std::int32_t inClass = price < kMiddle ? 4 : price < kTop ? 3 : 2;
-  return inClass + (extra ? 0 : championships()[static_cast<std::size_t>(championship)].tour.extras);
+  return inClass + (extra ? 0 : championshipAt(static_cast<std::size_t>(championship)).tour.extras);
 }
 
 std::int32_t classRival() {
@@ -414,7 +482,14 @@ std::int32_t classRival() {
 }
 
 void closeSeason() {
-  mine().season = Season{};
+  Team& t = mine();
+  if (const std::int32_t raced = t.season.championship - static_cast<std::int32_t>(kFirstEvent); raced >= 0) {   // a new event in its place
+    const std::size_t slot = static_cast<std::size_t>(raced) % kEventSlots;
+    EventSlot& at = t.events[static_cast<std::size_t>(raced) / kEventSlots][slot];
+    at = {at.issue + 1, slotTier(slot, t.fame)};
+  }
+  t.season = Season{};
+  refreshEvents(t);
   save();
 }
 
@@ -428,26 +503,26 @@ std::string moneyText(std::int32_t money) {
   return digits + " CR";
 }
 
-std::int32_t purseOf(std::size_t championship) { return championships()[championship].purse * (titleWon(championship) ? kRepeatPay : 100) / 100; }
+std::int32_t purseOf(std::size_t championship) { return championshipAt(championship).purse * (titleWon(championship) ? kRepeatPay : 100) / 100; }
 bool titleWon(std::size_t championship) {
   const Team& t = team();
-  return championship < championships().size() && std::find(t.titles.begin(), t.titles.end(), championships()[championship].tour.name) != t.titles.end();
+  return championship < championships().size() && std::find(t.titles.begin(), t.titles.end(), championshipAt(championship).tour.name) != t.titles.end();
 }
 
 bool canEnter(std::size_t championship) {
-  if (championship >= championships().size()) return false;
-  const Championship& c = championships()[championship];
+  if (championship >= championships().size() && (championship < kFirstEvent || championship >= eventIndex(kEventKinds, 0))) return false;
+  const Championship& c = championshipAt(championship);
   const Team& t = team();
-  return (c.loan >= 0 || !garageRows().empty()) && t.fame >= c.fame && t.money >= c.fee;
+  return !c.tour.races.empty() && (c.loan >= 0 || !garageRows().empty()) && t.fame >= c.fame && t.money >= c.fee;
 }
 
 bool enter(std::size_t championship) {
   if (!canEnter(championship)) return false;
   Team& t = mine();
-  t.money -= championships()[championship].fee;
+  t.money -= championshipAt(championship).fee;
   t.season = Season{};
   t.season.championship = static_cast<std::int32_t>(championship);
-  t.season.extra = championships()[championship].loan >= 0 && isExtra(championships()[championship].loan);
+  t.season.extra = championshipAt(championship).loan >= 0 && isExtra(championshipAt(championship).loan);
   save();
   return true;
 }
@@ -483,7 +558,7 @@ void beginRace() {
   s.racing = season.championship >= 0;
   s.noted = false;
   if (s.racing) {
-    s.raceTour = championships()[static_cast<std::size_t>(season.championship)].tour;
+    s.raceTour = championshipAt(static_cast<std::size_t>(season.championship)).tour;
     s.raceTour.goal = "Target: place " + std::to_string(targetPlace());
   }
   setCareerTour(s.racing ? &s.raceTour : nullptr);
@@ -507,7 +582,7 @@ const Report& settle() {
   if (!s.noted || team().season.championship < 0) return s.report;
   s.noted = false;
   Team& t = mine();
-  const Championship& c = championships()[static_cast<std::size_t>(t.season.championship)];
+  const Championship& c = championshipAt(static_cast<std::size_t>(t.season.championship));
   Report r;
   r.round = t.season.round;
   r.finished = s.finished;
@@ -529,13 +604,13 @@ const Report& settle() {
   }
   r.points = r.gained[0];
   const std::size_t championship = static_cast<std::size_t>(t.season.championship);
-  const bool again = titleWon(championship);
+  const bool again = titleWon(championship), outgrown = c.event && c.tier < tierOf(t.fame);
   const std::int32_t pay = r.extra ? kExtraPay : 100, purse = purseOf(championship);
   if (r.finished) {
     r.purse = purse * shareOf(kPurseShare, r.classPlace) / 100 * pay / 100;
     r.onTarget = r.place < r.target;
     if (r.onTarget) r.targetMoney = purse * kTargetPay / 100 * pay / 100;
-    r.fame = again ? (r.classPlace < kRepeatFamePlaces ? 1 : 0) : shareOf(kRaceFame, r.classPlace) + (r.onTarget ? 1 : 0);
+    r.fame = again || outgrown ? (r.classPlace < kRepeatFamePlaces ? 1 : 0) : shareOf(kRaceFame, r.classPlace) + (r.onTarget ? 1 : 0);
   }
   r.total = r.purse + r.targetMoney;
   settleSponsors(t, r, rivalBefore);
@@ -546,10 +621,10 @@ const Report& settle() {
   r.standing = static_cast<std::int32_t>(std::find_if(table.begin(), table.end(), [](const Standing& line) { return line.entrant == 0; }) - table.begin());
   if (r.last) {
     r.bonus = c.bonus * shareOf(kBonusShare, r.standing) / 100 * pay / 100 * (again ? kRepeatPay : 100) / 100;
-    if (!again) r.fame += shareOf(kTitleFame, r.standing);
+    if (!again && !outgrown) r.fame += shareOf(c.event ? kEventTitleFame : kTitleFame, r.standing);
     r.total += r.bonus;
-    if (r.standing == 0 && !again) t.titles.push_back(c.tour.name);
-    if (r.standing == 0 && c.loan >= 0 && !owns(c.loan)) {
+    if (r.standing == 0 && !again && !c.event) t.titles.push_back(c.tour.name);
+    if (r.standing == 0 && c.loan >= 0 && !c.event && !owns(c.loan)) {
       t.cars.push_back(carKey(c.loan));
       r.wonCar = c.loan;
     }

@@ -36,10 +36,35 @@ struct Championship {
   std::int32_t purse = 0;        // the winner's money in each race
   std::int32_t loan = -1;        // the row of the car the organisers lend and every race must be raced with (the champion keeps it); -1: the team's own cars
   std::string loanName;
+  bool event = false;            // an open event (below): the car lent goes back
+  std::int32_t tier = 0;         // an event's
   std::int32_t bonus = 0;        // the champion's; the second takes half of it, the third a quarter (both for a STANDARD car: `kExtraPay`)
 };
 // The championships whose courses are all installed.
 const std::vector<Championship>& championships();
+
+// The open events: beside the championships above, which are the way to the top, each kind of course has a few championships of its own, made up in a format (a sprint, a cup, an endurance race...) and to
+// the team's fame. One that has been raced makes room for a new one.
+inline constexpr std::size_t kEventKinds = 8, kEventSlots = 4;
+struct EventKind {
+  const char* name;
+  const char* roads;             // in a sentence
+};
+struct EventSlot {
+  std::int32_t issue = 0;        // counts the events the slot has had; 0: none yet
+  std::int32_t tier = 0;         // how hard and how well paid
+  friend bool operator==(const EventSlot&, const EventSlot&) = default;
+};
+using EventSlots = std::array<std::array<EventSlot, kEventSlots>, kEventKinds>;
+const EventKind& eventKind(std::size_t kind);
+std::int32_t tierOf(std::int32_t fame);
+std::int32_t slotTier(std::size_t slot, std::int32_t fame);   // the tier a new event of the slot has
+Championship makeEvent(std::string_view teamName, std::size_t kind, std::size_t slot, const EventSlot& at);   // no races: its courses or its car are not installed
+
+// Every championship by one number: those of `championships`, then from `kFirstEvent` on the selected team's events, kind by kind.
+inline constexpr std::size_t kFirstEvent = 1000;
+inline constexpr std::size_t eventIndex(std::size_t kind, std::size_t slot) { return kFirstEvent + kind * kEventSlots + slot; }
+const Championship& championshipAt(std::size_t championship);
 
 inline constexpr std::int32_t kExtraPay = 160;   // the money of a race in an EXTRA car, in percent of a STANDARD one's
 inline constexpr std::int32_t kTargetPay = 30;   // the race's target met, in percent of the winner's money
@@ -70,7 +95,7 @@ struct Contract {
 };
 // A championship being raced.
 struct Season {
-  std::int32_t championship = -1;   // of `championships`; -1: none
+  std::int32_t championship = -1;   // of `championshipAt`; -1: none
   std::int32_t round = 0;           // the next race
   bool extra = false;               // the class the team races in, set by its car of the first round and kept to the last
   std::array<std::int32_t, kEntrants> points{};
@@ -83,6 +108,7 @@ struct Team {
   std::vector<std::string> titles;  // championships won, by name
   std::vector<Contract> contracts;
   Season season;
+  EventSlots events{};
   LiveryPick livery;                // its scheme and colours; the stickers are the contracts'
 };
 
@@ -90,6 +116,7 @@ struct Team {
 std::string carKey(std::int32_t row);
 std::int32_t rowOfKey(const std::string& key);   // -1: a car that is not installed
 std::int32_t carPrice(std::int32_t row);
+std::int32_t standardPrice(std::int32_t row);   // of its STANDARD version
 // Every car the dealer sells, cheapest first: the game's and the mod families' STANDARD and EXTRA.
 std::vector<std::int32_t> dealerRows();
 

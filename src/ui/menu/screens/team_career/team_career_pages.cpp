@@ -171,7 +171,7 @@ void drawPaintShop(MenuKit& kit, const std::vector<PaintChoice>& choices, std::i
 void drawReport(MenuKit& kit) {
   constexpr int kNoteX = 0x130, kHeadY = 0x62, kRuleY = 0x78, kFirstY = 0x84, kLineHeight = 0x18;
   const rules::Report& r = rules::report();
-  const rules::Championship& c = rules::championships()[static_cast<std::size_t>(rules::team().season.championship)];
+  const rules::Championship& c = rules::championshipAt(static_cast<std::size_t>(rules::team().season.championship));
   const assets::Rr2TourCourse& course = assets::rr2TourCourses()[c.tour.races[static_cast<std::size_t>(r.round)].course];
   const int t = asInt(kit.word(word::kCounter));
   header(kit, "RACE REPORT");
