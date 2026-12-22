@@ -57,7 +57,7 @@ std::string offerRr2Setup(const fs::path& root, const fs::path& disc) {
     showLaunchMessage("Kamata: Ridge Racer 2", "The Ridge Racer 2 setup needs the unpacked Ridge Racer V disc. Take the disc = line out of kamata.ini and start Kamata again.", false);
     return "the Ridge Racer 2 setup was not run: the disc is not an unpacked one";
   }
-  if (!runAndWait(setupProgram(root), {utf8Of(root), utf8Of(disc)})) return "the Ridge Racer 2 setup could not be started";
+  if (!runAndWait(setupProgram(root), {utf8Of(fs::absolute(root, ec)), utf8Of(fs::absolute(disc, ec))})) return "the Ridge Racer 2 setup could not be started";   // (it starts in its own folder)
   return wantsRr2Setup(root) ? "the Ridge Racer 2 setup was closed before its end: this run has Ridge Racer V alone" : "Ridge Racer 2 is set up";
 }
 
