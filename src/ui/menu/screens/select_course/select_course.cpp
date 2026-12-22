@@ -88,7 +88,9 @@ constexpr std::uint16_t kSceneCourseLetters = view::kindOf(view::MenuSceneKind::
 
 constexpr std::size_t kInfoSlotDay = 1;
 constexpr std::uint32_t kTourNameMode = 0xB300;   // RR2 project: an RR2 course's name: the results' letters, in the colour word 0xF3
-constexpr float kTourNameY = 230.0f, kTourNameScale = 0.9f;
+constexpr float kTourNameX = 336.0f, kTourNameY = 230.0f, kTourNameScale = 0.9f;
+constexpr std::uint32_t kLetterAdvance = 0x309130;   // the 3D letters' advances, font 0: floats from the space
+constexpr float kTourNameRoom = 8480.0f;             // the advances, times the scale, that fill the screen but for a margin
 
 // The card's pool: the hand-over, the camera and the music choice. Padding free.
 struct CourseCard {
@@ -255,7 +257,7 @@ void courseCamera(MenuKit& kit, const CourseCard& card, int direction) {
   // The near cut and the fade ease by 1 a tick toward four times the camera row's bytes (`0x334BDC`, `0x334BE0`), kit-wide: they carry over from the last card visit.
   KitState& state = kit.state().kit;
   const std::uint32_t slot = view::courseCardSlot(card.course, card.reverse != 0);
-  if (slot < view::kCourseCardScenes) {
+  if (slot < kit.context().tables.courseCardRows.size()) {
     const KitTables::CourseCardRows& rows = kit.context().tables.courseCardRows[slot];
     const std::uint32_t row = view::courseCardRow(card.cameraIndex, rows.pointsPerRow);
     if (row < rows.cutAndFade.size()) {
@@ -396,6 +398,15 @@ void drawCardCaption(MenuKit& kit, const CourseCard& card, const CardBanner& ban
   kit.text(kCaptionText, 7, 0x140 - width / 2, drop + 0xD6, captionText, textColour);
 }
 
+// RR2 project: the scale of a course's name: a long one is drawn smaller, to stay on the screen.
+float tourNameScale(MenuKit& kit, const std::string& name) {
+  float width = 1.0f;
+  for (const char c : name) {
+    if (c >= ' ' && c < '\x7F') width += kit.exeReal(kLetterAdvance + static_cast<std::uint32_t>(c - ' ') * 4);
+  }
+  return std::min(kTourNameScale, kTourNameRoom / width);
+}
+
 // The round's name and the course's name in 3D letters.
 void drawCardLetters(MenuKit& kit, const CourseCard& card, int c, int round) {
   // The 3D letters `0x2B6088(x, which)`: the pose's turn about x is the gauge less 90, in degrees (`(g - 90) * 0x3334E8`, pi / 180), its lift 260 (the request's reader holds it); the colour word 0xF3 as the fade
@@ -426,7 +437,8 @@ void drawCardLetters(MenuKit& kit, const CourseCard& card, int c, int round) {
       kit.colourFade(kNameFade, 0xF3, toInt(127.0f - fadeB));
       const float slide = kit.gaugeEased(kNameEaseB, c - 400, 0x28, 0x50, 0x8C, 0x5A);
       if (tourOf(card) != nullptr) {   // RR2 project: no places are made for this name's letters: it is laid out by the letters' own widths, and does not turn
-        if (i == 0) letters3d(kit, kNameScene, runner::roundCourseName(kit, card.course), kTourNameMode, 320.0f, kTourNameY, kTourNameScale, true);
+        const assets::Rr2TourCourse* course = assets::activeRr2Course(round);
+        if (i == 0 && course != nullptr) letters3d(kit, kNameScene, runner::roundCourseName(kit, card.course), kTourNameMode, kTourNameX, kTourNameY, tourNameScale(kit, course->name), true);
         kit.colourRestore(kNameRestore, 0, 0xF3);
         continue;
       }
@@ -436,7 +448,23 @@ void drawCardLetters(MenuKit& kit, const CourseCard& card, int c, int round) {
   }
 }
 
-// RR2 project: the map of an RR2 course, in place of the flight over a course of the game: drawn round once.
+// RR2 project: the flight over an RR2 course: its scene follows the disc's, and starts on the straight before the line, as the game's do. False when the course has no scene (then its map is drawn).
+bool tourFlight(MenuKit& kit, const CourseCard& card, int round, int since) {
+  constexpr std::int32_t kStart = 150;   // the path's points before the start line, in the travel's direction (they count down)
+  const assets::Rr2TourRace* race = assets::activeRr2Race(round);
+  if (race == nullptr) return false;
+  CourseCard flight = card;
+  flight.course = view::kFirstModCourseCard + asWord(static_cast<int>(race->course));
+  flight.reverse = 0;   // a reversed course is a course of its own
+  const auto& points = kit.context().tables.courseCardPoints;
+  const int count = flight.course < points.size() ? asInt(points[flight.course]) : 0;
+  if (count == 0) return false;
+  flight.cameraIndex = asWord(((kStart - since) % count + count) % count);
+  courseCamera(kit, flight, 1);
+  return true;
+}
+
+// RR2 project: the map of an RR2 course without a scene of its own: drawn round once.
 void courseMap(MenuKit& kit, int round, int since) {
   constexpr int kStretchesATick = 2;
   if (const auto* course = assets::activeRr2Course(round); course != nullptr) kit::ext::courseOutline(kit, kInfoLine, *course, {}, static_cast<std::size_t>(std::max(since, 0) * kStretchesATick), kit.colour(kInfoLineColour, 0xF3));
@@ -505,8 +533,8 @@ MenuResult stepSelectCourse(MenuKit& kit, std::size_t row) {
       musicChoice(kit, card);
       caption(kit);
       courseInformation(kit, card);
-      if (tourOf(card) != nullptr) courseMap(kit, round, c - kLeaveAt);
-      else courseCamera(kit, card, card.reverse != 0 ? -1 : 1);
+      if (tourOf(card) == nullptr) courseCamera(kit, card, card.reverse != 0 ? -1 : 1);
+      else if (!tourFlight(kit, card, round, c - kLeaveAt)) courseMap(kit, round, c - kLeaveAt);
     }
   } else {
     startCardCourse(kit, card, round);

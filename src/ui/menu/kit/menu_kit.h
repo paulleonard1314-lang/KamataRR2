@@ -69,14 +69,15 @@ struct KitTables {
   // K8 U6: the camera path's point count of each course card scene (`assets::CourseCardScene`, slot course + 7 * reverse): what the card's loader `0x27DA68` installs as `0x334D44`, the ring the card's
   // camera turns round. Read from the user's disc by the host; 0 where no reader ran (the camera then stays where it starts). The walks leave it 0: the test module may not use the product's readers, and
   // they do not compare the camera's scene words.
-  std::array<std::uint32_t, view::kCourseCardScenes> courseCardPoints{};
+  // RR2 project: the scenes of the RR2 courses follow the disc's (`view::kFirstModCourseCard` plus the course's index).
+  std::vector<std::uint32_t> courseCardPoints;
   // K8 U6: each scene's visibility rows' first two bytes (the near cut and the fade the card's view eases toward, `0x27E0B8`) and the camera points a row covers. Read by the host with the points; empty where
   // no reader ran (the eased values then stay where they are).
   struct CourseCardRows {
     std::uint32_t pointsPerRow = 0;
     std::vector<std::array<std::uint8_t, 2>> cutAndFade;
   };
-  std::array<CourseCardRows, view::kCourseCardScenes> courseCardRows{};
+  std::vector<CourseCardRows> courseCardRows;
   // The main menu's silhouette: each of the five motions' frame count (the figure pack's rotation tracks, sections 5 to 9: the count `0x2302C8` stores at work + 0xA750 and the frame wraps at). Read from the
   // user's disc by the host; 0 where no reader ran (the clock then wraps every tick and the figure's fade stays 0, main_menu/silhouette_clock.h). The walks leave them 0: they do not compare the scene's words.
   std::array<std::uint32_t, view::silhouette_word::kMotions> silhouetteFrames{};
