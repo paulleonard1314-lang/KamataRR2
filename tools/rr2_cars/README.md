@@ -22,3 +22,7 @@ The Himmel EO, the Fatalita and the Esperanza have their tail lamps painted on t
 - `lens.py` adds the cover the Esperanza's head lamps lack.
 - `seals.py` lays a thin dark gap round the lamps and windows of the Himmel and the Esperanza. `WIDE` and `DEPTH` set how much it shows.
 - What they add comes last in the pack, with pictures of its own. `check.py` is for the pack before `finish.py`.
+
+RR2's Raggio and Fatalita have pop-up lamps. The packs opened them by the Solare's 35 degrees; RR2 opens them by 19 and 22, an angle each model carries. `swing.py` writes it into the hinges' scale:
+
+    python swing.py <car.kmc> <the car's Mdl.bin from RR2> <car.kmc to write>
