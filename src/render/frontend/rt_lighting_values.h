@@ -128,7 +128,6 @@ inline constexpr float kRtCarLightBias = 1.5f;            // a shadow ray starts
 inline constexpr float kRtCarLightBiasPerDistance = 0.0005f;   // ... and this much more per unit of distance from the camera
 // Street lamps' shadows from objects (L4): the course's baked lamp light has the course's occlusion only. At a course pixel the strongest `kRtLampShadowLamps` lamps (reach x n.L x colour) get one ray against the
 // objects alone (cars, props, scenery: the small structure); where an object blocks a lamp that the course did not, that lamp's analytic light is taken off the baked light, never below zero.
-inline constexpr float kRtDynamicLargestFactor = 64.0f;   // the dynamic light's pass multiplies the picture by (L + D) / L, held to this: a pixel the scene lit at under 1/64 of what a car's light gives is a near-black one and gets 64 times
 inline constexpr unsigned kRtLampShadowLamps = 2;
 inline constexpr float kRtLampShadowMinWeight = 0.06f;    // a lamp weaker than this at a pixel is not worth a ray
 

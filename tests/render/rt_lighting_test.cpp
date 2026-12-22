@@ -8,6 +8,7 @@
 #include "check.h"
 #include "render/frontend/command_stream.h"
 #include "render/frontend/rt_course_normals.h"
+#include "render/frontend/rt_foliage.h"
 #include "render/frontend/rt_lighting.h"
 #include "render/frontend/rt_lighting_values.h"
 #include "render/frontend/rt_probe_set.h"
@@ -44,6 +45,98 @@ Strip stripOf(int quads, const P3& origin, const P3& side, float length = 10.0f)
     s.triangles.push_back(k + 2);
   }
   return s;
+}
+
+void testSignsAgree() {
+  // A strip over a gentle crest: its normals agree whichever way its triangles wind, so the normal a pixel interpolates tells the side the pixel shows.
+  Strip s = stripOf(8, {0, 0, 0}, {0, 0, 1});
+  for (std::size_t v = 0; v < s.positions.size(); ++v) s.positions[v][1] = std::sin(s.positions[v][0] * 0.02f) * 6.0f;
+  const auto normals = weldedVertexNormals(s.positions, s.triangles, kRtCreaseCosine);
+  for (std::size_t t = 0; t + 2 < s.triangles.size(); t += 3) {
+    CHECK(dotOf(normals[s.triangles[t]], normals[s.triangles[t + 1]]) > 0.5f);
+    CHECK(dotOf(normals[s.triangles[t]], normals[s.triangles[t + 2]]) > 0.5f);
+  }
+}
+
+float unpackHalf(std::uint32_t h) {
+  h &= 0xFFFFu;
+  if ((h & 0x7FFFu) == 0) return 0.0f;
+  return std::ldexp(static_cast<float>(0x400u | (h & 0x3FFu)), static_cast<int>((h >> 10) & 31u) - 25) * ((h & 0x8000u) != 0 ? -1.0f : 1.0f);
+}
+
+void testCrossedCards() {
+  // Two upright 100 x 100 cards that cross in their middles, a level card in their crown, a third card far off, and a fence that meets the first card at its end only.
+  std::vector<P3> positions;
+  std::vector<std::uint32_t> triangles, pictures;
+  const auto card = [&](P3 a, P3 b, P3 c, P3 d, std::uint32_t picture) {
+    const auto first = static_cast<std::uint32_t>(positions.size());
+    positions.insert(positions.end(), {a, b, c, d});
+    for (const std::uint32_t i : {0u, 1u, 2u, 2u, 1u, 3u}) triangles.push_back(first + i);
+    pictures.insert(pictures.end(), 2, picture);
+  };
+  card({-50, 0, 0}, {50, 0, 0}, {-50, -100, 0}, {50, -100, 0}, 7);
+  card({0, 0, -50}, {0, 0, 50}, {0, -100, -50}, {0, -100, 50}, 7);
+  card({-30, -60, -30}, {30, -60, -30}, {-30, -60, 30}, {30, -60, 30}, 7);
+  card({950, 0, 0}, {1050, 0, 0}, {950, -100, 0}, {1050, -100, 0}, 7);
+  card({50, 0, 0}, {50, 0, 90}, {50, -100, 0}, {50, -100, 90}, 7);
+  card({0, 0, -50}, {0, 0, 50}, {0, -100, -50}, {0, -100, 50}, CourseTrees::kNone);
+  const CourseTrees found = findCrossedCards(positions, triangles, pictures);
+  CHECK(found.trees.size() == 1);
+  for (std::size_t t = 0; t < 12; ++t) CHECK(found.treeOfTriangle[t] == (t < 6 ? 0u : CourseTrees::kNone));
+  CHECK(std::fabs(found.trees[0].centre[0]) < 0.01f && std::fabs(found.trees[0].centre[1] + 50.0f) < 0.01f && std::fabs(found.trees[0].reach - 50.0f) < 0.01f);
+  // The light of a round body: the same up at every corner, outwards from the middle, and its rays start where no corner is.
+  const std::span<const P3> corners(positions.data(), 12);
+  for (const P3& at : corners) {
+    const TreeVertexLight light = treeVertexLight(found.trees[0], at, corners);
+    CHECK(light.normal[1] < -0.5f && light.normal[0] * at[0] + light.normal[2] * at[2] > 0.0f);
+    for (const P3& c : corners) CHECK((c[0] - at[0]) * light.normal[0] + (c[1] - at[1]) * light.normal[1] + (c[2] - at[2]) * light.normal[2] < light.clear);
+  }
+}
+
+void testSamplePoints() {
+  // A floor of 100-unit quads against a wall at z = 0: a floor vertex in the corner looks at the floor's side only, over its own faces, and the two sides of a block's seam (3 units apart) have the same points.
+  Strip floor = stripOf(4, {0, 0, 0}, {0, 0, 1}, 100.0f);
+  const std::size_t second = floor.positions.size();
+  const Strip next = stripOf(4, {403, 0, 0}, {0, 0, 1}, 100.0f);
+  const std::size_t wallAt = second + next.positions.size();
+  const Strip wall = stripOf(4, {0, 0, 0}, {0, -1, 0}, 100.0f);
+  std::vector<P3> positions = floor.positions;
+  positions.insert(positions.end(), next.positions.begin(), next.positions.end());
+  positions.insert(positions.end(), wall.positions.begin(), wall.positions.end());
+  std::vector<std::uint32_t> triangles = floor.triangles;
+  for (const std::uint32_t i : next.triangles) triangles.push_back(i + static_cast<std::uint32_t>(second));
+  for (const std::uint32_t i : wall.triangles) triangles.push_back(i + static_cast<std::uint32_t>(wallAt));
+  std::vector<std::uint32_t> sets, offsets;
+  weldedVertexNormals(positions, triangles, kRtCreaseCosine, nullptr, &sets, &offsets);
+  constexpr std::uint32_t kPoints = CourseSamplePoints::kPoints;
+  CHECK(sets.size() == positions.size());
+  const auto pointOf = [&](std::size_t vertex, std::uint32_t k) {
+    const std::size_t at = (std::size_t{sets[vertex]} * kPoints + k) * 2;
+    return P3{positions[vertex][0] + unpackHalf(offsets[at]), positions[vertex][1] + unpackHalf(offsets[at] >> 16), positions[vertex][2] + unpackHalf(offsets[at + 1])};
+  };
+  for (std::size_t v = 0; v < second; ++v) {   // the first block of the floor
+    CHECK(sets[v] != CourseSamplePoints::kNone);
+    for (std::uint32_t k = 0; k < kPoints; ++k) {
+      const P3 p = pointOf(v, k);
+      CHECK(std::fabs(p[1]) < 0.1f);
+      CHECK(p[2] > -0.1f && p[2] < 100.1f && p[0] > -0.1f);
+      CHECK(std::fabs(p[0] - positions[v][0]) < 104.0f);
+    }
+  }
+  const std::size_t near = 8, across = second;   // the seam's corner on each side
+  CHECK(positions[near][0] == 400.0f && positions[across][0] == 403.0f);
+  bool before = false, after = false;
+  for (std::uint32_t k = 0; k < kPoints; ++k) {
+    const P3 a = pointOf(near, k), b = pointOf(across, k);
+    for (std::size_t c = 0; c < 3; ++c) CHECK(std::fabs(a[c] - b[c]) < 0.2f);
+    before = before || a[0] < 399.0f;
+    after = after || a[0] > 404.0f;
+  }
+  CHECK(before && after);
+  CHECK((offsets[std::size_t{sets[near]} * kPoints * 2 + 1] >> 16) == (offsets[std::size_t{sets[across]} * kPoints * 2 + 1] >> 16));
+  // The wall's vertex at the same place as the floor's has a set of its own, on the wall.
+  CHECK(sets[wallAt] != sets[0]);
+  for (std::uint32_t k = 0; k < kPoints; ++k) CHECK(std::fabs(pointOf(wallAt, k)[2]) < 0.1f);
 }
 
 void testAlternatingWinding() {
@@ -490,6 +583,9 @@ int main() {
   testLampGrid();
   testSunAtLoad();
   testAlternatingWinding();
+  testSignsAgree();
+  testSamplePoints();
+  testCrossedCards();
   testCrease();
   testSmoothAndDegenerate();
   testSceneNormals();

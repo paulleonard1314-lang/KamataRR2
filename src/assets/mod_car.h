@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "assets/geometry/mesh.h"
+#include "assets/mod_handling.h"
 #include "assets/sound/sound_sample.h"
 #include "core/outcome.h"
 
@@ -71,6 +72,8 @@ struct ModCarPack {
   std::int32_t engineSoundAi = -1;
   // `engine_model = fiera_0`: the engine the menus show for the car (mods/engine_models/fiera_0.kem, assets/mod_engine_model.h), its index there; -1: the base car's.
   std::int32_t engineModel = -1;
+  // `handling = fortune mass=0.90 ...`: how the car drives when a player has it (assets/mod_handling.h); none: as its base row's car.
+  std::optional<ModHandling> handling;
   std::int32_t baseModel = 0;   // the game's model whose level tables and part layout the pack follows
   // The car's own measures for the sim, in metres in the body's frame (as the body file's record, sim/car_model_record.h): the wheels' anchors (0 and 1 the front pair,
   // -x first) and the body's sides and reaches. They replace the menu car's for the car the pack draws, so the wheels turn where the pack's arches are.
@@ -135,6 +138,10 @@ std::vector<std::uint8_t> readModTrack(const ModTrack& track);
 
 // M3: the computer cars drawn as mod cars (mods/options.txt `rivals = mix | all | off`; mix when unsaid): 0 off, 1 mix (about half), 2 all.
 std::int32_t modRivals();
+// Whether the mod cars drive by their own `handling` (mods/options.txt `rr2_handling = on | off`; on when unsaid); off: as their base row's car.
+bool modHandlingOn();
+// How strongly the controller lets one feel a mod course's rough ground (host/road_rumble.h), in percent (mods/options.txt `road_rumble = off | on | 0..200`; 100 when unsaid).
+std::int32_t modRoadRumble();
 
 // The information line's text ids of the mod cars' descriptions: this plus the car's index (ui/menu/kit/info_line.cpp expands them from `modCarText`).
 inline constexpr std::uint32_t kModCarTextFirst = 0x7000;

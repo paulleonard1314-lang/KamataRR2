@@ -2,6 +2,8 @@
 
 #include <string>
 
+#include "assets/mod_car.h"
+#include "host/road_rumble.h"
 #include "sim/race_pause_stage.h"
 
 namespace kamata::host {
@@ -44,7 +46,7 @@ TickResult stepTickCritical(RaceSession& session, const RaceSource& source, std:
   const bool paused = sim::raceIsPaused(session.state().race);
   return {.kind = TickKind::Stepped,
           .pads = input.value.pads,
-          .rumble = paused ? RumbleLevels{} : rumbleOf(session.state().pads[0]),
+          .rumble = paused ? RumbleLevels{} : withRoad(rumbleOf(session.state().pads[0]), session.state(), session.data().course, session.setup().setups[0], assets::modRoadRumble()),
           .pause = input.value.pause,
           .soundSteps = changed,
           .paused = paused,

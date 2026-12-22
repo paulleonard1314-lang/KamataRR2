@@ -227,6 +227,8 @@ kamata_add_test(assets_menu_engine_disc kamata_assets_menu_engine_disc_tests SOU
 set_tests_properties(assets_menu_engine_disc PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 LABELS disc)
 # RR2 project: a mod car's own menu engine (mods/engine_models): the KEM1 read and its refusals over made-up bytes.
 kamata_add_test(assets_mod_engine_model_unit kamata_assets_mod_engine_model_tests SOURCES assets_mod_engine_model_test.cpp LIBS kamata_core kamata_assets)
+# RR2 project: a mod car's own handling (car.txt `handling`): the line's read and what it does to a specification.
+kamata_add_test(load_mod_handling_unit kamata_load_mod_handling_tests SOURCES load_mod_handling_test.cpp LIBS kamata_core kamata_assets kamata_load)
 kamata_add_test(assets_car_wheel_type_disc kamata_assets_car_wheel_type_disc_tests SOURCES assets_car_wheel_type_disc_test.cpp LIBS kamata_core kamata_assets)   # issue #29: the wheel type's bundle
 set_tests_properties(assets_car_wheel_type_disc PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 LABELS disc)
 kamata_add_test(assets_turntable_path_unit kamata_assets_turntable_path_tests SOURCES assets_turntable_path_test.cpp LIBS kamata_core kamata_assets)
@@ -354,6 +356,8 @@ kamata_large_stack(kamata_host_race_tests)
 kamata_add_test(host_pacing_choice_unit kamata_host_pacing_choice_tests SOURCES host_pacing_choice_test.cpp LIBS kamata_core kamata_host_race)
 # The controller's motors off the tick (K10 deck pacing): only a change is sent, the newest pair wins, a zero pair stops them; a fake device, no SDL.
 kamata_add_test(host_rumble_sender_unit kamata_host_rumble_sender_tests SOURCES host_rumble_sender_test.cpp LIBS kamata_core kamata_host_race)
+# RR2 project: a mod course's rough ground on the controller (rough.txt, host/road_rumble.h): the file's lines, the ground under a car's wheels and the levels.
+kamata_add_test(host_road_rumble_unit kamata_host_road_rumble_tests SOURCES host_road_rumble_test.cpp LIBS kamata_core kamata_sim kamata_assets kamata_host_race)
 # The tick's tail off the tick (K10 deck pacing): the worker thread's join and exception rules, and a race stepped through the stage (tail on the worker) against one stepped whole (replay and audio hashes equal; needs the disc).
 kamata_add_test(host_tail_worker_unit kamata_host_tail_worker_tests SOURCES host_tail_worker_test.cpp LIBS kamata_core kamata_host_race)
 kamata_add_test(host_race_stage_tail kamata_host_race_stage_tail_tests SOURCES host_race_stage_tail_test.cpp LIBS kamata_host_race)

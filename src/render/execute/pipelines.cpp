@@ -70,6 +70,7 @@ struct ShaderChoice {
   bool rayTraced = false;
   bool stencilFromShader = false;
   bool lighting = false;
+  bool tree = false;    // (with `lighting`) the pixels are marked as a tree's
   bool lightHits = false;
   int objects = 0;
   bool noDiscard = false;
@@ -79,7 +80,7 @@ struct ShaderChoice {
 };
 
 rhi::GraphicsDesc baseDesc(const ShaderChoice& c = {}) {
-  const auto [rayTraced, stencilFromShader, lighting, lightHits, objects, noDiscard, world, simple] = c;
+  const auto [rayTraced, stencilFromShader, lighting, tree, lightHits, objects, noDiscard, world, simple] = c;
   assert(!simple || world);
   // No discard and the world's builds are of the plain variant alone (`makeMaterialSteps` and `makeShadowSteps` set them only there: the ray-traced, lighting and objects' variants and the one that writes the stencil reference ignore them).
   assert(!(noDiscard || world) || (!rayTraced && !lighting && objects == 0 && !stencilFromShader));
@@ -204,9 +205,12 @@ std::shared_ptr<rhi::Pipeline> makeStatePipeline(rhi::Device& device, const Outp
   if (solid && !d.blend[0].enable && writeColour && !state.write.alpha) d.blend[0].writeMask = 0xF;
   d.blend[1] = writeColour ? rhi::BlendDesc{false, rhi::BlendFactor::One, rhi::BlendFactor::Zero, rhi::BlendFactor::One, rhi::BlendFactor::Zero, rhi::BlendOp::Add, rhi::BlendOp::Add, 0x3} : kNoWrite;
   d.blend[2] = writeColour ? rhi::BlendDesc{false, rhi::BlendFactor::One, rhi::BlendFactor::Zero, rhi::BlendFactor::One, rhi::BlendFactor::Zero, rhi::BlendOp::Add, rhi::BlendOp::Add, 0x1} : kNoWrite;
-  if (lighting || objects != 0) {   // RT lighting L4: the light target (the shader's alpha says whether the pixel stores its light: 1 stores, 0 keeps what is there)
+  if (lighting || objects != 0) {   // RT lighting L4: the albedo target (the shader's alpha says how much of the pixel the draw covers: 1 stores, 0 keeps what is there)
     d.colorFormats[3] = kSceneLightFormat;
-    d.blend[3] = writeColour ? rhi::BlendDesc{true, rhi::BlendFactor::SrcAlpha, rhi::BlendFactor::InvSrcAlpha, rhi::BlendFactor::Zero, rhi::BlendFactor::One, rhi::BlendOp::Add, rhi::BlendOp::Add, 0xF} : kNoWrite;
+    // A translucent pixel that writes the depth is the surface the added light is worked out for: what is behind it keeps no part, or a white wall behind a leaf would be lit as if it stood where the leaf is.
+    // The alpha is the mark of a tree of crossed cards (rt_dynamic.hlsl): the draw that has the depth says it.
+    const rhi::BlendFactor behind = writeDepth && isSourceOver(state.blend) ? rhi::BlendFactor::Zero : rhi::BlendFactor::InvSrcAlpha;
+    d.blend[3] = writeColour ? rhi::BlendDesc{true, rhi::BlendFactor::SrcAlpha, behind, choice.tree && writeDepth ? rhi::BlendFactor::One : rhi::BlendFactor::Zero, writeDepth ? rhi::BlendFactor::Zero : rhi::BlendFactor::One, rhi::BlendOp::Add, rhi::BlendOp::Add, 0xF} : kNoWrite;
   }
   // The mark: written (the shader's reference replaces the bit) by a draw that writes the alpha and does not test the bit; a draw that tests it compares with the reference the shader gives
   // (set: one, clear: zero) and, if it marks, inverts the bit it passed on when that was clear (and leaves it when it was set). Marking without the alpha written, or writing the alpha without
@@ -314,14 +318,14 @@ bool carsOnly(const Material& m) { return m.lit || m.paintColour || m.frontOnly;
 // which keeps the pair). `general`: the world's build (`makeWorldSteps`): the steps of the general build, for the ones the world's build shares (the shader that writes the stencil reference is the same one) and for the
 // materials a car alone draws, which get no steps of their own (an empty `PassSteps`, and the executor takes the general one). Throws rhi::Error for a state the driver refuses, ShaderStencilRefRefused for one whose shader writes the reference.
 std::vector<PassSteps> makeMaterialSteps(rhi::Device& device, std::span<const Material> materials, std::vector<std::shared_ptr<rhi::Pipeline>>& owned, bool rayTraced = false, bool stencilFromShader = false,
-                                         std::span<const float> lightingFactors = {}, bool lightHits = false, int objects = 0, const std::vector<PassSteps>* general = nullptr) {
+                                         std::span<const float> lightingFactors = {}, bool lightHits = false, int objects = 0, const std::vector<PassSteps>* general = nullptr, std::span<const std::uint8_t> trees = {}) {
   struct Made {
     OutputState state;
     StepSide side;
     ShaderChoice choice;
     rhi::Pipeline* pipeline;
   };
-  const bool lighting = !lightingFactors.empty();   // the RT-lighting variant: only the materials with a factor (the course's lit surfaces) get steps; the others stay the default's
+  const bool lighting = !lightingFactors.empty();   // the RT-lighting variant: every material the course may draw gets steps (one with no factor keeps the game's colour, and writes the albedo target: it hides what is behind it)
   const bool fromShader = stencilFromShader && !rayTraced && !lighting && objects == 0;
   const bool plainShader = !rayTraced && !lighting && objects == 0;
   const bool world = general != nullptr;
@@ -331,11 +335,7 @@ std::vector<PassSteps> makeMaterialSteps(rhi::Device& device, std::span<const Ma
     const Material& material = materials[materialIndex];
     const OutputState& state = material.state.output;
     PassSteps steps;
-    if (lighting && !(materialIndex < lightingFactors.size() && lightingFactors[materialIndex] > 0.0f)) {
-      all.push_back(steps);
-      continue;
-    }
-    if (world && carsOnly(material)) {   // no world pass draws it
+    if ((world || lighting) && carsOnly(material)) {   // no world pass draws it
       all.push_back(steps);
       continue;
     }
@@ -349,7 +349,7 @@ std::vector<PassSteps> makeMaterialSteps(rhi::Device& device, std::span<const Ma
       rhi::Pipeline* pipeline = nullptr;
       // A step that takes every pixel never discards: on a tile-based GPU (Metal) a shader with no discard keeps the hidden-surface removal. Same arithmetic, same picture.
       const bool plainStep = plainShader && !planned.stencilFromShader;
-      const ShaderChoice choice{.rayTraced = rayTraced, .stencilFromShader = planned.stencilFromShader, .lighting = lighting, .lightHits = lightHits, .objects = objects,
+      const ShaderChoice choice{.rayTraced = rayTraced, .stencilFromShader = planned.stencilFromShader, .lighting = lighting, .tree = lighting && materialIndex < trees.size() && trees[materialIndex] != 0, .lightHits = lightHits, .objects = objects,
                                 .noDiscard = plainStep && takesEveryPixel(planned), .world = plainStep && world, .simple = plainStep && world && simpleWraps(material)};
       for (const Made& m : cache) {
         if (m.side == planned.side && m.choice == choice && m.state == state) pipeline = m.pipeline;
@@ -503,8 +503,8 @@ void makeRtObjectSteps(rhi::Device& device, std::span<const Material> materials,
   if (withReflections && pipelines.rtObjectReflectSteps.empty()) pipelines.rtObjectReflectSteps = makeMaterialSteps(device, materials, pipelines.owned, /*rayTraced*/ true, /*stencilFromShader*/ false, {}, true, 2);
 }
 
-void makeRtLightingSteps(rhi::Device& device, std::span<const Material> materials, std::span<const float> factors, ScenePipelines& pipelines) {
-  pipelines.rtLightingSteps = makeMaterialSteps(device, materials, pipelines.owned, /*rayTraced*/ false, /*stencilFromShader*/ false, factors);
+void makeRtLightingSteps(rhi::Device& device, std::span<const Material> materials, std::span<const float> factors, std::span<const std::uint8_t> trees, ScenePipelines& pipelines) {
+  pipelines.rtLightingSteps = makeMaterialSteps(device, materials, pipelines.owned, /*rayTraced*/ false, /*stencilFromShader*/ false, factors, /*lightHits*/ false, /*objects*/ 0, /*general*/ nullptr, trees);
 }
 
 ScenePipelines makeScenePipelines(rhi::Device& device, std::span<const Material> materials) {

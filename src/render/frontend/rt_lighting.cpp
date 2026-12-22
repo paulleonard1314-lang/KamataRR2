@@ -296,7 +296,7 @@ void addTunnelWeights(const Scene& scene, RtLightingBake& bake, const std::vecto
 
 std::shared_ptr<const RtLightingBake> makeLightingBake(Scene& scene, const view::LightFacts* startLight, RtSceneState& state, const std::vector<MaterialClass>* textureClasses, const std::vector<RtTunnelNode>* tunnelNodes) {
   auto bake = std::make_shared<RtLightingBake>();
-  bake->normals = addCourseNormals(scene, kRtCreaseCosine);
+  bake->normals = addCourseNormals(scene, kRtCreaseCosine, &bake->points);
   // The sun: the game's light of the start line by the per-frame rule; none on a lit course (its light is the lamps').
   if (startLight != nullptr && !state.litCourse) {
     core::Vec4 colour;

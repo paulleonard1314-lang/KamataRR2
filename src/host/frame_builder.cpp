@@ -211,10 +211,10 @@ render::RtOptions FrameBuilder::decideSceneLoad(bool deviceHasRayQuery, const ch
   }
   if (const render::RtLightingBake* bake = choice.options.bake.get()) {
     const render::CourseNormalStats& n = bake->normals;
-    std::printf("RT lighting: course normals for %llu vertices (%llu welded positions, %llu split at the crease, %llu vertices straddle it, %llu degenerate triangles of %llu); %zu street lamps (%zu listed, duplicates removed), "
+    std::printf("RT lighting: course normals for %llu vertices (%llu welded positions, %llu split at the crease, %llu vertices straddle it, %llu degenerate triangles of %llu, %llu trees of crossed cards); %zu street lamps (%zu listed, duplicates removed), "
                 "sun %s; the load's whole ray-tracing decision (the K9 occluder and the bake's input) %.0f ms\n",
                 static_cast<unsigned long long>(n.vertices), static_cast<unsigned long long>(n.weldedPositions), static_cast<unsigned long long>(n.splitPositions), static_cast<unsigned long long>(n.straddlingVertices),
-                static_cast<unsigned long long>(n.degenerateTriangles), static_cast<unsigned long long>(n.triangles), bake->lamps.lamps.size(), bake->rawLamps, bake->sunOn ? "at load" : "none",
+                static_cast<unsigned long long>(n.degenerateTriangles), static_cast<unsigned long long>(n.triangles), static_cast<unsigned long long>(n.trees), bake->lamps.lamps.size(), bake->rawLamps, bake->sunOn ? "at load" : "none",
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
     std::printf("RT lighting: sun colour (%.3f, %.3f, %.3f), sky ambient colour (%.3f, %.3f, %.3f), %zu of %zu materials lit by the course pipeline; %zu blinking-strip triangles in %zu batches and %zu glares (no area emitter yet)\n",
                 bake->sunColour[0], bake->sunColour[1], bake->sunColour[2], bake->skyColour[0], bake->skyColour[1], bake->skyColour[2],

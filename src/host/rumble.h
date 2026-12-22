@@ -9,9 +9,10 @@
 
 namespace kamata::host {
 
-// The two motors as the original's actuator call takes them: the small one (the original's is on or off) and the large one (0 to 255).
+// The two motors as the original's actuator call takes them: the small one (the original's is on or off) and the large one (0 to 255). `road` is ours: the level (0 to 255) a mod course's rough
+// ground asks of the small motor while the game leaves it off (road_rumble.h).
 struct RumbleLevels {
-  std::uint8_t small = 0, large = 0;
+  std::uint8_t small = 0, large = 0, road = 0;
   friend bool operator==(const RumbleLevels&, const RumbleLevels&) = default;
 };
 

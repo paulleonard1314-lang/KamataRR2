@@ -86,6 +86,7 @@ struct RtLightingBake {
   std::vector<MeshId> meshes;     // the course's meshes, each once, in the blocks' order: the vertices the bake lights
   std::vector<std::uint32_t> meshVertices;   // each one's vertex count (parallel to `meshes`)
   CourseNormalStats normals;
+  CourseSamplePoints points;      // where the bake looks for each vertex's light
   std::size_t rawLamps = 0;
   // What the course holds that could be an area emitter in the bake (L2b; the tunnel finding of docs/status/rt/l2a.md): the blinking strips' triangles (the tunnels' light strips: additive textured geometry the frame builder
   // draws, not in the scene's meshes or the ray-traced world) and the glares (a lit course's additive sprites). Counted, not used.

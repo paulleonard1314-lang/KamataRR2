@@ -161,6 +161,8 @@ struct Executor::Impl {
   // One light target for each size of view the executor has drawn (a split screen draws two sizes into one list, so a target is never retired while the list that records it is open); kept across a scene swap and freed with
   // the executor (`~Device` retires them). A size seen for the first time makes its target in that frame (the first lit frame of a race: inside the warm-up).
   std::vector<std::shared_ptr<rhi::Texture>> lightTargets;
+  // The light a course pixel has beside the street lamps', about: what the dynamic pass weighs a lamp's shadow against (the sky's, halved for what of it a road between buildings sees).
+  float lampAmbient() const { return 0.5f * kRtBakeExposure * std::max({lighting->skyColour[0], lighting->skyColour[1], lighting->skyColour[2]}); }
   rhi::Texture& lightTargetFor(std::uint32_t width, std::uint32_t height) {
     for (const auto& t : lightTargets) {
       if (t->width() == width && t->height() == height) return *t;
@@ -268,6 +270,13 @@ void Executor::Impl::bakeLighting(const std::shared_ptr<const RtLightingBake>& b
     const MeshPlacement& place = gpu.meshes[static_cast<std::size_t>(bake->meshes[i])];
     for (std::size_t v = 0; v < bake->tunnelOfMesh[i].size(); ++v) tunnelWeights[static_cast<std::size_t>(place.baseVertex) + v] = bake->tunnelOfMesh[i][v];
   }
+  std::vector<std::uint32_t> pointSets(std::max(vertices, 1u), CourseSamplePoints::kNone);   // the bake's sample points of every vertex, by the same place
+  for (const MeshId mesh : bake->meshes) {
+    const auto index = static_cast<std::size_t>(mesh);
+    if (index >= bake->points.setOfMesh.size()) continue;
+    const std::vector<std::uint32_t>& sets = bake->points.setOfMesh[index];
+    std::copy(sets.begin(), sets.end(), pointSets.begin() + static_cast<std::ptrdiff_t>(gpu.meshes[index].baseVertex));
+  }
   rhi::BufferDesc tunnelDesc;
   tunnelDesc.bytes = tunnelWeights.size() * 4;
   tunnelDesc.mem = rhi::Memory::Upload;
@@ -279,10 +288,10 @@ void Executor::Impl::bakeLighting(const std::shared_ptr<const RtLightingBake>& b
     for (float& weight : tunnelWeights) weight = std::max(weight, bake->paintedLight);
     tunnelDesc.name = "rt painted light weights";
     std::shared_ptr<rhi::Buffer> painted = device.createBuffer(tunnelDesc, tunnelWeights.data(), tunnelWeights.size() * 4);
-    lightStream = bakeCourseLight(device, *rt, *bake, vertices, *painted, bakeStats);
+    lightStream = bakeCourseLight(device, *rt, *bake, vertices, *painted, pointSets, bakeStats);
     device.retire(std::move(painted), device.mark());
   } else {
-    lightStream = bakeCourseLight(device, *rt, *bake, vertices, *lightTunnel, bakeStats);
+    lightStream = bakeCourseLight(device, *rt, *bake, vertices, *lightTunnel, pointSets, bakeStats);
   }
   rhi::BufferDesc factors;   // the materials' albedo factors, for the reflection rays that hit the course (RT_SLOT_FACTORS)
   factors.bytes = std::max<std::uint64_t>(bake->albedoFactor.size() * 4, 16);
@@ -323,7 +332,7 @@ struct StagedScene::Impl {
     if (rayTracing.enabled && rayTracing.reflections) makeRtReflectionSteps(d, scene.materials, pipelines, rayTracing.rtLighting && rayTracing.bake);   // the ray-traced reflection variant of the scene shader (K9 RT3)
     if (rayTracing.enabled && rayTracing.rtLighting && rayTracing.bake) {   // RT lighting (L2a): the course variant of the scene shader and the bake's input
       lighting = rayTracing.bake;
-      makeRtLightingSteps(d, scene.materials, lighting->albedoFactor, pipelines);
+      makeRtLightingSteps(d, scene.materials, lighting->albedoFactor, lighting->points.treeMaterial, pipelines);
       makeRtObjectSteps(d, scene.materials, rayTracing.reflections, pipelines);   // (RT lighting, L3: the objects' light variant of every material)
     }
   }
@@ -498,7 +507,7 @@ void Executor::enableRayTracing(const Scene& scene, const RtOptions& options, st
   std::unique_ptr<RayTraceScene> made;   // (made before the old one goes: a failure leaves the executor as it was)
   if (options.enabled) made = makeRayTraceScene(m.device, table && options.carLevels == 1 ? *table : buildRtGeometry(scene, options.carLevels), m.gpu, m.slots.size());
   if (options.enabled && options.reflections && m.pipelines.rtReflectionSteps.empty()) makeRtReflectionSteps(m.device, scene.materials, m.pipelines, options.rtLighting && options.bake);   // (the ray-traced reflection variant, K9 RT3)
-  if (options.enabled && options.rtLighting && options.bake && m.pipelines.rtLightingSteps.empty()) makeRtLightingSteps(m.device, scene.materials, options.bake->albedoFactor, m.pipelines);   // (RT lighting, L2a)
+  if (options.enabled && options.rtLighting && options.bake && m.pipelines.rtLightingSteps.empty()) makeRtLightingSteps(m.device, scene.materials, options.bake->albedoFactor, options.bake->points.treeMaterial, m.pipelines);   // (RT lighting, L2a)
   if (options.enabled && options.rtLighting && options.bake) makeRtObjectSteps(m.device, scene.materials, options.reflections, m.pipelines);   // (RT lighting, L3)
   if (m.rt) m.rt->retire(m.device, m.device.mark());
   m.rt = std::move(made);
@@ -757,7 +766,7 @@ struct PassRecorder {
     for (const Draw& draw : draws) {
       const auto material = static_cast<std::size_t>(draw.material);
       if (lit && draw.mesh != kEffectMesh && (*lightingSteps)[material].count != 0) {   // the baked light's variant (the frame's own geometry has no baked light): the factor of the class times the draw's tint (white for the course)
-        const float f = (*lightingFactors)[material];
+        const float f = (*lightingFactors)[material] > 0.0f ? (*lightingFactors)[material] : 1.0f;   // (none: the surface keeps the game's colour)
         Draw tinted = draw;
         tinted.tint = {draw.tint.x * f, draw.tint.y * f, draw.tint.z * f, draw.tint.w};
         const PassSteps& steps = (*lightingSteps)[material];
@@ -953,7 +962,7 @@ core::Status Executor::recordPart(rhi::CommandList& cl, const CommandStream& str
     recorder.rayPasses = [&] {
       cl.endScope();
       if (rayShadowsDrawn && !sunBeforeObjects) sunPass();
-      if (dynamicDrawn) m.dynamicPass->record(cl, *m.rt, slot, stream.frame, static_cast<std::uint32_t>(rays.lights.size()), &m.lighting->lamps, *targets.colour, *targets.reactive, *lightTarget, *targets.depth, depthIndex, targets.width, targets.height);
+      if (dynamicDrawn) m.dynamicPass->record(cl, *m.rt, slot, stream.frame, static_cast<std::uint32_t>(rays.lights.size()), &m.lighting->lamps, m.lampAmbient(), *targets.colour, *targets.reactive, *lightTarget, *targets.depth, depthIndex, targets.width, targets.height);
       cl.beginScope(kScenePassName);
     };
   }

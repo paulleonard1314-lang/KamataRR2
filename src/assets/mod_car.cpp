@@ -140,6 +140,8 @@ std::vector<std::int32_t> g_rowStates;   // by family * 3 + column
 std::filesystem::path g_progressFile;
 std::int32_t g_chosenRow = -1;
 std::int32_t g_rivals = 1;
+std::int32_t g_roadRumble = 100;   // options.txt `road_rumble = off | <percent>`
+bool g_handlingOn = true;   // options.txt `rr2_handling = on | off`
 std::int32_t g_logoSprite = -1;
 
 // `maker = 3` (a nameplate of the game) or `maker = AGE` (the logo mods/logos/AGE.klg, read once): the car's maker, -1 when the logo cannot be read.
@@ -285,6 +287,11 @@ void readMenuFacts(const std::filesystem::path& file, ModCarPack& pack) {
     else if (key == "power") pack.power = static_cast<float>(std::atof(value.c_str()));
     else if (key == "engine_sound") pack.engineSound = loadEngineSound(file.parent_path().parent_path().parent_path(), value);
     else if (key == "engine_model") pack.engineModel = loadModEngineModel(file.parent_path().parent_path().parent_path(), value);
+    else if (key == "handling") {
+      std::string error;
+      pack.handling = parseModHandling(value, error);
+      if (!pack.handling) std::fprintf(stderr, "kamata: mod car %s: handling: %s; it drives as its base row's car\n", pack.name.c_str(), error.c_str());
+    }
     else if (key == "engine_sound_ai") pack.engineSoundAi = loadEngineSound(file.parent_path().parent_path().parent_path(), value);
   }
 }
@@ -335,6 +342,8 @@ void configureModCars(const std::filesystem::path& modsFolder) {
   g_logos.clear();
   g_chosenRow = -1;
   g_rivals = 1;
+  g_handlingOn = true;
+  g_roadRumble = 100;
   if (std::ifstream options{modsFolder / "options.txt"}) {
     std::string line;
     while (std::getline(options, line)) {
@@ -343,6 +352,8 @@ void configureModCars(const std::filesystem::path& modsFolder) {
       if (line.empty() || line[0] == ';' || line[0] == '#' || eq == std::string::npos) continue;
       const std::string key = trimmed(line.substr(0, eq)), value = trimmed(line.substr(eq + 1));
       if (key == "rivals") g_rivals = value == "off" ? 0 : value == "all" ? 2 : 1;
+      if (key == "rr2_handling") g_handlingOn = value != "off";
+      if (key == "road_rumble") g_roadRumble = value == "on" ? 100 : std::clamp(std::atoi(value.c_str()), 0, 200);   // (off reads as 0)
     }
   }
   g_test = -1;
@@ -397,6 +408,8 @@ std::vector<std::uint8_t> readModTrack(const ModTrack& track) {
 const ModEngineSound* modEngineSound(std::int32_t index) { return index >= 0 && static_cast<std::size_t>(index) < g_engineSounds.size() ? &g_engineSounds[static_cast<std::size_t>(index)] : nullptr; }
 const std::vector<ModLogo>& modLogos() { return g_logos; }
 std::int32_t modRivals() { return g_rivals; }
+bool modHandlingOn() { return g_handlingOn; }
+std::int32_t modRoadRumble() { return g_roadRumble; }
 void setModMakerSpriteBase(std::int32_t firstSprite) { g_logoSprite = firstSprite; }
 std::int32_t modMakerSprite(std::int32_t maker) {
   const std::int32_t k = maker - kModMakerFirst;
