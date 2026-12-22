@@ -211,7 +211,7 @@ class Road:
             between = len(beside) == 2 and b - a <= 30
             if beside and (between or shut[a:b].mean() > 0.45) and painted[a:b].mean() < 1.25 * max(beside) and painted[a:b].mean() < 0.85 * painted[~roofed].mean():
                 covered[a:b] = True
-        return runs(covered)
+        return [(a, b % self.count if a else b) for a, b in runs(covered)]   # one that ends with the last node ends at 0, over the start line
 
 
 def runs(marks):
