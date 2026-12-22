@@ -125,6 +125,8 @@ def digests():
                 yield note(of + "einsum product", np.einsum("ij,jk->ik", x, square))
                 yield note(of + "stack", x[None, :, :3] @ np.stack([square[:3, :3]] * 5))
         x = draw.normal(size=20001).astype(kind) * 9
+        few = np.stack([np.linalg.lstsq(square, wanted, rcond=1e-4)[0] for square, wanted in zip(x[:12000].reshape(-1, 3, 2), x[12000:18000].reshape(-1, 3))])
+        yield note(f"{kind.__name__} least squares", few)
         for name, y in (("sin", np.sin(x)), ("cos", np.cos(x)), ("tan", np.tan(x)), ("arctan2", np.arctan2(x, x[::-1])), ("arccos", np.arccos(np.sin(x))), ("exp", np.exp(x)), ("log", np.log(np.abs(x))),
                         ("hypot", np.hypot(x, x[::-1])), ("sqrt", np.sqrt(np.abs(x))), ("convolve", np.convolve(x, x[:91], "valid")), ("interp", np.interp(x, np.sort(x[:500]), x[500:1000])),
                         ("inv", np.linalg.inv(x[:9].reshape(3, 3))), ("cross", np.cross(x[:3000].reshape(-1, 3), x[3000:6000].reshape(-1, 3))), ("divide", x / x[::-1]), ("square", x ** 2)):

@@ -96,6 +96,7 @@ float64 (300, 90) cumsum	b3b53ab8f0b3
 float64 (300, 90) einsum	ac3b84e6dfee
 float64 (300, 90) einsum product	c098033b8ef9
 float64 (300, 90) stack	c4abb843a84d
+float64 least squares	1d1104c1a782
 float64 sin	2060546ea362
 float64 cos	16f2ef25639c
 float64 tan	b4f9191360b9
@@ -209,6 +210,7 @@ float32 (300, 90) cumsum	2f341aa8f14c
 float32 (300, 90) einsum	7a5453364b99
 float32 (300, 90) einsum product	df7583cb3d1a
 float32 (300, 90) stack	5b86825728e2
+float32 least squares	5e796cc3be33
 float32 sin	aea482b167f8
 float32 cos	451e3773e8cf
 float32 tan	fac6285e7567
