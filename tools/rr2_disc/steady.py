@@ -87,12 +87,33 @@ def log(x):
     return np.where(x > 0, value, np.where(x == 0, -np.inf, np.nan))
 
 
+def least_squares(a, b, rcond):
+    """numpy.linalg.lstsq for two unknowns: one turn makes the two columns square to each other."""
+    a, b = np.asarray(a, np.float64), np.asarray(b, np.float64)
+    if a.shape[1:] != (2,) or b.ndim != 1:
+        raise ValueError("least squares of two unknowns only")
+    p, q = a[:, 0], a[:, 1]
+    slope, aslant = ((q * q).sum() - (p * p).sum()) / 2, (p * q).sum()
+    t = 0.0 if aslant == 0 else (1.0 if slope >= 0 else -1.0) * aslant / (abs(slope) + np.sqrt(slope * slope + aslant * aslant))
+    c = 1 / np.sqrt(1 + t * t)
+    s = c * t
+    turned = [(c * p - s * q, c, -s), (s * p + c * q, s, c)]
+    size = [np.sqrt((u * u).sum()) for u, _, _ in turned]
+    x = np.zeros(2)
+    for (u, first, second), long in zip(turned, size):
+        if long > rcond * max(size):
+            part = ((u / long) * b).sum() / long
+            x += part * first, part * second
+    return x, None, None, None
+
+
 def hold():
     """numpy's functions from here on."""
     np.sin, np.cos = ours(lambda x: sine(x, 0)), ours(lambda x: sine(x, 1))
     np.tan = ours(lambda x: sine(x, 0) / sine(x, 1))
     np.arctan2, np.exp, np.log = ours(arctan2), ours(exp), ours(log)
     np.arccos = ours(lambda x: 2 * arctan2(np.sqrt(1 - x), np.sqrt(1 + x)))
+    np.linalg.lstsq = least_squares
     np.hypot = ours(lambda x, y: np.sqrt(x * x + y * y))
 
 

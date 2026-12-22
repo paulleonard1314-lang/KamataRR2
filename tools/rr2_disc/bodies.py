@@ -26,17 +26,22 @@ def shape(pack):
     return cars.pack_bytes(dict(pack, pics=[]))
 
 
-def corners(pack):
-    return np.concatenate([p["i"] for p in pack["parts"]])
+WORDS = {"i": "cut", "v": "move"}      # a pack's corners and vertices, and what the patch calls their changes
+
+
+def words(pack, what):
+    return np.concatenate([np.frombuffer(p[what].tobytes(), np.uint32) for p in pack["parts"]])
 
 
 def settled(name, pack, patch):
-    """The installed pack's own choice where two ways to cut a face are as good, and the check."""
-    at, every = 0, corners(pack)
-    every[patch["cut_at"]] = patch["cut"]
-    for p in pack["parts"]:
-        p["i"] = every[at:at + len(p["i"])]
-        at += len(p["i"])
+    """The installed pack's own choice where two ways to cut a face are as good, and its own last bits, and the check."""
+    for what, key in WORDS.items():
+        at, every = 0, words(pack, what)
+        every[patch[key + "_at"]] = patch[key]
+        for p in pack["parts"]:
+            size = p[what].nbytes // 4
+            p[what] = every[at:at + size].view(p[what].dtype)
+            at += size
     if hashlib.sha256(shape(pack)).digest() != patch["whole"].tobytes():
         raise SystemExit(f"{name}: not the car it should be after its last steps")
     return pack
@@ -64,12 +69,14 @@ def make(work):
     archive, patches = cars.rr2.Archive(boot, dat), cars.load(path)
     for name, patch in patches.items():
         ours, theirs = made(name, archive, patches, lambda pack: pack), cars.kmc.read(os.path.join(installed, name, "car.kmc"))
-        was, wanted = corners(ours), corners(theirs)
-        at = np.nonzero(was != wanted)[0]
-        patch.update(cut_at=at.astype(np.uint32), cut=wanted[at], whole=np.frombuffer(hashlib.sha256(shape(theirs)).digest(), np.uint8))
+        for what, key in WORDS.items():
+            was, wanted = words(ours, what), words(theirs, what)
+            at = np.nonzero(was != wanted)[0]
+            patch.update({key + "_at": at.astype(np.uint32), key: wanted[at]})
+        patch.update(whole=np.frombuffer(hashlib.sha256(shape(theirs)).digest(), np.uint8))
         settled(name, ours, patch)
     cars.save(path, patches)
-    return os.path.basename(path), {name: len(p["cut"]) for name, p in patches.items() if len(p["cut"])}
+    return os.path.basename(path), {name: (len(p["cut"]), len(p["move"])) for name, p in patches.items()}
 
 
 if __name__ == "__main__":

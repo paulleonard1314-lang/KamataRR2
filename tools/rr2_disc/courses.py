@@ -18,6 +18,7 @@ import sys
 
 import steady  # noqa: F401  before numpy
 import bsdiff4
+import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if getattr(sys, "frozen", False):     # rr2_setup.exe holds the tools as they are
@@ -102,6 +103,19 @@ def make(psp, pack, card, installed, before_rocks, work, patches, course):
         recipe["files"][name] = [len(body), digest(wanted), alone]
         bodies.append(body)
     recipe["after"] = {name: digest(read(os.path.join(there, name))) for name in (*MADE_AFTER, "scene.kcs") if os.path.exists(os.path.join(there, name))}
+    save(patches, course, recipe, bodies)
+    # the relief again, from this patch: what its last bits have otherwise goes into the patch too
+    made = os.path.join(work, "made")
+    apply(psp, pack, card, patches, work, made, course, out)
+    ours, theirs = (np.frombuffer(read(os.path.join(folder, course, "scene.kcs")), np.uint32) for folder in (made, installed))
+    shutil.rmtree(os.path.join(made, course))
+    if len(ours) == len(theirs) and (ours != theirs).any():
+        at = np.nonzero(ours != theirs)[0]
+        recipe["last"] = [len(at), digest(ours.tobytes())]
+        save(patches, course, recipe, [*bodies, at.astype("<u4").tobytes(), theirs[at].tobytes()])
+
+
+def save(patches, course, recipe, bodies):
     head = json.dumps(recipe).encode()
     with lzma.open(os.path.join(patches, course + ".r2c"), "wb") as f:
         f.write(len(head).to_bytes(4, "little") + head + b"".join(bodies))
@@ -131,6 +145,12 @@ def apply(psp, pack, card, patches, work, courses, course, made=None):
     if wrong:
         raise SystemExit(f"{course}: not as they should be: {', '.join(wrong)}; are the discs Ridge Racer V (SLUS-20002) and Ridge Racer 2 (UCES-00422)?")
     finish(folder, card, recipe["rocks"])
+    scene = read(os.path.join(folder, "scene.kcs"))
+    if "last" in recipe and digest(scene) == recipe["last"][1]:
+        places, words = np.frombuffer(whole[at:], "<u4").reshape(2, -1)
+        scene = np.frombuffer(scene, np.uint32).copy()
+        scene[places] = words
+        scene.tofile(os.path.join(folder, "scene.kcs"))
     # only drawn, so the last bit of a number that another processor rounds its own way does no harm here
     near = [name for name, sha256 in recipe["after"].items() if digest(read(os.path.join(folder, name))) != sha256]
     print(course, f"as it should be but for the rounding of {', '.join(near)}" if near else "as it should be", flush=True)
