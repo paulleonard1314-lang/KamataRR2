@@ -214,6 +214,29 @@ class Road:
         return [(a, b % self.count if a else b) for a, b in runs(covered)]   # one that ends with the last node ends at 0, over the start line
 
 
+LAMPS_LIT = 1 << 30   # of a node's flag word: RR5's cars turn their lamps on here
+LAMPS_LEAST = 40      # nodes: a shorter roof is a bridge, over before the lamps are up (the shortest of RR5's own tunnels has 88)
+
+
+def light_lamps(pack, tunnels):
+    """The course.pack with the cars' lamps on in the tunnels, as RR5's own packs have them, and off elsewhere."""
+    at = struct.unpack_from("<9I", pack, 4)[7]
+    count = struct.unpack_from("<2I", pack, at)[1]
+    inside = np.zeros(count, bool)
+    for a, b in tunnels:
+        inside[np.arange(a, b if b > a else b + count) % count] = True
+    first = int(np.argmin(inside))   # an open node: a tunnel over the start line is one
+    inside = np.roll(inside, -first)
+    for a, b in runs(~inside):
+        if a and b < count and b - a <= 12:
+            inside[a:b] = True
+    for a, b in runs(inside):
+        inside[a:b] = b - a >= LAMPS_LEAST
+    words = np.frombuffer(pack, "<u4", count, at + 8)
+    words = np.where(np.roll(inside, first), words | LAMPS_LIT, words & ~np.uint32(LAMPS_LIT)).astype("<u4")
+    return pack[:at + 8] + words.tobytes() + pack[at + 8 + 4 * count:]
+
+
 def runs(marks):
     edges = np.where(np.diff(np.concatenate([[0], marks.astype(int), [0]])))[0].reshape(-1, 2)
     return [(int(a), int(b)) for a, b in edges]
