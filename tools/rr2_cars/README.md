@@ -27,6 +27,12 @@ RR2's Raggio and Fatalita have pop-up lamps. The packs opened them by the Solare
 
     python swing.py <car.kmc> <the car's Mdl.bin from RR2> <car.kmc to write>
 
-Last of all, on every car, `glows.py` gives back to the lamps the light the first conversion had left among the trim and the paint, where it is always drawn (the red wedge on the Abeille's tail lamps; from afar, the Bisonte 1, the Himmel and the Esperanza 1 R too). Only the kind of those triangles changes, and `check.py` would report that. It says `nothing to move`, and writes no file, for the other cars:
+Then, on every car, `glows.py` gives back to the lamps the light the first conversion had left among the trim and the paint, where it is always drawn (the red wedge on the Abeille's tail lamps; from afar, the Bisonte 1, the Himmel and the Esperanza 1 R too). Only the kind of those triangles changes, and `check.py` would report that. It says `nothing to move`, and writes no file, for the other cars:
 
     python glows.py <car.kmc> <car.kmc to write>
+
+Last of all, on every car, `recess.py` (needs shapely) sets the tail lamps into the body as RRV does: each lamp lies 1 to 2 cm behind the shell, with dark sides and the shade of the edge on it, and a lens stands 5 mm out of the body. RRV's own measure is .15 to .33 units (16 to a metre). Run it once:
+
+    python recess.py <car.kmc> <car.kmc to write> <the car's name, as raggio_0_r>
+
+The whole order is improve, check, finish (Himmel, Fatalita, Esperanza), swing (Raggio 0, Fatalita), glows, recess. RR2's own pictures and their order do not change; the new ones come last.
