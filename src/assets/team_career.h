@@ -135,6 +135,7 @@ struct Season {
   std::int32_t round = 0;           // the next race
   std::int32_t driver = -1;         // of the second car, of `drivers`; -1: the player races alone
   std::int32_t cars = kSmallField;  // of its races, set when it is entered
+  bool halves = false;              // of a larger grid, whether half of the cars are EXTRA ones; a season already raced when the rule came keeps its own numbers
   bool extra = false;               // the class the team races in, set by its car of the first round and kept to the last
   std::array<std::int32_t, kEntrants> points{};
 };

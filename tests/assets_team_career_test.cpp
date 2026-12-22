@@ -282,13 +282,20 @@ void largeGrid() {
   CHECK(team::fieldCars() == kMost && team::enter(0));
   team::setRaceCar(team::ownCar());
   const std::int32_t extras = team::fieldExtras(), small = team::championshipAt(0).tour.extras;
-  CHECK(extras > small && extras < kMost / 2);
+  const bool mine = team::team().season.extra;
+  CHECK(extras > small && extras + (mine ? 1 : 0) == kMost / 2);   // half of the grid, the player's car counted
   std::vector<std::int32_t> order;
   for (std::int32_t k = 1; k < kMost; ++k) order.push_back(k);
   order.push_back(0);
   team::beginRace();
   const kamata::assets::Rr2Tour* tour = kamata::assets::activeRr2Tour();
   CHECK(tour != nullptr && tour->extras == extras && tour->gridGap > 0.0f && tour->races[0].rivals == kMost - 1 && tour->races[0].place == kMost);
+  // The other class chosen for the first round, once the race is begun: still half and half, with the target of that car.
+  const std::int32_t own = team::ownCar(), other = own % 2 == 0 ? own + 1 : own - 1;
+  team::setRaceCar(other);
+  if (team::isExtra(other) != mine) CHECK(tour->extras + (mine ? 0 : 1) == kMost / 2 && tour->finishPlace == team::targetPlace());
+  team::setRaceCar(own);
+  CHECK(tour->extras == extras && tour->finishPlace == team::targetPlace());   // what the finish's voice and the first-lap sign ask for
   team::noteFinish(std::array<std::int32_t, 3>{0, 1, 2}, true);   // not this race's cars
   CHECK(team::team().season.round == 0);
   team::noteFinish(order, true);
@@ -299,6 +306,7 @@ void largeGrid() {
   const auto points = team::team().season.points;
   team::configure(mods);
   team::select("Test");
+  CHECK(team::fieldExtras() == extras);
   CHECK(team::fieldCars() == kMost && team::team().season.points == points && team::team().season.round == 1);
   for (std::size_t k = 0; k < team::kRivals; ++k)
     for (std::size_t other = k + 1; other < team::kRivals; ++other) CHECK(team::rival(k).name != team::rival(other).name);

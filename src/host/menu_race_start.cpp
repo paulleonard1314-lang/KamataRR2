@@ -70,6 +70,7 @@ core::Outcome<RaceStart> tourStart(const MenuRaceChoice& choice, const assets::R
     s.standardClassWord = assets::rr2TourRivalClass(tour, 0);
   }
   s.gridGap = tour.gridGap;
+  s.finishPlace = tour.finishPlace;
   sim::RaceConfig& c = start.value.config;
   c.carCount = sim::fieldCount(core::RaceMode::GrandPrix, s.carCount);
   c.rampWord = round + 1 == static_cast<std::int32_t>(tour.races.size()) ? 1u : 0u;

@@ -33,6 +33,7 @@ struct Rr2Tour {
   std::string series;            // what the tour's page and caption say in place of the grade and the class; empty: those
   std::int32_t extras = -1;      // of the rivals of each race, how many drive EXTRA cars, the others STANDARD ones, whatever the player drives; -1: all of the player's sort
   float gridGap = 0.0f;          // metres between the cars on the start grid; 0: the course's
+  std::int32_t finishPlace = 0;  // the place (from 1) the finish's voice and the first-lap sign ask for, where it is not the race's own `place`; 0: that
   std::string goal;              // what the tour's page says a race asks for, in place of the race's own; empty: that
   std::vector<Rr2TourRace> races;
 };
