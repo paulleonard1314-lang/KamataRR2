@@ -1016,3 +1016,5 @@ if(TARGET kamata_menu_trace)   # playtest 4: the status report's turntable as fa
   add_test(NAME host_turntable_frames_disc COMMAND kamata_host_turntable_pose_tests --frames)   # `readTurntableFrames` over the disc
   set_tests_properties(host_turntable_frames_disc PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 120)
 endif()
+# RR2 project: a mod course's lamps (lamps.txt, assets/mod_course.h): the file's lines.
+kamata_add_test(mod_lamps_unit kamata_mod_lamps_tests SOURCES mod_lamps_test.cpp LIBS kamata_core kamata_sim kamata_assets)

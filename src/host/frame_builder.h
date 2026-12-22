@@ -135,7 +135,7 @@ class FrameBuilder {
   std::optional<view::LightFacts> startLight_;
   std::vector<render::RtTunnelNode> tunnelNodes_;
   std::vector<render::MaterialClass> textureClasses_;
-  render::RtSceneState rtState_;   // RT2: the occluder and course kind of that choice, and the race's fixed sun (the frames' first that has one writes it)
+  render::RtSceneState rtState_;   // RT2: the course kind of that choice, and the race's fixed sun (the frames' first that has one writes it)
   render::FrameHistory history_;
   render::CommandStream stream_;
   render::FrameHistory secondHistory_;   // view 1's (the split screen's)

@@ -3,6 +3,7 @@
 // record's place in the stream's hash (only when on).
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 #include "check.h"
 #include "render/frontend/command_stream.h"
@@ -10,7 +11,6 @@
 #include "render/frontend/texture_filtering.h"
 #include "render/frontend/rt_lighting_values.h"
 #include "render/frontend/rt_lights.h"
-#include "render/frontend/rt_occluder.h"
 #include "render/frontend/rt_shadows.h"
 #include "render/raytrace/rt_instance_list.h"
 
@@ -213,35 +213,8 @@ void testHash() {
 // RT2: a course of one quad 100 units above the origin (the world's y is down: -100 is up), a car under it and a car beside it; the sun straight up. The course blocks the sun for the first car (its volume stays), not for
 // the second (its volume is replaced by the ray-traced shadow); a frame with no sun, or in a tunnel, or with shadows off, keeps every volume.
 void testSunShadows() {
-  Scene scene;
-  SceneMesh mesh;
-  const float corners[4][3] = {{-50, -100, -50}, {50, -100, -50}, {50, -100, 50}, {-50, -100, 50}};
-  for (const auto& c : corners) {
-    SceneVertex v;
-    for (int k = 0; k < 3; ++k) v.position[k] = c[k];
-    mesh.vertices.push_back(v);
-  }
-  mesh.indices = {0, 1, 2, 0, 2, 3};
-  scene.meshes.push_back(mesh);
-  scene.materials.resize(1);
-  MeshItem all;
-  all.indexCount = 6;
-  scene.courseBlocks.push_back({draws(0, {all}), MeshDraws{}});
-  const RtGeometryTable table = buildRtGeometry(scene, 1);
-  const auto occluder = RtCourseOccluder::make(scene, table);
-  CHECK(occluder && occluder->triangleCount() == 2);
-  const float up[3] = {0, -1, 0}, origin[3] = {0, 0, 0}, beside[3] = {200, 0, 0}, above[3] = {0, -200, 0};
-  CHECK(occluder->blocked(origin, up, 1000.0f));
-  CHECK(!occluder->blocked(origin, up, 50.0f));      // too short to reach it
-  CHECK(!occluder->blocked(beside, up, 1000.0f));
-  CHECK(!occluder->blocked(above, up, 1000.0f));     // the quad is behind the ray
-
   const RtOptions options{true, 1, true, false};
-  const auto freshState = [&] {
-    RtSceneState s;
-    s.occluder = occluder;
-    return s;
-  };
+  const auto freshState = [] { return RtSceneState{}; };
   const auto streamOf = [&] {
     CommandStream stream;
     stream.rayTracing.on = true;
@@ -264,7 +237,7 @@ void testSunShadows() {
   addRaySunShadows(stream, options, &state);
   const std::vector<Draw>& kept = stream.draws[static_cast<std::size_t>(PassKind::Shadows)];
   CHECK(stream.rayTracing.sunOn && stream.rayTracing.sun.y == -1.0f);
-  CHECK(kept.size() == 1 && kept[0].transform == 0);   // the car under the course keeps the game's volume
+  CHECK(kept.empty());   // the ray-traced shadow is every car's
   CommandStream shadowsOff = streamOf();
   RtSceneState offState = freshState();
   addRaySunShadows(shadowsOff, RtOptions{true, 1, false, true}, &offState);

@@ -6,7 +6,6 @@
 #include "core/contract.h"
 #include "render/frontend/rt_lighting.h"
 #include "render/frontend/rt_lighting_values.h"
-#include "render/frontend/rt_occluder.h"
 
 namespace kamata::render {
 
@@ -64,7 +63,7 @@ bool rtInTunnel(const CommandStream& stream) {
 
 void addRaySunShadows(CommandStream& stream, const RtOptions& options, RtSceneState* state) {
   if (!options.shadows || !stream.rayTracing.on) return;
-  if (state == nullptr || state->occluder == nullptr) core::contractViolation("a frame with ray-traced shadows on has no scene state or no course occluder (the scene's load decides them with the options)");
+  if (state == nullptr) core::contractViolation("a frame with ray-traced shadows on has no scene state (the scene's load decides it with the options)");
   if (state->litCourse || rtInTunnel(stream)) return;   // (a night variant has no sun; the tunnel's sun does not reach)
   if (state->sunSeeded && !state->firstFrameSunKnown) {   // (RT lighting: the sun was derived at load; what the first frame outside a tunnel chooses is kept, to check it)
     state->firstFrameSunKnown = chooseRtSun(stream, state->firstFrameSun);
@@ -76,21 +75,7 @@ void addRaySunShadows(CommandStream& stream, const RtOptions& options, RtSceneSt
   const core::Vec4 sun = state->sun;
   stream.rayTracing.sunOn = true;
   stream.rayTracing.sun = sun;
-  const float direction[3] = {sun.x, sun.y, sun.z};
-  const RtCourseOccluder& occluder = *state->occluder;
-  std::vector<Draw>& volumes = stream.draws[static_cast<std::size_t>(PassKind::Shadows)];
-  std::uint32_t lastTransform = 0xFFFFFFFFu;   // (a car's volume is several draws of one transform: one ray each)
-  bool lastBlocked = false;
-  const auto blockedAt = [&](std::uint32_t transform) {
-    if (transform != lastTransform) {
-      const core::Vec4& place = stream.transforms[transform].world.row[3];
-      const float origin[3] = {place.x, place.y - kRtCarCentreLift, place.z};
-      lastBlocked = occluder.blocked(origin, direction, kRtSunRayLength);
-      lastTransform = transform;
-    }
-    return lastBlocked;
-  };
-  std::erase_if(volumes, [&](const Draw& draw) { return !blockedAt(draw.transform); });
+  stream.draws[static_cast<std::size_t>(PassKind::Shadows)].clear();   // (the ray-traced shadow is every car's)
 }
 
 void addRtObjectLight(CommandStream& stream, const RtOptions& options) {

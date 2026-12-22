@@ -104,6 +104,13 @@ struct ModCourseLight {
   float pictures = 0, paint = 0;     // `colours`: what the scenery's pictures and the light painted on it are times to stand at the RR5's levels, their colours held to the RR5's (0: all as in the files)
 };
 
+// A line of lamps.txt (tools/rr2_tracks/lamps.py): a street lamp, which has the RR5 lamps' halo and light, or a panel's own light (`halo` false: with RT lighting only).
+struct ModLamp {
+  std::array<float, 3> position{};
+  std::array<std::uint8_t, 3> colour{};
+  bool halo = true;
+};
+
 struct ModCourse {
   std::string folder;
   std::vector<std::uint8_t> pack;        // course.pack as the file holds it (its group word is set per race: `modCoursePackFor`)
@@ -119,6 +126,7 @@ struct ModCourse {
   std::vector<CpuTexture> skyPictures;   // sky.kcs: its pictures and its blocks: the dome, then what is blended over it (empty: the chosen RR5 course's sky)
   std::vector<ModCourseBlock> sky;
   std::optional<ModCourseLight> light;   // light.txt
+  std::vector<ModLamp> lamps;            // lamps.txt (its `lit` lines are taken into the props' flags)
   std::vector<std::pair<std::uint32_t, std::uint32_t>> tunnels;   // tunnels.txt: node ranges [start, end) under cover (tracks/tunnels.py); the light and the cars' reflection take the RR5 course's tunnel's there
   std::vector<sim::RoughRow> rough;      // rough.txt: a row for each node up to the last that has rough ground
 };
@@ -128,6 +136,9 @@ inline constexpr std::uint16_t kModCourseTextureBase = 0xE000;
 
 // A line of rough.txt, `<node> <first column> <letters>`: a letter for each metre across the road from the first column on: c cobbles, e earth or grass, s slabs, . smooth. False: it does not read.
 bool readRoughLine(const std::string& line, std::vector<sim::RoughRow>& rows);
+
+// A line of lamps.txt: `lamp <x y z> <r g b>` or `panel <x y z> <r g b>` (the colour 0 to 255), or `lit <part> ...`, the parts of props.kcs that shine by themselves (KCS flag 32). False: it does not read.
+bool readLampLine(const std::string& line, std::vector<ModLamp>& lamps, std::vector<ModCourseBlock>& parts);
 
 // Reads mods/options.txt `test_course` under `modsFolder` and that course's files (a course that does not read is reported and left out).
 void configureModCourses(const std::filesystem::path& modsFolder);

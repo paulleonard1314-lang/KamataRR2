@@ -7,7 +7,6 @@
 #include "render/frontend/prop_parts.h"
 #include "render/frontend/rt_frame.h"
 #include "render/frontend/rt_lighting.h"
-#include "render/frontend/rt_occluder.h"
 #include "render/frontend/texture_filtering.h"
 
 namespace kamata::render {
@@ -102,9 +101,9 @@ RtChoice chooseRayTracing(const Settings& settings, Scene& scene, bool deviceHas
   }
   choice.options = asked;
   choice.table = table;
-  if (asked.shadows) {   // (RT2: the CPU side of the per-car sun test, made with the load and shared by every frame, and the lit course's kind)
-    choice.state.occluder = RtCourseOccluder::make(scene, *table);
-    for (const SceneBlockLamps& block : scene.courseLamps) choice.state.litCourse = choice.state.litCourse || !block.lamps.empty();
+  if (asked.shadows) {   // (RT2: the lit course's kind)
+    if (scene.paintedLight == 0.0f)   // (RR2 project: a mod course has its own sun, the moon by night, and keeps the light painted into it: its lamps come on top)
+      for (const SceneBlockLamps& block : scene.courseLamps) choice.state.litCourse = choice.state.litCourse || !block.lamps.empty();
   }
   if (asked.rtLighting) choice.options.bake = makeLightingBake(scene, startLight, choice.state, textureClasses, tunnelNodes);   // (L2a: the course's normals are written into the scene here and only here, before it is uploaded; it needs the lit course's kind above)
   if (asked.reflections) choice.mipBytes = extendTextureMips(scene);   // (RT3: the course's pictures get their mips here and only here, before anything is uploaded; the pass adds nothing to a scene texture filtering already extended)
