@@ -1,6 +1,8 @@
 #include "ui/menu/screens/runner_free_run/runner_free_run.h"
 
+#include "assets/rr2_tours.h"
 #include "ui/menu/kit/ext/course_list.h"
+#include "ui/menu/kit/ext/rr2_free_course.h"
 #include "ui/menu/kit/ext/course_type_page.h"
 #include "ui/menu/kit/ext/runner_support.h"
 #include "ui/menu/kit/ext/runner_flow.h"
@@ -36,6 +38,7 @@ struct FreeRunPool {
 };
 
 MenuResult raceStart(MenuKit& kit, const FreeRunPool& s) {
+  if (const std::int32_t own = assets::freeRr2CourseIndex(); own >= 0) kit::ext::rr2::timesOf(kit, static_cast<std::size_t>(own));   // RR2 project: the race's start reads the course's best lap (host/menu_race_start.cpp)
   runner_start::RaceStartWords words;
   words.course = s.words.course;
   words.timeOfDay = s.words.timeOfDay;
@@ -53,7 +56,7 @@ void leaveAfterResults(MenuKit& kit) {
     runner::setPrefixHalf(kit, kPrefixIntro, 1);
     kit.word(word::kState) = 0;
     kit.word(word::kPrelude) = kPreludeProfileAndHelp;
-    kit.word(word::kSelV) = 0;
+    kit.word(word::kSelV) = pages::rowOfLastRr2Course(kit);
   } else {
     kit.enterScreen(kEnterLeave, to == 0 ? 0x14 : 0x19, 3, 1);
     kit.word(word::kPrelude) = kPreludeHelpStrip;
@@ -141,6 +144,10 @@ MenuResult stepRunnerFreeRun(MenuKit& kit, std::size_t row) {
   runner::selectCue(kit, {kCueHead, kCueSound}, kCueSoundId, kCueCounter, 3);
   const std::uint32_t kinds = runner::courseKinds(kit);
 
+  if (state == 2 && assets::freeRr2CourseIndex() >= 0) {   // RR2 project: an RR2 course has no time of day to choose: back to the list, on the course
+    state = 1;
+    kit.word(word::kSelV) = kit.word(word::kSelVPrev) = pages::rowOfLastRr2Course(kit);
+  }
   MenuResult result;
   if (state == 0) {
     kit.layoutBlock(kLayoutEntry, kit.state().outside[outside_word::kLayoutFreeRun]);

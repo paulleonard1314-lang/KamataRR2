@@ -3,9 +3,13 @@
 #include <array>
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include "career/codec.h"
+#include "career/rr2_times.h"
+#include "assets/rr2_tours.h"
 #include "ui/menu/kit/ext/course_list.h"
+#include "ui/menu/kit/ext/rr2_free_course.h"
 #include "ui/menu/kit/ext/draw_primitives.h"
 #include "ui/menu/kit/ext/word_cast.h"
 #include "ui/menu/kit/ext/runner_support.h"
@@ -79,6 +83,7 @@ struct Page {
   int course;   // the page's course index (0 to 13)
   std::int32_t length;
   bool hasRival;   // a rival of the mode's pair races on this course
+  bool rr2 = false;   // RR2 project: an RR2 course: the slot is its own times', and the lengths of its three sections are not known
 };
 
 std::size_t entry(const Page& p, std::uint32_t table, int rank) { return p.classBase + table + static_cast<std::size_t>(p.course) * kRowStride + static_cast<std::size_t>(rank) * 16u; }
@@ -214,6 +219,7 @@ void drawPageSectors(const Page& page, bool lit) {
     colourText(kit, 0x279510, 0x279528, 6, 0xF3, y, u1b::bufferText(frame, kSectorFormat, {Arg::number(j + 1)}), 0xFB);
     const std::int32_t time = asInt(u32(slot, page.classBase + kSectors + static_cast<std::size_t>(page.course) * 12u + static_cast<std::size_t>(j) * 4u));
     colourText(kit, 0x279568, 0x279580, 6, 0x15A, y, timeText(kit, 0x279560, time), 0xFB);
+    if (page.rr2) continue;
     const std::int32_t sectorLength = static_cast<std::int16_t>(kit.exeHalf(kSectorLengths + static_cast<std::uint32_t>(((page.course / 7) * 3 + j) * 2) + static_cast<std::uint32_t>(page.course % 7) * kCourseStride));
     colourText(kit, 0x279644, 0x27965C, 6, 0x1B8, y, speedText(kit, sectorLength, 5, time), 0xFB);
   }
@@ -221,30 +227,8 @@ void drawPageSectors(const Page& page, bool lit) {
   kit.colourRestore(kRestorePage3[1], 2, 0xFB);
 }
 
-}  // namespace
-
-// 0x2781A8: the course's ranking pages (the track length, the best totals, the best laps and the sector times), the page being the selection `0x1E3082C`. The caller (the Time Attack runner, free run) runs the list's control
-// first; this page also writes the byte `0x1E2F400` and the text id the hint line shows.
-MenuResult stepRankings(MenuKit& kit, std::size_t row) {
-  (void)row;
-  const runner::SlotBytes slotBytes(kit);
-  const std::array<int, 16> list = pages::unlockedCourses(slotBytes);
-  const std::uint32_t selection = kit.word(word::kSelV) < 16 ? kit.word(word::kSelV) : 0;
-  const int course = list[selection];
-  const std::uint32_t modeHalf = runner::prefixHalf(kit, 0x1E2D14C);
-  const auto& slot = slotBytes.bytes();
-  bool hasRival = false;
-  if (modeHalf < 2) {
-    for (std::uint32_t i = 0; i < 4; ++i)
-      if (static_cast<int>(slotBytes.at(kRivals + modeHalf + i * 2)) == course) hasRival = true;
-  }
-  kit.word(word::kTextId) = (hasRival ? 2u : 0u) + kit.word(kToggleWord) + 9;
-  kit.record().event_log[0].a = static_cast<std::uint8_t>(course);   // the byte `0x1E2F400` (the first event-log byte, a scratch the EXTRA round's page also uses): the course's index (D1949 5)
-
-  const std::size_t classBase = kClassBase + static_cast<std::size_t>(modeHalf & 3) * kClassStride;
-  const std::int32_t length = static_cast<std::int16_t>(kit.exeHalf(kLengthTable + static_cast<std::uint32_t>(course % 7) * kCourseStride));
-  const Page page{kit, slot, classBase, course, length, hasRival};
-
+// The page being shown and the one it takes the place of.
+void drawPages(MenuKit& kit, const Page& page) {
   drawTabsAndFooter(kit);
 
   const std::uint32_t selH = kit.word(word::kSelH), selHPrev = kit.word(word::kSelHPrev);
@@ -258,6 +242,39 @@ MenuResult stepRankings(MenuKit& kit, std::size_t row) {
   if (active(1, lit)) drawPageBestTotals(page, lit);
   if (active(2, lit)) drawPageBestLaps(page, lit);
   if (active(3, lit)) drawPageSectors(page, lit);
+}
+
+}  // namespace
+
+// 0x2781A8: the course's ranking pages (the track length, the best totals, the best laps and the sector times), the page being the selection `0x1E3082C`. The caller (the Time Attack runner, free run) runs the list's control
+// first; this page also writes the byte `0x1E2F400` and the text id the hint line shows.
+MenuResult stepRankings(MenuKit& kit, std::size_t row) {
+  (void)row;
+  const runner::SlotBytes slotBytes(kit);
+  const std::vector<int> list = pages::listedCourses(slotBytes);
+  const std::uint32_t selection = kit.word(word::kSelV) < list.size() ? kit.word(word::kSelV) : 0;
+  const int course = list[selection];
+  const std::uint32_t modeHalf = runner::prefixHalf(kit, 0x1E2D14C);
+  const std::size_t classBase = kClassBase + static_cast<std::size_t>(modeHalf & 3) * kClassStride;
+  if (kit::ext::rr2::isRr2Entry(course)) {   // RR2 project: its own times (career/rr2_times.h); the text of the list's control stays
+    const std::size_t own = kit::ext::rr2::courseOfEntry(course);
+    const auto times = career::encode_record(kit::ext::rr2::timesOf(kit, own));
+    drawPages(kit, Page{kit, times, classBase, static_cast<int>(career::kRr2TimesKind), assets::rr2TourCourses()[own].feet, false, true});
+    return MenuResult{};
+  }
+  const auto& slot = slotBytes.bytes();
+  bool hasRival = false;
+  if (modeHalf < 2) {
+    for (std::uint32_t i = 0; i < 4; ++i)
+      if (static_cast<int>(slotBytes.at(kRivals + modeHalf + i * 2)) == course) hasRival = true;
+  }
+  kit.word(word::kTextId) = (hasRival ? 2u : 0u) + kit.word(kToggleWord) + 9;
+  kit.record().event_log[0].a = static_cast<std::uint8_t>(course);   // the byte `0x1E2F400` (the first event-log byte, a scratch the EXTRA round's page also uses): the course's index (D1949 5)
+
+  const std::int32_t length = static_cast<std::int16_t>(kit.exeHalf(kLengthTable + static_cast<std::uint32_t>(course % 7) * kCourseStride));
+  const Page page{kit, slot, classBase, course, length, hasRival};
+
+  drawPages(kit, page);
   return MenuResult{};
 }
 

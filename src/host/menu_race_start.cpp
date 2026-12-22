@@ -6,6 +6,7 @@
 
 #include <algorithm>
 
+#include "career/rr2_times.h"
 #include "career/rules/recorded_start.h"
 #include "host/race_modes.h"
 #include "core/race_mode.h"
@@ -99,11 +100,19 @@ core::Outcome<RaceStart> grandPrixStart(const MenuRaceChoice& choice, std::int32
   return start;
 }
 
+// RR2 project: the RR2 course a Time Attack or a Free Run is on, or null.
+const assets::Rr2TourCourse* freeCourseOf(core::RaceMode mode) { return mode == core::RaceMode::TimeAttack || mode == core::RaceMode::FreeRun ? assets::freeRr2Course() : nullptr; }
+
 // The other runners' choices, the hub words each runner writes (k6-modes.md 2, read in each runner): the course and the direction from the course list (Time Attack `0x282D88`, Free Run `0x283308`) or from the
 // opponent's row (Duel `0x282A00`), fixed ones for the 99 Trial (`0x2836F8`) and Pac-Man (`0x2839E0`). The laps are the runner's (the Free Run writes none: its recording's 3; the 99 Trial's are its entry's 99).
 core::Outcome<RaceStart> otherModeStart(core::RaceMode mode, const MenuRaceChoice& choice) {
   using Result = core::Outcome<RaceStart>;
   assets::forceModCourse({});
+  if (const assets::Rr2TourCourse* own = freeCourseOf(mode); own != nullptr) {   // RR2 project: an RR2 course of the course list, forward (a reversed one is a course of its own)
+    assets::forceModCourse(own->folder);
+    const ModePlace place{.classWord = 0, .group = static_cast<std::int32_t>(assets::kRr2LendingCourse), .sub = own->timeOfDay, .reverse = false, .laps = static_cast<int>(choice.laps)};
+    return mode == core::RaceMode::TimeAttack ? startAt("time-attack", place) : startAt("free-run", place, false, true);
+  }
   const ModePlace chosen{.classWord = 0, .group = static_cast<std::int32_t>(choice.course), .sub = static_cast<std::int32_t>(choice.timeOfDay), .reverse = choice.reverse != 0, .laps = static_cast<int>(choice.laps)};
   switch (mode) {
     case core::RaceMode::Duel: {   // +0xC is the opponent (the payload's class word); 4 is Battle Royal
@@ -171,7 +180,13 @@ core::Status applyChosenCar(RaceStart& start, const career::Record& record, cons
 // The records the race starts from, as `0x27FCD8` copies them from the career's tables at the race's set-up (the rule is `career::recordedStart`; hub +0x994 the best lap, +0x998 the Time Attack's three sections).
 // A table the record holds as 0 (no record was ever initialised: a bare `career::Record{}`) leaves the recordings' defaults of `sim::recordStartOf`.
 void applyRecordedStart(RaceStart& start, core::RaceMode mode, const MenuRaceChoice& choice, const career::Record& record) {
-  const career::RecordedStart recorded = career::recordedStart(record, mode, choice.classId, choice.round, choice.course, choice.reverse != 0, choice.variant);
+  career::RecordedStart recorded;
+  if (const assets::Rr2TourCourse* own = freeCourseOf(mode); own != nullptr) {   // RR2 project: the course's own times, which the runner has read
+    start.config.bestLap = kNoRecord;
+    if (const career::Record* times = career::knownRr2Times(own->folder); times != nullptr) recorded = career::recordedStart(*times, mode, choice.classId, choice.round, static_cast<std::uint32_t>(career::kRr2TimesKind), false, choice.variant);
+  } else {
+    recorded = career::recordedStart(record, mode, choice.classId, choice.round, choice.course, choice.reverse != 0, choice.variant);
+  }
   if (recorded.lap != 0) start.config.bestLap = static_cast<std::int32_t>(recorded.lap);
   if (recorded.has_sections)
     for (std::size_t k = 0; k < recorded.sections.size(); ++k) start.config.bestSections[k] = static_cast<std::int32_t>(recorded.sections[k]);

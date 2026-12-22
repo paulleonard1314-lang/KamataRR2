@@ -50,6 +50,17 @@ std::int32_t activeRr2TourIndex();   // -1: none
 // Its race of the round (the last one's past the end), and that race's course; null without a tour.
 const Rr2TourRace* activeRr2Race(std::int32_t round);
 const Rr2TourCourse* activeRr2Course(std::int32_t round);
+
+// A course of the list raced by itself, in the Time Attack or the Free Run: the course list's last choice there, none (-1) when it was one of the game's.
+void chooseRr2FreeCourse(std::int32_t course);
+std::int32_t freeRr2CourseIndex();
+const Rr2TourCourse* freeRr2Course();
+// Whether the course is another one's reverse (`X_r` of `X`), and its name without the mark of it.
+bool rr2CourseReversed(std::size_t course);
+std::string rr2CourseTitle(std::size_t course);
+// The courses in the order the course list shows them: the forward ones, then the reversed ones.
+std::vector<std::size_t> rr2CourseListOrder();
+
 void winActiveRr2Tour();   // its last race was passed: kept in mods/rr2_tours_won.txt
 
 // The Grand Prix class the menus race a tour as (EXTRA's first: four ordinary rounds, forward), and the class whose computer cars suit the tour's machines.
@@ -57,9 +68,14 @@ inline constexpr std::uint32_t kRr2TourMenuClass = 1;
 // `variant`: the player's car's (0 STANDARD, 1 EXTRA, 2 the oval's): the computer cars are of the same.
 std::int32_t rr2TourRivalClass(const Rr2Tour& tour, std::int32_t variant);
 
+// The course of the game that lends an RR2 course's race its light and its slots.
+inline constexpr std::uint32_t kRr2LendingCourse = 2;
+
 // The information line's text ids of the tours' descriptions: this plus the tour's index.
 inline constexpr std::uint32_t kRr2TourTextFirst = 0x6000;
 const std::string* rr2TourText(std::uint32_t id);
+// The same for the courses in the course list: this plus the course's index.
+inline constexpr std::uint32_t kRr2CourseTextFirst = 0x6800;
 
 const char* rr2TourGradeName(std::int32_t grade);
 

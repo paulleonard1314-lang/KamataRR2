@@ -9,6 +9,7 @@
 #include "ui/menu/kit/ext/race_helpers.h"
 #include "ui/menu/kit/ext/results_exit.h"
 #include "ui/menu/kit/ext/results_history.h"
+#include "ui/menu/kit/ext/rr2_free_course.h"
 #include "ui/menu/kit/ext/runner_support.h"
 #include "ui/menu/kit/ext/u1b_primitives.h"
 #include "ui/menu/kit/text_ref.h"
@@ -58,7 +59,7 @@ void drawPage(MenuKit& kit) {
     const int width = kit.textWidth(0x270824, 0x13, text);
     kit.text(0x270858, 0x13, 400 - width / 2, 200, text, kit.colour(0x270840, 0xFB));
     race::send(kit, 0x270878, race::kSendPacket0 + 4 * 3);
-    resultsBackdrop(kit, static_cast<std::int32_t>(racef.course));
+    resultsBackdrop(kit, kit::ext::rr2::raceEntry(static_cast<std::int32_t>(racef.course)));
   }
   if (racef.padsHeld == 1) kit.fill(0x2708F4, kRectResults, 0, 0, 0x280, 0x1C0, 0x80000000u, 0xFFFFFF, 0);
 }
@@ -69,6 +70,7 @@ void pushRun(MenuKit& kit) {
   const std::uint32_t classWord = runner::prefixWord(kit, 0x1E2D14C);
   const std::uint32_t detail = static_cast<std::uint32_t>(static_cast<std::int32_t>(racef.playerFigure) * 0x26D / 100000);
   race::pushHistory(kit, 0x270AA8, race::kHistoryKindFreeRun, classWord, 0, detail);
+  if (kit::ext::rr2::isRr2Entry(kit::ext::rr2::raceEntry(static_cast<std::int32_t>(racef.course)))) return;   // RR2 project: the news counts the miles of the game's courses
   const std::int32_t scaled = f2i(static_cast<float>(static_cast<std::int32_t>(racef.playerFigure)) * kit.exeReal(kHistoryScale));
   const std::int32_t low = scaled % 256;   // the game's signed remainder
   const std::int32_t where = static_cast<std::int32_t>(career::course_kind(racef.course, racef.direction));
