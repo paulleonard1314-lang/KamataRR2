@@ -213,7 +213,10 @@ core::Status applyModCourseView(const assets::ModCourse& mod, std::uint32_t grou
     }
     std::vector<bool> tunnel(n, false);
     for (const auto& [a, b] : mod.tunnels)
-      for (std::uint32_t k = a; k != b && k < n; k = (k + 1) % static_cast<std::uint32_t>(n)) tunnel[k] = true;
+      for (std::uint32_t k = a; k != b && k < n;) {
+        tunnel[k] = true;
+        if (++k == n && b < n) k = 0;   // over the start line; an end at the node count or past it is the last node
+      }
     const auto runsByTunnel = [&]() {
       std::vector<std::uint8_t> runs;
       for (std::size_t k = 0; k < n;) {

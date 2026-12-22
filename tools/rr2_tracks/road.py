@@ -7,6 +7,8 @@ ROAD_AREA = np.dtype([("p", "<f4", 3), ("w", "<u2", 4), ("zero", "<u4")])   # x,
 STEP = 2.47          # RR5's nodes stand about this far apart, in metres
 SHOULDER = 2.5       # the room beside the road where no wall is met
 MOST_ROOM = 10.0
+KERB = (0.1, 0.16, 0.22)   # how high a kerb stands over the road, for the lines that look for one
+STRIP = 2.0          # a kerb with less than this between it and the wall behind is no edge: a car may scrape along the wall one sees
 WIDENS = 0.4         # how much the room changes from a node to the next, in metres
 LINE_REACH = 4       # nodes the racing line is smoothed over
 CAR = 1.0            # half a car: what a lane keeps from the walls
@@ -80,7 +82,8 @@ class Road:
         self.edges = np.median(np.stack([np.roll(self.edges, k, 0) for k in range(-2, 3)]), 0)
 
     def rooms(self, triangles):
-        """How far a car can go to each side: to the first wall of the road's scenery, by level lines at four heights over the road."""
+        """How far a car can go to each side: to the first wall of the road's scenery, by level lines at four heights over the road,
+        or to the kerb RR2 stops its cars at (its half widths are its walls): behind one stand palms and lamps, where there is room for them."""
         rooms = []
         radius = self.length / np.maximum(np.abs(smooth(self.bend[:, None], 2)[:, 0]), 1e-4)
         for sign, width in ((-1, self.left), (1, self.right)):
@@ -90,6 +93,18 @@ class Road:
             wall = np.where(np.isfinite(seen), seen, np.inf).min(0)
             none = ~np.isfinite(wall) | (wall > width + MOST_ROOM)
             wall[none] = (width + SHOULDER)[none]
+            first = np.maximum(width - 1.2, 0.6 * width)
+            low = np.stack([walls(triangles, self.points - [0, up, 0], way, 60.0, first) for up in KERB])
+            low = np.where(low < (width + 1.2), low, np.nan)
+            kerb = np.isfinite(low).sum(0) > 1
+            low = np.where(np.isfinite(low), low, np.inf).min(0)
+            low = np.where(np.isfinite(low), low, width)
+            most = lambda some, reach: np.convolve(np.concatenate([some[-reach:], some, some[:reach]]), np.ones(2 * reach + 1), "valid") > reach
+            room = most(wall - low > STRIP, 10)   # a stretch of it, not a step in one place
+            room = np.convolve(np.tile(room, 3), np.ones(31), "same") > 0   # and one edge through a short narrow part
+            room = (np.convolve(room, np.ones(31), "same") > 30)[self.count:2 * self.count]
+            kerb = most(kerb, 3) & room
+            wall = np.where(kerb, np.minimum(wall, low), wall)
             turned = lambda reach: np.median(np.stack([np.roll(wall, k) for k in range(-reach, reach + 1)]), 0)
             wall = np.minimum(turned(3), turned(1))   # a pole or a sign is no wall
             wall = np.minimum(wall, np.maximum(0.8 * radius, 0.6 * width))   # past the middle of a tight bend the nodes' lines cross
@@ -167,6 +182,12 @@ class Road:
     def nearest(self, point):
         return int(((self.points - point) ** 2).sum(1).argmin())
 
+    def under(self, point):
+        """Whether a camera there stands in the road or just under it."""
+        i = self.nearest(point)
+        away = np.hypot(*(point - self.points[i])[[0, 2]])
+        return away < max(self.left_room[i], self.right_room[i]) and -0.2 < point[1] - self.points[i, 1] < 4
+
     def tunnels(self, triangles, painted):
         """The node ranges in a tunnel, for 12 nodes or more: a roof within 15 m over the road, on the line and to both sides, and a wall 4 m up to both sides. `painted`: how light RR2 paints what is about each node.
         Where a tunnel opens to a second tube behind pillars and its roof and its light go on, it goes on too, but not as a gallery open to the sky: RT lighting shows the light RR2 painted in the tunnels alone."""
@@ -190,7 +211,7 @@ class Road:
             between = len(beside) == 2 and b - a <= 30
             if beside and (between or shut[a:b].mean() > 0.45) and painted[a:b].mean() < 1.25 * max(beside) and painted[a:b].mean() < 0.85 * painted[~roofed].mean():
                 covered[a:b] = True
-        return runs(covered)
+        return [(a, b % self.count if a else b) for a, b in runs(covered)]   # one that ends with the last node ends at 0, over the start line
 
 
 def runs(marks):
@@ -284,6 +305,8 @@ def shots(replay, road):
         if not (np.isfinite(f[:20]).all() and 0.2 < f[18] < 2.5 and 0.2 < f[19] < 2.5 and f[30] == 4 and f[32] == 6 and np.abs(f[:3]).max() > 1000 and np.abs(f[6:9]).max() > 1000):
             continue
         world = f[:12].astype(float).reshape(4, 3) * [0.016, -0.016, -0.016]
+        if any(road.under(eye / 16) for eye in world[:2]):
+            continue
         focal = 320 / np.tan(f[18:20].astype(float) / 2)
         numbers = [*world[0], focal[0], *world[2], 0, *world[1], focal[1], *world[3], 0]
         lines.append("shot 180 2 2 %d  " % road.nearest(world[0] / 16) + " ".join("%.3f" % v for v in numbers))
