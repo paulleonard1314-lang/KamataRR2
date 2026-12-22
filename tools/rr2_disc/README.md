@@ -13,9 +13,20 @@ Python 3 with numpy and Pillow; the cars' last step also needs what `tools/rr2_c
 
       python cars.py apply BOOT.BIN RRP.DAT <patch folder> <folder out>
 
-- `bodies.py`: those cars through the steps of `tools/rr2_cars`, as the mod has them.
-- `model.py`: RR2's models and pictures.
+- `bodies.py`: those cars through the steps of `tools/rr2_cars`, as the mod has them. Shape, measures and corners are checked against their SHA-256; the pictures a network draws are not.
+- `courses.py`: the 38 courses, by the steps of `tools/rr2_tracks` and a small patch each: the scene, the road, the lists, the background picture.
+- `model.py`: RR2's models and pictures. `discs.py`: the files of an ISO, a CSO or a PSP_GAME folder, and of the unpacked Ridge Racer V disc.
+- `steady.py`: the same numbers on every processor and system, bit by bit, without which no patch would fit. The workflow compares `steady.txt` with what Windows gives.
 
-`make` is the maker's side of `extras.py` and `cars.py`: it writes the patches out of an installed mods folder, and checks that each file comes back.
+`make` is the maker's side of `extras.py`, `cars.py`, `bodies.py` and `courses.py` (in that order for the cars): it writes the patches out of an installed mods folder, and checks that each file comes back.
 
-The courses are `tools/rr2_tracks`'s.
+## The setup
+
+`install.py` does all of it into a game's `mods` folder, on every processor, and draws the larger pictures with the networks (Real-ESRGAN x4plus and general-x4v3): on the graphics card through DirectML where
+there is one, else on the processor. It can be stopped, and goes on where it was. `window.py` is its window. `.github/workflows/rr2-setup.yml` makes `rr2_setup.exe` of it.
+
+The game (`src/host/live/rr2_setup_launch.cpp`) runs `rr2_setup\rr2_setup.exe <game folder> <disc folder>` at a start while `mods/rr2_ready.txt` is not there. A release holds:
+
+    kamata.exe and what comes with it
+    mods/          our own files: cars.txt, cars/<car>/car.txt, engine_models, stickers, number_plates.txt, options.txt, music.txt, logos/TEAM_CAREER.klg
+    rr2_setup/     the workflow's folder, and patch/ (*.r2p, *.r2c, own_textures.txt)
