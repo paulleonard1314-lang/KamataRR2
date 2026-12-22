@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <limits>
 #include <optional>
 #include <cmath>
 #include <set>
@@ -181,6 +182,30 @@ geometry::RedrawBatch glassRedraw(const ModCourseBlock& block, const ModCourseRa
   return redraw;
 }
 
+// RR2 project: the lamps of lamps.txt as the RR5's own points of light (pass 2, program 0x60), each in the block that has the nearest corner: the halo is drawn with the block, and RT lighting adds
+// the lamp's light to the painted one.
+void addModLamps(const ModCourse& mod, geometry::CourseGeometry& made) {
+  constexpr std::uint8_t kLampAlpha = 0x80, kHaloAlpha = 30;   // (as every lamp of the RR5's)
+  for (const ModLamp& lamp : mod.lamps) {
+    std::size_t nearest = 0;
+    float least = std::numeric_limits<float>::max();
+    for (std::size_t b = 0; b < mod.blocks.size(); ++b) {
+      for (const geometry::CourseVertex& v : mod.blocks[b].vertices) {
+        const float x = v.position[0] - lamp.position[0], y = v.position[1] - lamp.position[1], z = v.position[2] - lamp.position[2];
+        const float distance = x * x + y * y + z * z;
+        if (distance < least) {
+          least = distance;
+          nearest = b;
+        }
+      }
+    }
+    if (nearest >= made.blocks.size()) return;
+    geometry::PassGeometry& glow = made.blocks[nearest].passes[2];
+    glow.order.push_back({geometry::BatchKind::Glow, 0x60, static_cast<std::uint32_t>(glow.glows.size())});
+    glow.glows.push_back({{lamp.colour[0], lamp.colour[1], lamp.colour[2], lamp.halo ? kLampAlpha : std::uint8_t{0}}, lamp.halo ? kHaloAlpha : std::uint8_t{0}, {lamp.position}});
+  }
+}
+
 // RR2 project: a mod course's scenery in place of the disc course's blocks and props (assets/mod_course.h). The sky stays the course's unless the mod has one. The materials are the course's own:
 // the first opaque, cut-out and blended textured strip materials of its blocks (an opaque one stands in for a missing other), each with the mod picture's key; a block's
 // opaque and cut-out ranges go to pass 0, its blended ones to pass 1 (drawn after: the course's own passes' order). The pictures join the course's textures under keys
@@ -311,6 +336,7 @@ core::Status applyModCourseScene(const ModCourse& mod, RenderAssets& assets) {
     }
     made.blocks.push_back(std::move(cb));
   }
+  addModLamps(mod, made);
   assets.course.geometry = std::move(made);
   assets.course.props = {};
   std::printf("mods: course %s: %zu glass batches with the windows' sheen%s\n", mod.folder.c_str(), glassBatches, sheenLoaded ? "" : " (the base course's sheen picture is not loaded: none)");

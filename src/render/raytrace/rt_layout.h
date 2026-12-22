@@ -67,6 +67,7 @@
 #define RT_BAKE_SLOT_TUNNEL 9
 #define RT_BAKE_SLOT_POINT_SET 10   // StructuredBuffer<uint>: by vertex, its set of sample points (0xFFFFFFFF: none, the vertex itself)
 #define RT_BAKE_SLOT_POINTS 11      // StructuredBuffer<uint>: RT_BAKE_POINTS a set, two words each (the offset from the vertex, three halves, and the seed of the set's rays)
+#define RT_BAKE_PAINTED_LAMPS 0.65    // the share of a street lamp's light added to a mod course's painted light, which has the lamp's pool on the road already
 #define RT_BAKE_SET_SIZE 12
 #define RT_BAKE_ONE_LIGHT 0x40000000u   // in a vertex's set: `CourseSamplePoints::kOneLight`
 #define RT_BAKE_POINTS 16           // `CourseSamplePoints::kPoints` (rt_bake.cpp checks it)

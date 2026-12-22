@@ -27,18 +27,21 @@ Python 3 with numpy (OpenCV for `glass.py --sheet`, scipy for `visible.py`). The
 
       python moving.py BOOT.BIN RRP.DAT City_N <course folder>
 
-  Not made: the billboard trees, the light billboards and blinking lamps, the birds, the cows and the fireworks.
+  Not made: the billboard trees, the blinking lamps, the birds, the cows and the fireworks.
 - `light.py` makes the hour RR2 races the course at: its sky (`sky.kcs`: the dome, then what is blended over it), and its sun, ambient light and fog along the road (`light.txt`):
 
       python light.py BOOT.BIN RRP.DAT City_N <course folder>
 
-  `painted` in `light.txt` is how much of the light painted into the scenery RT lighting keeps: half by day, all of it by night.
+  `painted` in `light.txt` is how much of the light painted into the scenery RT lighting keeps: a quarter by day, all of it by night.
   `colours` is what the pictures and the painted light are times to come down to the RR5's levels; with it the game also calms the colours purer than the RR5's, the blue of the glass most (`takeRr5Colours`).
 
 - `sharpen.py` makes the pictures four times RR2's size with a super-resolution network (Real-ESRGAN's x4plus, as ONNX), so that they stand beside the RR5's: the scenery's go to
   `textures.kcs`, the props' and the sky's are rewritten in place (run it after `light.py`):
 
       python sharpen.py x4plus.onnx general-x4v3.onnx <cache folder> <course folder>...
+- `lamps.py` makes a night course's lamps (`lamps.txt`), after `light.py` and `moving.py`: RR2's own glows at the heads of its street lamps, which the game turns into the RR5's lamps (the halo, and with RT lighting the light
+  around), and by day too the panels that shine by themselves (the arrows, the screens):
+      python lamps.py BOOT.BIN RRP.DAT City_N <course folder>
 - `night_sky.py` repaints a night course's `sky.kcs`, after `sharpen.py`: near black, a deep green glow over the horizon, as in Ridge Racer Type 4. Edge of the Earth (both ways round) has it in place
   of RR2's purple:
 

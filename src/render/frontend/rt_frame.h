@@ -96,7 +96,7 @@ constexpr std::uint8_t rtMaskOf(RtKind kind) { return static_cast<std::uint8_t>(
 struct RtChoice {
   RtOptions options;
   std::shared_ptr<const RtGeometryTable> table;   // the scene's ray-tracing geometry table (one level of cars), for the GPU side to use instead of making it again
-  RtSceneState state;   // the frames' (RT2): the occluder (when shadows are on) and whether the course is lit; the sun is chosen by the first frames
+  RtSceneState state;   // the frames' (RT2): whether the course is lit; the sun is chosen by the first frames
   std::uint64_t mipBytes = 0;   // what the decision added to the scene's pictures for the ray-traced reflections (0: none; `extendTextureMips`, texture_filtering.h, which adds nothing to a chain that is already full); texture filtering's own pass is the frame builder's
   const char* downgrade = nullptr;
 };

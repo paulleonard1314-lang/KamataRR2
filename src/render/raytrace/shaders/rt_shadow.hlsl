@@ -1,6 +1,6 @@
 // K9 RT2: the ray-traced sun shadow (docs/status/k9/rt2.md). A full-screen pass after the opaque scene: the world position of each pixel from the depth, one ray towards the sun (the game's own light, the frame's
-// `RayTracingFrame::sun`), the closest hit decides: a pixel is darkened only when that first hit is a car, a prop or a scenery object (instance kinds 1 to 3). The course blocks the ray (it is the closest hit, so a car behind
-// a bridge casts nothing) but never darkens itself (its light is baked in its vertex colours). Hard shadow, no denoiser. The darkening is a multiply blend of the pass's pipeline; where it darkens, the reactive mask is
+// `RayTracingFrame::sun`), the closest hit decides: a pixel is darkened only when that first hit is a car, a prop or a scenery object (instance kinds 1 to 3). The course blocks the ray (it is the closest hit, so a car
+// on a bridge casts nothing on the road below) but never darkens itself (its light is baked in its vertex colours). What of the course lies beyond the car does not matter: rt_shadows.h. Hard shadow, no denoiser. The darkening is a multiply blend of the pass's pipeline; where it darkens, the reactive mask is
 // raised (an additive blend of target 1, saturating) so that the temporal resolve does not smear a shadow that moves.
 //
 // The surface's normal comes from the depth around the pixel (there is no normal target: rt_depth_normal.hlsli).
@@ -101,16 +101,20 @@ Out main_ps(float4 position : SV_Position)
         const uint kind = info[q.CommittedInstanceIndex()].x;   // RtKind: course 0, car 1, prop 2, scenery 3
         if (kind != 0u)
         {
-            // The course blocks the sun for this pixel when anything of it is in the way, whatever stands nearer: a road under a bridge is in the bridge's shadow, which the game's own volume (kept for the car) or nothing
-            // makes, and a car's underside over it must not darken it a second time. A second ray against the course alone (instance mask 1).
-            RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_FORCE_OPAQUE> c;
-            c.TraceRayInline(tlas, 0, 0x1, ray);
-            while (c.Proceed())
+            // A prop or a scenery object in the course's shade casts none: they stand still, and the shade is in the bake. A second ray against the course alone (instance mask 1).
+            bool shaded = false;
+            if (kind != 1u)
             {
-                if (c.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE)
-                    c.CommitNonOpaqueTriangleHit();
+                RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_FORCE_OPAQUE> c;
+                c.TraceRayInline(tlas, 0, 0x1, ray);
+                while (c.Proceed())
+                {
+                    if (c.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE)
+                        c.CommitNonOpaqueTriangleHit();
+                }
+                shaded = c.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
             }
-            if (c.CommittedStatus() != COMMITTED_TRIANGLE_HIT)
+            if (!shaded)
             {
                 o.colour = float4(sun.w, sun.w, sun.w, 1.0);
                 // Only a car's shadow moves against the road: the reactive mask is raised there (a prop's or a scenery object's shadow stays where the road is and the temporal resolve keeps it, edges smoothed).
