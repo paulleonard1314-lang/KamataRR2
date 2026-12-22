@@ -3,6 +3,7 @@
 // What the select car screen keeps (its pool: the game's globals of this screen) and the one drawing function `0x266F40` it shares between its steps. Private to the screen's files.
 #include <cstdint>
 #include <cstring>
+#include <vector>
 
 #include "ui/menu/kit/menu_kit.h"
 
@@ -12,7 +13,7 @@ inline constexpr std::size_t kMaxList = 128;   // RR2 project: the game's 27, ro
 
 // The screen's pool: the game's globals of this screen (gp words and the loading block's words it reads), the list's camera and the hand-over. Padding free: the pool holds 128 words.
 struct CarState {
-  std::int32_t window = 0;         // RR2 project: the first car of the list the host holds (at most view::kMaxCars from it: listWindow)
+  std::int32_t window = 0;         // RR2 project: the first car of the list the host holds (`planRequests`, `heldRows`)
   std::uint32_t entered = 0;
   std::uint32_t mode = 0;          // 0x1DBFCE0
   std::uint32_t course = 0;        // 0x1DBFCF8
@@ -44,7 +45,11 @@ void drawCarScreen(MenuKit& kit, CarState& s, const int* listA, int p1, int p2, 
 // them while the screen loads and fades in, and the list's camera opens on them.
 void planRequests(MenuKit& kit, CarState& s, const int* listA, int countA, const int* engines, int engineCount);
 
-// The engine page `0x268BD8(place, model, class, gearbox)`: the car's name, its engine and gearbox, the camera and the car as requests.
-void drawEnginePage(MenuKit& kit, CarState& s, int place, int model, int cls, int gear, const assets::ModCarPack* mod = nullptr);
+// RR2 project: the car table's rows the host holds from the list's car `first` on, in the order of its slots: each car in all its paints (assets::modPaintRows), for as many whole cars as fit. A change of paint
+// changes nothing of it, so the new paint is there at once.
+std::vector<int> heldRows(const int* listA, int countA, int first);
+
+// The engine page `0x268BD8(place, model, class, gearbox)`: the car's name, its engine and gearbox, the camera and the car as requests. `slot`: the car's in the host's scene (its place in the game's own lists).
+void drawEnginePage(MenuKit& kit, CarState& s, int slot, int model, int cls, int gear, const assets::ModCarPack* mod = nullptr);
 
 }  // namespace kamata::ui::menu::select_car

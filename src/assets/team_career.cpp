@@ -361,7 +361,7 @@ std::int32_t carPrice(std::int32_t row) {
   if (mod) {
     const ModFamily& family = modFamilies()[static_cast<std::size_t>(modFamilyOfRow(row))];
     const std::int32_t rung = std::clamp(family.rr2Class, 1, 3);
-    price = kClass[static_cast<std::size_t>(rung - 1)] + modFamilyOfRow(row) % 9 * 1500;   // a class's cars stand a little apart
+    price = kClass[static_cast<std::size_t>(rung - 1)] + modFamilyOfRow(modModelRow(row)) % 9 * 1500;   // a class's cars stand a little apart, a car's paints do not
   } else {
     price = kGame[static_cast<std::size_t>(std::clamp(row / kColumns, 0, 5))];
   }
@@ -375,7 +375,8 @@ std::vector<std::int32_t> dealerRows() {
   for (std::int32_t row = 0; row < kGameCars; ++row)
     if (row % kColumns < 2) rows.push_back(row);
   for (std::size_t f = 0; f < modFamilies().size(); ++f)
-    for (std::int32_t column = 0; column < 2; ++column) rows.push_back(modRowOf(static_cast<std::int32_t>(f), column));
+    for (std::int32_t column = 0; column < 2; ++column)
+      if (const std::int32_t row = modRowOf(static_cast<std::int32_t>(f), column); modModelRow(row) == row) rows.push_back(row);
   std::stable_sort(rows.begin(), rows.end(), [](std::int32_t a, std::int32_t b) { return carPrice(a) < carPrice(b); });
   return rows;
 }
@@ -463,10 +464,14 @@ void found() {
   save();
 }
 
-bool owns(std::int32_t row) {
-  const Team& t = team();
-  return std::find(t.cars.begin(), t.cars.end(), carKey(row)) != t.cars.end();
+namespace {
+// The team's car of `row`, whatever its paint: its place in `Team::cars`, or their number.
+std::size_t placeOfCar(const Team& t, std::int32_t row) {
+  return static_cast<std::size_t>(std::find_if(t.cars.begin(), t.cars.end(), [&](const std::string& key) { return modModelRow(rowOfKey(key)) == modModelRow(row); }) - t.cars.begin());
 }
+}  // namespace
+
+bool owns(std::int32_t row) { return row >= 0 && placeOfCar(team(), row) < team().cars.size(); }
 bool canBuy(std::int32_t row) { return !owns(row) && team().money >= carPrice(row); }
 
 bool buy(std::int32_t row) {
@@ -481,15 +486,20 @@ bool buy(std::int32_t row) {
 
 std::vector<std::int32_t> garageRows() {
   std::vector<std::int32_t> rows;
-  for (const std::string& key : team().cars)
-    if (const std::int32_t row = rowOfKey(key); row >= 0) rows.push_back(row);
+  for (const std::string& key : team().cars) {
+    const std::int32_t row = rowOfKey(key);
+    // A car bought in two paints, when the dealer sold them apart, is one.
+    if (row >= 0 && std::none_of(rows.begin(), rows.end(), [&](std::int32_t other) { return modModelRow(other) == modModelRow(row); })) rows.push_back(row);
+  }
   return rows;
 }
 
 void setRaceCar(std::int32_t row) {
   Team& t = mine();
-  const auto at = std::find(t.cars.begin(), t.cars.end(), carKey(row));
-  if (at != t.cars.end()) t.car = static_cast<std::int32_t>(at - t.cars.begin());
+  if (const std::size_t at = placeOfCar(t, row); row >= 0 && at < t.cars.size()) {
+    t.car = static_cast<std::int32_t>(at);
+    t.cars[at] = carKey(row);   // in the paint it was chosen in
+  }
   if (t.season.championship >= 0 && t.season.round == 0) t.season.extra = isExtra(row);
 }
 
@@ -516,7 +526,7 @@ std::vector<std::int32_t> raceRows() {
   if (season.championship >= 0 && season.round > 0) std::erase_if(rows, [&](std::int32_t row) { return isExtra(row) != season.extra; });
   const Team& t = team();
   if (t.car >= 0 && static_cast<std::size_t>(t.car) < t.cars.size())   // the car it raced last stands first
-    if (const auto last = std::find(rows.begin(), rows.end(), rowOfKey(t.cars[static_cast<std::size_t>(t.car)])); last != rows.end()) std::rotate(rows.begin(), last, last + 1);
+    if (const auto last = std::find_if(rows.begin(), rows.end(), [&, car = modModelRow(rowOfKey(t.cars[static_cast<std::size_t>(t.car)]))](std::int32_t row) { return modModelRow(row) == car; }); last != rows.end()) std::rotate(rows.begin(), last, last + 1);
   return rows;
 }
 
@@ -629,7 +639,9 @@ bool tune(std::int32_t row, std::size_t part) {
   if (!canTune(row, part)) return false;
   Team& t = mine();
   t.money -= tuningPrice(row, part);
-  ++t.tuned[carKey(row)][part];
+  TuningLevels levels = tuningLevels(row);
+  ++levels[part];
+  t.tuned[carKey(modModelRow(row))] = levels;
   save();
   return true;
 }

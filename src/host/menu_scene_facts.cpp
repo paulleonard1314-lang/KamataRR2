@@ -234,6 +234,20 @@ bool menuSameCars(const MenuCarPlan& a, const MenuCarPlan& b) {
   return a.rows == b.rows && a.courseGroup == b.courseGroup && a.colours == b.colours && a.turntable == b.turntable && a.style == b.style && a.livery == b.livery && a.singleCar == b.singleCar;
 }
 
+std::size_t menuListCarSlot(const view::MenuSceneRequest& request, std::span<const std::uint32_t> heldRows) {
+  if (heldRows.empty()) return request.words[list::kPlace];
+  return static_cast<std::size_t>(std::find(heldRows.begin(), heldRows.end(), request.words[list::kCarRow]) - heldRows.begin());
+}
+
+bool menuHoldsListCar(const MenuCarPlan& have, const MenuCarPlan& want, const view::MenuCallFrame& frame) {
+  MenuCarPlan moved = have;
+  moved.rows = want.rows;
+  if (have.turntable || have.singleCar || !menuSameCars(moved, want)) return false;
+  return std::any_of(frame.scenes.begin(), frame.scenes.end(), [&](const view::MenuSceneRequest& request) {
+    return request.kind == view::kindOf(view::MenuSceneKind::CarListCar) && request.words[list::kSelected] == 0 && menuListCarSlot(request, have.rows) < have.rows.size();
+  });
+}
+
 bool menuSameFactoryCar(const MenuCarPlan& a, const MenuCarPlan& b) { return a.singleCar && b.singleCar && a.rows == b.rows; }
 
 bool menuPlanCovers(const MenuCarPlan& have, const MenuCarPlan& want) {
@@ -408,7 +422,7 @@ std::optional<std::uint32_t> menuMissingVsCamera(const view::MenuCallFrame& fram
   return missing;
 }
 
-bool menuViewFacts(const view::MenuCallFrame& frame, const MenuSceneLook& look, std::span<const MenuCarShape> shapes, std::uint32_t cut, view::ViewFacts& facts) {
+bool menuViewFacts(const view::MenuCallFrame& frame, const MenuSceneLook& look, std::span<const MenuCarShape> shapes, std::uint32_t cut, view::ViewFacts& facts, std::span<const std::uint32_t> heldRows) {
   const view::MenuSceneRequest* camera = nullptr;
   const view::MenuSceneRequest* vsCar = nullptr;
   for (const view::MenuSceneRequest& request : frame.scenes) {
@@ -427,7 +441,7 @@ bool menuViewFacts(const view::MenuCallFrame& frame, const MenuSceneLook& look, 
   }
   for (const view::MenuSceneRequest& request : frame.scenes) {
     if (request.kind != view::kindOf(view::MenuSceneKind::CarListCar) || request.words[list::kReflection] != 0) continue;
-    const std::size_t place = request.words[list::kPlace];
+    const std::size_t place = menuListCarSlot(request, heldRows);
     if (place >= facts.carCount) continue;
     facts.cars[place] = carOf(real(request.words[list::kYaw]), real(request.words[list::kBase]), real(request.words[list::kZ]), shapes[place], look, cut);
     // `0x266F40` passes force 0 for the selected car (`0x268464`) and -1 for the others (`0x268478`): the others are drawn by `0x226EB0`, which passes side flag 1 (the facing test).

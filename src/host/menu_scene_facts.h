@@ -85,6 +85,10 @@ view::CarFacts menuCarAt(float yaw, const core::Vec4& position, const MenuCarSha
 bool menuSameCars(const MenuCarPlan& a, const MenuCarPlan& b);
 // K8 U5: two plans of the factory's car page for the same car (another paint or pattern): the old set may stand in for the new while it is built (D1946).
 bool menuSameFactoryCar(const MenuCarPlan& a, const MenuCarPlan& b);
+// RR2 project: the slot of a list car's request (`CarListCar`) in a set of the rows `heldRows`: where its row stands among them, their number when the set has no such car. No rows given: the request's own place.
+std::size_t menuListCarSlot(const view::MenuSceneRequest& request, std::span<const std::uint32_t> heldRows);
+// RR2 project: whether a set of `have` may draw the tick's list while the set of `want` is made: another window of the same list, in the same look, which holds the car the cursor stands on.
+bool menuHoldsListCar(const MenuCarPlan& have, const MenuCarPlan& want, const view::MenuCallFrame& frame);
 // `have` holds what `want` asks for: the same cars and every engine and award of `want`.
 bool menuPlanCovers(const MenuCarPlan& have, const MenuCarPlan& want);
 
@@ -142,11 +146,12 @@ void menuAwardFrames(const view::MenuCallFrame& frame, const MenuSceneLook& look
 // None when the tick has no engine page, no platform request, or the slot is not that car.
 std::optional<std::size_t> menuEnginePageSlot(const view::MenuCallFrame& frame, std::span<const MenuCarShape> shapes);
 
-// Fills `facts` (a view of one picture) from the tick's requests: the camera of `CarCamera`, the list cars (`CarListCar`) and the engine page's car (`menuEnginePageSlot`). `shapes[place]` is the shape of the plan's car at that place.
+// Fills `facts` (a view of one picture) from the tick's requests: the camera of `CarCamera`, the list cars (`CarListCar`) and the engine page's car (`menuEnginePageSlot`). `shapes[place]` is the shape of the plan's car at that place
+// (`heldRows`: the rows of the set drawn, by which the list's cars are found when it is not the tick's own: `menuListCarSlot`).
 // Returns false, touching nothing, when the tick has no camera request (nothing is drawn in 3D). `cut` is the picture's generation (a new entry of the screen).
 // D2009: the VS car page (`VsCar`) takes the camera row of its car's row (`MenuSceneLook::vsCameras`, `assets::vsCameraRowOfCar`); a tick with both a `CarCamera` and a `VsCar` takes the `CarCamera` (no page makes
 // both), and a `VsCar` with no camera row (an empty table) draws nothing (false: `menuMissingVsCamera` says which car).
-bool menuViewFacts(const view::MenuCallFrame& frame, const MenuSceneLook& look, std::span<const MenuCarShape> shapes, std::uint32_t cut, view::ViewFacts& facts);
+bool menuViewFacts(const view::MenuCallFrame& frame, const MenuSceneLook& look, std::span<const MenuCarShape> shapes, std::uint32_t cut, view::ViewFacts& facts, std::span<const std::uint32_t> heldRows = {});
 
 // The car row of the tick's `VsCar` request when the table has no camera row for it and the tick has no `CarCamera` (what makes `menuViewFacts` false for the VS page), for the caller's note.
 std::optional<std::uint32_t> menuMissingVsCamera(const view::MenuCallFrame& frame, const MenuSceneLook& look);

@@ -158,7 +158,8 @@ std::string carKey(std::int32_t row);
 std::int32_t rowOfKey(const std::string& key);   // -1: a car that is not installed
 std::int32_t carPrice(std::int32_t row);
 std::int32_t standardPrice(std::int32_t row);   // of its STANDARD version
-// Every car the dealer sells, cheapest first: the game's and the mod families' STANDARD and EXTRA.
+// Every car the dealer sells, cheapest first: the game's and the mod cars' STANDARD and EXTRA. A mod car is one car whatever its paint (`modModelRow`): here in its first paint, and the functions below take
+// a row of any of them.
 std::vector<std::int32_t> dealerRows();
 
 // Reads the careers and the championships (after `configureRr2Tours` and `configureModCars`).

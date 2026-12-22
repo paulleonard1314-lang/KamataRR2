@@ -53,8 +53,11 @@ ModHandling tuningOf(std::int32_t row, const TuningLevels& levels) {
 
 TuningLevels tuningLevels(std::int32_t row) {
   const auto& tuned = team().tuned;
-  const auto at = tuned.find(carKey(row));
-  return at == tuned.end() ? TuningLevels{} : at->second;
+  TuningLevels levels{};
+  for (const std::int32_t paint : modPaintRows(row))   // the work is on the car, whatever its paint
+    if (const auto at = tuned.find(carKey(paint)); at != tuned.end())
+      for (std::size_t part = 0; part < levels.size(); ++part) levels[part] = std::max(levels[part], at->second[part]);
+  return levels;
 }
 
 std::int32_t tuningPrice(std::int32_t row, std::size_t part) {
