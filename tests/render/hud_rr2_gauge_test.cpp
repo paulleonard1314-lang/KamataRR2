@@ -99,18 +99,22 @@ void theGaugeIsDrawnInItsCorner() {
   layer.quads.resize(3);
   layer.triangles.emplace_back();   // one after every quad, as the pointer's
   appendRr2Gauge(layer, art, facts, 796.0f);
-  CHECK(layer.quads.size() == 3 + 9);   // the face, MT, the gear, three digits, the unit, the two needles
+  CHECK(layer.quads.size() == 3 + 7);   // the face, MT, the gear, three digits, the unit
   const Quad2d& face = layer.quads[3];
-  CHECK(std::abs(face.x + face.width - 796.0f) < 0.01f && std::abs(face.y + face.height - kLayer2dShownRows) < 0.01f && face.angle != 0.0f);
+  CHECK(std::abs(face.x + face.width - 796.0f) < 0.01f && std::abs(face.y + face.height - kLayer2dHeight) < 0.01f && face.angle != 0.0f);
+  CHECK(std::abs(face.width / kLayer2dShownRows - face.height / kLayer2dHeight) < 0.0001f);                             // round on the screen, where 480 units across are as long as 448 down
   CHECK(layer.quads[6].u0 == 1.0f / 8.0f && layer.quads[7].u0 == 2.0f / 8.0f && layer.quads[8].u0 == 4.0f / 8.0f);   // 124 mph
   CHECK(layer.quads[9].u0 == 0.5f);                                                                                    // "mph"
-  CHECK(std::abs(layer.quads[11].angle) < 0.001f);                                                                     // the needle at 3000: level
+  // Two triangles for each needle, the boost's first. The needle at 3000 is level: its piece's corners stand 52 left and 4 above its pivot, (64, 70) of the face.
+  CHECK(layer.triangles.size() == 5 && layer.triangles[3].quadsBefore == 10 && trianglesInOrder(layer));
+  const Triangle2d& needle = layer.triangles[2];
+  CHECK(std::abs(needle.x0 - (face.x + face.width * 12.0f / 128.0f)) < 0.01f && std::abs(needle.y0 - (face.y + face.height * 66.0f / 128.0f)) < 0.01f && std::abs(needle.y1 - needle.y0) < 0.01f);
   art.kmh = true;
   facts.revs = 7000;
   facts.lit = true;
   Layer2d lit;
   appendRr2Gauge(lit, art, facts, 796.0f);
-  CHECK(lit.quads.size() == 10 && lit.quads[0].texture == hudTextureId(3));   // and the lamp
+  CHECK(lit.quads.size() == 8 && lit.quads[0].texture == hudTextureId(3));   // and the lamp
   CHECK(lit.quads[4].u0 == 2.0f / 8.0f && lit.quads[5].u0 == 0.0f && lit.quads[7].u0 == 0.25f);   // 200, "km/h" by night
   facts.raceMode = core::RaceMode::TwoPlayers;
   Layer2d half;
@@ -130,7 +134,7 @@ void theBarsFollowTheRevs() {
     layer.triangles.emplace_back();
     appendRr2Gauge(layer, art, facts, 640.0f);
     CHECK(trianglesInOrder(layer) && layer.triangles.back().quadsBefore == kAfterAllQuads);
-    return (layer.triangles.size() - 1) / 2;
+    return (layer.triangles.size() - 1) / 2 - 1;   // the boost needle's two
   };
   CHECK(bars(0) == 0 && bars(1000) == 2 && bars(2000) == 6 && bars(2600) == 8 && bars(9000) == 10);
 }

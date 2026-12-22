@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 
@@ -15,7 +16,9 @@ namespace {
 using Gauge = assets::Rr2Gauge;
 using Place = Gauge::Place;
 
-constexpr float kScale = kLayer2dShownRows / 272.0f;   // the PSP's picture is 272 rows high and the gauge stands in its bottom right corner, 128 a side
+// The PSP's picture is 272 rows high and the gauge stands in its bottom right corner, 128 a side. The layer's units are not square (layer2d.h): the output's height is 448 of them down and
+// 480 across, so a round face needs a scale for each way.
+constexpr float kAcross = kLayer2dShownRows / 272.0f, kDown = kLayer2dHeight / 272.0f;
 constexpr float kStill = 1e-6f;                         // an angle too small to see: a quad with none is moved to whole pixels, and the gauge's pieces must stay where its face has them
 constexpr float kRadians = 0.017453292519943295f;
 constexpr float kDigitStep = 10.0f, kMphInKmh = 0.621371f;
@@ -27,38 +30,47 @@ struct Cell {
 
 class Painter {
  public:
-  Painter(Layer2d& layer, const Gauge& gauge, float width) : layer_(layer), gauge_(gauge), left_(width - Gauge::kUnits * kScale), top_(kLayer2dShownRows - Gauge::kUnits * kScale) {}
+  Painter(Layer2d& layer, const Gauge& gauge, float width) : layer_(layer), gauge_(gauge), left_(width - Gauge::kUnits * kAcross), top_(kLayer2dHeight - Gauge::kUnits * kDown) {}
 
   void whole(std::int32_t sheet) { quad(sheet, {0, 0, Gauge::kUnits, Gauge::kUnits}, {0, 0, 1, 1}); }
 
   void piece(const Cell& cell, Place at) { quad(gauge_.pieces, {at[0], at[1], cell.w, cell.h}, onSheet(cell)); }
 
-  // A needle's piece points left: `hub` of it stands on `pivot` of the face, turned clockwise.
+  // A needle's piece points left: `hub` of it stands on `pivot` of the face, turned clockwise. Its corners are turned in the face's own units: the layer's turn of a quad would bend it, its units
+  // not being square.
   void needle(const Cell& cell, Place pivot, Place hub, float degrees) {
-    quad(gauge_.pieces, {pivot[0] - hub[0], pivot[1] - hub[1], cell.w, cell.h}, onSheet(cell));
-    Quad2d& q = layer_.quads.back();
-    q.pivotX = x(pivot[0]);
-    q.pivotY = y(pivot[1]);
-    q.angle = degrees * kRadians + kStill;
+    const float c = std::cos(degrees * kRadians), s = std::sin(degrees * kRadians);
+    const auto corner = [&](float right, float down) {
+      const float dx = right * cell.w - hub[0], dy = down * cell.h - hub[1];
+      return Corner{x(pivot[0] + dx * c - dy * s), y(pivot[1] + dx * s + dy * c), (cell.x + right * cell.w) / Gauge::kUnits, (cell.y + down * cell.h) / Gauge::kPiecesHeight};
+    };
+    const Corner a = corner(0, 0), b = corner(1, 0), d = corner(1, 1), e = corner(0, 1);
+    triangle(gauge_.pieces, a, b, d);
+    triangle(gauge_.pieces, a, d, e);
   }
 
   // The part of the bars' picture between two of their lines.
   void bar(std::int32_t sheet, const Gauge::Bar& from, const Gauge::Bar& to) {
-    triangle(sheet, from.outer, to.outer, to.inner);
-    triangle(sheet, from.outer, to.inner, from.inner);
+    triangle(sheet, onFace(from.outer), onFace(to.outer), onFace(to.inner));
+    triangle(sheet, onFace(from.outer), onFace(to.inner), onFace(from.inner));
   }
 
  private:
-  float x(float unit) const { return left_ + unit * kScale; }
-  float y(float unit) const { return top_ + unit * kScale; }
+  struct Corner {
+    float x, y, u, v;
+  };
+
+  float x(float unit) const { return left_ + unit * kAcross; }
+  float y(float unit) const { return top_ + unit * kDown; }
+  Corner onFace(Place at) const { return {x(at[0]), y(at[1]), at[0] / Gauge::kUnits, at[1] / Gauge::kUnits}; }
   static Cell onSheet(const Cell& c) { return {c.x / Gauge::kUnits, c.y / Gauge::kPiecesHeight, c.w / Gauge::kUnits, c.h / Gauge::kPiecesHeight}; }
 
   void quad(std::int32_t sheet, const Cell& place, const Cell& uv) {
     Quad2d q;
     q.x = x(place.x);
     q.y = y(place.y);
-    q.width = place.w * kScale;
-    q.height = place.h * kScale;
+    q.width = place.w * kAcross;
+    q.height = place.h * kDown;
     q.u0 = uv.x;
     q.v0 = uv.y;
     q.u1 = uv.x + uv.w;
@@ -70,11 +82,11 @@ class Painter {
     layer_.quads.push_back(q);
   }
 
-  void triangle(std::int32_t sheet, Place a, Place b, Place c) {
+  void triangle(std::int32_t sheet, const Corner& a, const Corner& b, const Corner& c) {
     Triangle2d t;
-    t.x0 = x(a[0]), t.y0 = y(a[1]), t.u0 = a[0] / Gauge::kUnits, t.v0 = a[1] / Gauge::kUnits;
-    t.x1 = x(b[0]), t.y1 = y(b[1]), t.u1 = b[0] / Gauge::kUnits, t.v1 = b[1] / Gauge::kUnits;
-    t.x2 = x(c[0]), t.y2 = y(c[1]), t.u2 = c[0] / Gauge::kUnits, t.v2 = c[1] / Gauge::kUnits;
+    t.x0 = a.x, t.y0 = a.y, t.u0 = a.u, t.v0 = a.v;
+    t.x1 = b.x, t.y1 = b.y, t.u1 = b.u, t.v1 = b.v;
+    t.x2 = c.x, t.y2 = c.y, t.u2 = c.u, t.v2 = c.v;
     t.texture = hudTextureId(static_cast<std::size_t>(sheet));
     t.quadsBefore = static_cast<std::uint32_t>(layer_.quads.size());
     layer_.triangles.push_back(t);
