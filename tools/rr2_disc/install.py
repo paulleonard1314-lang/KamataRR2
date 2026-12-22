@@ -44,12 +44,26 @@ def session(path):
 
 # ---- the processes' work: each leaves its result in the work folder or in mods
 
+def to_draw(disc, ours):
+    """The picture that is drawn larger: the disc's, whose alphas panes.py has not cleared yet, but where we repainted or turned it."""
+    if disc.palette is None or ours.palette is None or disc.indices.shape != ours.indices.shape:
+        return ours
+    was, now = disc.palette[disc.indices], ours.palette[ours.indices]
+    return disc if (was[..., :3] == now[..., :3]).all() and was[..., 3].any() else ours
+
+
 def convert(psp, pack, card, patches, work, mods, course):
     """A course's folder in mods, all but its pictures, which wait in the work folder as the disc has them."""
     import warnings
+
+    import kcs
     warnings.filterwarnings("ignore")
     made = courses.base(psp, pack, course, work)
+    scene = os.path.join(made, "scene.kcs")
+    from_disc = kcs.read(scene)[0]
     courses.apply(psp, pack, card, patches, work, os.path.join(mods, "courses"), course, made)
+    pictures, blocks = kcs.read(scene)
+    kcs.write(scene, [to_draw(*both) for both in zip(from_disc, pictures)], blocks)
     waiting = os.path.join(work, "pictures", course)
     shutil.rmtree(waiting, ignore_errors=True)
     os.makedirs(os.path.dirname(waiting), exist_ok=True)
