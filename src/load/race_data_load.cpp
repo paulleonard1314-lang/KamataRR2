@@ -47,6 +47,10 @@ core::Status loadExecutableTables(const assets::ExecutableImage& image, const as
   return core::done();
 }
 
+// RR2 project: the record of its table that each EXTRA car of a grid of two classes takes its specification from. A table's cars grow slower from the first to the last, and the slower half of the EXTRA one is no
+// faster than the STANDARD cars it shares the grid with: that half takes the pace of the cars before it, which keeps the class ahead. The cars keep their own looks.
+constexpr std::array<std::size_t, 11> kExtraPace = {0, 1, 2, 3, 3, 4, 4, 4, 5, 5, 5};
+
 // RR2 project: the computer cars of a grid of two classes (`RaceSelection::extraCars`), put into the race's class table: the EXTRA cars, then the STANDARD ones, each from its own table's first record.
 core::Status mixClasses(const assets::ExecutableImage& image, const RaceSelection& selection, const EntryReader& readEntry, Bytes& classTable) {
   if (selection.extraCars < 0) return core::done();
@@ -80,7 +84,8 @@ core::Status loadClassTables(const assets::ExecutableImage& image, const assets:
     const auto classes = loadClassSpecifications(classTable);
     // (entry 143, the Grand Prix's MAXIMUM class on course group 4 at difficulty 1, holds malformed records from 11 on, which a computer car of the race reads: refused, register D1981)
     if (!classes.ok()) return named("the class table (archive entry " + std::to_string(*number.value) + ")", classes.error);
-    for (std::size_t c = 0; c < classes.value.size(); ++c) placeSpecification(data, c, classes.value[c]);
+    const std::size_t extras = static_cast<std::size_t>(std::max(selection.extraCars, 0));
+    for (std::size_t c = 0; c < classes.value.size(); ++c) placeSpecification(data, c, classes.value[c < extras ? kExtraPace[std::min(c, kExtraPace.size() - 1)] : c]);
     const auto count = classCountOf(classTable);
     if (!count.ok()) return named("the class table", count.error);
     data.classCount = count.value;

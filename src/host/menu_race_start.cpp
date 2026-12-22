@@ -67,7 +67,7 @@ core::Outcome<RaceStart> tourStart(const MenuRaceChoice& choice, const assets::R
   if (tour.extras >= 0) {   // the two classes on one grid (the team career's championships)
     s.extraCars = std::min(tour.extras, race.rivals);
     s.extraClassWord = assets::rr2TourRivalClass(tour, 1);
-    s.standardClassWord = assets::rr2TourRivalClass(tour, 0);
+    s.standardClassWord = 0;   // at every level: the later levels' STANDARD tables are as fast as the EXTRA ones or faster at the easy difficulty
   }
   s.gridGap = tour.gridGap;
   s.closeRivals = tour.closeRivals;
