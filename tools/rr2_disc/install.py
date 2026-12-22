@@ -44,14 +44,14 @@ def session(path):
 
 # ---- the processes' work: each leaves its result in the work folder or in mods
 
-def to_draw(disc, ours):
-    """The picture that is drawn larger: the disc's, whose alphas panes.py has not cleared yet, but where we repainted or turned it."""
-    if disc.palette is None or ours.palette is None or disc.indices.shape != ours.indices.shape:
-        return ours
-    import glass
-    was, now = disc.palette[disc.indices], ours.palette[ours.indices]
-    lamp = was[..., 3].min() == glass.CLEAR and not now[..., 3].min()      # its surround is nothing, not glass
-    return disc if (was[..., :3] == now[..., :3]).all() and was[..., 3].any() and not lamp else ours
+def to_draw(course, disc, ours):
+    """The pictures that are drawn larger: ours, but where only panes.py has cleared alphas, which it does last: those are still the disc's."""
+    import panes
+    late = {int(p.split(":")[1]) for listed, _ in panes.PANES for p in listed.split() if p.split(":")[0] == course.removesuffix("_r")}
+
+    def same(a, b):
+        return a.palette is not None and b.palette is not None and a.indices.shape == b.indices.shape and (a.palette[a.indices][..., :3] == b.palette[b.indices][..., :3]).all()
+    return [a if number in late and a.palette is not None and a.palette[a.indices][..., 3].any() and same(a, b) else b for number, (a, b) in enumerate(zip(disc, ours))]
 
 
 def convert(psp, pack, card, patches, work, mods, course):
@@ -65,7 +65,7 @@ def convert(psp, pack, card, patches, work, mods, course):
     from_disc = kcs.read(scene)[0]
     courses.apply(psp, pack, card, patches, work, os.path.join(mods, "courses"), course, made)
     pictures, blocks = kcs.read(scene)
-    kcs.write(scene, [to_draw(*both) for both in zip(from_disc, pictures)], blocks)
+    kcs.write(scene, to_draw(course, from_disc, pictures), blocks)
     waiting = os.path.join(work, "pictures", course)
     shutil.rmtree(waiting, ignore_errors=True)
     os.makedirs(os.path.dirname(waiting), exist_ok=True)
