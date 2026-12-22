@@ -36,6 +36,7 @@ COURSES = {
     "wonderhill": {"uv": [13, 18], "u": [8, 10, 11, 14, 17, 20, 21, 24, 25, 28, 30, 38, 83, 115, 126], "shade": [52, 82]},
 }
 REPEATS = 3           # the size of the noise that parts the patches, in repeats of the picture
+FREE_REPEATS = 2      # and of a picture moved both ways: grass and rock show their rows sooner than a wall
 LEAST, MOST = 6, 400  # and in metres
 SHADE = {"shade": 16}  # the light and shade in percent; for the others:
 MOVED_SHADE = 12
@@ -67,7 +68,7 @@ def untile(folder):
             continue
         axes = "-" if kind == "shade" else kind.rstrip("0123456789")
         steps = kind[len(axes):] if axes != "-" else ""
-        metres = min(max(REPEATS * sides[picture], LEAST), MOST)
+        metres = min(max((FREE_REPEATS if kind == "uv" else REPEATS) * sides[picture], LEAST), MOST)
         lines.append(f"untile {picture} {axes} {steps or 0} 0 {metres:.1f} {SHADE.get(kind, MOVED_SHADE)}\n")
     with open(os.path.join(folder, "untile.txt"), "w", newline="\n") as f:
         f.write("; the pictures whose repeats are broken up: untile, picture, the axes it is moved along, its panels on u and on v (0: any place), the patches' size in metres, light and shade in percent (tools/rr2_tracks/untile.py)\n" + "".join(lines))
