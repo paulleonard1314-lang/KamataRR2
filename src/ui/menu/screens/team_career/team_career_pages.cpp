@@ -71,7 +71,8 @@ void glow(MenuKit& kit) {
 
 void drawList(MenuKit& kit, const std::string& title, const std::vector<Row>& rows, bool exitApart, const Corner& corner) {
   constexpr int kFirstY = 0x79, kExitGap = 0x12, kLabelX = 0x58, kHintX = 0x74;
-  const int kRowHeight = exitApart ? 0x16 : 0x1C, kMostRows = exitApart ? 9 : 7;
+  constexpr std::size_t kFewRows = 9;
+  const int kRowHeight = !exitApart ? 0x1C : rows.size() > kFewRows ? 0x14 : 0x16, kMostRows = exitApart ? 10 : 7;
   const int count = static_cast<int>(rows.size()), chosen = std::clamp(asInt(kit.word(word::kSelV)), 0, count - 1);
   const int first = std::clamp(chosen - kMostRows / 2, 0, std::max(count - kMostRows, 0));
   const auto rowY = [&](int row) { return kFirstY + (row - first) * kRowHeight + (exitApart && row == count - 1 ? kExitGap : 0); };
@@ -93,7 +94,9 @@ void drawList(MenuKit& kit, const std::string& title, const std::vector<Row>& ro
 }
 
 void drawCard(MenuKit& kit, const std::string& heading, const std::string& name, const std::vector<Detail>& lines, bool swatch) {
-  constexpr int kMiddle = 0x140, kHeadingY = 0x62, kNameY = 0x7C, kFirstLine = 0xA4, kLineHeight = 0x18, kGap = 6;
+  constexpr int kMiddle = 0x140, kHeadingY = 0x62, kNameY = 0x7C, kFirstLine = 0xA4, kGap = 6;
+  constexpr std::size_t kFewLines = 7;
+  const int kLineHeight = lines.size() > kFewLines ? 0x12 : 0x18;
   const int c = asInt(kit.word(word::kCounter));
   write(kit, kLabelFont, kMiddle - widthOf(kit, kLabelFont, heading) / 2, kHeadingY, heading, kText, levelAt(kit, c - kStagger));
   write(kit, kNameFont, kMiddle - widthOf(kit, kNameFont, name) / 2, kNameY, name, kText, levelAt(kit, c - 2 * kStagger));

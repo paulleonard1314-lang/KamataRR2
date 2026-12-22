@@ -25,6 +25,7 @@ inline constexpr std::int32_t kStartMoney = 16000;   // the price of one of the 
 inline constexpr std::size_t kRivals = 21, kEntrants = kRivals + 1;   // the most of a championship: the player's car is entrant 0
 inline constexpr std::int32_t kSmallField = 12;   // the cars of a small grid, the least `options.txt` may ask for (`team_cars = 12 to 22`); the championships' numbers of EXTRA cars are of this one
 inline constexpr float kGridGap = 14.0f;          // metres between a car and the next on the start grid
+inline constexpr std::int32_t kRivalPush = 10;   // percent: what the rivals' engines gain beside the player's car (sim/close_rival.h); `options.txt` may say another (`rival_push = 0 to 30`)
 inline constexpr std::array<std::int32_t, 8> kPoints = {10, 8, 6, 5, 4, 3, 2, 1};          // of a class, by place
 inline constexpr std::array<std::int32_t, 10> kLargePoints = {15, 12, 10, 8, 6, 5, 4, 3, 2, 1};   // in a race of more cars than a small grid's
 
@@ -210,6 +211,8 @@ std::string moneyText(std::int32_t money);   // "12,500 CR"
 bool canEnter(std::size_t championship);
 bool enter(std::size_t championship);   // pays the fee and starts its season; one season at a time
 void abandon();                         // the season ends with no money
+bool refundsEntry();                    // whether the season has no race behind it yet
+void withdraw();                        // the team leaves it from its menu: the entry is paid back before the first race
 void closeSeason();                     // after the last race, once its standings have been seen
 bool titleWon(std::size_t championship);
 std::int32_t purseOf(std::size_t championship);   // the winner's money of a race: a championship already won pays half
@@ -217,6 +220,8 @@ std::int32_t purseOf(std::size_t championship);   // the winner's money of a rac
 bool canSign(std::size_t sponsor);
 bool sign(std::size_t sponsor);
 bool signedWith(std::size_t sponsor);
+bool canDrop(std::size_t sponsor);   // the team ends the contract itself: it pays the signing fee back
+bool drop(std::size_t sponsor);
 
 TuningLevels tuningLevels(std::int32_t row);
 std::int32_t tuningPrice(std::int32_t row, std::size_t part);   // of the next level; 0: there is none

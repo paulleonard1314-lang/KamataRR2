@@ -234,6 +234,7 @@ kamata_add_test(assets_mod_unlock_unit kamata_assets_mod_unlock_tests SOURCES as
 kamata_add_test(assets_team_career_unit kamata_assets_team_career_tests SOURCES assets_team_career_test.cpp LIBS kamata_core kamata_assets)
 # RR2 project: the start grid with the cars closer together
 kamata_add_test(load_close_grid_unit kamata_load_close_grid_tests SOURCES load_close_grid_test.cpp LIBS kamata_core kamata_assets kamata_load)
+kamata_add_test(sim_close_rival_unit kamata_sim_close_rival_tests SOURCES sim_close_rival_test.cpp LIBS kamata_core)
 # RR2 project: a mod car's own handling (car.txt `handling`): the line's read and what it does to a specification.
 kamata_add_test(load_mod_handling_unit kamata_load_mod_handling_tests SOURCES load_mod_handling_test.cpp LIBS kamata_core kamata_assets kamata_load)
 # RR2 project: the team's number on a mod car's plates (mods/number_plates.txt).

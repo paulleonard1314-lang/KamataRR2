@@ -52,6 +52,8 @@ struct RaceSelection {
   std::int32_t extraCars = -1, extraClassWord = 0, standardClassWord = 0;
   // RR2 project: metres between a car and the next on the start grid (load/close_grid.h); 0: the course's own grid.
   float gridGap = 0.0f;
+  // RR2 project: how much harder the computer cars push beside the player's (sim/close_rival.h); 0: as the game's.
+  float closeRivals = 0.0f;
   // RR2 project: the place (from 1) the race asks the player for, in the finish's voice and the first-lap sign; 0: the rank table's entry.
   std::int32_t finishPlace = 0;
   // RR2 project: the computer car (from 0) that is the player's team's second car, and what it is drawn as; it keeps the record's pace. -1: none.
