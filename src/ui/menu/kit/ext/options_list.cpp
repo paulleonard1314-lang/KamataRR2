@@ -32,6 +32,8 @@ int toInt(float value) { return static_cast<int>(value); }   // `0x2D2C40`: the 
 
 int itemCount() { return kItemCount + (assets::speedUnitOffered() ? 1 : 0); }
 
+int rowStep() { return (kItemCount - 1) * kRowStep / (itemCount() - 1); }
+
 std::uint32_t itemLabel(view::MenuCallFrame& frame, int item, bool buffered) {
   const bool extra = assets::speedUnitOffered();
   if (extra && item == kItemSpeedUnit) return runtimeText(frame, assets::speedInKmh() ? "SPEED IN KM/H" : "SPEED IN MPH");
@@ -61,26 +63,27 @@ void slidingList(MenuKit& kit, int item, Site callSite) {
   const int counter = asInt(counterWord);
   view::MenuCallFrame& frame = kit.context().frame;
 
-  const int slide = toInt(kit.gauge(kSlideGauge, counter - kSlideStart, 0x1E, item * -kRowStep));
+  const int step = rowStep();
+  const int slide = toInt(kit.gauge(kSlideGauge, counter - kSlideStart, 0x1E, item * -step));
   kit.text(kHeaderDraw, 0, 0xE, 0xF, kit::ext::u1b::bufferText(frame, options::kHeaderText), kit.colour(kHeaderColour, kColourLine));
   int y = kFirstRowY;
   for (int i = 0; i < itemCount(); ++i) {
     const std::uint32_t label = itemLabel(frame, i, true);
     const int colourId = labelColour(kit.pads(), i);
     if (item == i) {
-      kit.textFaded(kItemSelected, 2, 0x30, item * kRowStep + slide + kFirstRowY, label, colourId, 0);
+      kit.textFaded(kItemSelected, 2, 0x30, item * step + slide + kFirstRowY, label, colourId, 0);
     } else if (counter != kSlideOut) {
       const int alpha = toInt(kit.gauge(kItemGauge, counter - kSlideStart, 0x1E, 0x7F));
       kit.textFaded(kItemFaded, 2, 0x30, y, label, colourId, alpha);
     }
-    y += kRowStep;
+    y += step;
   }
 
   // The two header lines of the item's row, which grow with the slide.
   kit.colourSave(kLineSave, 0, kColourLine);
   kit.colourFade(kLineFade, kColourLine, toInt(127.0f - kit.gauge(kLineFadeGauge, counter, 0x1E, 0x7F)));
   const int lineEnd = toInt(kit.gauge(kLineWidthGauge, counter, 0x1E, 0x280));
-  const int rowTop = item * kRowStep + slide;
+  const int rowTop = item * step + slide;
   const int yA = rowTop + 0x20;
   {
     const std::uint32_t c0 = kit.colour(kLineAColour0, kColourLine);

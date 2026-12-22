@@ -69,7 +69,7 @@ void drawOpening(MenuKit& kit) {
     } else {
       kit.text(kLabelText, 2, 0x30, y, label, kit.colour(kLabelColour, 0xFB));
     }
-    y += options::kRowStep;
+    y += options::rowStep();
   }
 }
 

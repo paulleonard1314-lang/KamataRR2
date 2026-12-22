@@ -19,6 +19,7 @@ int itemCount();
 // The label of an item: the game's (`buffered`: formatted into the shared buffer, as the list draws it), or the unit's with the choice in it.
 std::uint32_t itemLabel(view::MenuCallFrame& frame, int item, bool buffered = false);
 inline constexpr int kRowStep = 0x2C;
+int rowStep();   // `kRowStep`; a little less with the item more, so that EXIT stays where the game has it, over the information line
 inline constexpr int kFirstRowY = 0x26;
 
 // The colour of a label: the two controller items are dimmed when their pad is not connected (the pad record's word at +0x10 is below 1).
