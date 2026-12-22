@@ -17,6 +17,7 @@ import lamps  # noqa: E402
 import lantern  # noqa: E402
 import model  # noqa: E402
 import refine  # noqa: E402
+import soften  # noqa: E402
 import swing  # noqa: E402
 
 import bsdiff4  # noqa: E402
@@ -72,7 +73,12 @@ def whole(name, archive, patches, sharpened):
     pack = settled(name, pack, patches[name])
     if "lit" in patches[name]:      # the disc's own light, without its blotches
         pack["pics"][int(patches[name]["lit"])] = lantern.lit(pack["pics"][light])[0]
-    return pack
+    pictures = soften.soften(pack)["pics"]
+    had = len(pictures) - int(patches[name]["new"])
+    for k in range(had, len(pictures)):         # the patch has these as they are at the end
+        if k != int(patches[name].get("lit", -1)):
+            pictures[k] = pack["pics"][k]
+    return dict(pack, pics=pictures)
 
 
 def make(work):
