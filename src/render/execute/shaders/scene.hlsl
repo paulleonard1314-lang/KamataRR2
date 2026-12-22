@@ -572,7 +572,7 @@ PSOut main_ps(VSOut i)
         const float3 toEyeEnv = asfloat(fc.Load4(FC_CAMERA)).xyz - i.worldPosition;
         const float facingEnv = saturate(abs(dot(normalize(i.normal), normalize(toEyeEnv))));
         StructuredBuffer<RtProbeGpu> probesEnv = KAMATA_HEAP(RtProbeGpu, (lit.rtSet - 1u) + RT_SLOT_PROBES);
-        const float tunnelness = probesEnv[gTransform].cube[0].w;   // (the probe's own: 1 inside a tunnel, 0 in the open)
+        const float tunnelness = probesEnv[gTransform].cube[1].w;   // (the probe's own: 1 inside a tunnel, 0 in the open, between them by a tunnel's pale walls)
         const float headOn = lerp(lit.ambient.w, 1.0, tunnelness);
         const bool carOwner = rtCarOwner(lit.rtOwner);   // (a scenery object's environment pass keeps the weight the CPU gave it and the full Fresnel rise)
         const float grazing = lerp(carOwner ? RT_CAR_FRESNEL_CEILING : 1.0, 1.0, tunnelness);   // (>= headOn: the values assert it)
