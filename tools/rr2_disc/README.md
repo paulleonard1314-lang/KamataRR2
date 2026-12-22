@@ -9,6 +9,10 @@ Python 3 with numpy and Pillow; the cars' last step also needs what `tools/rr2_c
 
       python extras.py apply <PSP_GAME folder> <patch file> <mods folder out>
 
+- `engines.py`: the engine sounds out of the disc alone, tuned as RR2 plays them. No patch; it says how RR2 plays an engine. A patch of `extras.py` made before it has the old, wrongly tuned sounds.
+
+      python engines.py <PSP_GAME folder> <mods folder out>
+
 - `cars.py`: the 54 cars as they were before `tools/rr2_cars` worked on them.
 
       python cars.py apply BOOT.BIN RRP.DAT <patch folder> <folder out>
