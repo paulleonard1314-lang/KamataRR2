@@ -26,3 +26,7 @@ The Himmel EO, the Fatalita and the Esperanza have their tail lamps painted on t
 RR2's Raggio and Fatalita have pop-up lamps. The packs opened them by the Solare's 35 degrees; RR2 opens them by 19 and 22, an angle each model carries. `swing.py` writes it into the hinges' scale:
 
     python swing.py <car.kmc> <the car's Mdl.bin from RR2> <car.kmc to write>
+
+Last of all, on every car, `glows.py` gives back to the lamps the light the first conversion had left among the trim and the paint, where it is always drawn (the red wedge on the Abeille's tail lamps; from afar, the Bisonte 1, the Himmel and the Esperanza 1 R too). Only the kind of those triangles changes, and `check.py` would report that. It says `nothing to move`, and writes no file, for the other cars:
+
+    python glows.py <car.kmc> <car.kmc to write>
