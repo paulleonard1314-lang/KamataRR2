@@ -1,12 +1,16 @@
 #include "ui/menu/kit/ext/course_list.h"
 
+#include <algorithm>
 #include <array>
 #include <cstring>
+
+#include "assets/rr2_tours.h"
 
 #include "ui/menu/kit/ext/course_pictures.h"
 #include "ui/menu/kit/ext/word_cast.h"
 #include "ui/menu/kit/ext/draw_primitives.h"
 #include "ui/menu/kit/ext/race_helpers.h"
+#include "ui/menu/kit/ext/rr2_free_course.h"
 #include "ui/menu/kit/ext/runner_draw.h"
 #include "ui/menu/kit/ext/runner_support.h"
 #include "ui/menu/kit/ext/u1b_primitives.h"
@@ -26,8 +30,11 @@ constexpr std::uint32_t kCourseNames = 0x305268, kCourseLengths = 0x30527E;    /
 constexpr std::uint32_t kLengthFormat = 0x32D970, kListTitle = 0x32D960, kTimeTitle = 0x32DA48, kNameFormat = 0x3340C0;
 constexpr std::size_t kToggleWord = blockIndex(0x1E30864), kLettersModelWord = blockIndex(0x1E30880);
 constexpr std::uint32_t kCourseSlots = 0x1E30798;   // the course file's texture slots (4 bytes each)
+constexpr Site kListPartCue = 0x279E10;   // ours, at the list's own step
 constexpr std::uint32_t kSubFadeIn = 0, kSubChoose = 1, kSubConfirm = 2, kSubCancel = 3;
 constexpr int kFadeSteps = 0x12;
+constexpr std::uint16_t kPadCircle = 0x20, kPadTriangle = 0x10;
+constexpr std::uint32_t kStateAfterTimeOfDay = 3;
 
 using cast::asInt;
 using cast::asWord;
@@ -37,8 +44,33 @@ std::uint32_t bitsOf(float v) {
   return bits;
 }
 
-// The courses the record has unlocked, in order (the game's stack list of 14 words, zero where unused).
-std::array<int, 16> unlocked(MenuKit& kit) { return unlockedCourses(runner::SlotBytes(kit)); }
+std::vector<int> listed(MenuKit& kit) { return listedCourses(runner::SlotBytes(kit)); }
+
+int entryAt(const std::vector<int>& list, std::uint32_t row) { return list[row < list.size() ? row : 0]; }
+bool reversedEntry(int entry) { return rr2::isRr2Entry(entry) ? assets::rr2CourseReversed(rr2::courseOfEntry(entry)) : entry > 6; }
+
+std::uint32_t entryName(MenuKit& kit, int entry) {
+  if (rr2::isRr2Entry(entry)) return runtimeText(kit.context().frame, assets::rr2CourseTitle(rr2::courseOfEntry(entry)));
+  return u1b::bufferText(kit.context().frame, kNameFormat, {u1b::FormatArg::text(exeText(kCourseNames + static_cast<std::uint32_t>(entry % 7) * kCourseStride))});
+}
+
+// RR2 project: Circle, which no page of the list reads, goes to the first course of the next part: the game's courses, the RR2 courses, the reversed RR2 courses.
+bool jumpPart(MenuKit& kit, const std::vector<int>& list) {
+  if ((kit.pads().pad[0].pressed & (kPadCircle | kPadTriangle)) != kPadCircle) return false;   // Escape is both, and leaves
+  const auto partOf = [](int entry) { return !rr2::isRr2Entry(entry) ? 0 : reversedEntry(entry) ? 2 : 1; };
+  std::vector<std::uint32_t> firsts;
+  std::size_t here = 0;
+  const std::uint32_t selected = kit.word(word::kSelV);
+  for (std::uint32_t i = 0; i < list.size(); ++i) {
+    if (i == 0 || partOf(list[i]) != partOf(list[i - 1])) firsts.push_back(i);
+    if (i == selected) here = firsts.size() - 1;
+  }
+  if (firsts.size() < 2) return false;
+  kit.sound(kListPartCue, SoundFn::Cue, {0, 0xFFFF, 3});
+  kit.word(word::kSelVPrev) = selected;
+  kit.word(word::kSelV) = firsts[(here + 1) % firsts.size()];
+  return true;
+}
 
 void resetSelections(MenuKit& kit) {   // 0x24D368
   kit.word(word::kSelVPrev) = 0;
@@ -76,29 +108,40 @@ constexpr int kBarLeft = 100, kBarEnd = 0x70;
 }  // namespace
 
 // ---- 0x279D10 ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-std::array<int, 16> unlockedCourses(const runner::SlotBytes& slot) {
-  std::array<int, 16> list{};
-  int n = 0;
-  for (int k = 0; k < 14; ++k)
-    if (slot.at(kCourseFlags + static_cast<std::uint32_t>(k)) != 0) list[static_cast<std::size_t>(n++)] = k;
+std::vector<int> listedCourses(const runner::SlotBytes& slot) {
+  std::vector<int> list;
+  for (int k = 0; k < rr2::kFirstRr2Entry; ++k)
+    if (slot.at(kCourseFlags + static_cast<std::uint32_t>(k)) != 0) list.push_back(k);
+  list.resize(std::min<std::size_t>(list.size(), slot.at(kCourseCount)));   // the game's list goes by the record's count
+  for (const std::size_t course : assets::rr2CourseListOrder()) list.push_back(rr2::kFirstRr2Entry + static_cast<int>(course));
+  if (list.empty()) list.push_back(0);
   return list;
 }
 
+std::uint32_t rowOfLastRr2Course(MenuKit& kit) {
+  const std::int32_t course = assets::freeRr2CourseIndex();
+  if (course < 0) return 0;
+  const std::vector<int> list = listed(kit);
+  const auto at = std::find(list.begin(), list.end(), rr2::kFirstRr2Entry + course);
+  return at != list.end() ? static_cast<std::uint32_t>(at - list.begin()) : 0;
+}
+
 void courseListControl(MenuKit& kit, std::uint32_t mode, CourseWords& words) {
-  const std::array<int, 16> list = unlocked(kit);
+  const std::vector<int> list = listed(kit);
   std::uint32_t& subMode = kit.word(word::kSubMode);
   std::uint32_t& counter = kit.word(word::kCounter);
   std::uint32_t& selection = kit.word(word::kSelV);
-  const int count = static_cast<int>(runner::slotByte(kit, kCourseCount));
+  const int count = static_cast<int>(list.size());
   hintSet(kit, kListHint, 2);
-  kit.word(word::kTextId) = asWord(list[selection < 16 ? selection : 0] + 2);
+  const int entry = entryAt(list, selection);
+  kit.word(word::kTextId) = rr2::isRr2Entry(entry) ? assets::kRr2CourseTextFirst + static_cast<std::uint32_t>(rr2::courseOfEntry(entry)) : asWord(entry + 2);
   if (subMode == kSubFadeIn) {
     kit.word(word::kTimer20) = kFadeSteps;
     counter = kFadeSteps;
     if (kit.fadeInStep(kListFadeIn) == 1) subMode = kSubChoose;
   }
   if (subMode == kSubChoose) {
-    if (asInt(counter) < kFadeSteps || !kit.listNav(kListNavCount, count, 0, 0, 0)) {
+    if (asInt(counter) < kFadeSteps || !(kit.listNav(kListNavCount, count, 0, 0, 0) || jumpPart(kit, list))) {
       if (asInt(kit.word(word::kTimer20)) > 0x11 && mode == 2 && kit.listNav(kListNavFour, 4, 1, 0, 10)) kit.word(word::kTimer20) = 0;
     } else {
       counter = 0;
@@ -109,10 +152,16 @@ void courseListControl(MenuKit& kit, std::uint32_t mode, CourseWords& words) {
     if (!kit.fadeOutStep(kListFadeOutConfirm)) {
       subMode = kSubConfirm;
     } else {
-      const int course = list[selection < 16 ? selection : 0];
-      words.reverse = asWord(course / 7);
-      words.course = asWord(course % 7);
-      kit.word(word::kState) = 2;
+      const int course = entryAt(list, selection);
+      const bool own = rr2::isRr2Entry(course);   // RR2 project: an RR2 course, on a course of the game's slots; a reversed one is a course of its own, and each has one time of day: the state after that choice
+      assets::chooseRr2FreeCourse(own ? static_cast<std::int32_t>(rr2::courseOfEntry(course)) : -1);
+      words.reverse = own ? 0 : asWord(course / 7);
+      words.course = own ? assets::kRr2LendingCourse : asWord(course % 7);
+      if (own) {
+        words.timeOfDay = asWord(assets::freeRr2Course()->timeOfDay);
+        resetSelections(kit);
+      }
+      kit.word(word::kState) = own ? kStateAfterTimeOfDay : 2;
       kit.word(word::kSelHPrev) = 0;
       kit.word(word::kFlag) = 0;
       subMode = kSubFadeIn;
@@ -138,10 +187,10 @@ void courseListControl(MenuKit& kit, std::uint32_t mode, CourseWords& words) {
 
 // ---- 0x2796C8 ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 void courseLengthText(MenuKit& kit) {
-  const std::array<int, 16> list = unlocked(kit);
+  const std::vector<int> list = listed(kit);
   const std::uint32_t selection = kit.word(word::kSelV);
-  const int course = list[selection < 16 ? selection : 0] % 7;
-  const std::int16_t length = static_cast<std::int16_t>(kit.exeHalf(kCourseLengths + static_cast<std::uint32_t>(course) * kCourseStride));
+  const int entry = entryAt(list, selection);
+  const std::int32_t length = rr2::isRr2Entry(entry) ? assets::rr2TourCourses()[rr2::courseOfEntry(entry)].feet : static_cast<std::int16_t>(kit.exeHalf(kCourseLengths + static_cast<std::uint32_t>(entry % 7) * kCourseStride));
   const std::uint32_t text = u1b::bufferText(kit.context().frame, kLengthFormat, {u1b::FormatArg::number(length / 1000), u1b::FormatArg::number(length % 1000)});
   const std::uint32_t colour = kit.colour(kLengthColour, 0xFB);
   kit.text(kLengthText, 7, 0x109, 0xCA, text, colour);
@@ -326,14 +375,28 @@ void drawRow(MenuKit& kit, int index, std::uint32_t text, int count) {
 }  // namespace
 
 // ---- 0x277D60 ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+namespace {
+
+// The plate of the entry's name: the game's picture, or an RR2 course's name in letters.
+void coursePlate(MenuKit& kit, Site plate, Site send, int entry, int alpha) {
+  if (rr2::isRr2Entry(entry)) {
+    rr2::namePlate(kit, plate, rr2::courseOfEntry(entry), 0xFB, alpha);
+    return;
+  }
+  runner::spriteFaded(kit, plate, 0x2F, 0xD0, 0x6B, 0xFFFFFF, 1, 0xFB, alpha);
+  race::send(kit, send, kCourseSlots + static_cast<std::uint32_t>(entry % 7) * 4u);
+}
+
+}  // namespace
+
 void courseListDraw(MenuKit& kit) {
-  const std::array<int, 16> list = unlocked(kit);
+  const std::vector<int> list = listed(kit);
   std::uint32_t& counter = kit.word(word::kCounter);
   ++counter;
   ++kit.word(word::kTimer20);
   const int step = asInt(counter);
-  const std::uint32_t selection = kit.word(word::kSelV) < 16 ? kit.word(word::kSelV) : 0;
-  const std::uint32_t previous = kit.word(word::kSelVPrev) < 16 ? kit.word(word::kSelVPrev) : 0;
+  const std::uint32_t selection = kit.word(word::kSelV) < list.size() ? kit.word(word::kSelV) : 0;
+  const std::uint32_t previous = kit.word(word::kSelVPrev) < list.size() ? kit.word(word::kSelVPrev) : 0;
   const int courseA = list[selection];
   const int courseB = list[previous];
   std::uint32_t a = kit.colour(kBandColourA, 0xF3);
@@ -343,19 +406,17 @@ void courseListDraw(MenuKit& kit) {
   b = kit.colour(kBandColourD, 0xF3);
   gradientLine(kit, kBandBottom, 200, 0x88, 600, 0x88, a, b, 0xFFFFFF);
   int alpha = static_cast<int>(127.0f - kit.gauge(kPicGaugeA, step, kFadeSteps, 0x7F));
-  runner::spriteFaded(kit, kPicHelperA, 0x2F, 0xD0, 0x6B, 0xFFFFFF, 1, 0xFB, alpha);
-  race::send(kit, kPicSendA, kCourseSlots + static_cast<std::uint32_t>(courseA % 7) * 4u);
+  coursePlate(kit, kPicHelperA, kPicSendA, courseA, alpha);
   alpha = static_cast<int>(kit.gauge(kPicGaugeB, step, kFadeSteps, 0x7F));
-  runner::spriteFaded(kit, kPicHelperB, 0x2F, 0xD0, 0x6B, 0xFFFFFF, 1, 0xFB, alpha);
-  race::send(kit, kPicSendB, kCourseSlots + static_cast<std::uint32_t>(courseB % 7) * 4u);
-  if (courseA > 6) {
+  coursePlate(kit, kPicHelperB, kPicSendB, courseB, alpha);
+  if (reversedEntry(courseA)) {
     kit.colourSave(kMarkSaveA, 0, 0xFA);
     kit.colourFade(kMarkFadeA, 0xFA, static_cast<int>(127.0f - kit.gauge(kMarkGaugeA, step, kFadeSteps, 0x7F)));
     const std::uint32_t colour = kit.colour(kMarkColourA, 0xFA);
     kit.sprite(kMarkSpriteA, 0x5E, 500, 0x8B, 0xFFFFFF, 1, colour);
     kit.colourRestore(kMarkRestoreA, 0, 0xFA);
   }
-  if (courseB > 6) {
+  if (reversedEntry(courseB)) {
     kit.colourSave(kMarkSaveB, 0, 0xFA);
     kit.colourFade(kMarkFadeB, 0xFA, static_cast<int>(kit.gauge(kMarkGaugeB, step, kFadeSteps, 0x7F)));
     const std::uint32_t colour = kit.colour(kMarkColourB, 0xFA);
@@ -365,10 +426,10 @@ void courseListDraw(MenuKit& kit) {
   const std::uint32_t titleColour = kit.colour(kListTitleColour, 0xFB);
   kit.text(kListTitleText, 0, 10, 0x46, exeText(kListTitle), titleColour);
   race::helper(kit, kClipHelper, kClipPacket, {});
-  const int count = static_cast<int>(runner::slotByte(kit, kCourseCount));
+  const int count = static_cast<int>(list.size());
   for (int i = 0; i < 7 && count > 0; ++i) {
     const int place = ((i + static_cast<int>(selection) + (count - 2)) % count + count) % count;
-    const std::uint32_t text = u1b::bufferText(kit.context().frame, kNameFormat, {u1b::FormatArg::text(exeText(kCourseNames + static_cast<std::uint32_t>(list[static_cast<std::size_t>(place < 16 ? place : 0)] % 7) * kCourseStride))});
+    const std::uint32_t text = entryName(kit, entryAt(list, asWord(place)));
     drawRow(kit, i, text, count);
   }
   coursePictures(kit, courseA, courseB, courseA, courseB, 0);

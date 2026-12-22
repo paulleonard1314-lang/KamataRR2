@@ -3,8 +3,8 @@
 // length, `0x277D60` its drawing with the row drawer `0x276AB8` and the clip packet `0x277778`) and the time-of-day choice (`0x279FA0` control, `0x2797B0` drawing). Free functions over `MenuKit&`; the runner owns the
 // state word (`0x1E30804`) and the race words these pages write, which it keeps in `CourseWords`. The row drawer's and the time page's call sites are the disassembly's in address order, taken along the path the code
 // follows: not proved by a trace (the layout is laid out by the compiler, not by the source's order).
-#include <array>
 #include <cstdint>
+#include <vector>
 
 #include "ui/menu/kit/ext/runner_support.h"
 #include "ui/menu/kit/menu_kit.h"
@@ -19,7 +19,11 @@ struct CourseWords {
 };
 
 // The courses the record has unlocked, in order (the game's stack list of 14 words, zero where unused): the course list's and the rankings' one list (the flags `0x1E2D1A8`, 14 bytes).
-std::array<int, 16> unlockedCourses(const runner::SlotBytes& slot);
+//
+// RR2 project: then the RR2 courses (`rr2::kFirstRr2Entry` plus the course), the forward ones before the reversed ones. Never empty: a record with no course unlocked gives the first.
+std::vector<int> listedCourses(const runner::SlotBytes& slot);
+// The row of the list the RR2 course chosen last is on; 0 for a course of the game.
+std::uint32_t rowOfLastRr2Course(MenuKit& kit);
 
 // 0x279D10(mode): the control of the course list. `mode` is the runner's mode word (`0x1DBFCE0`: 2 time attack, 3 free run).
 void courseListControl(MenuKit& kit, std::uint32_t mode, CourseWords& words);
