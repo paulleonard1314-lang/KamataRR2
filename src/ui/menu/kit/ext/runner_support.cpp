@@ -76,7 +76,7 @@ void teamPaint(MenuKit& kit, Site site) {
   std::uint32_t sponsors = 0;
   for (std::size_t k = 0; k < pick.sponsors.size(); ++k) sponsors |= (static_cast<std::uint32_t>(pick.sponsors[k]) & 0xFF) << (8 * k);
   const auto packed = [&](std::size_t k) { return pick.colours[k][0] | std::uint32_t{pick.colours[k][1]} << 8 | std::uint32_t{pick.colours[k][2]} << 16; };
-  sceneWords(kit, view::kindOf(view::MenuSceneKind::CarLivery), site, {static_cast<std::uint32_t>(pick.scheme), packed(0), packed(1), packed(2), sponsors});
+  sceneWords(kit, view::kindOf(view::MenuSceneKind::CarLivery), site, {static_cast<std::uint32_t>(pick.scheme), packed(0), packed(1), packed(2), packed(3), sponsors, static_cast<std::uint32_t>(pick.wheels)});
 }
 
 }  // namespace kamata::ui::menu::kit::ext::runner

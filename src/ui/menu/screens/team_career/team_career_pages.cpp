@@ -71,7 +71,8 @@ void glow(MenuKit& kit) {
 
 void drawList(MenuKit& kit, const std::string& title, const std::vector<Row>& rows, bool exitApart, const Corner& corner) {
   constexpr int kFirstY = 0x79, kExitGap = 0x12, kLabelX = 0x58, kHintX = 0x74;
-  const int kRowHeight = exitApart ? 0x16 : 0x1C, kMostRows = exitApart ? 9 : 7;
+  constexpr std::size_t kFewRows = 9;
+  const int kRowHeight = !exitApart ? 0x1C : rows.size() > kFewRows ? 0x14 : 0x16, kMostRows = exitApart ? 10 : 7;
   const int count = static_cast<int>(rows.size()), chosen = std::clamp(asInt(kit.word(word::kSelV)), 0, count - 1);
   const int first = std::clamp(chosen - kMostRows / 2, 0, std::max(count - kMostRows, 0));
   const auto rowY = [&](int row) { return kFirstY + (row - first) * kRowHeight + (exitApart && row == count - 1 ? kExitGap : 0); };
@@ -93,7 +94,9 @@ void drawList(MenuKit& kit, const std::string& title, const std::vector<Row>& ro
 }
 
 void drawCard(MenuKit& kit, const std::string& heading, const std::string& name, const std::vector<Detail>& lines, bool swatch) {
-  constexpr int kMiddle = 0x140, kHeadingY = 0x62, kNameY = 0x7C, kFirstLine = 0xA4, kLineHeight = 0x18, kGap = 6;
+  constexpr int kMiddle = 0x140, kHeadingY = 0x62, kNameY = 0x7C, kFirstLine = 0xA4, kGap = 6;
+  constexpr std::size_t kFewLines = 7;
+  const int kLineHeight = lines.size() > kFewLines ? 0x12 : 0x18;
   const int c = asInt(kit.word(word::kCounter));
   write(kit, kLabelFont, kMiddle - widthOf(kit, kLabelFont, heading) / 2, kHeadingY, heading, kText, levelAt(kit, c - kStagger));
   write(kit, kNameFont, kMiddle - widthOf(kit, kNameFont, name) / 2, kNameY, name, kText, levelAt(kit, c - 2 * kStagger));
@@ -123,7 +126,8 @@ void drawCard(MenuKit& kit, const std::string& heading, const std::string& name,
 void drawPaintShop(MenuKit& kit, const std::string& title, const std::vector<PaintChoice>& choices, std::int32_t row, const Corner& corner) {
   constexpr std::size_t kFewChoices = 6;
   const bool tight = choices.size() > kFewChoices;   // the online room's
-  const int kFirstY = tight ? 0x64 : 0x7C, kRowHeight = tight ? 0x1D : 0x24, kValueDown = tight ? 0x0C : 0x0F;
+  const bool full = choices.size() > kFewChoices + 1;
+  const int kFirstY = tight ? 0x64 : 0x7C, kRowHeight = full ? 0x1A : tight ? 0x1D : 0x24, kValueDown = tight ? 0x0C : 0x0F;
   constexpr int kLabelX = 0x2E, kEnds = 0x0C;
   constexpr int kSwatchX = 0x94, kSwatchWidth = 0x34, kSwatchHeight = 0x0C;
   constexpr int kCorner = 0x5F, kBar = 0x52, kBarEnd = 0x56, kShade = 0x53, kShadeEnd = 0x57, kGrow = 0x12;   // the factory's cursor
