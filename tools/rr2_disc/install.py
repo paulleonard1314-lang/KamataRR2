@@ -48,8 +48,10 @@ def to_draw(disc, ours):
     """The picture that is drawn larger: the disc's, whose alphas panes.py has not cleared yet, but where we repainted or turned it."""
     if disc.palette is None or ours.palette is None or disc.indices.shape != ours.indices.shape:
         return ours
+    import glass
     was, now = disc.palette[disc.indices], ours.palette[ours.indices]
-    return disc if (was[..., :3] == now[..., :3]).all() and was[..., 3].any() else ours
+    lamp = was[..., 3].min() == glass.CLEAR and not now[..., 3].min()      # its surround is nothing, not glass
+    return disc if (was[..., :3] == now[..., :3]).all() and was[..., 3].any() and not lamp else ours
 
 
 def convert(psp, pack, card, patches, work, mods, course):
