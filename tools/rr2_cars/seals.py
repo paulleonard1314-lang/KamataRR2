@@ -20,6 +20,15 @@ def unit(v):
     return v / max(np.linalg.norm(v), 1e-9)
 
 
+def bulging(points, normals):
+    """A cover's directions as if it bulged: the sky shows along its upper edge and what is behind it shows below"""
+    y = points[:, 1]
+    down = (y - y.min()) / max(np.ptp(y), 1e-6)
+    turned = np.array(normals, float)
+    turned[:, 1] += .25 + .8 * down
+    return turned / np.linalg.norm(turned, axis=1)[:, None]
+
+
 def outline(inside, around=None):
     """The edges only one triangle of `inside` has (and one of `around`, when it is given), as {end: [other ends]}, and each point's place and normal"""
     count, other, sides = collections.Counter(), set(), []
@@ -110,7 +119,7 @@ def seal(pack, pattern, car, shortest=1.0):
     ways = [outline([(t['p'], t['vn']) for t in found], [(t['p'], t['vn']) for t in body if id(t) not in chosen])]
     if deep:
         ways.append(outline([(v['p'], v['n']) for *_, v in finder.triangles(shell, lambda p, k: k == 4) if v['p'][:, 2].mean() > 20]))
-    glass = len(pattern['pics']) - 1
+    glass = finder.drawn(pattern)
     panes = [(v['p'], v['n']) for *_, v in finder.triangles(cabin, lambda p, k: k == 3 and p == glass)]
     ways.append(outline(panes))
     vertices, indices, made = [], [], []

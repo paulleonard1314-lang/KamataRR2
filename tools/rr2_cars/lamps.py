@@ -24,10 +24,15 @@ def triangles(part, wanted):
                 yield number, picture, kind, part['v'][t]
 
 
+def drawn(pack):
+    """The number of the pack's drawn picture (glass, lamps, wipers)"""
+    return next(r[2] for p in pack['parts'] if (p['ws'], p['index']) == (0, 0) for r in p['r'] if r[3] in (4, 5))
+
+
 def lamps(pack, reflectors=None, reach=0.45):
     """`reflectors`: (left, top, right, bottom) in the picture, 0 to 1: a second place of the lamp's picture, beside the glowing one"""
     shell = next(p for p in pack['parts'] if (p['ws'], p['index']) == (0, 0))
-    last = max(n for n, p in enumerate(pack['pics']) if p[0].shape[0] == 1024 and (p[0][..., 3] < 250).any())
+    last = drawn(pack)
     glow = [v['p'].astype(float) for *_, v in triangles(shell, lambda p, k: k in (4, 5))]
     body = []
     for number, picture, kind, v in triangles(shell, lambda p, k: p != last and p >= 0 and k in (0, 6, 8)):

@@ -13,9 +13,12 @@ Always start from the original pack: a pack made by `improve.py` must not go thr
 - `pictures.py` doubles the pictures. Around texels that are not opaque, and for every alpha, it is only the linear filter. The last picture (glass, lamps, wipers) is left alone.
 - `check.py` fails if any of that changed, or if a hole or a lost lamp pixel shows from 16 sides. It draws with `view.py`, which needs `g++ -O2 -shared -fPIC -o ras.so ras.cpp`.
 
-The Himmel EO and the Gnade Esperanza have their tail lamps painted on the bodywork's own surface. After `improve.py` and `check.py`, `seals.py` lays a thin dark gap round their lamps and windows:
+The Himmel EO, the Fatalita and the Esperanza have their tail lamps painted on the bodywork's own surface. After `improve.py` and `check.py`, `finish.py` makes lamps of them:
 
-    python seals.py <new car.kmc> <the S car's new car.kmc> <car.kmc to write> eo_0_r
+    python finish.py <new car.kmc> <the S car's new car.kmc> <car.kmc to write> eo_0_r
 
 - `lamps.py` finds the lamps from the glows that lie on them. The S car's paint is the plainest, so its lamps are used for the R and the Z too.
-- The gap is a strip and a picture of its own, both added last (so `check.py` compares the pack before it). `WIDE` and `DEPTH` set how much it shows.
+- `depth.py` sinks the tail lamps and their glow behind a clear cover, with dark sides (`deep` sets how far). They are drawn without the paint's reflection; the cover has the glass's.
+- `lens.py` adds the cover the Esperanza's head lamps lack.
+- `seals.py` lays a thin dark gap round the lamps and windows of the Himmel and the Esperanza. `WIDE` and `DEPTH` set how much it shows.
+- What they add comes last in the pack, with pictures of its own. `check.py` is for the pack before `finish.py`.
