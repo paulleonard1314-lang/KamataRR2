@@ -76,7 +76,11 @@ def path(motion, number):
     first = at + struct.unpack_from("<I", motion, at + 40)[0]
     frames = []
     for k in range(count):
-        x, y, z, a, b, c = struct.unpack_from("<3f3H", motion, first + stride * k)
+        if stride == 12:   # one turn for the whole path: it stands after the first frame's place, and the other frames are places alone
+            x, y, z = struct.unpack_from("<3f", motion, first + (stride * k + 6 if k else 0))
+            a, b, c = struct.unpack_from("<3H", motion, first + 12)
+        else:
+            x, y, z, a, b, c = struct.unpack_from("<3f3H", motion, first + stride * k)
         frames.append(frame((x, y, z), rotation(*(np.array([a, b, c]) * 2 * np.pi / 65536))))
     return ticks, frames
 
