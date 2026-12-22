@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "assets/car_number.h"
 #include "assets/geometry/mesh.h"
 #include "assets/mod_handling.h"
 #include "assets/sound/sound_sample.h"
@@ -90,6 +91,8 @@ struct ModCarPack {
   std::vector<Hinge> hinges;
   std::vector<ModCarPicture> pictures;
   std::vector<ModCarPart> parts;
+  // Where its liveries show a number (mods/number_plates.txt, assets/car_number.h): repainted with the number of the car it is drawn as. None: the painted number stays.
+  std::vector<CarNumberPlate> numberPlates;
 };
 
 // A maker's logo a mod adds (mods/logos/<NAME>.klg: 'KLG1', width, height, the offset it is drawn at, RGBA): `maker = NAME` in a car.txt names it. The host appends each to the menus'

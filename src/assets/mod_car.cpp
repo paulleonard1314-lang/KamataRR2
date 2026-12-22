@@ -387,6 +387,8 @@ void configureModCars(const std::filesystem::path& modsFolder) {
     name = trimmed(name);
     if (!name.empty()) g_test = loadPack(modsFolder, name);
   }
+  const auto plates = readCarNumberPlates(modsFolder / "number_plates.txt");
+  for (ModCarPack& car : g_cars) if (const auto own = plates.find(car.name); own != plates.end()) car.numberPlates = own->second;
   for (std::size_t k = 0; k < g_cars.size(); ++k)
     std::printf("mods: car %zu is %s (%s, %s), base model %d, base row %d, maker %d, description %zu chars\n", k, g_cars[k].name.c_str(), g_cars[k].displayName.c_str(), g_cars[k].team.c_str(), g_cars[k].baseModel, g_cars[k].baseRow, g_cars[k].maker, g_cars[k].description.size());
   if (g_test >= 0) std::printf("mods: the first player's car is drawn as the mod car %s (test_car.txt)\n", g_cars[static_cast<std::size_t>(g_test)].name.c_str());
