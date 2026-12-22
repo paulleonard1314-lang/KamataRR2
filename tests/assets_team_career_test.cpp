@@ -61,6 +61,10 @@ void startAndDealer() {
   CHECK(team::buy(kFiaro) && team::owns(kFiaro) && !team::buy(kFiaro));
   CHECK(team::team().money == team::kStartMoney - team::carPrice(kFiaro));
   CHECK(!team::isExtra(kFiaro) && team::isExtra(kFiaroExtra));
+  // Prices go by the kind of car: a hatchback under a coupe, that under a muscle car, a grand tourer, a rear-engined turbo and a supercar.
+  constexpr std::array<std::int32_t, 6> kByPrice = {9, 0, 3, 12, 15, 6};   // FORTUNE, FIARO, TOREADOR, MERCURIO, E.O., SOLARE
+  for (std::size_t k = 0; k + 1 < kByPrice.size(); ++k) CHECK(team::carPrice(kByPrice[k]) < team::carPrice(kByPrice[k + 1]) && team::carPrice(kByPrice[k] + 1) < team::carPrice(kByPrice[k + 1] + 1));
+  CHECK(team::carPrice(9) < team::kStartMoney && team::carPrice(1) > 2 * team::kStartMoney);
 }
 
 void seasonInTheStandardClass() {

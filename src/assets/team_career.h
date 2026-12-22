@@ -21,7 +21,7 @@
 namespace kamata::assets::team {
 
 // ---- The world ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-inline constexpr std::int32_t kStartMoney = 15000;   // the first car's price and little more
+inline constexpr std::int32_t kStartMoney = 16000;   // the price of one of the cheapest cars and little more
 inline constexpr std::size_t kRivals = 21, kEntrants = kRivals + 1;   // the most of a championship: the player's car is entrant 0
 inline constexpr std::int32_t kSmallField = 12;   // the cars of a small grid, the least `options.txt` may ask for (`team_cars = 12 to 22`); the championships' numbers of EXTRA cars are of this one
 inline constexpr float kGridGap = 14.0f;          // metres between a car and the next on the start grid
