@@ -73,7 +73,7 @@ float64 (200, 3) stack	38a17c6212f6
 float64 (5000, 3) drawn	fc8a0f93ce53
 float64 (5000, 3) x @ square	6b79e122f925
 float64 (5000, 3) x @ vector	02a4ba8e6a47
-float64 (5000, 3) x @ x.T	df3c9f019ed8
+float64 (5000, 3) x @ x.T	1e28bae23309
 float64 (5000, 3) turned round	dee45acc032f
 float64 (5000, 3) norm	41ff3b6e46ce
 float64 (5000, 3) norms	fd8fe8743d1e
@@ -96,157 +96,131 @@ float64 (300, 90) cumsum	b3b53ab8f0b3
 float64 (300, 90) einsum	ac3b84e6dfee
 float64 (300, 90) einsum product	c098033b8ef9
 float64 (300, 90) stack	c4abb843a84d
-float64 (64, 5000) drawn	9d1d47348ef5
-float64 (64, 5000) x @ square	e6a2015b4872
-float64 (64, 5000) x @ vector	7533c009ac27
-float64 (64, 5000) x @ x.T	3eefd704a0cd
-float64 (64, 5000) turned round	e2478db45acf
-float64 (64, 5000) norm	4829a946a32c
-float64 (64, 5000) norms	ba7af98059d1
-float64 (64, 5000) sum	78a8cac43813
-float64 (64, 5000) means	30eacde15a00
-float64 (64, 5000) cumsum	7641deddf132
-float64 (64, 5000) einsum	9da29fc370ff
-float64 (64, 5000) einsum product	eebc3f01e3f5
-float64 (64, 5000) stack	0e929797f912
-float64 sin	cfcddf4c12fd
-float64 cos	cb15851a72e6
-float64 tan	688f4cd4a925
-float64 arctan2	de60ae88c697
-float64 arccos	f8564c9c764f
-float64 exp	11936a1a6b8a
-float64 log	dc53be08f509
-float64 hypot	a672aed21852
-float64 sqrt	88f3df36f621
-float64 convolve	843adfd11120
-float64 interp	630a5b55e9c6
-float64 inv	be12e98ee134
-float64 cross	29ed6f42ff51
-float64 divide	d465254d583a
-float64 square	16a09ff5cce7
-float32 (3,) drawn	6d5517162d3a
-float32 (3,) x @ square	b13727af7a9b
-float32 (3,) x @ vector	8ffcddf84801
-float32 (3,) x @ x.T	35bc2aa36c88
-float32 (3,) turned round	2a54c59b7629
-float32 (3,) norm	38b073051ae1
-float32 (3,) norms	38b073051ae1
-float32 (3,) sum	4645db40a08a
-float32 (3,) means	71af9992e608
-float32 (3,) cumsum	d536b6fd7302
-float32 (4,) drawn	2c125e1d653b
-float32 (4,) x @ square	1654b1ea015a
-float32 (4,) x @ vector	439ed135d23f
-float32 (4,) x @ x.T	73dea9828ab6
-float32 (4,) turned round	20d30a636f6f
-float32 (4,) norm	237ba62e8a22
-float32 (4,) norms	237ba62e8a22
-float32 (4,) sum	1167975516f4
-float32 (4,) means	c34e11a7f454
-float32 (4,) cumsum	64f35c564afc
-float32 (3, 3) drawn	3a2d36be7640
-float32 (3, 3) x @ square	9a0301e3500c
-float32 (3, 3) x @ vector	25316db02273
-float32 (3, 3) x @ x.T	95ea1934e16a
-float32 (3, 3) turned round	38f95f044196
-float32 (3, 3) norm	e3ba8a05b5b7
-float32 (3, 3) norms	cd90069429bc
-float32 (3, 3) sum	35fe7c02631d
-float32 (3, 3) means	7f7e97e7b1b3
-float32 (3, 3) cumsum	6e9d18d64473
-float32 (3, 3) einsum	48d480b466f1
-float32 (3, 3) einsum product	9a0301e3500c
-float32 (3, 3) stack	6e2f50d13dd8
-float32 (4, 4) drawn	6bdc32795cde
-float32 (4, 4) x @ square	9ceda68ce0f0
-float32 (4, 4) x @ vector	78b091461a9f
-float32 (4, 4) x @ x.T	5ca22cf34ee0
-float32 (4, 4) turned round	ad6f1030103f
-float32 (4, 4) norm	79c8c913b09c
-float32 (4, 4) norms	efe597a3a21a
-float32 (4, 4) sum	cba79ab29ccf
-float32 (4, 4) means	de4bbd1b9f78
-float32 (4, 4) cumsum	9596da35f2c6
-float32 (4, 4) einsum	1005d928f3d3
-float32 (4, 4) einsum product	9ceda68ce0f0
-float32 (4, 4) stack	c40400a7a65e
-float32 (7, 3) drawn	c3da571c8d19
-float32 (7, 3) x @ square	e91ea9b3a061
-float32 (7, 3) x @ vector	b6b77284ba88
-float32 (7, 3) x @ x.T	0569e03e7c6b
-float32 (7, 3) turned round	9276dce8f8d2
-float32 (7, 3) norm	9f0f75c8eb86
-float32 (7, 3) norms	a3f38ec71ff7
-float32 (7, 3) sum	8d21b1e9e765
-float32 (7, 3) means	3827990b4445
-float32 (7, 3) cumsum	99bb19c92600
-float32 (7, 3) einsum	73c6801ea214
-float32 (7, 3) einsum product	e91ea9b3a061
-float32 (7, 3) stack	ff3c8ac6c04e
-float32 (200, 3) drawn	e06982f2d6ce
-float32 (200, 3) x @ square	e5549855fd2a
-float32 (200, 3) x @ vector	c44f05380742
-float32 (200, 3) x @ x.T	f67ae84721f2
-float32 (200, 3) turned round	80b5cff52457
-float32 (200, 3) norm	13284a82e8d8
-float32 (200, 3) norms	81979c75f0eb
-float32 (200, 3) sum	2656dc2f0e9e
-float32 (200, 3) means	2e8eaf319ffa
-float32 (200, 3) cumsum	8a23173771ae
-float32 (200, 3) einsum	669406f0ec6f
-float32 (200, 3) einsum product	e5549855fd2a
-float32 (200, 3) stack	4e8a96474c55
-float32 (5000, 3) drawn	d5967243a120
-float32 (5000, 3) x @ square	cafffafc813d
-float32 (5000, 3) x @ vector	079ad5f2ec0a
-float32 (5000, 3) x @ x.T	0806f2b7018d
-float32 (5000, 3) turned round	7292142f696e
-float32 (5000, 3) norm	348e2c096c0f
-float32 (5000, 3) norms	0191b4c3ca13
-float32 (5000, 3) sum	781b0089a000
-float32 (5000, 3) means	082a413c581d
-float32 (5000, 3) cumsum	e3f687abdec6
-float32 (5000, 3) einsum	b7b3c30e1ec2
-float32 (5000, 3) einsum product	cafffafc813d
-float32 (5000, 3) stack	bf31226eb28b
-float32 (300, 90) drawn	b8461da07930
-float32 (300, 90) x @ square	8fa8d881d0a5
-float32 (300, 90) x @ vector	187d96a96402
-float32 (300, 90) x @ x.T	00e25b86e6fa
-float32 (300, 90) turned round	3c07cefe2d28
-float32 (300, 90) norm	708e063edeb2
-float32 (300, 90) norms	0c80cbd42f3d
-float32 (300, 90) sum	2303fdc9a704
-float32 (300, 90) means	924ef9cf5940
-float32 (300, 90) cumsum	02f8295ee6c8
-float32 (300, 90) einsum	e5f6d1a30020
-float32 (300, 90) einsum product	8fa8d881d0a5
-float32 (300, 90) stack	2cbf47ed89bb
-float32 (64, 5000) drawn	fd932f699dda
-float32 (64, 5000) x @ square	fb98ba43409c
-float32 (64, 5000) x @ vector	a465f1305d28
-float32 (64, 5000) x @ x.T	63e2500347bf
-float32 (64, 5000) turned round	e7e45d0e7d2c
-float32 (64, 5000) norm	00d0d18d888b
-float32 (64, 5000) norms	f0aa8e6a4b07
-float32 (64, 5000) sum	5b34acd453f9
-float32 (64, 5000) means	f790b5cdf25b
-float32 (64, 5000) cumsum	2cd7ee7cfea2
-float32 (64, 5000) einsum	0ecf1245670e
-float32 (64, 5000) einsum product	d0f5b455ea3e
-float32 (64, 5000) stack	37f5c64ee013
-float32 sin	93cafad46d71
-float32 cos	0e4057c0015f
-float32 tan	9878b4190d21
-float32 arctan2	959ec74fd6eb
-float32 arccos	400c509d1abd
-float32 exp	87c798c20970
-float32 log	ec95dfd477ef
-float32 hypot	cd5d07a9e0c6
-float32 sqrt	795e3438d9b0
-float32 convolve	11a7d0d93d9a
-float32 interp	5d47dc5d4e32
-float32 inv	8d8d34392bb6
-float32 cross	ae28dc6722fb
-float32 divide	6696dc2e5ff8
-float32 square	4d2ac50f90d1
+float64 sin	2060546ea362
+float64 cos	16f2ef25639c
+float64 tan	b4f9191360b9
+float64 arctan2	ceda1c88e402
+float64 arccos	05b59b1be401
+float64 exp	2df59d497f31
+float64 log	04cb6af2f0ee
+float64 hypot	46580a4f7181
+float64 sqrt	aaa02806bacf
+float64 convolve	d8a8847a8d39
+float64 interp	c6e29ef90977
+float64 inv	09ecfaed4267
+float64 cross	da7f34d9152d
+float64 divide	17f53ee3a654
+float64 square	9d51ca60eaf6
+float32 (3,) drawn	ec1bb5f12581
+float32 (3,) x @ square	352730257170
+float32 (3,) x @ vector	5c1841f39df6
+float32 (3,) x @ x.T	1fd462a73af1
+float32 (3,) turned round	19ab06b4f73d
+float32 (3,) norm	be01668019ba
+float32 (3,) norms	be01668019ba
+float32 (3,) sum	1dd6741c2b08
+float32 (3,) means	9cc5bf0982fd
+float32 (3,) cumsum	2043cef91214
+float32 (4,) drawn	3daad8bea356
+float32 (4,) x @ square	6b5bfc766d6a
+float32 (4,) x @ vector	1b5d323f4674
+float32 (4,) x @ x.T	17a926dedbcf
+float32 (4,) turned round	38de9a9b78c7
+float32 (4,) norm	fcbb9b2a74e5
+float32 (4,) norms	fcbb9b2a74e5
+float32 (4,) sum	ae0bf2b46397
+float32 (4,) means	4b6d4e3fbd96
+float32 (4,) cumsum	3183287323a7
+float32 (3, 3) drawn	0418e6e25e8d
+float32 (3, 3) x @ square	4aa815a5d5ab
+float32 (3, 3) x @ vector	5df106fc3152
+float32 (3, 3) x @ x.T	70c19fd8fa32
+float32 (3, 3) turned round	a1123d4887be
+float32 (3, 3) norm	5bdb31056275
+float32 (3, 3) norms	f027b6669923
+float32 (3, 3) sum	c1b4b69ae555
+float32 (3, 3) means	1d54671eeed6
+float32 (3, 3) cumsum	b9c733e064fb
+float32 (3, 3) einsum	aeb736223e16
+float32 (3, 3) einsum product	4aa815a5d5ab
+float32 (3, 3) stack	641c4a11f240
+float32 (4, 4) drawn	ab3ea2719519
+float32 (4, 4) x @ square	7329de9a2599
+float32 (4, 4) x @ vector	545a4ade4051
+float32 (4, 4) x @ x.T	4b43a11a6d0e
+float32 (4, 4) turned round	3e3b9a6bb3c6
+float32 (4, 4) norm	272abdfcb603
+float32 (4, 4) norms	e549ce08909b
+float32 (4, 4) sum	7b6ef8fd1805
+float32 (4, 4) means	18815186cbdb
+float32 (4, 4) cumsum	0f782a13d011
+float32 (4, 4) einsum	b14a64c0cb65
+float32 (4, 4) einsum product	7329de9a2599
+float32 (4, 4) stack	127a09a3ca5a
+float32 (7, 3) drawn	158b2f96b55b
+float32 (7, 3) x @ square	fac569598044
+float32 (7, 3) x @ vector	f38497aa8883
+float32 (7, 3) x @ x.T	f0c378bbbf60
+float32 (7, 3) turned round	da7c7ed75cdd
+float32 (7, 3) norm	dd51af7ff1ed
+float32 (7, 3) norms	f301b87cb336
+float32 (7, 3) sum	d554e38e9043
+float32 (7, 3) means	532148c28c2a
+float32 (7, 3) cumsum	d4ef51612537
+float32 (7, 3) einsum	47d6ab943543
+float32 (7, 3) einsum product	fac569598044
+float32 (7, 3) stack	cfe6d53bd083
+float32 (200, 3) drawn	fa1442b4e151
+float32 (200, 3) x @ square	52900a3d9586
+float32 (200, 3) x @ vector	c470e7f38b42
+float32 (200, 3) x @ x.T	331b776bb88e
+float32 (200, 3) turned round	48dd06b0fc48
+float32 (200, 3) norm	6993e3a0257a
+float32 (200, 3) norms	9a458032edbb
+float32 (200, 3) sum	dc98a3e07c60
+float32 (200, 3) means	7331b5640690
+float32 (200, 3) cumsum	7df50a0d9f70
+float32 (200, 3) einsum	5d96ce15cb29
+float32 (200, 3) einsum product	52900a3d9586
+float32 (200, 3) stack	813b8e99001f
+float32 (5000, 3) drawn	2e92d364a6f7
+float32 (5000, 3) x @ square	2d9993fc0e6f
+float32 (5000, 3) x @ vector	80a5a3f7554b
+float32 (5000, 3) x @ x.T	914bfc97ae82
+float32 (5000, 3) turned round	4df43fa5bd58
+float32 (5000, 3) norm	a20c6116ffa9
+float32 (5000, 3) norms	57d7719f3519
+float32 (5000, 3) sum	a7a9767e7115
+float32 (5000, 3) means	8767e212e05d
+float32 (5000, 3) cumsum	b326657f39f8
+float32 (5000, 3) einsum	086948e28046
+float32 (5000, 3) einsum product	2d9993fc0e6f
+float32 (5000, 3) stack	f28adf75e98e
+float32 (300, 90) drawn	9a092a05e408
+float32 (300, 90) x @ square	df7583cb3d1a
+float32 (300, 90) x @ vector	b05f837b3211
+float32 (300, 90) x @ x.T	63bc8a8e5ad7
+float32 (300, 90) turned round	af55f8b5d3db
+float32 (300, 90) norm	822c11e85958
+float32 (300, 90) norms	0ecdf9e158d2
+float32 (300, 90) sum	040aab625ecb
+float32 (300, 90) means	f4ebdcfa8f67
+float32 (300, 90) cumsum	2f341aa8f14c
+float32 (300, 90) einsum	7a5453364b99
+float32 (300, 90) einsum product	df7583cb3d1a
+float32 (300, 90) stack	5b86825728e2
+float32 sin	aea482b167f8
+float32 cos	451e3773e8cf
+float32 tan	fac6285e7567
+float32 arctan2	5c1555e68be0
+float32 arccos	5c0d45a2821b
+float32 exp	af71990e195a
+float32 log	ba5ae3dec95f
+float32 hypot	36fe3ff33979
+float32 sqrt	79eb5e69b99c
+float32 convolve	4e5527c06341
+float32 interp	6dee0b4d2637
+float32 inv	d01b08a8b5f6
+float32 cross	36e21227ce7c
+float32 divide	da0ff107428b
+float32 square	c158f88c2561

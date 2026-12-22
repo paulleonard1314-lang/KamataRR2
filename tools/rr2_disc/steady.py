@@ -4,6 +4,8 @@ The patches fit only what they were made on, and the online rooms compare the co
 - OpenBLAS and numpy choose their code by the processor, and add in another order or with fused steps: they are held to what every x86-64 processor has;
 - sines, logarithms and the like are the system's own, with a last bit of its own: here they are made of sums and products (the series of fdlibm).
 
+A product of matrices whose sums are hundreds long is still not the same everywhere (OpenBLAS cuts them by the processor's cache): no tool here has one, but of whole numbers.
+
     python steady.py      prints digests of all of it, steady.txt: the same are wanted on Linux and on Windows (.github/workflows/rr2-setup.yml)
 """
 import os
@@ -104,14 +106,14 @@ def digests():
     def note(what, x):
         return what, hashlib.sha256(np.ascontiguousarray(x).tobytes()).hexdigest()[:12]
     for kind in np.float64, np.float32:
-        for shape in ((3,), (4,), (3, 3), (4, 4), (7, 3), (200, 3), (5000, 3), (300, 90), (64, 5000)):
+        for shape in ((3,), (4,), (3, 3), (4, 4), (7, 3), (200, 3), (5000, 3), (300, 90)):
             x = draw.normal(size=shape).astype(kind)
             square = draw.normal(size=(shape[-1], shape[-1])).astype(kind)
             of = f"{kind.__name__} {shape} "
             yield note(of + "drawn", x)
             yield note(of + "x @ square", x @ square)
             yield note(of + "x @ vector", x @ square.T[:, 0])
-            yield note(of + "x @ x.T", x @ x.T if len(x) < 400 else x.T @ x)
+            yield note(of + "x @ x.T", x @ x.T if len(x) < 400 else x[:90].T @ x[:90])
             yield note(of + "turned round", x[..., ::-1] @ square)
             yield note(of + "norm", np.linalg.norm(x))
             yield note(of + "norms", np.linalg.norm(x, axis=-1))
