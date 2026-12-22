@@ -332,7 +332,7 @@ struct StagedScene::Impl {
     if (rayTracing.enabled && rayTracing.reflections) makeRtReflectionSteps(d, scene.materials, pipelines, rayTracing.rtLighting && rayTracing.bake);   // the ray-traced reflection variant of the scene shader (K9 RT3)
     if (rayTracing.enabled && rayTracing.rtLighting && rayTracing.bake) {   // RT lighting (L2a): the course variant of the scene shader and the bake's input
       lighting = rayTracing.bake;
-      makeRtLightingSteps(d, scene.materials, lighting->albedoFactor, pipelines);
+      makeRtLightingSteps(d, scene.materials, lighting->albedoFactor, lighting->points.treeMaterial, pipelines);
       makeRtObjectSteps(d, scene.materials, rayTracing.reflections, pipelines);   // (RT lighting, L3: the objects' light variant of every material)
     }
   }
@@ -507,7 +507,7 @@ void Executor::enableRayTracing(const Scene& scene, const RtOptions& options, st
   std::unique_ptr<RayTraceScene> made;   // (made before the old one goes: a failure leaves the executor as it was)
   if (options.enabled) made = makeRayTraceScene(m.device, table && options.carLevels == 1 ? *table : buildRtGeometry(scene, options.carLevels), m.gpu, m.slots.size());
   if (options.enabled && options.reflections && m.pipelines.rtReflectionSteps.empty()) makeRtReflectionSteps(m.device, scene.materials, m.pipelines, options.rtLighting && options.bake);   // (the ray-traced reflection variant, K9 RT3)
-  if (options.enabled && options.rtLighting && options.bake && m.pipelines.rtLightingSteps.empty()) makeRtLightingSteps(m.device, scene.materials, options.bake->albedoFactor, m.pipelines);   // (RT lighting, L2a)
+  if (options.enabled && options.rtLighting && options.bake && m.pipelines.rtLightingSteps.empty()) makeRtLightingSteps(m.device, scene.materials, options.bake->albedoFactor, options.bake->points.treeMaterial, m.pipelines);   // (RT lighting, L2a)
   if (options.enabled && options.rtLighting && options.bake) makeRtObjectSteps(m.device, scene.materials, options.reflections, m.pipelines);   // (RT lighting, L3)
   if (m.rt) m.rt->retire(m.device, m.device.mark());
   m.rt = std::move(made);

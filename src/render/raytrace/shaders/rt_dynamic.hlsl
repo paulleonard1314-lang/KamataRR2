@@ -57,7 +57,9 @@ Out main_ps(float4 position : SV_Position)
     untouched.reactive = 0.0;
     const int2 pixel = int2(position.xy);
     Texture2D<float4> albedoTarget = KAMATA_HEAP(Tex2DFloat4, counts.z);
-    const float3 albedo = albedoTarget.Load(int3(pixel, 0)).rgb;
+    const float4 stored = albedoTarget.Load(int3(pixel, 0));
+    const float3 albedo = stored.rgb;
+    const bool tree = stored.a > 0.25;   // (a tree of crossed cards: the pipelines of its materials alone leave an alpha)
     if (max(albedo.r, max(albedo.g, albedo.b)) <= 0.0)
         return untouched;   // the sky, a decal, anything that stored nothing
     Texture2D<float> depth = KAMATA_HEAP(Tex2DFloat, depthIndex);
@@ -78,8 +80,10 @@ Out main_ps(float4 position : SV_Position)
     n /= nLength;
     if (dot(n, toCamera) < 0.0)
         n = -n;
+    if (tree)
+        n = toCamera / max(distanceToCamera, 1e-3);   // one round body: no card is turned to the light more than the one it crosses
     const float keep = counts.y != 0u ? rtLampShadowKeep(heapBase, limits.y, gridOriginCell, gridDim, p, n, n, distanceToCamera) : 1.0;
-    float3 added = counts.x != 0u ? albedo * rtCarLights(heapBase, counts.x, p, n, n, distanceToCamera) : float3(0.0, 0.0, 0.0);
+    float3 added = counts.x != 0u ? albedo * (tree ? RT_TREE_FACING : 1.0) * rtCarLights(heapBase, counts.x, p, n, n, distanceToCamera, tree ? RT_TREE_SHADOW_SKIP : 0.0) : float3(0.0, 0.0, 0.0);
     // A soft shoulder on the brightest channel: a white car a length ahead of the headlights stays a lit white, not a flat one.
     const float brightest = max(added.r, max(added.g, added.b));
     if (brightest > RT_DYNAMIC_KNEE)

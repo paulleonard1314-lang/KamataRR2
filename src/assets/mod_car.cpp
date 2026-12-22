@@ -140,6 +140,7 @@ std::vector<std::int32_t> g_rowStates;   // by family * 3 + column
 std::filesystem::path g_progressFile;
 std::int32_t g_chosenRow = -1;
 std::int32_t g_rivals = 1;
+std::int32_t g_roadRumble = 100;   // options.txt `road_rumble = off | <percent>`
 bool g_handlingOn = true;   // options.txt `rr2_handling = on | off`
 std::int32_t g_logoSprite = -1;
 
@@ -342,6 +343,7 @@ void configureModCars(const std::filesystem::path& modsFolder) {
   g_chosenRow = -1;
   g_rivals = 1;
   g_handlingOn = true;
+  g_roadRumble = 100;
   if (std::ifstream options{modsFolder / "options.txt"}) {
     std::string line;
     while (std::getline(options, line)) {
@@ -351,6 +353,7 @@ void configureModCars(const std::filesystem::path& modsFolder) {
       const std::string key = trimmed(line.substr(0, eq)), value = trimmed(line.substr(eq + 1));
       if (key == "rivals") g_rivals = value == "off" ? 0 : value == "all" ? 2 : 1;
       if (key == "rr2_handling") g_handlingOn = value != "off";
+      if (key == "road_rumble") g_roadRumble = value == "on" ? 100 : std::clamp(std::atoi(value.c_str()), 0, 200);   // (off reads as 0)
     }
   }
   g_test = -1;
@@ -387,6 +390,8 @@ void configureModCars(const std::filesystem::path& modsFolder) {
     name = trimmed(name);
     if (!name.empty()) g_test = loadPack(modsFolder, name);
   }
+  const auto plates = readCarNumberPlates(modsFolder / "number_plates.txt");
+  for (ModCarPack& car : g_cars) if (const auto own = plates.find(car.name); own != plates.end()) car.numberPlates = own->second;
   for (std::size_t k = 0; k < g_cars.size(); ++k)
     std::printf("mods: car %zu is %s (%s, %s), base model %d, base row %d, maker %d, description %zu chars\n", k, g_cars[k].name.c_str(), g_cars[k].displayName.c_str(), g_cars[k].team.c_str(), g_cars[k].baseModel, g_cars[k].baseRow, g_cars[k].maker, g_cars[k].description.size());
   if (g_test >= 0) std::printf("mods: the first player's car is drawn as the mod car %s (test_car.txt)\n", g_cars[static_cast<std::size_t>(g_test)].name.c_str());
@@ -406,6 +411,7 @@ const ModEngineSound* modEngineSound(std::int32_t index) { return index >= 0 && 
 const std::vector<ModLogo>& modLogos() { return g_logos; }
 std::int32_t modRivals() { return g_rivals; }
 bool modHandlingOn() { return g_handlingOn; }
+std::int32_t modRoadRumble() { return g_roadRumble; }
 void setModMakerSpriteBase(std::int32_t firstSprite) { g_logoSprite = firstSprite; }
 std::int32_t modMakerSprite(std::int32_t maker) {
   const std::int32_t k = maker - kModMakerFirst;

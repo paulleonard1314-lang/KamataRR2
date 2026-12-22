@@ -32,13 +32,13 @@ float rtCarLightReach(RtLightGpu l, float3 unit, float d)
     return a;
 }
 
-// Whether anything of `mask`'s instances is between `origin` and `origin + direction * length_`.
-bool rtBlockedBy(RaytracingAccelerationStructure tlas, uint mask, float3 origin, float3 direction, float length_)
+// Whether anything of `mask`'s instances is between `origin + direction * skip` and `origin + direction * length_`.
+bool rtBlockedBy(RaytracingAccelerationStructure tlas, uint mask, float3 origin, float3 direction, float length_, float skip = 0.0)
 {
     RayDesc ray;
     ray.Origin = origin;
     ray.Direction = direction;
-    ray.TMin = 0.0;
+    ray.TMin = skip;
     ray.TMax = length_;
     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_FORCE_OPAQUE> q;
     q.TraceRayInline(tlas, 0, mask, ray);
@@ -63,8 +63,8 @@ float rtFadeIn(float weight, float least)
 }
 
 // The cars' lights at a surface point `p` with unit shading normal `n` (facing the viewer). `rayNormal` is the unit normal the shadow rays start along (the geometric one where the caller has it). The strongest
-// RT_CAR_LIGHTS_PER_PIXEL lights (by reach x n.L x brightness; ties to the lower index) are traced; the sum is their colour x reach x n.L where nothing is in the way.
-float3 rtCarLights(uint rtBase, uint count, float3 p, float3 n, float3 rayNormal, float distanceToCamera)
+// RT_CAR_LIGHTS_PER_PIXEL lights (by reach x n.L x brightness; ties to the lower index) are traced (from `skip` on); the sum is their colour x reach x n.L where nothing is in the way.
+float3 rtCarLights(uint rtBase, uint count, float3 p, float3 n, float3 rayNormal, float distanceToCamera, float skip)
 {
     StructuredBuffer<RtLightGpu> lights = KAMATA_HEAP(RtLightGpu, rtBase + RT_SLOT_LIGHTS);
     float bestWeight[RT_CAR_LIGHTS_PER_PIXEL];
@@ -117,7 +117,7 @@ float3 rtCarLights(uint rtBase, uint count, float3 p, float3 n, float3 rayNormal
         const float3 unit = toLight / d;
         const float3 origin = p + rayNormal * (RT_CAR_LIGHT_BIAS + distanceToCamera * RT_CAR_LIGHT_BIAS_PER_DISTANCE) + unit * (RT_CAR_LIGHT_BIAS * 0.5);
         const float length_ = max(d - RT_CAR_LIGHT_CLEARANCE, 0.0);
-        if (length_ > 0.0 && rtBlockedBy(tlas, 0xFF, origin, unit, length_))
+        if (length_ > skip && rtBlockedBy(tlas, 0xFF, origin, unit, length_, skip))
             continue;
         sum += l.colour * (rtCarLightReach(l, unit, d) * rtGrazing(dot(n, unit)) * rtFadeIn(bestWeight[k], RT_CAR_LIGHT_MIN_WEIGHT));
     }

@@ -5,6 +5,8 @@
 #include <cstring>
 #include <unordered_map>
 
+#include "render/frontend/rt_foliage.h"
+
 namespace kamata::render {
 
 namespace {
@@ -302,6 +304,39 @@ void placeSamplePoints(std::span<const std::array<float, 3>> positions, std::spa
   }
 }
 
+// The vertices of the trees (`trees`, over `triangles`): the normal of a round body, and a set of points just outside the tree on that side, from which no ray meets the tree's own cards.
+void lightTreesAsBodies(std::span<const std::array<float, 3>> positions, std::span<const std::uint32_t> triangles, const CourseTrees& trees, std::vector<std::array<float, 3>>& normals, std::vector<std::uint32_t>& setOfVertex,
+                        std::vector<std::uint32_t>& offsets) {
+  constexpr std::uint32_t kPoints = CourseSamplePoints::kPoints;
+  std::vector<std::vector<std::uint32_t>> verticesOf(trees.trees.size());
+  for (std::size_t t = 0; t < trees.treeOfTriangle.size(); ++t) {
+    if (trees.treeOfTriangle[t] == CourseTrees::kNone) continue;
+    for (std::size_t k = 0; k < 3; ++k) verticesOf[trees.treeOfTriangle[t]].push_back(triangles[t * 3 + k]);
+  }
+  std::vector<std::array<float, 3>> corners;
+  for (std::size_t tree = 0; tree < verticesOf.size(); ++tree) {
+    std::vector<std::uint32_t>& vertices = verticesOf[tree];
+    std::sort(vertices.begin(), vertices.end());
+    vertices.erase(std::unique(vertices.begin(), vertices.end()), vertices.end());
+    corners.clear();
+    for (const std::uint32_t v : vertices) corners.push_back(positions[v]);
+    const std::uint32_t seed = static_cast<std::uint32_t>(tree * 0x9E3779B1u) >> 16;   // (one seed a tree: its cards draw the same rays)
+    for (const std::uint32_t v : vertices) {
+      const TreeVertexLight light = treeVertexLight(trees.trees[tree], positions[v], corners);
+      const Vec3 n{light.normal[0], light.normal[1], light.normal[2]};
+      const Vec3 side = cross(n, {0.0f, 0.0f, 1.0f}), other = cross(n, side);   // (n leans up at least 36 degrees, so it is never along z)
+      normals[v] = light.normal;
+      setOfVertex[v] = static_cast<std::uint32_t>(offsets.size() / (kPoints * 2)) | CourseSamplePoints::kOneLight;
+      for (std::uint32_t k = 0; k < kPoints; ++k) {   // a disc on the plane that touches the tree
+        const float r = 0.4f * trees.trees[tree].reach * std::sqrt((static_cast<float>(k) + 0.5f) / static_cast<float>(kPoints)), turn = 2.39996323f * static_cast<float>(k);
+        const float s = r * std::cos(turn), o = r * std::sin(turn);
+        offsets.push_back(halfOf(n.x * light.clear + side.x * s + other.x * o) | (halfOf(n.y * light.clear + side.y * s + other.y * o) << 16));
+        offsets.push_back(halfOf(n.z * light.clear + side.z * s + other.z * o) | (seed << 16));
+      }
+    }
+  }
+}
+
 // Each vertex takes the group that holds the most of its own faces' area.
 std::vector<std::array<float, 3>> pickVertexNormals(std::span<const std::uint32_t> triangleIndices, std::size_t vertexCount, const Faces& faces, const Grouping& grouping, CourseNormalStats& local) {
   struct Tally {
@@ -389,8 +424,12 @@ CourseNormalStats addCourseNormals(Scene& scene, float creaseCosine, CourseSampl
     for (const SceneVertex& v : scene.meshes[mesh].vertices) positions.push_back({v.position[0], v.position[1], v.position[2]});
   }
   // The triangles of the items that are not billboards, each triangle of a mesh once.
-  std::vector<std::uint32_t> triangles;
+  std::vector<std::uint32_t> triangles, pictures, materials;   // (each triangle's cut-out picture, or none, and its material)
   std::vector<std::vector<bool>> seen(scene.meshes.size());
+  std::vector<bool> cutOut(scene.materials.size(), false);
+  if (points != nullptr) {
+    for (std::size_t m = 0; m < scene.materials.size(); ++m) cutOut[m] = showsCutOut(scene, scene.materials[m]);
+  }
   for (const std::array<MeshDraws, 2>& block : scene.courseBlocks) {
     for (const MeshDraws& pass : block) {
       const auto mesh = static_cast<std::size_t>(pass.mesh);
@@ -403,14 +442,24 @@ CourseNormalStats addCourseNormals(Scene& scene, float creaseCosine, CourseSampl
           if (seen[mesh][i / 3]) continue;
           seen[mesh][i / 3] = true;
           for (std::uint32_t k = 0; k < 3; ++k) triangles.push_back(firstVertex[mesh] + m.indices[i + k]);
+          const auto material = static_cast<std::size_t>(item.material);
+          pictures.push_back(cutOut[material] ? static_cast<std::uint32_t>(scene.materials[material].texture) : CourseTrees::kNone);
+          materials.push_back(static_cast<std::uint32_t>(material));
         }
       }
     }
   }
   CourseNormalStats stats;
   std::vector<std::uint32_t> setOfVertex;
-  const std::vector<std::array<float, 3>> normals = weldedVertexNormals(positions, triangles, creaseCosine, &stats, points != nullptr ? &setOfVertex : nullptr, points != nullptr ? &points->offsets : nullptr);
+  std::vector<std::array<float, 3>> normals = weldedVertexNormals(positions, triangles, creaseCosine, &stats, points != nullptr ? &setOfVertex : nullptr, points != nullptr ? &points->offsets : nullptr);
   if (points != nullptr) {
+    const CourseTrees trees = findCrossedCards(positions, triangles, pictures);
+    stats.trees = trees.trees.size();
+    points->treeMaterial.assign(scene.materials.size(), 0);
+    for (std::size_t t = 0; t < trees.treeOfTriangle.size(); ++t) {
+      if (trees.treeOfTriangle[t] != CourseTrees::kNone) points->treeMaterial[materials[t]] = 1;
+    }
+    lightTreesAsBodies(positions, triangles, trees, normals, setOfVertex, points->offsets);
     points->setOfMesh.assign(scene.meshes.size(), {});
     for (const std::size_t mesh : meshes) {
       const auto first = setOfVertex.begin() + static_cast<std::ptrdiff_t>(firstVertex[mesh]);

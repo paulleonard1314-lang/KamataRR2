@@ -45,6 +45,12 @@ WinPixEventRuntime 1.0.240308001 (Microsoft; the NuGet package `WinPixEventRunti
 
 Generated from it: `src/render/execute/shaders/bc7_tables.hlsli` (the GPU encoder's two-subset partitions, anchors and weights), written by `tools/study/gen_bc7_tables.py` from `third_party/bc7enc/bc7decomp.cpp`; rerun the script after any update of the vendored files.
 
+## Anton's digits (the mod cars' numbers, RR2 project)
+
+| Component | Licence | Revision | Source | Used by | How it gets here |
+|---|---|---|---|---|---|
+| The outlines of 0 to 9 of the font Anton | SIL Open Font License 1.1 (Copyright 2020 The Anton Project Authors, https://github.com/googlefonts/AntonFont) | npm package `@fontsource/anton` 5.3.1, `files/anton-latin-400-normal.woff2` | https://registry.npmjs.org/@fontsource/anton | `src/assets` (`car_number.cpp`: the number on a mod car's plates) | `src/assets/car_number_glyphs.h`, written by `tools/rr2_numbers/glyphs.py`; the font file is not committed. The licence is `third_party/notices/anton-OFL.txt` |
+
 ## Our own code
 
 GPL-3.0 (owner, 2026-11-01; the repository is private). `LICENSE` is the unmodified GPL-3.0 text, the same file as in `rrv-recomp`. The owner has not said whether they hold all the copyright in GS-X, so the import audit lists the authors of every imported file before anything is copied.

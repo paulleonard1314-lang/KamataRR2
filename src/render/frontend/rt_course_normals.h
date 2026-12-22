@@ -21,6 +21,7 @@ struct CourseNormalStats {
   std::uint64_t straddlingVertices = 0;   // vertices whose own faces fall in more than one group (they take the largest's)
   std::uint64_t triangles = 0;
   std::uint64_t degenerateTriangles = 0;
+  std::uint64_t trees = 0;                // the trees of crossed cards (rt_foliage.h)
 };
 
 // Where the bake looks for a vertex's light: not at the vertex alone (a course's vertices are a road's width apart: a light taken at single points and drawn as a line between them makes blocks and hard bands of a bridge's
@@ -29,8 +30,10 @@ struct CourseNormalStats {
 struct CourseSamplePoints {
   static constexpr std::uint32_t kPoints = 16;                 // rt_layout.h `RT_BAKE_POINTS`
   static constexpr std::uint32_t kNone = 0xFFFFFFFFu;
+  static constexpr std::uint32_t kOneLight = 0x40000000u;      // in a vertex's set: both sides of the surface take the light of the normal's side (a tree of crossed cards, rt_foliage.h)
   std::vector<std::vector<std::uint32_t>> setOfMesh;           // by MeshId: each vertex's set (kNone: a vertex no lit face uses; empty: not a mesh of the course)
   std::vector<std::uint32_t> offsets;                          // two words a point: the offset from the vertex as three halves, and the seed of the set's rays (x | y << 16, z | seed << 16)
+  std::vector<std::uint8_t> treeMaterial;                      // by MaterialId: 1 where the material shows trees of crossed cards
   std::uint32_t sets() const { return static_cast<std::uint32_t>(offsets.size() / (kPoints * 2)); }
 };
 
