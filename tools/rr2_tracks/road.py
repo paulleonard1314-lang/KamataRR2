@@ -169,14 +169,16 @@ class Road:
 
     def tunnels(self, triangles, painted):
         """The node ranges in a tunnel, for 12 nodes or more: a roof within 15 m over the road, on the line and to both sides, and a wall 4 m up to both sides. `painted`: how light RR2 paints what is about each node.
-        Where a tunnel opens to one side (a second tube behind pillars) and its roof and its light go on, it goes on too: RT lighting shows the light RR2 painted in the tunnels alone."""
+        Where a tunnel opens to a second tube behind pillars and its roof and its light go on, it goes on too, but not as a gallery open to the sky: RT lighting shows the light RR2 painted in the tunnels alone."""
         roofed = np.ones(self.count, bool)
         for across in (-0.5, 0.0, 0.5):
             at = self.points + self.across * (across * np.where(across < 0, self.left, self.right))[:, None]
             roofed &= np.isfinite(heights(triangles, at - [0, 9.0, 0], 6.0))
-        covered = roofed.copy()
+        covered, shut = roofed.copy(), np.ones(self.count, bool)
         for sign, width in ((-1, self.left), (1, self.right)):
-            covered &= walls(triangles, self.points - [0, 4.0, 0], self.across * sign, 60.0) < width + 8
+            wall = walls(triangles, self.points - [0, 4.0, 0], self.across * sign, 60.0)
+            covered &= wall < width + 8
+            shut &= wall < width + 40
         close_joints(covered)
         close_joints(roofed)
         found = [(a, b) for a, b in runs(covered) if b - a >= 12]
@@ -185,7 +187,8 @@ class Road:
             covered[a:b] = True
         for a, b in runs(roofed & ~covered):
             beside = [painted[c:d].mean() for c, d in found if c == b or d == a]
-            if beside and painted[a:b].mean() < 1.25 * max(beside) and painted[a:b].mean() < 0.85 * painted[~roofed].mean():
+            between = len(beside) == 2 and b - a <= 30
+            if beside and (between or shut[a:b].mean() > 0.45) and painted[a:b].mean() < 1.25 * max(beside) and painted[a:b].mean() < 0.85 * painted[~roofed].mean():
                 covered[a:b] = True
         return runs(covered)
 
