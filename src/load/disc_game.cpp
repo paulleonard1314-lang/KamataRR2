@@ -295,7 +295,27 @@ core::Status applyModCourseView(const assets::ModCourse& mod, std::uint32_t grou
       draw.fog.keys.back().key = 0;
     }
   }
+  // the objects the course has of its own are heard with the game's sounds of its helicopter, aeroplanes and monorail (sounds.txt)
+  const sim::ScenerySoundFactors factors = view.scenery.sound;
   view.scenery = {};
+  view.scenery.sound = factors;
+  for (const assets::ModMovingObject& o : mod.movers) {
+    if (o.sound < 0) continue;
+    for (const assets::ModMotion& motion : mod.motions) {
+      if (motion.id != o.motion) continue;
+      sim::ModSoundingObject heard;
+      heard.word = o.sound;
+      for (const std::array<float, 12>& f : motion.frames) heard.path.push_back({f[0], f[1], f[2], 1.0f});
+      heard.ticksPerFrame = motion.ticksPerFrame;
+      heard.firstFrame = o.firstFrame;
+      heard.once = o.once;
+      heard.firstNode = o.firstNode;
+      heard.lastNode = o.lastNode;
+      heard.lap = o.lap;
+      view.scenery.modSounding.push_back(std::move(heard));
+      break;
+    }
+  }
   return core::done();
 }
 

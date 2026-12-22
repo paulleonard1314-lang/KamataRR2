@@ -108,14 +108,14 @@ class ViewAdapter {
   // OURS, an online race: the view and the HUD of the player at this PC over the whole picture, in place of the two halves.
   core::Status showOnlinePlayer(const sim::SimState& state, const sim::ViewRun& view, view::ViewFacts& facts);
 
-  void appendModMovers(std::int32_t node, std::int32_t lap, view::SceneryFacts& out);
+  void appendModMovers(std::uint32_t ticks, std::int32_t node, std::int32_t lap, view::SceneryFacts& out);
   core::Status sceneryFacts(const sim::SceneryPool& pool, view::SceneryFacts& out);
 
   std::array<CarAppearance, view::kMaxCars> appearance_;
   std::array<CarMemory, view::kMaxCars> before_{};
   std::uint64_t shownFrames_ = ~std::uint64_t{0};   // the serial of the draw frames the last update showed: a frame is shown once (`update` refuses a repeat)
   std::array<SceneryMemory, sim::kSceneryPool> sceneryBefore_{};
-  std::uint32_t moverTicks_ = 0;   // RR2 project: the clock of a mod course's moving objects (a tick a frame, the flyover's included)
+  std::uint32_t moverTicks_ = 0;   // RR2 project: the clock of a mod course's sliding pictures (a tick a frame, the flyover's included); its moving objects go by the scenery's, which their sound goes by too (`sim::ModSceneryMemory`)
   static constexpr std::uint32_t kNotSeen = ~std::uint32_t{0};
   std::vector<std::uint32_t> moverSeenAt_;   // for each of them the clock when the player's car came to the stretch of road that shows it, or `kNotSeen`
   view::CutGeneration sceneCut_;

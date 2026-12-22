@@ -483,6 +483,28 @@ std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, 
       std::fprintf(stderr, "kamata: mod course %s: anim.txt: motion %d has a frame that is no place on a course: its objects are left out\n", folder.c_str(), static_cast<int>(m.id));
     }
   }
+  // sounds.txt (tools/rr2_tracks/sounds.py): which of the paths' objects are heard, and with which of the game's sounds: a kind and the number of a path a line
+  if (std::ifstream sounds{dir / "sounds.txt"}) {
+    std::string line;
+    while (std::getline(sounds, line)) {
+      line = trimmed(line);
+      if (line.empty() || line[0] == ';') continue;
+      std::istringstream in{line};
+      std::string kind;
+      std::int32_t motion = -1;
+      in >> kind >> motion;
+      const std::int32_t word = kind == "helicopter" ? 0 : kind == "aeroplane" ? 1 : kind == "train" ? 2 : -1;
+      if (!in || word < 0 || motion < 0) {
+        std::fprintf(stderr, "kamata: mod course %s: sounds.txt: a line that does not read: %s\n", folder.c_str(), line.c_str());
+        continue;
+      }
+      for (ModMovingObject& o : course.movers) {
+        if (o.motion != motion || !o.cycle.empty()) continue;
+        o.sound = word;
+        break;   // the other parts of the same object ride the same path
+      }
+    }
+  }
   if (course.light && course.light->pictures > 0 && course.light->paint > 0) takeRr5Colours(course);
   std::printf("mods: course %s (%zu pictures, %zu blocks, %zu flyover shots)\n", folder.c_str(), course.pictures.size(), course.blocks.size(), course.intro.size());
   return course;

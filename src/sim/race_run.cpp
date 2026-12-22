@@ -104,6 +104,15 @@ static CarSoundInput heardIn(const ViewRun& run, const SimState& state) {
   return input;
 }
 
+// The scenery's input, a mod course's objects going by the car this PC's player drives.
+static SceneryInput heardScenery(const ViewRun& run, const SimState& state) {
+  SceneryInput input = sceneryInputOf(state);
+  const Car& car = state.cars[run.heardPlayer == 1 ? 1 : 0];
+  input.heardNode = static_cast<std::int32_t>(car.node);
+  input.heardLap = static_cast<std::int32_t>(car.lap);
+  return input;
+}
+
 // OURS, an online race: the C library's stream starts each part of a tick from the tick's own number. The sound draws from it as the voices of the mixer at each PC allow, and a flyover camera's shake and the scenery draw from it
 // after the sound: left to run on, it would make the two PCs' pictures differ, and what a picture shows reaches the race (the cars' particle permission, whose bursts draw from the race's own stream).
 static void seatLibraryRandom(const ViewRun& run, SimState& state, std::uint32_t frameWord, std::uint32_t part) {
@@ -139,14 +148,14 @@ void stepViewedRaceTick(SimState& state, const SimData& data, const ViewData& vi
   // The exception is the scenery: 0x218968 calls 0x239740 in a paused tick too (0x218BB0, after its branches join), whose objects do not step (the pause word) but whose sound follows the voices that
   // play (scenery-objects.md 7.1); the blink counters and the beacon hold, so the picture does not change.
   if (beganPaused && raceIsPaused(state.race)) {
-    if (isViewed(state)) stepSceneryWithSound(run.scenery, view.scenery, sceneryInputOf(state), state, data, heardCamera(run, state).listener);
+    if (isViewed(state)) stepSceneryWithSound(run.scenery, view.scenery, heardScenery(run, state), state, data, heardCamera(run, state).listener);
     return;
   }
   stepView(state, data, view, run, events.intro.empty() ? std::nullopt : std::optional<IntroTick>(events.intro.back()));
   if (!isViewed(state)) return;
   stepSparkLog(run.sparks, events);
   seatLibraryRandom(run, state, input.frameWord, 2);
-  stepSceneryWithSound(run.scenery, view.scenery, sceneryInputOf(state), state, data, heardCamera(run, state).listener);   // 0x239740, then 0x23A290's steps and their positional sound
+  stepSceneryWithSound(run.scenery, view.scenery, heardScenery(run, state), state, data, heardCamera(run, state).listener);   // 0x239740, then 0x23A290's steps and their positional sound
   lightScenery(run.scenery, view.draw.light);
 }
 

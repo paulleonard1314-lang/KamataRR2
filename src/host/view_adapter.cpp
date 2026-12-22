@@ -22,6 +22,7 @@
 
 #include "assets/mod_course.h"
 #include "sim/draw_select_fog.h"
+#include "sim/mod_scenery_sound.h"
 #include "sim/cars_by_ref.h"
 #include "sim/hud_driver.h"
 #include "sim/intro_fade.h"
@@ -409,6 +410,8 @@ core::Status applyViewPart(view::ViewFacts& facts, const sim::SimState& state, c
   const bool ownLists = mod != nullptr && !mod->seen.empty();
   facts.course = choices.drawDistance != 0 && !ownLists && draw != nullptr ? reachedCourseFacts(reachedBlocks(*draw, selection, choices.drawDistance)) : courseFacts(selection.blocks);
   facts.fog = fogFacts(selection.fog, camera.focal);
+  constexpr float kModLeastSeen = 0.25f;   // [choice]
+  if (mod != nullptr) facts.fog.leastSeen = kModLeastSeen;
   facts.billboard.weight = sim::billboardWeight(billboard, camera.angles.y);
   facts.light = {};
   for (std::size_t i = 0; i < static_cast<std::size_t>(facts.carCount); ++i) {
@@ -485,12 +488,6 @@ ViewAdapter::ViewAdapter(const ViewAdapterSetup& setup)
 // The scenery objects alive, in the order the game draws them (by type, then by slot; `0x23A290`), each with its parts' matrices (part `i` is drawn with bone `i`, or with bone 0 when the skeleton has one bone),
 // its light and its generation: the slot's counter, which goes up whenever the slot holds a new object or an object whose animation did not step on from the last tick (it started over, or the pool was cleared), so that the
 // interpolation never blends two objects or a loop's last pose with its first.
-// The nodes from `first` up to `last` (past the course's end: round to its start) hold `node`; the same node twice: the whole course.
-static bool onStretch(std::int32_t node, std::int32_t first, std::int32_t last) {
-  if (first == last) return true;
-  return first < last ? node >= first && node < last : node >= first || node < last;
-}
-
 // A frame of a path or a place (`assets::ModMotion`) as a pose by rows: row r the image of the frame's axis r (the rotation's column r), row 3 the place.
 static core::Mat4 poseOf(const std::array<float, 12>& f) {
   core::Mat4 pose{};
@@ -524,15 +521,14 @@ static core::Mat4 spunPose(const core::Mat4& pose, std::int32_t axis, float angl
 
 // RR2 project: a mod course's moving objects (assets/mod_course.h) that the player's car sees from its `node` on its `lap`: each on its path (the frames a `ticksPerFrame` apart, blended; looping, a new
 // loop a cut, or once from when the car came), its second part spun about its axis two turns a second [choice], or standing in its place; drawn as the scenery type of its kind (`assets::modKindType`).
-void ViewAdapter::appendModMovers(std::int32_t node, std::int32_t lap, view::SceneryFacts& out) {
+void ViewAdapter::appendModMovers(std::uint32_t ticks, std::int32_t node, std::int32_t lap, view::SceneryFacts& out) {
   const assets::ModCourse* mod = assets::activeModCourse();
   if (mod == nullptr) return;
-  const std::uint32_t ticks = moverTicks_;
   constexpr float kTurn = 2.0f * 3.14159265f;
   moverSeenAt_.resize(mod->movers.size(), kNotSeen);
   for (std::size_t i = 0; i < mod->movers.size(); ++i) {
     const assets::ModMovingObject& o = mod->movers[i];
-    const bool there = onStretch(node, o.firstNode, o.lastNode) && (o.lap == 0 || (o.lap > 0 ? lap == o.lap : lap != -o.lap));
+    const bool there = sim::onModStretch(node, o.firstNode, o.lastNode) && (o.lap == 0 || (o.lap > 0 ? lap == o.lap : lap != -o.lap));
     if (!there) {
       moverSeenAt_[i] = kNotSeen;
       continue;
@@ -710,7 +706,7 @@ core::Status ViewAdapter::update(const sim::SimState& state, const sim::ViewRun&
   // RR2 project: a mod course's helicopters, planes, vehicles and signs
   facts.courseClock = moverTicks_;
   const sim::Car& seen = state.cars[onlinePlayer_ == 1 ? 1 : 0];   // (the players' cars are the pool's first)
-  appendModMovers(static_cast<std::int32_t>(seen.node), static_cast<std::int32_t>(seen.lap), facts.scenery);
+  appendModMovers(view.scenery.mod.clock, static_cast<std::int32_t>(seen.node), static_cast<std::int32_t>(seen.lap), facts.scenery);
   ++moverTicks_;
   started_ = true;
   if (sim::hasSecondView(state)) {

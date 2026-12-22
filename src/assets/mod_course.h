@@ -89,6 +89,7 @@ struct ModMovingObject {
   bool once = false;                 // it runs its path once, from when the car comes to `firstNode`..`lastNode`; else its path is a loop of the course's clock
   std::int32_t firstFrame = 0;       // of its path
   std::int32_t lap = 0;              // the lap it is there on; negative: on every lap but that one; 0: always
+  std::int32_t sound = -1;           // sounds.txt: the game's sound word it is heard with (sim/scenery_types.h), or none
 };
 
 // light.txt (tools/rr2_tracks/light.py): the light, the fog and the share of the painted light a mod course has of its own, in place of the chosen RR5 course's.
