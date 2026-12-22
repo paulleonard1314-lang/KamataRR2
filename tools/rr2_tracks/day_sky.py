@@ -49,6 +49,7 @@ HOURS = {
 GREYS = np.array([0, 60, 110, 160, 210, 255], float)
 OVERCAST = np.array([[14, 18, 22], [58, 68, 77], [108, 118, 125], [163, 169, 171], [218, 215, 203], [255, 250, 232]], float)
 OWN_COLOUR, SEAM, OVERCAST_FOG, OVERCAST_BRIGHTER = 0.25, 160, (112, 118, 119), 1.2
+OVERCAST_SUN = 0.80      # how closed the weather is for ray tracing: a weaker sun, more light from the sky
 REPAINTED = "; sky.kcs is repainted (day_sky.py)"
 # where RR2's own dome has the rows of its cloud picture
 ROWS = np.array([0, 0.1, 0.2, 0.4, 0.6, 0.8, 1.0])
@@ -178,7 +179,7 @@ def repaint(folder, clouds):
         kcs.write(path, pictures, blocks)
         relight(folder, OVERCAST_FOG, OVERCAST_BRIGHTER)
         with open(light, "a", encoding="utf-8", newline="\n") as f:
-            f.write(REPAINTED + "\n")
+            f.write(f"overcast {OVERCAST_SUN:.2f}\n{REPAINTED}\n")
         return
     hour = HOURS[course]
     kcs.write(path, [kcs.Picture(None, painted(clouds, sun_of(folder), hour))], [dome(0)])
