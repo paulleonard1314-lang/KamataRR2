@@ -1,6 +1,7 @@
 """The 38 courses of Ridge Racers 2 (mods/courses), out of the player's own discs, by the steps of tools/rr2_tracks and small patches of our changes.
 
     python courses.py make <PSP_GAME folder> <RR5 course pack of group 0> <RR5 course card> <mods/courses> <scenes before rocks.py> <work folder> <patch folder> [course...]
+    python courses.py lists <mods/courses> <patch folder> [course...]      only the lists (*.txt) anew: for a mod where nothing else changed
     python courses.py apply <PSP_GAME folder> <RR5 course pack of group 0> <RR5 course card> <patch folder> <work folder> <mods/courses out> [course...]
 
 `base` is what the steps give; the patch turns it into the files the mod has: the scene before its cliffs' relief, the lists, the course's pack. `rocks.py` and `card.py` then run on that. The pictures
@@ -121,11 +122,36 @@ def save(patches, course, recipe, bodies):
         f.write(len(head).to_bytes(4, "little") + head + b"".join(bodies))
 
 
-def apply(psp, pack, card, patches, work, courses, course, made=None):
+def opened(patches, course):
     with lzma.open(os.path.join(patches, course + ".r2c")) as f:
         whole = f.read()
     at = 4 + int.from_bytes(whole[:4], "little")
-    recipe = json.loads(whole[4:at])
+    return json.loads(whole[4:at]), whole, at
+
+
+def lists(installed, patches, course):
+    recipe, whole, at = opened(patches, course)
+    files, bodies, there = {}, [], os.path.join(installed, course)
+    for name, (length, sha256, alone) in recipe["files"].items():
+        body, path = whole[at:at + length], os.path.join(there, name)
+        at += length
+        wanted = read(path) if name.endswith(".txt") and os.path.exists(path) else b""
+        if name.endswith(".txt") and digest(wanted) != sha256:
+            continue                      # it comes below, or is no more
+        files[name] = [length, sha256, alone]
+        bodies.append(body)
+    for name in PATCHED:
+        path = os.path.join(there, name)
+        if name.endswith(".txt") and name not in files and os.path.exists(path):
+            bodies.append(read(path))
+            files[name] = [len(bodies[-1]), digest(bodies[-1]), True]
+    print(course, "new:", *(name for name in files if files[name] != recipe["files"].get(name)), flush=True)
+    recipe["files"] = files
+    save(patches, course, recipe, [*bodies, whole[at:]])
+
+
+def apply(psp, pack, card, patches, work, courses, course, made=None):
+    recipe, whole, at = opened(patches, course)
     out, folder = made or base(psp, pack, course, work), os.path.join(courses, course)
     os.makedirs(folder, exist_ok=True)
     for name in MADE_AFTER:           # of a run that was cut short: rocks.py would take the scene for one that already has its relief
@@ -158,8 +184,8 @@ def apply(psp, pack, card, patches, work, courses, course, made=None):
 
 
 if __name__ == "__main__":
-    count = {"make": 8, "apply": 7}.get(sys.argv[1] if len(sys.argv) > 1 else "", 99)
+    count = {"make": 8, "lists": 3, "apply": 7}.get(sys.argv[1] if len(sys.argv) > 1 else "", 99)
     if len(sys.argv) <= count:
         raise SystemExit(__doc__)
     for one in sys.argv[count + 1:] or COURSES:
-        (make if sys.argv[1] == "make" else apply)(*sys.argv[2:count + 1], one)
+        {"make": make, "lists": lists, "apply": apply}[sys.argv[1]](*sys.argv[2:count + 1], one)
