@@ -584,6 +584,7 @@ bool readLampLine(const std::string& line, std::vector<ModLamp>& lamps, std::vec
     c = static_cast<std::uint8_t>(value);
   }
   if (!in || !std::isfinite(lamp.position[0] + lamp.position[1] + lamp.position[2])) return false;
+  if (!lamp.halo && !(in >> std::ws).eof() && (!(in >> lamp.range) || !(lamp.range > 0.0f) || !std::isfinite(lamp.range))) return false;
   lamps.push_back(lamp);
   return true;
 }

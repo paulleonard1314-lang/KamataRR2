@@ -41,7 +41,9 @@ Python 3 with numpy (OpenCV for `glass.py --sheet`, scipy for `visible.py`). The
 
       python sharpen.py x4plus.onnx general-x4v3.onnx <cache folder> <course folder>...
 - `lamps.py` makes a night course's lamps (`lamps.txt`), after `light.py` and `moving.py`: RR2's own glows at the heads of its street lamps, which the game turns into the RR5's lamps (the halo, and with RT lighting the light
-  around), and by day too the panels that shine by themselves (the arrows, the screens):
+  around), the big wheel's lights, and a light with no halo (`panel`, its reach in metres at the end) for each picture that shines: the arrows, signs, screens, neon and shop windows at night, the tunnels' lamps by day too.
+  Those pictures are listed in `shine.py` by their numbers in `scene.kcs`: run it again if those numbers or `props.kcs`'s parts change. Run it on every course:
+
       python lamps.py BOOT.BIN RRP.DAT City_N <course folder>
 - `night_sky.py` repaints a night course's `sky.kcs`, after `sharpen.py`: near black, a deep green glow over the horizon, as in Ridge Racer Type 4. Edge of the Earth (both ways round) has it in place
   of RR2's purple:

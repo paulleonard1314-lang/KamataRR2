@@ -168,6 +168,7 @@ struct SceneLamp {
   float position[3] = {};
   std::uint8_t colour[4] = {};   // the disc's colour over 255 and its alpha over 128
   std::uint8_t haloAlpha = 0;    // over 128
+  float range = 0.0f;            // RR2 project: the reach of a mod course's panel (0: a street lamp's)
 };
 
 // A lit course's glare (pass 3, docs/behaviour/course-lamps.md 3): a small additive sprite at an anchor in the world, its two corners as offsets in the camera's frame, the rectangle of the picture it

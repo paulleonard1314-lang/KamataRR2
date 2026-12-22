@@ -6,7 +6,7 @@
 
 struct RtProbeGpu
 {
-    float4 cube[6];   // the light from +x, -x, +y, -y, +z, -z
+    float4 cube[6];   // the light from +x, -x, +y, -y, +z, -z; w: the tunnelness (0 and 1), the share each of the lamps gives (2 to 5)
     uint4 lamps;      // the nearest lamps' indices (0xFFFFFFFF: none)
 };
 KAMATA_HEAP_DECLARE_STRUCTURED(RtProbeGpu);

@@ -15,6 +15,7 @@
 #include "core/vec4.h"
 #include "render/frontend/material_signals.h"
 #include "render/frontend/rt_course_normals.h"
+#include "render/frontend/rt_lighting_values.h"
 #include "render/frontend/scene.h"
 #include "view/view_facts.h"
 
@@ -31,6 +32,8 @@ struct RtTunnelNode {
 struct RtBakeLamp {
   float position[3] = {};
   float colour[3] = {};   // the lamp's own colour over 255 times `kRtLampStrength`
+  float range = kRtLampRange;
+  bool panel = false;     // RR2 project: a mod course's panel or tunnel lamp: it lights the course and the objects, and costs no shadow ray
 };
 
 // A uniform grid of cubic cells (`cell` wide) over the lamps' bounding box: `cellStart` (cells + 1 entries, x fastest then y then z) indexes `lampOfCell`, the lamps' indices (into `lamps`) cell by cell, each cell's in the
@@ -42,6 +45,7 @@ struct RtLampGrid {
   std::vector<std::uint32_t> cellStart;
   std::vector<std::uint32_t> lampOfCell;
   std::vector<RtBakeLamp> lamps;
+  std::size_t shadowing = 0;   // the lamps whose light the objects cast shadows in (all but the panels)
 };
 
 RtLampGrid buildLampGrid(std::span<const RtBakeLamp> lamps, float cell);
