@@ -32,6 +32,8 @@ struct Championship {
   std::int32_t fame = 0;         // what the team needs to be let in
   std::int32_t fee = 0;
   std::int32_t purse = 0;        // the winner's money in each race
+  std::int32_t loan = -1;        // the row of the car the organisers lend and every race must be raced with (the champion keeps it); -1: the team's own cars
+  std::string loanName;
   std::int32_t bonus = 0;        // the champion's; the second takes half of it, the third a quarter (both for a STANDARD car: `kExtraPay`)
 };
 // The championships whose courses are all installed.
@@ -104,7 +106,7 @@ void setRaceCar(std::int32_t row);
 // The classes.
 bool isExtra(std::int32_t row);          // an EXTRA car, by its row
 std::int32_t raceCar();                  // the row of the car the team races (the last chosen, else its first); -1: none
-std::vector<std::int32_t> raceRows();    // the garage's cars that may race the next round, the last raced first: those of the season's class after its first round
+std::vector<std::int32_t> raceRows();    // the cars that may race the next round: the one the championship lends, or the garage's, the last raced first (those of the season's class after its first round)
 bool rivalExtra(std::size_t rival);      // in the season's championship
 std::int32_t targetPlace();              // of the next race, overall, from 1, for `raceCar`
 std::int32_t classRival();               // the rival of the player's class with the most points, 0 to 10
@@ -154,6 +156,7 @@ struct Report {
   std::int32_t total = 0;              // the money of the race
   std::int32_t standing = 0;           // the player's place in its class in the championship after it
   std::int32_t bonus = 0;              // the championship's, with its last race
+  std::int32_t wonCar = -1;            // the row of the lent car the champion keeps
 };
 // Settles the race last noted: the points, the money, the sponsors, and at the last round the championship. Once for each race.
 const Report& settle();

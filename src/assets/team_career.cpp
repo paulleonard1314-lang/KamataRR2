@@ -161,8 +161,8 @@ bool metDemand(const Sponsor& sponsor, std::int32_t place, bool finished) {
     case Demand::FinishRaces: return finished;
     case Demand::Podium: return finished && place < 3;
     case Demand::Maker: {
-      const Team& t = team();
-      return t.car >= 0 && static_cast<std::size_t>(t.car) < t.cars.size() && isOf(rowOfKey(t.cars[static_cast<std::size_t>(t.car)]), sponsor.maker);
+      const std::int32_t row = raceCar();
+      return row >= 0 && isOf(row, sponsor.maker);
     }
   }
   return true;
@@ -301,8 +301,10 @@ std::int32_t raceCar() {
 }
 
 std::vector<std::int32_t> raceRows() {
-  std::vector<std::int32_t> rows = garageRows();
   const Season& season = team().season;
+  if (season.championship >= 0)
+    if (const std::int32_t loan = championships()[static_cast<std::size_t>(season.championship)].loan; loan >= 0) return {loan};
+  std::vector<std::int32_t> rows = garageRows();
   if (season.championship >= 0 && season.round > 0) std::erase_if(rows, [&](std::int32_t row) { return isExtra(row) != season.extra; });
   const Team& t = team();
   if (t.car >= 0 && static_cast<std::size_t>(t.car) < t.cars.size())   // the car it raced last stands first
@@ -358,7 +360,7 @@ bool canEnter(std::size_t championship) {
   if (championship >= championships().size()) return false;
   const Championship& c = championships()[championship];
   const Team& t = team();
-  return !garageRows().empty() && t.fame >= c.fame && t.money >= c.fee;
+  return (c.loan >= 0 || !garageRows().empty()) && t.fame >= c.fame && t.money >= c.fee;
 }
 
 bool enter(std::size_t championship) {
@@ -367,6 +369,7 @@ bool enter(std::size_t championship) {
   t.money -= championships()[championship].fee;
   t.season = Season{};
   t.season.championship = static_cast<std::int32_t>(championship);
+  t.season.extra = championships()[championship].loan >= 0 && isExtra(championships()[championship].loan);
   save();
   return true;
 }
@@ -466,6 +469,10 @@ const Report& settle() {
     r.fame += shareOf(kTitleFame, r.standing);
     r.total += r.bonus;
     if (r.standing == 0 && !titleWon(static_cast<std::size_t>(t.season.championship))) t.titles.push_back(c.tour.name);
+    if (r.standing == 0 && c.loan >= 0 && !owns(c.loan)) {
+      t.cars.push_back(carKey(c.loan));
+      r.wonCar = c.loan;
+    }
   }
   t.money += r.total;
   t.fame += r.fame;

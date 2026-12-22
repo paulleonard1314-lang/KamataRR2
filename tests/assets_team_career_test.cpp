@@ -20,14 +20,14 @@ using Order = std::array<std::int32_t, team::kEntrants>;
 
 constexpr std::int32_t kFiaro = 0, kFiaroExtra = 1;   // rows of the game's car table
 
-// A mods folder with the two courses of the first championship only.
+// A mods folder with the courses of the first two championships only.
 fs::path modsFolder() {
   const fs::path mods = fs::temp_directory_path() / "kamata_team_career_test";
   fs::remove_all(mods);
   std::ofstream tours;
   fs::create_directories(mods);
   tours.open(mods / "rr2_tours.txt");
-  for (const char* const course : {"novice", "mountain"}) {
+  for (const char* const course : {"novice", "mountain", "novice_r"}) {
     fs::create_directories(mods / "courses" / course);
     std::ofstream(mods / "courses" / course / "course.pack") << "x";
     tours << "course " << course << " 13000 0 - " << course << "\n";
@@ -61,7 +61,7 @@ void startAndDealer() {
 }
 
 void seasonInTheStandardClass() {
-  CHECK(team::championships().size() == 1);
+  CHECK(team::championships().size() == 2);
   CHECK(team::sign(0) && !team::canSign(0));   // RIDGE CITY FM: a place in the class, no demand
   const team::Sponsor& sponsor = team::sponsors()[0];
   CHECK(team::enter(0));
@@ -99,6 +99,23 @@ void classKeptThroughASeason() {
   CHECK(last.standing == 0 && team::titleWon(0) && last.bonus == team::championships()[0].bonus);
 }
 
+// A championship with a car of the organisers: it is raced with that car alone, which is not the team's.
+void lentCar() {
+  constexpr std::int32_t kToreador = 3;
+  CHECK(team::team().fame >= team::championships()[1].fame && team::championships()[1].loan == kToreador);
+  team::closeSeason();
+  CHECK(team::enter(1));
+  CHECK(team::raceRows().size() == 1 && team::raceRows()[0] == kToreador && team::raceCar() == kToreador);
+  team::setRaceCar(kToreador);
+  CHECK(!team::owns(kToreador) && race(kBestStandard, true).classPlace == 0);
+  CHECK(team::raceCar() == kToreador);   // the second round too
+  const team::Report last = race(kBestStandard, true);
+  CHECK(last.standing == 0 && last.wonCar == kToreador && team::owns(kToreador));   // the champion keeps it
+  team::closeSeason();
+  CHECK(team::enter(0) && team::raceRows().size() == 2);
+  team::abandon();
+}
+
 }  // namespace
 
 int main() {
@@ -109,6 +126,7 @@ int main() {
   startAndDealer();
   seasonInTheStandardClass();
   classKeptThroughASeason();
+  lentCar();
   fs::remove_all(mods);
   if (g_failures == 0) std::printf("team career: ok\n");
   return g_failures == 0 ? 0 : 1;

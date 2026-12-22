@@ -130,12 +130,14 @@ std::string count(std::size_t n, const std::string& what) { return std::to_strin
 std::vector<Row> menuRows() {
   const rules::Team& team = rules::team();
   const bool season = team.season.championship >= 0;
+  bool canRace = false;
+  for (std::size_t i = 0; i < rules::championships().size(); ++i) canRace = canRace || rules::canEnter(i);
   std::string race = "enter a championship.";
   if (season) {
     const assets::Rr2Tour& tour = rules::championships()[static_cast<std::size_t>(team.season.championship)].tour;
     race = "round " + std::to_string(team.season.round + 1) + " of " + std::to_string(tour.races.size()) + " / " + tour.name;
   }
-  return {{season ? "NEXT RACE" : "RACE", race, !team.cars.empty()},
+  return {{season ? "NEXT RACE" : "RACE", race, season || canRace},
           {"CAR DEALER", "buy a new car.", true},
           {"GARAGE", team.cars.empty() ? "no cars yet." : "choose your car / " + count(team.cars.size(), "car") + ".", !team.cars.empty()},
           {"SPONSORS", std::to_string(team.contracts.size()) + " of " + std::to_string(rules::kSponsorSlots) + " contracts signed.", true},
@@ -200,6 +202,7 @@ void stepChampionships(MenuKit& kit, Local& local) {
     const rules::Championship& c = all[i];
     const bool known = rules::team().fame >= c.fame;
     std::string hint = !known ? "needs fame " + std::to_string(c.fame) : "entry " + (c.fee == 0 ? std::string("free") : rules::moneyText(c.fee)) + " / win " + rules::moneyText(c.purse) + " a race";
+    if (known && c.loan >= 0) hint = "car lent : " + c.loanName + " / win " + rules::moneyText(c.purse) + " a race";
     if (rules::titleWon(i)) hint += " / won";
     rows.push_back({c.tour.name, hint, rules::canEnter(i)});
     rules::setText(kChampionshipTexts + i, c.tour.text + (c.bonus > 0 ? " The champion receives " + rules::moneyText(c.bonus) + "." : ""));
@@ -270,6 +273,8 @@ void stepFound(MenuKit& kit, Local& local) {
   openTeamMenu(kit, local);
 }
 
+void openTurntable(MenuKit& kit, Local& local, std::int32_t row);
+
 void stepStandings(MenuKit& kit, Local& local, bool afterRace) {
   hintSet(kit, kSite, kHintOk);
   const bool over = afterRace && rules::report().last;
@@ -280,7 +285,8 @@ void stepStandings(MenuKit& kit, Local& local, bool afterRace) {
   career_pages::drawStandings(kit);
   if (answer == Answer::None) return;
   if (over) rules::closeSeason();
-  openTeamMenu(kit, local);
+  if (over && rules::report().wonCar >= 0) openTurntable(kit, local, rules::report().wonCar);   // the lent car is the champion's
+  else openTeamMenu(kit, local);
 }
 
 void stepReport(MenuKit& kit, Local& local) {
@@ -303,6 +309,7 @@ void openTurntable(MenuKit& kit, Local& local, std::int32_t row) {
   kit.word(word::kFlag) = 1;
   kit.word(word::kReturnFlag) = 0;
   local.turntable = {};
+  kit.record().selected_car = static_cast<std::int16_t>(assets::isModCarRow(row) ? assets::modBaseRowOfRow(row) : row);
   kit.record().new_car_notice = 1;
   kit.record().new_car_mod_row = static_cast<std::int16_t>(assets::isModCarRow(row) ? row : 0);
 }

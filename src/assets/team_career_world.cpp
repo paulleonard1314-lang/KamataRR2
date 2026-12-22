@@ -31,15 +31,21 @@ struct Entry {
   std::int32_t level, extras;   // of the computer cars: Rr2Tour's
   std::int32_t fame, fee, purse, bonus;
   std::array<Round, kRr2TourMaxRaces> rounds;
+  const char* car = nullptr;       // `carKey` of the car the organisers lend (a car the player would not pick): the championship is raced with it and no other
+  const char* carName = nullptr;
 };
 
-constexpr std::array<Entry, 9> kEntries = {{
+constexpr std::array<Entry, 13> kEntries = {{
     {"Rookie Cup", "Two short races for new teams. No entry fee.", 1, 4, 0, 0, 3000, 4000, {{{"novice", 2}, {"mountain", 2}}}},
+    {"Toreador Challenge", "Tame a heavy V8 on two mountain roads. The organizers lend the car.", 1, 4, 5, 0, 4000, 5000, {{{"mountain", 2}, {"novice_r", 2}}}, "rr5 3", "TOREADOR"},
     {"Skyway Series", "Three rounds on the city's fast roads.", 1, 4, 10, 500, 4000, 6000, {{{"helterskelter", 2}, {"plateau", 3}, {"novice_r", 3}}}},
+    {"Abeille Cup", "Little cars, tight corners. The organizers lend the car.", 1, 4, 20, 0, 5000, 7000, {{{"city", 2}, {"mountain_r", 2}}}, "abeille_0_s 0", "ABEILLE"},
     {"Coast Line Trophy", "The seaside roads, from the parkway to the bay.", 2, 5, 25, 1000, 5500, 9000, {{{"lakesidegate", 2}, {"mythicalcoast", 3}, {"outofblue", 3}}}},
     {"City Lights", "Three night races downtown.", 2, 5, 45, 1500, 7000, 12000, {{{"city", 3}, {"shootinghoops", 3}, {"brightestnite", 3}}}},
+    {"Mercurio Night Run", "Two nights at the wheel of a MERCURIO. The organizers lend the car.", 3, 5, 55, 0, 8000, 12000, {{{"shootinghoops", 3}, {"brightestnite", 3}}}, "rr5 12", "MERCURIO"},
     {"Mountain Masters", "Four rounds of climbs and blind corners.", 3, 5, 70, 2500, 9000, 17000, {{{"wonderhill", 3}, {"mountain_r", 3}, {"heavenandhell", 3}, {"expert", 3}}}},
-    {"Oval Invitational", "A single race flat out. Invited teams only.", 4, 6, 95, 3000, 20000, 0, {{{"theextremeoval", 6}}}},
+    {"Raggio Trial", "A RAGGIO forgives nothing. The organizers lend the car.", 4, 6, 85, 0, 11000, 18000, {{{"heavenandhell", 3}, {"overpasscity", 3}}}, "raggio_0_s 1", "RAGGIO"},
+    {"Oval Invitational", "A single race flat out. The organizers lend the oval car.", 4, 6, 95, 0, 20000, 0, {{{"theextremeoval", 6}}}, "rr5 5", "TOREADOR OVAL"},
     {"Grand Touring League", "Four rounds against stronger machines.", 4, 6, 120, 4000, 12000, 24000, {{{"overpasscity", 3}, {"advanced", 3}, {"phantomile", 5}, {"outofblue_r", 3}}}},
     {"Midnight Masters", "The fastest teams of the city meet after dark.", 5, 6, 160, 6000, 16000, 32000, {{{"edgeoftheearth", 3}, {"town", 3}, {"brightestnite_r", 3}, {"city_r", 4}}}},
     {"Ridge City Championship", "Six rounds for the title every team wants.", 6, 6, 210, 10000, 22000, 60000,
@@ -77,7 +83,11 @@ std::vector<Championship> installed() {
     c.fee = entry.fee;
     c.purse = entry.purse;
     c.bonus = entry.bonus;
-    bool whole = true;
+    if (entry.car != nullptr) {
+      c.loan = rowOfKey(entry.car);
+      c.loanName = entry.carName;
+    }
+    bool whole = entry.car == nullptr || c.loan >= 0;
     for (const Round& round : entry.rounds) {
       if (round.course == nullptr) break;
       const auto at = std::find_if(courses.begin(), courses.end(), [&](const Rr2TourCourse& course) { return course.folder == round.course; });
