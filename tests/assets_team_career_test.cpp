@@ -146,6 +146,38 @@ void leaving() {
   CHECK(team::team().money == money && team::team().season.championship < 0 && team::canEnter(0));
 }
 
+// The game's own courses among the rounds; a season begun before they came keeps the rounds it had.
+void gameCourses(const fs::path& mods) {
+  const auto game = [](const team::Championship& c) { return std::count_if(c.tour.races.begin(), c.tour.races.end(), [](const auto& r) { return r.gameCourse >= 0; }); };
+  CHECK(game(team::championshipAt(0)) == 1 && kamata::assets::roadOf(team::championshipAt(0).tour.races[0]).name == "Sunny Beach");
+  std::int64_t rounds = 0, onGame = 0;
+  for (std::size_t kind = 0; kind < team::kEventKinds; ++kind)
+    for (std::int32_t issue = 1; issue <= 20; ++issue) {
+      const team::Championship c = team::makeEvent("Test", kind, 1, {issue, 6});
+      rounds += static_cast<std::int64_t>(c.tour.races.size());
+      onGame += game(c);
+      for (const auto& race : c.tour.races)
+        if (race.gameCourse >= 0) {
+          const auto& times = kamata::assets::kGameCourses[static_cast<std::size_t>(race.gameCourse)].times;
+          CHECK(race.laps >= 2 && race.laps <= 6 && std::find(times.begin(), times.end(), race.timeOfDay) != times.end());
+        }
+    }
+  CHECK(onGame * 3 > rounds && onGame * 3 < rounds * 2);
+  CHECK(team::enter(0) && game(team::championshipAt(0)) == 1);
+  const fs::path file = mods / "team_career.txt";
+  std::string text;
+  {
+    std::ifstream in(file);
+    for (std::string line; std::getline(in, line);)
+      if (!line.starts_with("roads")) text += line + "\n";
+  }
+  std::ofstream(file) << text;
+  team::configure(mods);
+  team::select("Test");
+  CHECK(team::team().season.championship == 0 && game(team::championshipAt(0)) == 0 && team::championshipAt(0).tour.races[0].laps == team::championshipAt(0).earlier[0].laps);
+  team::withdraw();
+}
+
 // The team's paint: kept in the file, with the sponsors under contract, and shown in the career only.
 void paint() {
   CHECK(!team::hasLivery() && !team::liveryOf(team::livery()));
@@ -226,7 +258,7 @@ void openEvents() {
       const team::Championship& c = team::championshipAt(team::eventIndex(kind, slot));
       CHECK(c.event && c.tour.name == team::makeEvent("Test", kind, slot, at).tour.name);
       made += c.tour.races.empty() ? 0 : 1;
-      for (const auto& r : c.tour.races) CHECK(r.laps >= 2 && r.laps <= 6 && (kind != 6 || kamata::assets::rr2CourseReversed(r.course)));
+      for (const auto& r : c.tour.races) CHECK(r.laps >= 2 && r.laps <= 6 && (kind != 6 || (r.gameCourse >= 0 ? r.reversed : kamata::assets::rr2CourseReversed(r.course))));
     }
   CHECK(made > team::kEventSlots);
   constexpr std::size_t kLentKind = 7, kSlot = 1;
@@ -393,6 +425,7 @@ int main() {
   classKeptThroughASeason();
   lentCar();
   leaving();
+  gameCourses(mods);
   paint();
   openEvents();
   hiredDriver();

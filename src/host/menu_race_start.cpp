@@ -55,9 +55,9 @@ std::uint32_t grandPrixFinalWord(std::uint32_t classId, std::uint32_t round) { r
 core::Outcome<RaceStart> tourStart(const MenuRaceChoice& choice, const assets::Rr2Tour& tour, std::int32_t variant) {
   const std::int32_t round = static_cast<std::int32_t>(choice.round);
   const assets::Rr2TourRace& race = *assets::activeRr2Race(round);
-  const assets::Rr2TourCourse& course = *assets::activeRr2Course(round);
-  assets::forceModCourse(course.folder);
-  auto start = startAt("grand-prix", {.classWord = assets::rr2TourRivalClass(tour, variant), .group = 2, .sub = course.timeOfDay, .reverse = false, .laps = race.laps});
+  const bool game = race.gameCourse >= 0;   // a course of the game, with its own light and slots
+  assets::forceModCourse(game ? std::string() : assets::activeRr2Course(round)->folder);
+  auto start = startAt("grand-prix", {.classWord = assets::rr2TourRivalClass(tour, variant), .group = game ? race.gameCourse : 2, .sub = assets::roadOf(race).timeOfDay, .reverse = game && race.reversed, .laps = race.laps});
   if (!start.ok()) return start;
   load::RaceSelection& s = start.value.selection;
   s.menuClass = 0;

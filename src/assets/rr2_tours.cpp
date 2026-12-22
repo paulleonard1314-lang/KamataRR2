@@ -196,7 +196,16 @@ const Rr2TourRace* activeRr2Race(std::int32_t round) {
 
 const Rr2TourCourse* activeRr2Course(std::int32_t round) {
   const Rr2TourRace* race = activeRr2Race(round);
-  return race != nullptr ? &g_courses[race->course] : nullptr;
+  return race != nullptr && race->gameCourse < 0 ? &g_courses[race->course] : nullptr;
+}
+
+RaceRoad roadOf(const Rr2TourRace& race) {
+  if (race.gameCourse >= 0) {
+    const GameCourse& game = kGameCourses[static_cast<std::size_t>(race.gameCourse) % kGameCourses.size()];
+    return {std::string(game.name) + (race.reversed ? std::string(kReversedName) : std::string()), game.feet, race.timeOfDay};
+  }
+  const Rr2TourCourse& own = g_courses[race.course];
+  return {own.name, own.feet, own.timeOfDay};
 }
 
 void chooseRr2FreeCourse(std::int32_t course) { g_free = course >= 0 && static_cast<std::size_t>(course) < g_courses.size() ? course : -1; }

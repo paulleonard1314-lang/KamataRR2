@@ -23,7 +23,19 @@ struct Rr2TourRace {
   std::int32_t laps = 3;
   std::int32_t place = 1;        // the last place that passes the race
   std::int32_t rivals = 11;
+  // Of the game's own courses in place of `course` (only the team career's championships have them): its number, 0 to 6, its direction and its time of day; -1: none.
+  std::int32_t gameCourse = -1;
+  bool reversed = false;
+  std::int32_t timeOfDay = 0;
 };
+// The game's courses: what its own table says of them, and the times of day each may be raced at (-1: no more).
+struct GameCourse {
+  const char* name;
+  std::int32_t feet;
+  std::array<std::int32_t, 3> times;
+};
+inline constexpr std::array<GameCourse, 7> kGameCourses = {{{"Sunny Beach", 13477, {0, 1, 2}}, {"Green Field", 19251, {0, 1, -1}}, {"Park Town", 11574, {0, 1, 2}}, {"Outer Pass", 14878, {0, 1, -1}},
+                                                            {"Above the City", 17037, {0, 2, -1}}, {"Bayside Line", 25688, {1, 2, -1}}, {"Airport Oval", 11246, {1, -1, -1}}}};
 inline constexpr std::int32_t kRr2TourGrades = 4;   // BASIC, PRO, EX, MAX
 inline constexpr std::size_t kRr2TourMaxRaces = 6;
 struct Rr2Tour {
@@ -43,6 +55,12 @@ struct Rr2Tour {
 void configureRr2Tours(const std::filesystem::path& modsFolder);
 const std::vector<Rr2Tour>& rr2Tours();   // empty: no file, or `rr2_tours = off`
 const std::vector<Rr2TourCourse>& rr2TourCourses();
+// What the menus write of a race's course, whichever game it is of.
+struct RaceRoad {
+  std::string name;
+  std::int32_t feet = 0, timeOfDay = 0;
+};
+RaceRoad roadOf(const Rr2TourRace& race);
 // The place of a course of the list in its folder of mods/courses (`file`); a reversed course (X_r) without that file has X's when `ofBase`.
 std::filesystem::path rr2CourseFile(std::size_t course, const char* file, bool ofBase = false);
 // Whether the tour may be raced: `rr2_tours = open`, or the grade before is all won and no more than three tours of its own grade before it are not.
@@ -53,7 +71,7 @@ bool rr2TourWon(std::size_t tour);
 void chooseRr2Tour(std::int32_t tour);
 const Rr2Tour* activeRr2Tour();
 std::int32_t activeRr2TourIndex();   // -1: none
-// Its race of the round (the last one's past the end), and that race's course; null without a tour.
+// Its race of the round (the last one's past the end), and that race's course; null without a tour, the course also on a course of the game.
 const Rr2TourRace* activeRr2Race(std::int32_t round);
 const Rr2TourCourse* activeRr2Course(std::int32_t round);
 // The team career's championship (assets/team_career.h) as the active tour, in place of the one chosen; null: the career's race is over.

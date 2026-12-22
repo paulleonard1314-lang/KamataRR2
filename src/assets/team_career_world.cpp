@@ -35,6 +35,35 @@ struct Round {
   const char* course;   // a folder of mods/courses
   std::int32_t laps;
 };
+// The rounds that are raced on a course of the game (`kGameCourses`) in place of the table's.
+struct GameRound {
+  const char* championship;
+  std::size_t round;
+  std::int32_t course;
+  bool reversed;
+  std::int32_t timeOfDay, laps;
+};
+constexpr std::array<GameRound, 19> kGameRounds = {{
+    {"Rookie Cup", 0, 0, false, 0, 2},
+    {"Toreador Challenge", 1, 3, false, 0, 2},
+    {"Skyway Series", 1, 4, false, 0, 3},
+    {"Abeille Cup", 0, 2, false, 0, 3},
+    {"Coast Line Trophy", 2, 5, false, 1, 2},
+    {"City Lights", 0, 2, false, 2, 3},
+    {"Mercurio Night Run", 1, 4, false, 2, 3},
+    {"Mountain Masters", 1, 3, true, 1, 3},
+    {"Mountain Masters", 3, 1, false, 1, 3},
+    {"Raggio Trial", 1, 1, true, 0, 3},
+    {"Oval Invitational", 0, 6, false, 1, 6},
+    {"Grand Touring League", 1, 5, false, 2, 2},
+    {"Grand Touring League", 3, 0, true, 1, 3},
+    {"Midnight Masters", 1, 5, true, 2, 2},
+    {"Midnight Masters", 2, 4, true, 2, 3},
+    {"Ridge City Championship", 0, 1, true, 1, 3},
+    {"Ridge City Championship", 2, 3, true, 1, 3},
+    {"Ridge City Championship", 4, 0, true, 2, 4},
+    {"Ridge City Championship", 5, 4, false, 2, 4},
+}};
 struct Entry {
   const char* name;
   const char* text;
@@ -105,7 +134,11 @@ std::vector<Championship> installed() {
       // Every place passes the round: the championship is won by its points. The season's own number of cars takes the place of these (`beginRace`).
       if (whole) c.tour.races.push_back({static_cast<std::size_t>(at - courses.begin()), round.laps, kSmallField, kSmallField - 1});
     }
-    if (whole) out.push_back(std::move(c));
+    if (!whole) continue;
+    c.earlier = c.tour.races;
+    for (const GameRound& round : kGameRounds)
+      if (c.tour.name == round.championship && round.round < c.tour.races.size()) c.tour.races[round.round] = {0, round.laps, kSmallField, kSmallField - 1, round.course, round.reversed, round.timeOfDay};
+    out.push_back(std::move(c));
   }
   return out;
 }

@@ -415,7 +415,7 @@ void stepChampionshipCard(MenuKit& kit, Local& local) {
   const Answer answer = stepPage(kit, local, rules::canEnter(championship), true);
   std::vector<Detail> lines;
   for (const assets::Rr2TourRace& race : chosen.tour.races) {
-    const assets::Rr2TourCourse& course = assets::rr2TourCourses()[race.course];
+    const assets::RaceRoad course = assets::roadOf(race);
     lines.push_back({"race " + std::to_string(lines.size() + 1) + ", " + kTimes[static_cast<std::size_t>(std::clamp(course.timeOfDay, 0, 2))] + " :", course.name + " / " + count(static_cast<std::size_t>(race.laps), "lap")});
   }
   if (chosen.loan >= 0) lines.push_back({"car lent :", chosen.loanName});

@@ -56,9 +56,11 @@ core::Status mixClasses(const assets::ExecutableImage& image, const RaceSelectio
   if (selection.extraCars < 0) return core::done();
   constexpr std::size_t kRecordBytes = 0x114;   // of the class table (load/grid_order.cpp)
   const std::size_t extras = static_cast<std::size_t>(std::min(selection.extraCars, selection.computerCars)), all = static_cast<std::size_t>(std::max(selection.computerCars, 0));
-  if (all > sim::kTableSpecCount) classTable.resize(std::min(all, sim::kClassSpecCount) * kRecordBytes + 4);   // a grid of more cars than a table has
+  constexpr std::int32_t kOval = 6, kLending = 2;   // the oval's tables are of few cars, or of none for a class that never races there: its grid is of the cars of the course that lends its own to the RR2 courses
+  const std::int32_t group = selection.group == kOval ? kLending : selection.group;
+  if (all > sim::kTableSpecCount || classTable.size() < all * kRecordBytes + 4) classTable.resize(std::min(all, sim::kClassSpecCount) * kRecordBytes + 4);   // a grid of more cars than a table has
   const auto copy = [&](std::int32_t classWord, std::size_t to, std::size_t count) -> core::Status {
-    const auto number = classTableEntry(image, {selection.mode, selection.difficulty, classWord, selection.group});
+    const auto number = classTableEntry(image, {selection.mode, selection.difficulty, classWord, group});
     if (!number.ok()) return named("the second class table's entry", number.error);
     if (!number.value) return core::failed("the race has no second class table");
     const auto table = readNamed(readEntry, *number.value, "the second class table");
