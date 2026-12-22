@@ -173,6 +173,9 @@ struct Sheeted { const LiverySheet* sheet; const std::vector<Texel>* texels; std
 // How bright a texel's paint must be, of the most, to be clear body: less is a vent, a gap, a lamp.
 constexpr int kClearPaint = 70;
 
+// The share of the body's height, from below, where the sills and skirts stand out: no sticker of a flank lies there.
+constexpr float kSill = 0.2f;
+
 Field fieldOf(View view, std::span<const Sheeted> sheets, const Box& box, float from, float to) {
   Field field;
   const auto a = seenFrom(view, box.low, {}), b = seenFrom(view, box.high, {});
@@ -183,18 +186,20 @@ Field fieldOf(View view, std::span<const Sheeted> sheets, const Box& box, float 
   const std::size_t cells = static_cast<std::size_t>(field.columns) * static_cast<std::size_t>(field.rows);
   std::vector<std::uint8_t> bad(cells);
   field.clear.assign(cells, 0);
+  const float lowest = box.high[1] - kSill * (box.high[1] - box.low[1]);
   for (const Sheeted& s : sheets) {
     for (std::size_t i = 0; i < s.texels->size(); ++i) {
       const Texel& t = (*s.texels)[i];
       if (t.size <= 0) continue;
       const Sighted at = seenFrom(view, t.position, t.normal);
       if (!at.seen || t.position[2] < from || t.position[2] > to) continue;
+      const bool sill = (view == View::Left || view == View::Right) && t.position[1] > lowest;
       const int reach = static_cast<int>(std::ceil(t.size * 0.5f / kCell - 0.05f));
       const int cx = static_cast<int>((at.across - field.across0) / kCell), cy = static_cast<int>((at.down - field.down0) / kCell);
       for (int y = std::max(0, cy - reach); y <= std::min(field.rows - 1, cy + reach); ++y)
         for (int x = std::max(0, cx - reach); x <= std::min(field.columns - 1, cx + reach); ++x) {
           const std::size_t cell = static_cast<std::size_t>(y * field.columns + x);
-          if (s.bare[i] != 0) bad[cell] = 1;
+          if (s.bare[i] != 0 || sill) bad[cell] = 1;
           else if (!s.over) field.clear[cell] = 1;
         }
     }
