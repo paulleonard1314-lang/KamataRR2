@@ -1,0 +1,168 @@
+// RR2 project: an RR2 car's gauge (assets/hud/rr2_gauge.h, render/hud/rr2_gauge_layer.h) from a file made here, and the speed's unit on RRV's own gauges (assets/hud/kmh_label.h).
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#include "assets/hud/hud_art.h"
+#include "assets/hud/kmh_label.h"
+#include "assets/mod_car.h"
+#include "check.h"
+#include "render/hud/hud_layer.h"
+#include "render/hud/rr2_gauge_layer.h"
+
+using namespace kamata;
+using namespace kamata::render;
+using namespace kamata::render::hud;
+
+namespace {
+
+void word(std::string& out, std::uint32_t v) {
+  for (int k = 0; k < 4; ++k) out += static_cast<char>(v >> (8 * k) & 0xFF);
+}
+
+// A gauge's file: the 41 numbers of `Rr2Gauge`, `bars` bars and 3 or 5 pictures of 4 x 2 pixels: a run of six, then two loose ones.
+std::string fileOf(std::size_t bars) {
+  std::vector<float> n = {60, 32, 50, 100, 40, 51, 40, 59, 16};   // the lamp, the digits, MT, AT, the gear's cell
+  for (int gear = 0; gear < 7; ++gear) n.insert(n.end(), {57, static_cast<float>(10 * gear)});
+  n.insert(n.end(), {84, 112, 7000});                               // the unit, the red line
+  n.insert(n.end(), {1, 20, 108, 13, 3, -90, 180});                 // the boost needle
+  n.insert(n.end(), {64, 70, 52, 4});                               // the needle
+  n.insert(n.end(), bars == 0 ? std::initializer_list<float>{-50, 25, 1, 9000} : std::initializer_list<float>{2, 4, 0, 5000});
+  if (bars > 0)
+    for (std::size_t k = 0; k <= bars; ++k) n.insert(n.end(), {static_cast<float>(k), 10, static_cast<float>(k), 20});
+  std::string out = "KRG1";
+  word(out, static_cast<std::uint32_t>(n.size()));
+  out.append(reinterpret_cast<const char*>(n.data()), n.size() * sizeof(float));
+  const std::uint32_t pictures = bars > 0 ? 5 : 3;
+  word(out, pictures);
+  for (std::uint32_t k = 0; k < pictures; ++k) {
+    word(out, 4);
+    word(out, 2);
+    word(out, 6 + 10);
+    out += std::string("\x06\x00", 2) + "abcd" + std::string("\x02\x80", 2) + "efghijkl";
+  }
+  return out;
+}
+
+struct Folder {
+  std::filesystem::path mods = std::filesystem::temp_directory_path() / "kamata_rr2_gauge_test";
+  assets::ModCarPack car;
+  Folder() {
+    std::filesystem::create_directories(mods / "rr2_gauges");
+    car.name = "fiera_0_s";
+    car.folder = mods / "cars" / car.name;
+  }
+  ~Folder() {
+    std::error_code ignored;
+    std::filesystem::remove_all(mods, ignored);
+  }
+  assets::HudArt load(const std::string& bytes) {
+    std::ofstream(mods / "rr2_gauges" / "fiera_0.krg", std::ios::binary) << bytes;
+    assets::HudArt art;
+    art.sheets.resize(2);
+    assets::loadRr2Gauge(art, &car);
+    return art;
+  }
+};
+
+void theFileIsReadWholeOrNotAtAll() {
+  Folder folder;
+  const std::string good = fileOf(0);
+  const auto art = folder.load(good);
+  CHECK(art.rr2.present() && art.sheets.size() == 5 && art.rr2.face[0] == 2 && art.rr2.face[1] == 3 && art.rr2.pieces == 4 && art.rr2.edges.empty());
+  CHECK(art.sheets[2].width == 4 && art.sheets[2].height == 2 && std::string(art.sheets[2].rgba.begin(), art.sheets[2].rgba.end()) == "abcdabcdabcdabcdabcdabcdefghijkl");
+  CHECK(art.rr2.gears[6][1] == 60.0f && art.rr2.redline == 7000.0f && art.rr2.hasBoost && art.rr2.boostTo == 180.0f && art.rr2.pivot[1] == 70.0f && art.rr2.top == 9000.0f);
+  // 1000 revs to the first angle, half the step below it, no further than the scale's end.
+  CHECK(art.rr2.reading(1000) == -50.0f && art.rr2.reading(3000) == 0.0f && art.rr2.reading(0) == -62.5f && art.rr2.reading(20000) == 150.0f);
+  for (const std::size_t size : {std::size_t{0}, std::size_t{3}, std::size_t{40}, good.size() - 1}) {
+    const auto cut = folder.load(good.substr(0, size));
+    CHECK(!cut.rr2.present() && cut.sheets.size() == 2);
+  }
+  std::string wrong = good;
+  wrong[good.size() - 16] = 7;   // a run longer than the picture
+  CHECK(!folder.load(wrong).rr2.present());
+}
+
+void theGaugeIsDrawnInItsCorner() {
+  Folder folder;
+  assets::HudArt art = folder.load(fileOf(0));
+  view::HudFacts facts;
+  facts.manual = 1;
+  facts.gear = 3;
+  facts.shownSpeed = 200;
+  facts.revs = 3000;
+  Layer2d layer;
+  layer.quads.resize(3);
+  layer.triangles.emplace_back();   // one after every quad, as the pointer's
+  appendRr2Gauge(layer, art, facts, 796.0f);
+  CHECK(layer.quads.size() == 3 + 9);   // the face, MT, the gear, three digits, the unit, the two needles
+  const Quad2d& face = layer.quads[3];
+  CHECK(std::abs(face.x + face.width - 796.0f) < 0.01f && std::abs(face.y + face.height - kLayer2dShownRows) < 0.01f && face.angle != 0.0f);
+  CHECK(layer.quads[6].u0 == 1.0f / 8.0f && layer.quads[7].u0 == 2.0f / 8.0f && layer.quads[8].u0 == 4.0f / 8.0f);   // 124 mph
+  CHECK(layer.quads[9].u0 == 0.5f);                                                                                    // "mph"
+  CHECK(std::abs(layer.quads[11].angle) < 0.001f);                                                                     // the needle at 3000: level
+  art.kmh = true;
+  facts.revs = 7000;
+  facts.lit = true;
+  Layer2d lit;
+  appendRr2Gauge(lit, art, facts, 796.0f);
+  CHECK(lit.quads.size() == 10 && lit.quads[0].texture == hudTextureId(3));   // and the lamp
+  CHECK(lit.quads[4].u0 == 2.0f / 8.0f && lit.quads[5].u0 == 0.0f && lit.quads[7].u0 == 0.25f);   // 200, "km/h" by night
+  facts.raceMode = core::RaceMode::TwoPlayers;
+  Layer2d half;
+  appendRr2Gauge(half, art, facts, 796.0f);
+  CHECK(half.quads.empty());
+}
+
+void theBarsFollowTheRevs() {
+  Folder folder;
+  const assets::HudArt art = folder.load(fileOf(10));
+  CHECK(art.sheets.size() == 7 && art.rr2.edges.size() == 11 && art.rr2.bars[1] == 6);
+  const auto bars = [&](std::int32_t revs) {
+    view::HudFacts facts;
+    facts.revs = revs;
+    Layer2d layer;
+    layer.quads.resize(1);
+    layer.triangles.emplace_back();
+    appendRr2Gauge(layer, art, facts, 640.0f);
+    CHECK(trianglesInOrder(layer) && layer.triangles.back().quadsBefore == kAfterAllQuads);
+    return (layer.triangles.size() - 1) / 2;
+  };
+  CHECK(bars(0) == 0 && bars(1000) == 2 && bars(2000) == 6 && bars(2600) == 8 && bars(9000) == 10);
+}
+
+void theWordOfTheUnitIsReplaced() {
+  assets::HudArt art;
+  art.kind = 4;
+  art.sprites.resize(5 * 8);
+  art.sheets.resize(1);
+  art.sheets[0].width = art.sheets[0].height = 64;
+  art.sheets[0].rgba.assign(64 * 64 * 4, 0);
+  const std::size_t at = 4 * (20 * 64 + 10);
+  const std::uint8_t ink[4] = {250, 120, 30, 255};
+  std::memcpy(&art.sheets[0].rgba[at], ink, 4);
+  assets::HudArtSprite& sprite = art.sprites[4 * 8 + 7];
+  sprite = {.x = 592, .y = 420, .u = 0, .v = 10, .width = 32, .height = 18, .sheet = 0, .litSheet = 0};
+  assets::showKmh(art);
+  CHECK(art.kmh && art.sheets.size() == 3 && sprite.sheet == 1 && sprite.litSheet == 2 && sprite.width == 31 && sprite.x + sprite.width == 592 + 32 - 3);
+  const auto& picture = art.sheets[1];
+  CHECK(picture.rgba.size() == static_cast<std::size_t>(sprite.width) * static_cast<std::size_t>(sprite.height) * 4 && picture.rgba[0] == 250 && picture.rgba[2] == 30 && picture.rgba[3] == 0x77);
+  art.kind = 9;   // no picture of its own
+  assets::showKmh(art);
+  CHECK(art.kmh && art.sheets.size() == 3);
+}
+
+}  // namespace
+
+int runHudRr2GaugeUnit() {
+  g_failures = 0;
+  theFileIsReadWholeOrNotAtAll();
+  theGaugeIsDrawnInItsCorner();
+  theBarsFollowTheRevs();
+  theWordOfTheUnitIsReplaced();
+  return g_failures == 0 ? 0 : 1;
+}
