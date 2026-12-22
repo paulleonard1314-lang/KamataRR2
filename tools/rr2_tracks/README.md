@@ -48,6 +48,13 @@ Python 3 with numpy (OpenCV for `glass.py --sheet`, scipy for `visible.py`). The
       python rough.py <course folder>...
 
   `COURSES` names the pictures. `mods/options.txt`: `road_rumble = off`, or how strong in percent (100 when unsaid, up to 200).
+- `untile.py` lists the pictures whose repeats show (grass, earth, rock, walls, tunnel walls), for the game to break them up (`untile.txt`; `sampleSurface` in `src/render/execute/shaders/scene.hlsl`).
+  The game parts the surface into patches by a slow noise of the place in the world, reads the picture in each from another place of it, and lays a slow light and shade over them. It writes no other file,
+  and a reversed course takes the base course's:
+
+      python untile.py <course folder>...
+
+  `COURSES` names the pictures and how each may be moved: joints, bricks and tiles are not, or by whole panels alone. Without the file the course is drawn as before.
 - `tours.py` writes `mods/rr2_tours.txt`, RR2's World Tours (their courses, races and texts), out of the same disc:
 
       python tours.py BOOT.BIN RRP.DAT <game>/mods/rr2_tours.txt

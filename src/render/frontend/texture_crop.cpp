@@ -94,7 +94,7 @@ class SamplerBoxes {
       hi *= size;
       switch (wrap) {
         case Wrap::Repeat:
-          if (lo < 0.0 || hi > size) return mark(*t, KeptWhole::RepeatPastEdge);
+          if (lo < 0.0 || hi > size || m.untile != 0) return mark(*t, KeptWhole::RepeatPastEdge);   // (an untiled picture is read moved: past its edge)
           if (options_.wholeRepeatAxes) return mark(*t, KeptWhole::FilteredRepeat);
           to.repeats = true;
           break;

@@ -75,6 +75,16 @@
 #define MAT_BLENDED 1024u     // the state blends (the executor reads it for the reactive mask)
 #define MAT_BILLBOARD 2048u   // a billboard: the vertex shader turns each corner's offset to face the camera and blends the two colours by the frame's weight
 #define MAT_ANISO 4096u       // the player's texture filtering (`Material::aniso`): the read is the 16x anisotropic sampler's at the hardware's gradient level of detail, over every level of the texture; the game's filter, bias and cap are ignored
+#define MAT_UNTILE 8192u      // RR2 project: a picture whose repeats are broken up (`Material::untile`; scene.hlsl `sampleSurface`). Its wraps are plain, and the row's region words, which only the region wraps read, hold the
+                              // patches' size (`regionU`, a float in the world's units) and the word below (`regionV`)
+// The untile word (`render::Material::untile`, assets::geometry::Untile::word): the axes the picture may be moved along, the steps of a whole picture it is moved by on each (0: any place), and the shade in percent.
+#define UNTILE_AXIS_U 1u
+#define UNTILE_AXIS_V 2u
+#define UNTILE_STEPS_U_SHIFT 4u
+#define UNTILE_STEPS_V_SHIFT 12u
+#define UNTILE_STEPS_MASK 0xFFu
+#define UNTILE_SHADE_SHIFT 24u
+#define UNTILE_PATCHES 6.0    // the patches from the noise's lowest place to its highest
 
 // MaterialGpu::passTest (the pass state's alpha test, docs/behaviour/car-draw-passes.md 2, course-draw-passes.md 4): enabled in bit 0, the compare from PASS_TEST_COMPARE_SHIFT (3 bits, the PASS_COMPARE_* values), the
 // reference from PASS_TEST_REF_SHIFT (8 bits). gpu_scene.cpp asserts the compare values against `render::Compare`.

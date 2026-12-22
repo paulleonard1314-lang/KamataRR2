@@ -9,6 +9,7 @@
 //   slide.txt    (optional) the ranges of the scene and of the props whose pictures move over them (tools/rr2_tracks/moving.py): water, moving signs;
 //   seen.txt     (optional) the blocks each 20 nodes of its road see (tools/rr2_tracks/visible.py), as RR2 has it; without it the nearest blocks are drawn;
 //   rough.txt    (optional) where its road is cobbled, earth or slabs (tools/rr2_tracks/rough.py): what the controller's rumble lets one feel (host/road_rumble.h);
+//   untile.txt   (optional) the pictures whose repeats are broken up, grass, rock and walls (tools/rr2_tracks/untile.py); a reversed course (X_r) with none takes X's;
 //   tunnels.txt  (optional) its tunnels: `start end` node ranges (tracks/tunnels.py).
 // Everything else a race reads of its course (the sky, the fog, the light, the sounds, the HUD map, the flyover) stays the chosen RR5 course's: the race keeps
 // its group and takes the mod's road and scenery in place of the disc's. For now a mod course is raced by mods/options.txt `test_course = <folder>` (every race).
@@ -20,6 +21,7 @@
 #include <utility>
 #include <vector>
 
+#include "assets/geometry/material.h"
 #include "assets/geometry/mesh.h"
 #include "assets/texture/cpu_texture.h"
 #include "sim/course_data.h"
@@ -120,6 +122,7 @@ struct ModCourse {
   std::vector<ModCourseBlock> sky;
   std::optional<ModCourseLight> light;   // light.txt
   std::vector<std::pair<std::uint32_t, std::uint32_t>> tunnels;   // tunnels.txt: node ranges [start, end) under cover (tracks/tunnels.py); the light and the cars' reflection take the RR5 course's tunnel's there
+  std::vector<geometry::Untile> untile;   // untile.txt: a picture's by its number, up to the last that has one
   std::vector<sim::RoughRow> rough;      // rough.txt: a row for each node up to the last that has rough ground
 };
 
@@ -128,6 +131,12 @@ inline constexpr std::uint16_t kModCourseTextureBase = 0xE000;
 
 // A line of rough.txt, `<node> <first column> <letters>`: a letter for each metre across the road from the first column on: c cobbles, e earth or grass, s slabs, . smooth. False: it does not read.
 bool readRoughLine(const std::string& line, std::vector<sim::RoughRow>& rows);
+
+// A line of untile.txt, `untile <picture> <axes> <steps u> <steps v> <metres> <shade>`: the axes the picture is moved along (u, v, uv, or - for none), the places in one picture it is moved
+// by on each (its panels, its courses; 0: any), the size of the noise that parts the patches, and the light and shade over them in percent. False: it does not read.
+bool readUntileLine(const std::string& line, std::vector<geometry::Untile>& untile);
+// What a range of KCS `flags` has of its picture's: none for glass, for what is blended or cut out, and no move along an axis whose picture is held at its edge.
+geometry::Untile untileOf(const ModCourse& course, const ModCourseRange& range);
 
 // Reads mods/options.txt `test_course` under `modsFolder` and that course's files (a course that does not read is reported and left out).
 void configureModCourses(const std::filesystem::path& modsFolder);
