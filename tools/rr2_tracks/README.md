@@ -8,7 +8,8 @@ Python 3 with numpy (OpenCV for `glass.py --sheet`, scipy for `visible.py`). The
       python convert.py BOOT.BIN RRP.DAT <RR5 course pack of group 0> City <folder out>
 
   `rr2.py` reads the archive, the models and the pictures, `scene.py` makes the scenery, `road.py` the driving line, the walls, the tunnels and the intro's cameras. BOOT.BIN must be
-  decrypted. The course pack is the unpacked one of the RR5 disc: its rows are the pattern for the parts RR2 has no match for. The moving objects, the sky and the light are other tools' (below).
+  decrypted. The course pack is the unpacked one of the RR5 disc: its rows are the pattern for the parts RR2 has no match for. The edge of the course is the wall one sees, as on RR5's own courses (lane points, widths and rooms alike): a car that
+   touches it is thrown back at 8 m/s, so an edge short of the wall swings a drifting car round. RR2 does not draw the backs of its walls and RR5 does: `far_sides` moves them out of the near sides' way. The moving objects, the sky and the light are other tools' (below).
   Checked against the courses ported before it: the same triangles and pictures, and the road within half a metre.
   `City_R` makes the course the other way round, as RR2 has it: its own signs and driving line, a folder of its own (`city_r`).
 - `glass.py` marks a scene's window glass, so that it takes RR5's own window reflection:

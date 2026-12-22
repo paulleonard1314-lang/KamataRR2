@@ -26,16 +26,15 @@ def main():
         pictures = {**rr2.pictures(files["TexMem"]), **pictures}
     parts, meshes = rr2.parts(files["MapClip"]), rr2.meshes(files["Model"])
 
-    made, blocks, about = scene.make(parts, meshes, pictures)
-    os.makedirs(a.out, exist_ok=True)
-    kcs.write(os.path.join(a.out, "scene.kcs"), made, blocks)
-
     def world(wanted):
         some = [m.vertices["p"][m.triangles] for m in meshes if parts[m.part].stands and wanted(m)]
         return np.concatenate(some).astype(float) * [0.001, -0.001, -0.001]
 
     solid = world(lambda m: not m.state.get(0x21) and m.state.get(0xDB, 0) & 0xFF != 6)
     line = road.Road(files, solid, world(lambda m: parts[m.part].sub == 1 or "road" in parts[m.part].name.lower()))
+    made, blocks, about = scene.make(parts, meshes, pictures, line.points)
+    os.makedirs(a.out, exist_ok=True)
+    kcs.write(os.path.join(a.out, "scene.kcs"), made, blocks)
     with open(a.base, "rb") as f:
         pack = line.pack(f.read())
     with open(os.path.join(a.out, "course.pack"), "wb") as f:
