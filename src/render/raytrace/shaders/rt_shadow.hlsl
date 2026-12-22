@@ -7,6 +7,7 @@
 #include "rhi/shaders/rhi_heap.hlsli"
 #include "rt_layout.h"
 #include "render/raytrace/shaders/rt_depth_normal.hlsli"
+#include "render/raytrace/shaders/rt_finite.hlsli"
 
 cbuffer Root : register(b0)
 {
@@ -73,7 +74,7 @@ Out main_ps(float4 position : SV_Position)
     const float distanceToCamera = length(toCamera);
     float3 n = rtDepthNormal(p, px0, px1, py0, py1, limits.z);
     const float nLength = length(n);
-    if (nLength < 1e-12)
+    if (nLength < 1e-12 || !isfinite(nLength))
         return untouched();
     n /= nLength;
     if (dot(n, toCamera) < 0.0)
@@ -87,6 +88,8 @@ Out main_ps(float4 position : SV_Position)
     ray.Direction = toSun;
     ray.TMin = 0.0;
     ray.TMax = limits.x;
+    if (!rtFinite(ray.Origin, ray.Direction, ray.TMax))
+        return untouched();
     RayQuery<RAY_FLAG_FORCE_OPAQUE> q;
     q.TraceRayInline(tlas, 0, 0xFF, ray);
     while (q.Proceed())

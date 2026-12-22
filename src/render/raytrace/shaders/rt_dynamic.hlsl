@@ -75,7 +75,7 @@ Out main_ps(float4 position : SV_Position)
     const float distanceToCamera = length(toCamera);
     float3 n = rtDepthNormal(p, px0, px1, py0, py1, limits.x);
     const float nLength = length(n);
-    if (nLength < 1e-12)
+    if (nLength < 1e-12 || !isfinite(nLength))
         return untouched;
     n /= nLength;
     if (dot(n, toCamera) < 0.0)

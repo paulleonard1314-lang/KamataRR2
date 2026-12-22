@@ -14,6 +14,7 @@
 // no mips of its own got them at load when reflections are on (`render::extendTextureMips`).
 #include "rhi/shaders/rhi_heap.hlsli"
 #include "render/raytrace/rt_layout.h"
+#include "render/raytrace/shaders/rt_finite.hlsli"
 
 #define RT_REFLECT_BIAS 1.5            // the ray starts this far along the surface's normal (the world's units)
 #define RT_REFLECT_LENGTH 60000.0      // and goes this far
@@ -247,6 +248,10 @@ bool rtMirror(uint rtBase, float3 origin, float3 direction, uint owner, float wi
     ray.Direction = direction;
     ray.TMin = 0.0;
     ray.TMax = RT_REFLECT_LENGTH;
+    colour = float3(0, 0, 0);
+    fogAmount = 1.0;
+    if (!rtFinite(origin, direction, ray.TMax))
+        return false;
     // The course's opaque triangles are committed by the hardware; a car's instances are flagged non-opaque by the builder (so that its own can be skipped here) and so are the alpha-tested geometries (the alpha test is here).
     RayQuery<RAY_FLAG_NONE> q;
     q.TraceRayInline(tlas, 0, 0xFF, ray);
@@ -271,8 +276,6 @@ bool rtMirror(uint rtBase, float3 origin, float3 direction, uint owner, float wi
         }
         q.CommitNonOpaqueTriangleHit();
     }
-    colour = float3(0, 0, 0);
-    fogAmount = 1.0;
     if (q.CommittedStatus() != COMMITTED_TRIANGLE_HIT)
         return false;
     const uint instance = q.CommittedInstanceIndex();
