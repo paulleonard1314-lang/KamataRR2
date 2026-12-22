@@ -1,0 +1,131 @@
+"""The 38 courses of Ridge Racers 2 (mods/courses), out of the player's own discs, by the steps of tools/rr2_tracks and small patches of our changes.
+
+    python courses.py make <PSP_GAME folder> <RR5 course pack of group 0> <RR5 course card> <mods/courses> <scenes before rocks.py> <work folder> <patch folder> [course...]
+    python courses.py apply <PSP_GAME folder> <RR5 course pack of group 0> <RR5 course card> <patch folder> <work folder> <mods/courses out> [course...]
+
+`base` is what the steps give; the patch turns it into the files the mod has: the scene before its cliffs' relief, the lists, the course's pack. `rocks.py` and `card.py` then run on that. The pictures
+(textures.kcs, props.kcs, sky.kcs) are `pictures.py`'s: they need the networks.
+"""
+import contextlib
+import hashlib
+import io
+import json
+import lzma
+import os
+import runpy
+import shutil
+import sys
+
+import bsdiff4
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TRACKS = os.path.join(HERE, "..", "rr2_tracks")
+sys.path[:0] = [TRACKS, HERE]
+
+NAMES = """Mountain Advanced OverPassCity HeavenAndHell City Plateau Novice LakeSideGate WonderHill Town Expert MythicalCoast TheExtremeOval HelterSkelter OutOfBlue EdgeOfTheEarth BrightestNite
+Phantomile ShootingHoops""".split()
+COURSES = {(name + turn).lower(): name + turn for name in NAMES for turn in ("", "_R")}
+PATCHED = "scene.kcs", "course.pack", "anim.txt", "glass.txt", "intro.txt", "lamps.txt", "light.txt", "replay.txt", "rough.txt", "seen.txt", "slide.txt", "tunnels.txt", "untile.txt", "photo.bin"
+MADE_AFTER = "card.bin", "rocks.txt"
+
+
+def step(name, *words):
+    """One of rr2_tracks's tools, as from its command line."""
+    was, said = sys.argv, io.StringIO()
+    sys.argv = [name, *map(str, words)]
+    try:
+        with contextlib.redirect_stdout(said):
+            runpy.run_path(os.path.join(TRACKS, name + ".py"), run_name="__main__")
+    except BaseException:
+        sys.stderr.write(said.getvalue())
+        raise
+    finally:
+        sys.argv = was
+
+
+def base(psp, pack, course, work):
+    """The course's folder as the converter's steps leave it, with its pictures as the disc has them."""
+    disc = os.path.join(psp, "SYSDIR", "BOOT.BIN"), os.path.join(psp, "USRDIR", "Data", "RRP.DAT")
+    name = COURSES[course]
+    ours = name if name.endswith("_R") else name + "_N"
+    first, second, out = (os.path.join(work, part, course) for part in ("converted", "glass", "base"))
+    for folder in (first, second, out):
+        shutil.rmtree(folder, ignore_errors=True)
+    step("convert", *disc, pack, name, first)
+    step("glass", os.path.join(first, "scene.kcs"), second, "--course", course)
+    for f in ("course.pack", "intro.txt", "tunnels.txt"):
+        shutil.copyfile(os.path.join(first, f), os.path.join(second, f))
+    step("visible", *disc, ours, second, out)
+    step("moving", *disc, ours, out)
+    step("light", *disc, ours, out)
+    step("lamps", *disc, ours, out)
+    shutil.rmtree(first)
+    shutil.rmtree(second)
+    return out
+
+
+def read(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def finish(folder, card, rocks):
+    """The card's flight, then the cliffs' relief: the card is of the scene before it."""
+    step("card", card, folder)
+    if rocks:
+        step("rocks", folder)
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def make(psp, pack, card, installed, before_rocks, work, patches, course):
+    out, there = base(psp, pack, course, work), os.path.join(installed, course)
+    os.makedirs(patches, exist_ok=True)
+    recipe, bodies = {"files": {}, "rocks": os.path.exists(os.path.join(there, "rocks.txt"))}, []
+    for name in PATCHED:
+        path = os.path.join(there, name)
+        if name == "scene.kcs" and recipe["rocks"]:
+            path = os.path.join(before_rocks, course, name)
+        if not os.path.exists(path):
+            continue
+        wanted, ours = read(path), os.path.join(out, name)
+        body = bsdiff4.diff(read(ours) if os.path.exists(ours) else b"", wanted)
+        recipe["files"][name] = [len(body), digest(wanted)]
+        bodies.append(body)
+    recipe["after"] = {name: digest(read(os.path.join(there, name))) for name in (*MADE_AFTER, "scene.kcs") if os.path.exists(os.path.join(there, name))}
+    head = json.dumps(recipe).encode()
+    with lzma.open(os.path.join(patches, course + ".r2c"), "wb") as f:
+        f.write(len(head).to_bytes(4, "little") + head + b"".join(bodies))
+
+
+def apply(psp, pack, card, patches, work, courses, course, made=None):
+    with lzma.open(os.path.join(patches, course + ".r2c")) as f:
+        whole = f.read()
+    at = 4 + int.from_bytes(whole[:4], "little")
+    recipe = json.loads(whole[4:at])
+    out, folder = made or base(psp, pack, course, work), os.path.join(courses, course)
+    os.makedirs(folder, exist_ok=True)
+    wrong = []
+    for name, (length, sha256) in recipe["files"].items():
+        ours = os.path.join(out, name)
+        data = bsdiff4.patch(read(ours) if os.path.exists(ours) else b"", whole[at:at + length])
+        at += length
+        if digest(data) != sha256:
+            wrong.append(name)
+        with open(os.path.join(folder, name), "wb") as f:
+            f.write(data)
+    finish(folder, card, recipe["rocks"])
+    wrong += [name for name, sha256 in recipe["after"].items() if digest(read(os.path.join(folder, name))) != sha256]
+    if wrong:
+        raise SystemExit(f"{course}: not as they should be: {', '.join(wrong)}; are the discs Ridge Racer V (SLUS-20002) and Ridge Racer 2 (UCES-00422)?")
+    print(course, "as it should be", flush=True)
+
+
+if __name__ == "__main__":
+    count = {"make": 8, "apply": 7}.get(sys.argv[1] if len(sys.argv) > 1 else "", 99)
+    if len(sys.argv) <= count:
+        raise SystemExit(__doc__)
+    for one in sys.argv[count + 1:] or COURSES:
+        (make if sys.argv[1] == "make" else apply)(*sys.argv[2:count + 1], one)
