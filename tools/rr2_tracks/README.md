@@ -9,7 +9,7 @@ Python 3 with numpy (OpenCV for `glass.py --sheet`, scipy for `visible.py`). The
 
   `rr2.py` reads the archive, the models and the pictures, `scene.py` makes the scenery, `road.py` the driving line, the walls, the tunnels and the intro's cameras. BOOT.BIN must be
   decrypted. The course pack is the unpacked one of the RR5 disc: its rows are the pattern for the parts RR2 has no match for. The edge of the course is the wall one sees, as on RR5's own courses (lane points, widths and rooms alike): a car that
-   touches it is thrown back at 8 m/s, so an edge short of the wall swings a drifting car round. Where a kerb with 2 m or more behind it (palms, lamps, a pavement) stands on RR2's own limit, the kerb is the edge. RR2 does not draw the backs of its walls and RR5 does: `far_sides` moves them out of the near sides' way, except where a kerb's or a parapet's top joins the two. A race-start shot from under the road is left out. The moving objects, the sky and the light are other tools' (below).
+   touches it is thrown back at 8 m/s, so an edge short of the wall swings a drifting car round. Where a kerb with 2 m or more behind it (palms, lamps, a pavement) stands on RR2's own limit, the kerb is the edge. RR2 does not draw the backs of its walls and RR5 does: `far_sides` moves them out of the near sides' way, except where a kerb's or a parapet's top joins the two. A race-start shot from under the road is left out. In a tunnel of 40 nodes or more the nodes have the bit (30) that turns the cars' lamps on, as in RR5's own packs. The moving objects, the sky and the light are other tools' (below).
   Checked against the courses ported before it: the same triangles and pictures, and the road within half a metre.
   `City_R` makes the course the other way round, as RR2 has it: its own signs and driving line, a folder of its own (`city_r`).
 - `glass.py` marks a scene's window glass, so that it takes RR5's own window reflection:
@@ -22,7 +22,7 @@ Python 3 with numpy (OpenCV for `glass.py --sheet`, scipy for `visible.py`). The
       python visible.py BOOT.BIN RRP.DAT City_N <course folder> <folder out>
 
   It writes a new `scene.kcs` and `glass.txt`, and `seen.txt`. Without `seen.txt` the nearest 255 blocks are drawn, and the far road behind a hill shows in the sky.
-- `moving.py` finds what moves: the pictures that slide (water, signs: `slide.txt`) and the objects (trains, aeroplanes, balloons, windmills, flags, screens, flashes: `props.kcs`, `anim.txt`).
+- `moving.py` finds what moves: the pictures that slide (water, signs: `slide.txt`) and the objects (trains, aeroplanes, balloons, windmills, flags, screens, flashes: `props.kcs`, `anim.txt`). A part's solid triangles go apart from its translucent ones, or a fuselage with windows in its picture is seen from the inside.
   The scene must be the one the course is played with (it matches the sliding pictures to its ranges):
 
       python moving.py BOOT.BIN RRP.DAT City_N <course folder>
