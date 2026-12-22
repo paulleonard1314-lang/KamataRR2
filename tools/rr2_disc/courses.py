@@ -32,7 +32,7 @@ if TRACKS not in sys.path:
 NAMES = """Mountain Advanced OverPassCity HeavenAndHell City Plateau Novice LakeSideGate WonderHill Town Expert MythicalCoast TheExtremeOval HelterSkelter OutOfBlue EdgeOfTheEarth BrightestNite
 Phantomile ShootingHoops""".split()
 COURSES = {(name + turn).lower(): name + turn for name in NAMES for turn in ("", "_R")}
-PATCHED = "scene.kcs", "course.pack", "anim.txt", "glass.txt", "intro.txt", "lamps.txt", "light.txt", "replay.txt", "rough.txt", "seen.txt", "slide.txt", "tunnels.txt", "untile.txt", "photo.bin"
+PATCHED = "scene.kcs", "course.pack", "anim.txt", "glass.txt", "intro.txt", "lamps.txt", "light.txt", "replay.txt", "rough.txt", "seen.txt", "slide.txt", "sounds.txt", "tunnels.txt", "untile.txt", "photo.bin"
 MADE_AFTER = "card.bin", "rocks.txt"
 
 

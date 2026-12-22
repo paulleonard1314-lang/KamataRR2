@@ -104,7 +104,6 @@ def sharpen_course(sharpener, work, mods, course, own):
     if base in BALLOONS:
         courses.step("balloon", folder)
     if base in DAY_SKIES:
-        courses.step("fog", folder)
         courses.step("day_sky", os.path.join(work, "clouds.kcs"), folder)
     for name in ("textures.kcs", "props.kcs", "sky.kcs"):
         if os.path.exists(os.path.join(folder, name)):
@@ -227,7 +226,7 @@ class Setup:
 
 def check(own):
     """Everything the setup runs can be imported, and the networks draw."""
-    import bodies, cars, engines, extras, fog, pictures, sharpen  # noqa: E401, F401
+    import bodies, cars, engines, extras, pictures, sharpen  # noqa: E401, F401
     import numpy as np
     for name in ("convert", "glass", "visible", "moving", "light", "lamps", "panes", "night_sky", "balloon", "day_sky", "card", "rocks", "tours"):
         try:
