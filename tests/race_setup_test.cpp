@@ -60,7 +60,7 @@ void everyCarOfTheRaceIsEngaged() {
   race.carCount = -1;  // the count is a signed word: no car
   cars[0].engagement = 0.5f;
   CHECK(kamata::sim::engageAllClutches(race, carAt) && cars[0].engagement == 0.5f);
-  race.carCount = 15;                                                                 // beyond the list: stops, and says so
+  race.carCount = kamata::sim::kMaxRaceCars + 1;                                                                 // beyond the list: stops, and says so
   CHECK(!kamata::sim::engageAllClutches(race, [&](std::uint32_t) -> kamata::sim::Car& { return cars[0]; }));
 }
 
