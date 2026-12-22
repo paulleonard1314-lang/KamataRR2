@@ -36,9 +36,13 @@ Python 3 with numpy (OpenCV for `glass.py --sheet`, scipy for `visible.py`). The
   `colours` is what the pictures and the painted light are times to come down to the RR5's levels; with it the game also calms the colours purer than the RR5's, the blue of the glass most (`takeRr5Colours`).
 
 - `sharpen.py` makes the pictures four times RR2's size with a super-resolution network (Real-ESRGAN's x4plus, as ONNX), so that they stand beside the RR5's: the scenery's go to
-  `textures.kcs`, the props' and the sky's are rewritten in place (run it last):
+  `textures.kcs`, the props' and the sky's are rewritten in place (run it after `light.py`):
 
       python sharpen.py x4plus.onnx general-x4v3.onnx <cache folder> <course folder>...
+- `night_sky.py` repaints a night course's `sky.kcs`, after `sharpen.py`: near black, a deep green glow over the horizon, as in Ridge Racer Type 4. Edge of the Earth (both ways round) has it in place
+  of RR2's purple:
+
+      python night_sky.py <course folder>
 - `tours.py` writes `mods/rr2_tours.txt`, RR2's World Tours (their courses, races and texts), out of the same disc:
 
       python tours.py BOOT.BIN RRP.DAT <game>/mods/rr2_tours.txt
