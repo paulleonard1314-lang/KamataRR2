@@ -25,6 +25,7 @@
 #include "load/fog_data_load.h"
 #include "load/intro_path_load.h"
 #include "load/light_data_load.h"
+#include "load/mod_handling_load.h"
 #include "load/pad_data_load.h"
 #include "load/race_tables_load.h"
 #include "load/reflection_data_load.h"
@@ -49,8 +50,10 @@ core::Outcome<LoadedRace> DiscGame::raceData(const RaceSelection& selection) {
   using Result = core::Outcome<LoadedRace>;
   auto race = loadRaceData(release(), image_, selection, archiveEntryReader(*files_));
   if (!race.ok()) return race;
+  // Before the mod cars' measures, so the bodies are made on the same car models as the loader's.
+  if (const auto status = placeModHandlings(image_, selection, race.value.entries, archiveEntryReader(*files_), *race.value.data); !status.ok()) return Result::failure(status.error);
   // The mod test car (assets/mod_car.h) draws the first player's car: its wheels' anchors and its body's sides and reaches replace the menu car's, so the wheels turn in its
-  // arches (the rest of the physics stays the menu car's).
+  // arches (the rest of the physics is the menu car's, or the pack's own `handling`: load/mod_handling_load.h).
   for (std::size_t p = 0; p < static_cast<std::size_t>(selection.carCount) && p < race.value.entries.size(); ++p) {   // the players' and (M3) the computer cars drawn as mod cars
     const assets::ModCarPack* mod = assets::modCar(drawnModCarOf(selection, race.value.entries, p));
     if (mod == nullptr) continue;
