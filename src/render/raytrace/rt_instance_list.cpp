@@ -1,5 +1,6 @@
 #include "render/raytrace/rt_instance_list.h"
 
+#include <cmath>
 #include <cstring>
 
 #include "core/contract.h"
@@ -11,6 +12,19 @@ void rtTransformOf(const core::Mat4& m, float out[12]) {
   const float columns[3][4] = {{m.row[0].x, m.row[1].x, m.row[2].x, m.row[3].x}, {m.row[0].y, m.row[1].y, m.row[2].y, m.row[3].y}, {m.row[0].z, m.row[1].z, m.row[2].z, m.row[3].z}};
   std::memcpy(out, columns, sizeof columns);
 }
+
+namespace {
+
+// A place the ray-traced world can hold. A NaN, an infinity or a place of 1e36 makes boxes no traversal can order, and the graphics card hangs in it (DXGI_ERROR_DEVICE_HUNG).
+bool rtPlaceable(const float transform[12]) {
+  constexpr float kFarthest = 1.0e7f;
+  for (int k = 0; k < 12; ++k) {
+    if (!(std::fabs(transform[k]) < kFarthest)) return false;
+  }
+  return true;
+}
+
+}  // namespace
 
 RtInstanceFill fillRtInstances(const RtGeometryTable& table, std::span<const std::uint64_t> structureAddress, std::uint64_t padding, const RayTracingFrame& frame, std::span<rhi::AccelInstance> instances,
                                std::span<RtInstanceInfo> info) {
@@ -27,7 +41,12 @@ RtInstanceFill fillRtInstances(const RtGeometryTable& table, std::span<const std
     rhi::AccelInstance& out = instances[fill.used];
     out = {};
     rtTransformOf(instance.world, out.transform);
-    out.idAndMask = (v.firstRow & 0xFFFFFFu) | (std::uint32_t{rtMaskOf(instance.kind)} << 24);
+    out.idAndMask = v.firstRow & 0xFFFFFFu;
+    if (rtPlaceable(out.transform)) {
+      out.idAndMask |= std::uint32_t{rtMaskOf(instance.kind)} << 24;
+    } else {   // no ray sees it (mask 0), and the structure is built over the identity
+      for (int k = 0; k < 12; ++k) out.transform[k] = k % 5 == 0 ? 1.0f : 0.0f;
+    }
     out.blas = structureAddress[v.structure];
     // RT3: a mirror ray must be able to skip the object it comes from, so a car's and a scenery part's triangles are candidates the shader looks at instead of hits the hardware commits (the instance flag
     // FORCE_NON_OPAQUE, bit 3 of the flags byte). Only the reflection query looks: the shadow, light and check queries force opaque, so they never see a candidate (review S4). Only when the frame has reflections.

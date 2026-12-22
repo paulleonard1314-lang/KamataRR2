@@ -9,6 +9,7 @@
 #include <iterator>
 #include <optional>
 #include <map>
+#include <set>
 
 namespace kamata::assets {
 namespace {
@@ -413,6 +414,8 @@ std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, 
   if (std::ifstream anim{dir / "anim.txt"}) {
     std::string line;
     ModMotion* current = nullptr;
+    constexpr float kFarthestPlace = 1.0e6f;   // (a course is some tens of thousands of units wide; NaN fails the test as well)
+    std::set<std::int32_t> spoilt;   // the motions with a frame that does not read
     while (std::getline(anim, line)) {
       if (line.empty() || line[0] == ';') continue;
       std::istringstream in{line};
@@ -466,9 +469,18 @@ std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, 
         std::istringstream all{line};
         std::array<float, 12> f{};
         bool ok = true;
-        for (float& v : f) ok = ok && static_cast<bool>(all >> v);
-        if (ok) current->frames.push_back(f);
+        for (float& v : f) ok = ok && static_cast<bool>(all >> v) && std::abs(v) < kFarthestPlace;
+        if (ok) {
+          current->frames.push_back(f);
+        } else {   // one frame that is no place spoils the path: its objects are left out (a place like 1e36 in the ray-traced world hangs the graphics card)
+          spoilt.insert(current->id);
+        }
       }
+    }
+    for (ModMotion& m : course.motions) {
+      if (!spoilt.contains(m.id)) continue;
+      m.frames.clear();
+      std::fprintf(stderr, "kamata: mod course %s: anim.txt: motion %d has a frame that is no place on a course: its objects are left out\n", folder.c_str(), static_cast<int>(m.id));
     }
   }
   if (course.light && course.light->pictures > 0 && course.light->paint > 0) takeRr5Colours(course);

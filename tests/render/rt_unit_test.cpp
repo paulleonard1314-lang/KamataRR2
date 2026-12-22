@@ -161,6 +161,12 @@ void testFill(const Scene& scene) {
   CHECK(fillRtInstances(table, address, 100, turnedFrame, one, oneInfo).used == 1);
   const float expected[12] = {0.0f, -1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 2.0f, 0.0f, 0.0f, 1.0f, 3.0f};
   CHECK(std::memcmp(one[0].transform, expected, sizeof expected) == 0);
+  // A place no course has (a NaN, 1e36) never reaches the structure: no ray sees the instance, and it stands at the identity.
+  for (const float wrong : {std::nanf(""), 1.0e36f}) {
+    turnedFrame.instances[0].world.row[3].x = wrong;
+    CHECK(fillRtInstances(table, address, 100, turnedFrame, one, oneInfo).used == 1);
+    CHECK((one[0].idAndMask >> 24) == 0 && one[0].blas != 0 && one[0].transform[0] == 1.0f && one[0].transform[3] == 0.0f && one[0].transform[5] == 1.0f && one[0].transform[10] == 1.0f);
+  }
   // The same record twice fills the same bytes.
   std::vector<rhi::AccelInstance> second(table.maxInstances);
   std::vector<RtInstanceInfo> secondInfo(table.maxInstances);
