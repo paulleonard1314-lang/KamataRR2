@@ -7,6 +7,8 @@ ROAD_AREA = np.dtype([("p", "<f4", 3), ("w", "<u2", 4), ("zero", "<u4")])   # x,
 STEP = 2.47          # RR5's nodes stand about this far apart, in metres
 SHOULDER = 2.5       # the room beside the road where no wall is met
 MOST_ROOM = 10.0
+WIDENS = 0.4         # how much the room changes from a node to the next, in metres
+LINE_REACH = 4       # nodes the racing line is smoothed over
 CAR = 1.0            # half a car: what a lane keeps from the walls
 GAPS = (10, 10, 10, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 10, 10, 10, 10)   # nodes between the start line's cars
 
@@ -78,19 +80,25 @@ class Road:
         self.edges = np.median(np.stack([np.roll(self.edges, k, 0) for k in range(-2, 3)]), 0)
 
     def rooms(self, triangles):
-        """How far a car can go to each side: to the first wall the road's scenery has, by a level line 0.8 m over the road."""
+        """How far a car can go to each side: to the first wall of the road's scenery, by level lines at four heights over the road."""
         rooms = []
+        radius = self.length / np.maximum(np.abs(smooth(self.bend[:, None], 2)[:, 0]), 1e-4)
         for sign, width in ((-1, self.left), (1, self.right)):
-            wall = walls(triangles, self.points - [0, 0.8, 0], self.across * sign, 60.0)
-            wall = np.where((wall < width * 0.9) | ~np.isfinite(wall), width + SHOULDER, wall)
-            wall = np.median(np.stack([np.roll(wall, k) for k in range(-3, 4)]), 0)
-            wall = np.clip(wall, width, width + MOST_ROOM)
-            for _ in range(2):   # it narrows and widens by no more than 0.25 m a node
+            slope = self.edges[:, 0 if sign < 0 else 1] / width   # the lines follow a bank
+            way = self.across * sign + slope[:, None] * [0, 1, 0]
+            seen = np.stack([walls(triangles, self.points - [0, up, 0], way, 60.0, 0.6 * width) for up in (0.4, 0.6, 0.9, 1.3)])
+            wall = np.where(np.isfinite(seen), seen, np.inf).min(0)
+            none = ~np.isfinite(wall) | (wall > width + MOST_ROOM)
+            wall[none] = (width + SHOULDER)[none]
+            turned = lambda reach: np.median(np.stack([np.roll(wall, k) for k in range(-reach, reach + 1)]), 0)
+            wall = np.minimum(turned(3), turned(1))   # a pole or a sign is no wall
+            wall = np.minimum(wall, np.maximum(0.8 * radius, 0.6 * width))   # past the middle of a tight bend the nodes' lines cross
+            for _ in range(2):
                 for i in range(self.count):
-                    wall[i] = min(wall[i], wall[i - 1] + 0.25)
+                    wall[i] = min(wall[i], wall[i - 1] + WIDENS)
                 for i in range(self.count - 1, -1, -1):
-                    wall[i] = min(wall[i], wall[(i + 1) % self.count] + 0.25)
-            rooms.append(np.maximum(wall, width))
+                    wall[i] = min(wall[i], wall[(i + 1) % self.count] + WIDENS)
+            rooms.append(wall)
         self.left_room, self.right_room = rooms
 
     # ---- the pack
@@ -103,22 +111,31 @@ class Road:
         total = float(self.length.sum())
         nodes = np.zeros(n, np.dtype([("p", "<f4", 4), ("lanes", [("o", "<i2", 3), ("f", "<u2")], 6)]))
         nodes["p"][:, :3] = self.points
+        # The original's edge points, widths and rooms are all the wall: a car meets the edge at the outer points, whatever the room says. The road is the plane between
+        # the two edges, so they move out on it.
+        tilt = (self.edges[:, 1] - self.edges[:, 0]) / (self.left + self.right)
+        middle = self.edges[:, 0] + tilt * self.left
+        edges = np.stack([middle - tilt * self.left_room, middle + tilt * self.right_room], 1)
         for k in range(6):
-            sign, width, side = (-1, self.left, 0) if k < 3 else (1, self.right, 1)
+            sign, width, side = (-1, self.left_room, 0) if k < 3 else (1, self.right_room, 1)
             offset = self.across * (sign * width)[:, None]
-            offset[:, 1] = self.edges[:, side]
+            offset[:, 1] = edges[:, side]
             nodes["lanes"]["o"][:, k] = np.round(offset * 100)
             nodes["lanes"]["f"][:, k] = 0x8000 if k in (2, 3) else 0
         segments = np.zeros(n, np.dtype([("w", "<i4"), ("f", "<f4", 9)]))
         segments["w"] = np.round(self.length * 100)
-        segments["f"] = np.stack([self.road_angle, self.left, self.right, self.left_room, self.right_room, self.angle, self.length, -self.bend, self.bend], 1)
+        segments["f"] = np.stack([self.road_angle, self.left_room, self.right_room, self.left_room, self.right_room, self.angle, self.length, -self.bend, self.bend], 1)
         section0 = pad(struct.pack("<IfII", n, total, 16, 16 + 64 * n) + nodes.tobytes() + segments.tobytes())
 
         # the racing line: RR2's own cars' (across the road, to the right of the numbers)
-        line = np.clip(self.line, -(self.left - CAR), self.right - CAR)
+        line = smooth(self.line[:, None], LINE_REACH)[:, 0]
+        line = np.clip(line, -(np.minimum(self.left, self.left_room) - CAR), np.minimum(self.right, self.right_room) - CAR)
+        path = self.points + self.across * line[:, None]
+        ahead = np.roll(path, -1, 0) - path
+        heading = np.arctan2(ahead[:, 2], ahead[:, 0])
         lanes = np.zeros(n, np.dtype([("s", "<i2", 4), ("f", "<f4", 6)]))
         lanes["s"][:, :3] = np.round((self.across * line[:, None] + np.stack([0 * line, self.height_at(line), 0 * line], 1)) * 100)
-        lanes["f"] = np.stack([self.angle, self.length, -self.bend, line, self.left_room - CAR + line, self.right_room - CAR - line], 1)
+        lanes["f"] = np.stack([heading, np.hypot(ahead[:, 0], ahead[:, 2]), -turn(np.roll(heading, -1) - heading), line, self.left_room - CAR + line, self.right_room - CAR - line], 1)
         section2 = struct.pack("<4I", 0, 0, 16, 16 + 32 * n) + lanes.tobytes() * 2
 
         half, quarter = (n - 1) // 2, (n - 1) // 4
@@ -205,12 +222,14 @@ def heights(triangles, at, reach):
     return out
 
 
-def walls(triangles, at, way, most):
-    """How far each level line goes before it meets a triangle, or nan."""
+def walls(triangles, at, way, most, least=0.1):
+    """How far each line goes before it meets a triangle, `least` or more away, or nan. `way` has a length of one in the plan."""
+    least = np.broadcast_to(least, len(at))
     out = np.full(len(at), np.nan)
     low, high = triangles[:, :, 1].min(1), triangles[:, :, 1].max(1)
     for i, some in enumerate(near(triangles, at, 25.0)):
-        some = some[(low[some] <= at[i, 1]) & (high[some] >= at[i, 1])]
+        rise = abs(way[i, 1]) * 25.0
+        some = some[(low[some] <= at[i, 1] + rise) & (high[some] >= at[i, 1] - rise)]
         if not len(some):
             continue
         a, b, c = (triangles[some, k] - at[i] for k in range(3))
@@ -223,7 +242,7 @@ def walls(triangles, at, way, most):
         q = np.cross(-a, e1)
         v = (q * way[i]).sum(1) / d
         t = (e2 * q).sum(1) / d
-        hit = ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 0.1) & (t < most)
+        hit = ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > least[i]) & (t < most)
         if hit.any():
             out[i] = t[hit].min()
     return out
