@@ -14,6 +14,7 @@ if sys.stdout is None:                # a program with no console
     sys.stdout = sys.stderr = open(os.devnull, "w")
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "rr2_cars"), os.path.join(HERE, "..", "rr2_tracks")]
+import steady  # noqa: E402, F401  before numpy
 import courses  # noqa: E402
 import discs  # noqa: E402
 
@@ -150,8 +151,7 @@ class Setup:
                 work[f"course {course}"] = (convert, psp, pack, card, self.patches, self.work, self.mods, course)
         if not work:
             return
-        for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
-            os.environ[name] = "1"            # of each process
+        os.environ["OMP_NUM_THREADS"] = "1"   # of each process
         with ProcessPoolExecutor(max(1, min(8, (os.cpu_count() or 2) - 1))) as pool:
             going = {pool.submit(*job): name for name, job in work.items()}
             whole = len(going)
@@ -166,8 +166,7 @@ class Setup:
             except BaseException:
                 pool.shutdown(wait=False, cancel_futures=True)
                 raise
-        for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
-            os.environ.pop(name)
+        os.environ.pop("OMP_NUM_THREADS")
 
     def pictures(self, psp):
         import bodies

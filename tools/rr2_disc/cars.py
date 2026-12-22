@@ -15,6 +15,7 @@ import multiprocessing
 import os
 import sys
 
+import steady  # noqa: F401  before numpy
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))

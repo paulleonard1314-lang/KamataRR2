@@ -16,6 +16,10 @@ jobs:
           python-version: "3.13"
       - name: Libraries
         run: pip install -r tools/rr2_disc/requirements.txt onnxruntime-directml
+      - name: The same numbers as on Linux
+        run: |
+          for i in 1 2; do python tools/rr2_disc/steady.py | tr -d '\r'; done | tee digests
+          test "$(sort -u digests)" = d228a73c595508f6ce9e50ed2d8ff47e61e49a47c438d9823bcad0ab7eadad4c
       - name: The networks (Real-ESRGAN, BSD 3-Clause)
         run: |
           mkdir networks

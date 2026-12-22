@@ -16,6 +16,7 @@ import runpy
 import shutil
 import sys
 
+import steady  # noqa: F401  before numpy
 import bsdiff4
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -95,8 +96,10 @@ def make(psp, pack, card, installed, before_rocks, work, patches, course):
         if not os.path.exists(path):
             continue
         wanted, ours = read(path), os.path.join(out, name)
-        body = bsdiff4.diff(read(ours) if os.path.exists(ours) else b"", wanted)
-        recipe["files"][name] = [len(body), digest(wanted)]
+        ours = read(ours) if os.path.exists(ours) else b""
+        alone = name.endswith(".txt") and ours != wanted      # a list we changed goes whole: it is small, and then it needs no base
+        body = wanted if alone else bsdiff4.diff(ours, wanted)
+        recipe["files"][name] = [len(body), digest(wanted), alone]
         bodies.append(body)
     recipe["after"] = {name: digest(read(os.path.join(there, name))) for name in (*MADE_AFTER, "scene.kcs") if os.path.exists(os.path.join(there, name))}
     head = json.dumps(recipe).encode()
@@ -115,9 +118,11 @@ def apply(psp, pack, card, patches, work, courses, course, made=None):
         if os.path.exists(os.path.join(folder, name)):
             os.remove(os.path.join(folder, name))
     wrong = []
-    for name, (length, sha256) in recipe["files"].items():
+    for name, (length, sha256, alone) in recipe["files"].items():
         ours = os.path.join(out, name)
-        data = bsdiff4.patch(read(ours) if os.path.exists(ours) else b"", whole[at:at + length])
+        data = whole[at:at + length]
+        if not alone:
+            data = bsdiff4.patch(read(ours) if os.path.exists(ours) else b"", data)
         at += length
         if digest(data) != sha256:
             wrong.append(name)
