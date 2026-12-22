@@ -200,11 +200,24 @@ def apply(car, patch):
 
 # ---- the files
 
+def pack_path():
+    return f"/tmp/pack{os.getpid()}.kmc" if os.name != "nt" else os.path.join(os.environ["TEMP"], f"pack{os.getpid()}.kmc")
+
+
 def pack_bytes(pack):
-    path = f"/tmp/pack{os.getpid()}.kmc" if os.name != "nt" else os.path.join(os.environ["TEMP"], f"pack{os.getpid()}.kmc")
+    path = pack_path()
     kmc.write(pack, path)
     with open(path, "rb") as f:
         out = f.read()
+    os.remove(path)
+    return out
+
+
+def pack_of(data):
+    path = pack_path()
+    with open(path, "wb") as f:
+        f.write(data)
+    out = kmc.read(path)
     os.remove(path)
     return out
 

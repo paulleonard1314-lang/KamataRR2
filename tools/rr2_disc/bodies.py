@@ -17,6 +17,7 @@ import model  # noqa: E402
 import refine  # noqa: E402
 import swing  # noqa: E402
 
+import bsdiff4  # noqa: E402
 import numpy as np  # noqa: E402
 
 LAMPS = ("eo", "esperanza", "fatalita")               # painted on the bodywork: finish.py makes lamps of them, by the S car's
@@ -27,25 +28,24 @@ def shape(pack):
     return cars.pack_bytes(dict(pack, pics=[]))
 
 
-WORDS = {"i": "cut", "v": "move"}      # a pack's corners and vertices, and what the patch calls their changes
-
-
-def words(pack, what):
-    return np.concatenate([np.frombuffer(p[what].tobytes(), np.uint32) for p in pack["parts"]])
+def laid_out(pack):
+    """The shape with the near shell's corners one by one, as recess.py cuts them: in a list of single vertices a new one would move all the others."""
+    parts = [dict(p, v=p["v"][p["i"]], i=p["i"][:0]) if (p["ws"], p["index"]) == (0, 0) else p for p in pack["parts"]]
+    return shape(dict(pack, parts=parts))
 
 
 def settled(name, pack, patch):
-    """The installed pack's own choice where two ways to cut a face are as good, and its own last bits, and the check."""
-    for what, key in WORDS.items():
-        at, every = 0, words(pack, what)
-        every[patch[key + "_at"]] = patch[key]
-        for p in pack["parts"]:
-            size = p[what].nbytes // 4
-            p[what] = every[at:at + size].view(p[what].dtype)
-            at += size
-    if hashlib.sha256(shape(pack)).digest() != patch["whole"].tobytes():
+    """The lamps set into the body (recess.py: its cuts are of a library whose last bits are not the same everywhere, so what it makes is in the patch, its small pictures too), the installed pack's
+    own choice where two ways to cut a face are as good, and its own last bits, and the check."""
+    done = cars.pack_of(bsdiff4.patch(laid_out(pack), patch["shape"].tobytes()))
+    for p in done["parts"]:
+        if (p["ws"], p["index"]) == (0, 0):
+            single, corners = np.unique(p["v"].view(f"V{p['v'].dtype.itemsize}"), return_inverse=True)
+            p.update(v=single.view(p["v"].dtype), i=corners.ravel().astype("<u4"))
+    if hashlib.sha256(shape(done)).digest() != patch["whole"].tobytes():
         raise SystemExit(f"{name}: not the car it should be after its last steps")
-    return pack
+    added = [[patch[f"picture{k}"], None, 0] for k in range(int(patch["pictures"]))]
+    return dict(done, pics=pack["pics"] + added)
 
 
 def made(name, archive, patches, sharpened):
@@ -73,14 +73,16 @@ def make(work):
     archive, patches = cars.rr2.Archive(boot, dat), cars.load(path)
     for name, patch in patches.items():
         ours, theirs = made(name, archive, patches, lambda pack: pack), cars.kmc.read(os.path.join(installed, name, "car.kmc"))
-        for what, key in WORDS.items():
-            was, wanted = words(ours, what), words(theirs, what)
-            at = np.nonzero(was != wanted)[0]
-            patch.update({key + "_at": at.astype(np.uint32), key: wanted[at]})
-        patch.update(whole=np.frombuffer(hashlib.sha256(shape(theirs)).digest(), np.uint8))
+        new = theirs["pics"][len(ours["pics"]):]
+        if any(mask is not None or flags for _, mask, flags in new) or [p[0].shape for p in ours["pics"]] != [p[0].shape for p in theirs["pics"][:len(ours["pics"])]]:
+            raise SystemExit(f"{name}: not the pictures recess.py leaves")
+        for old in [k for k in patch if k in ("cut_at", "cut", "move_at", "move") or k.startswith("picture")]:
+            del patch[old]
+        patch.update({f"picture{k}": p[0] for k, p in enumerate(new)}, pictures=np.array(len(new)))
+        patch.update(shape=np.frombuffer(bsdiff4.diff(laid_out(ours), laid_out(theirs)), np.uint8), whole=np.frombuffer(hashlib.sha256(shape(theirs)).digest(), np.uint8))
         settled(name, ours, patch)
     cars.save(path, patches)
-    return os.path.basename(path), {name: (len(p["cut"]), len(p["move"])) for name, p in patches.items()}
+    return os.path.basename(path), {name: len(p["shape"]) for name, p in patches.items()}
 
 
 if __name__ == "__main__":
