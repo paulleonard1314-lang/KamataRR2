@@ -22,14 +22,17 @@ namespace kamata::assets::team {
 
 // ---- The world ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 inline constexpr std::int32_t kStartMoney = 15000;   // the first car's price and little more
-inline constexpr std::size_t kRivals = 11, kEntrants = kRivals + 1;   // of a championship: the player's car is entrant 0
-inline constexpr std::array<std::int32_t, 8> kPoints = {10, 8, 6, 5, 4, 3, 2, 1};
+inline constexpr std::size_t kRivals = 21, kEntrants = kRivals + 1;   // the most of a championship: the player's car is entrant 0
+inline constexpr std::int32_t kSmallField = 12;   // the cars of a small grid, the least `options.txt` may ask for (`team_cars = 12 to 22`); the championships' numbers of EXTRA cars are of this one
+inline constexpr float kGridGap = 14.0f;          // metres between a car and the next on the start grid
+inline constexpr std::array<std::int32_t, 8> kPoints = {10, 8, 6, 5, 4, 3, 2, 1};          // of a class, by place
+inline constexpr std::array<std::int32_t, 10> kLargePoints = {15, 12, 10, 8, 6, 5, 4, 3, 2, 1};   // in a race of more cars than a small grid's
 
 struct Rival {
   const char* name;
   const char* team;
 };
-const Rival& rival(std::size_t which);   // 0 to 10: the computer cars in the order of the race's car list
+const Rival& rival(std::size_t which);   // 0 to 20: the computer cars in the order of the race's car list
 
 struct Championship {
   Rr2Tour tour;                  // its name, its line for the information bar and its races, as the menus read an RR2 tour
@@ -131,6 +134,7 @@ struct Season {
   std::int32_t championship = -1;   // of `championshipAt`; -1: none
   std::int32_t round = 0;           // the next race
   std::int32_t driver = -1;         // of the second car, of `drivers`; -1: the player races alone
+  std::int32_t cars = kSmallField;  // of its races, set when it is entered
   bool extra = false;               // the class the team races in, set by its car of the first round and kept to the last
   std::array<std::int32_t, kEntrants> points{};
 };
@@ -186,7 +190,10 @@ std::int32_t ownCar();                   // the garage's car last raced or picke
 std::vector<std::int32_t> raceRows();    // the cars that may race the next round: the one the championship lends, or the garage's, the last raced first (those of the season's class after its first round)
 bool rivalExtra(std::size_t rival);      // in the season's championship
 std::int32_t targetPlace();              // of the next race, overall, from 1, for `raceCar`
-std::int32_t classRival();               // the rival of the player's class with the most points, 0 to 10
+std::int32_t classRival();               // the rival of the player's class with the most points, from 0
+std::int32_t fieldCars();                // of the season's races; with no season, of the next one's
+std::size_t fieldRivals();
+std::int32_t fieldExtras();              // of the season's rivals, those in EXTRA cars: the first ones
 
 // The cars the car select lists in place of the career's own: the dealer's, each with its price (its engine page then sells it), or the team's. None: the game's lists.
 struct Showroom {

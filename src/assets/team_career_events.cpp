@@ -146,7 +146,7 @@ Championship makeEvent(std::string_view teamName, std::size_t kindIndex, std::si
   for (std::size_t r = 0; r < courses.size() && r < static_cast<std::size_t>(format.rounds); ++r) {
     const float length = std::max(static_cast<float>(rr2TourCourses()[courses[r]].feet) / kFeetPerKilometre, 1.0f);
     laps = std::clamp(static_cast<std::int32_t>(std::lround(format.distance / length)), 2, kMostLaps);
-    c.tour.races.push_back({courses[r], laps, static_cast<std::int32_t>(kEntrants), static_cast<std::int32_t>(kRivals)});
+    c.tour.races.push_back({courses[r], laps, kSmallField, kSmallField - 1});
   }
   const std::int32_t rounds = static_cast<std::int32_t>(c.tour.races.size());
   if (kind.lent) {

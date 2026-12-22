@@ -213,8 +213,9 @@ void drawReport(MenuKit& kit) {
 }
 
 void drawStandings(MenuKit& kit) {
-  constexpr int kNumberRight = 0x34, kNameX = 0x44, kTeamX = 0x110, kRivalX = 0x1B0, kGainedRight = 0x210, kFirstY = 0x68, kLineHeight = 0x1A;
+  constexpr int kNumberRight = 0x34, kNameX = 0x44, kTeamX = 0x110, kRivalX = 0x1B0, kGainedRight = 0x210, kTallLine = 0x1A, kFewLines = 9, kLastY = 0x152;
   const std::vector<rules::Standing> table = rules::standings();
+  const int lines = static_cast<int>(table.size()), kFirstY = lines > kFewLines ? 0x64 : 0x68, kLineHeight = lines > kFewLines ? std::min((kLastY - kFirstY) / lines, kTallLine) : kTallLine;
   const int t = asInt(kit.word(word::kCounter));
   header(kit, rules::team().season.extra ? "EXTRA CLASS" : "STANDARD CLASS");
   const std::int32_t rival = rules::raceRival() + 1;   // 0: none
@@ -235,10 +236,12 @@ void drawStandings(MenuKit& kit) {
 
 void drawRivals(MenuKit& kit) {
   constexpr int kNameX = 0x2C, kTeamX = 0xD8, kBarX = 0x178, kBarWidth = 0x78, kBarHeight = 7, kFirstY = 0x66, kLineHeight = 0x15, kMostRivalry = 100;
+  constexpr std::size_t kMostLines = 11;   // the hottest ones
   const rules::Rivalries& rivalry = rules::team().rivalry;
   std::vector<std::size_t> order(rivalry.size());
   for (std::size_t k = 0; k < order.size(); ++k) order[k] = k;
   std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return rivalry[a] > rivalry[b]; });
+  order.resize(std::min(order.size(), kMostLines));
   const int t = asInt(kit.word(word::kCounter));
   header(kit, "RIVALS");
   int y = kFirstY, at = 0;
@@ -258,20 +261,22 @@ void drawRivals(MenuKit& kit) {
 }
 
 void drawTeams(MenuKit& kit) {
-  constexpr int kNumberRight = 0x34, kNameX = 0x44, kDown = 0x11, kGainedRight = 0x210, kFirstY = 0x68, kLineHeight = 0x24;
+  constexpr int kNumberRight = 0x34, kNameX = 0x44, kDown = 0x11, kGainedRight = 0x210, kFirstY = 0x68, kTallLine = 0x24, kLowLine = 0x15, kFewLines = 7, kNamesX = 0xE0;
   const std::vector<rules::TeamStanding> table = rules::teamStandings();
+  const bool low = static_cast<int>(table.size()) > kFewLines;   // the drivers beside their team, not under it
+  const int kLineHeight = low ? kLowLine : kTallLine, font = low ? kLineFont : kLabelFont;
   const int t = asInt(kit.word(word::kCounter));
   header(kit, "TEAMS");
   int y = kFirstY;
   for (std::size_t i = 0; i < table.size(); ++i, y += kLineHeight) {
     const std::int32_t a = table[i].entrants[0], b = table[i].entrants[1];
     const int level = levelAt(kit, t - static_cast<int>(i) * 3), colour = a == 0 ? kChosen : kText;
-    writeRight(kit, kLabelFont, kNumberRight, y, std::to_string(i + 1), colour, level);
-    write(kit, kLabelFont, kNameX, y, a == 0 ? nameOf(0, kit) : rules::entrantTeam(a), colour, level);
-    write(kit, kHintFont, kNameX + 8, y + kDown, (a == 0 ? "You" : nameOf(a, kit)) + " / " + nameOf(b, kit), colour, level);
+    writeRight(kit, font, kNumberRight, y, std::to_string(i + 1), colour, level);
+    write(kit, font, kNameX, y, a == 0 ? nameOf(0, kit) : rules::entrantTeam(a), colour, level);
+    write(kit, kHintFont, low ? kNamesX : kNameX + 8, low ? y + 1 : y + kDown, (a == 0 ? "You" : nameOf(a, kit)) + " / " + nameOf(b, kit), colour, level);
     const std::int32_t gained = rules::report().gained[static_cast<std::size_t>(a)] + rules::report().gained[static_cast<std::size_t>(b)];
     if (gained > 0) writeRight(kit, kLineFont, kGainedRight, y, "+" + std::to_string(gained), kSpecial, level);
-    writeRight(kit, kLabelFont, kRight, y, std::to_string(table[i].points), colour, level);
+    writeRight(kit, font, kRight, y, std::to_string(table[i].points), colour, level);
   }
   runner::classBackdrop(kit, -1, 0);
 }

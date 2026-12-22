@@ -1,5 +1,5 @@
 // RR2 project: the team career's tuning (assets/team_career.h): what the workshop may do to a car. The numbers are small on purpose. Every part at its last level is worth about a second a lap of the race's
-// own simulation, and 4 km/h of top speed at most, which mends a car and does not turn it into the next one. The approved handling is the stock car's: only a tuned car of the team drives otherwise.
+// own simulation, and 5 km/h of top speed at most, which mends a car and does not turn it into the next one. The approved handling is the stock car's: only a tuned car of the team drives otherwise.
 #include <algorithm>
 #include <array>
 

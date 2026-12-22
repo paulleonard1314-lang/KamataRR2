@@ -9,6 +9,7 @@
 #include "assets/course_pack.h"
 #include "load/car_body_load.h"
 #include "load/car_model_load.h"
+#include "load/close_grid.h"
 #include "load/course_load.h"
 #include "load/data_tables_load.h"
 #include "load/game_constants_load.h"
@@ -16,6 +17,7 @@
 #include "load/race_rules_load.h"
 #include "load/race_tables_load.h"
 #include "load/specification_load.h"
+#include "sim/computer_plan.h"
 
 namespace kamata::load {
 namespace {
@@ -50,6 +52,7 @@ core::Status mixClasses(const assets::ExecutableImage& image, const RaceSelectio
   if (selection.extraCars < 0) return core::done();
   constexpr std::size_t kRecordBytes = 0x114;   // of the class table (load/grid_order.cpp)
   const std::size_t extras = static_cast<std::size_t>(std::min(selection.extraCars, selection.computerCars)), all = static_cast<std::size_t>(std::max(selection.computerCars, 0));
+  if (all > sim::kTableSpecCount) classTable.resize(std::min(all, sim::kClassSpecCount) * kRecordBytes + 4);   // a grid of more cars than a table has
   const auto copy = [&](std::int32_t classWord, std::size_t to, std::size_t count) -> core::Status {
     const auto number = classTableEntry(image, {selection.mode, selection.difficulty, classWord, selection.group});
     if (!number.ok()) return named("the second class table's entry", number.error);
@@ -157,6 +160,7 @@ core::Status loadCourseAndStart(const assets::ExecutableImage& image, const asse
     data.course.rough.resize(data.course.nodes.size());
   }
   data.startGrid = course.value.startGrid;
+  if (selection.gridGap > 0.0f) data.startGrid = closeGrid(data.startGrid, sim::gridSlots(selection.carCount), selection.gridGap);
   auto rules = loadRulesData(pack.value, selection, image);
   if (!rules.ok()) return named("the rules' data", rules.error);
   auto extensions = std::move(data.rules.timeExtensions);   // the time limits' loader made them (the course pack's rules data holds the zones, not the table)

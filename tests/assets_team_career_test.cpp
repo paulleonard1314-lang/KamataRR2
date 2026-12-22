@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <vector>
 
 #include "assets/mod_car.h"
 #include "assets/rr2_tours.h"
@@ -17,7 +18,7 @@ namespace {
 
 namespace team = kamata::assets::team;
 namespace fs = std::filesystem;
-using Order = std::array<std::int32_t, team::kEntrants>;
+using Order = std::array<std::int32_t, team::kSmallField>;
 
 constexpr std::int32_t kFiaro = 0, kFiaroExtra = 1;   // rows of the game's car table
 
@@ -27,6 +28,7 @@ fs::path modsFolder() {
   fs::remove_all(mods);
   std::ofstream tours;
   fs::create_directories(mods);
+  std::ofstream(mods / "options.txt") << "team_cars = " << team::kSmallField << "\n";
   tours.open(mods / "rr2_tours.txt");
   for (const char* const course : {"novice", "mountain", "novice_r"}) {
     fs::create_directories(mods / "courses" / course);
@@ -218,9 +220,9 @@ void hiredDriver() {
   CHECK(team::entrantName(mate + 1) == team::drivers()[who].name && team::classRival() != mate);
   while (team::team().season.round < static_cast<std::int32_t>(team::championshipAt(0).tour.races.size())) race(kBestStandard, true);
   const auto teams = team::teamStandings();
-  CHECK(teams.size() == team::kEntrants / 2);
+  CHECK(teams.size() == team::kSmallField / 2);
   std::int32_t points = 0, seasonPoints = 0;
-  std::array<int, team::kEntrants> seen{};
+  std::array<int, team::kSmallField> seen{};
   for (const auto& line : teams) {
     points += line.points;
     for (const std::int32_t entrant : line.entrants) ++seen[static_cast<std::size_t>(entrant)];
@@ -244,9 +246,9 @@ void rivalries() {
   const bool extra = team::team().season.extra;
   std::size_t foe = 0;
   while (team::rivalExtra(foe) != extra) ++foe;
-  std::array<std::int32_t, team::kEntrants> hits{};
+  std::array<std::int32_t, team::kSmallField> hits{};
   hits[foe + 1] = 20;
-  const std::array<std::int32_t, team::kEntrants> order = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+  const Order order = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
   const std::int32_t before = team::team().rivalry[foe];
   std::int32_t heat = before;
   for (int round = 0; round < 2 && team::team().season.round < static_cast<std::int32_t>(team::championshipAt(0).tour.races.size()); ++round) {
@@ -265,6 +267,42 @@ void rivalries() {
   team::configure(mods);
   team::select("Test");
   CHECK(team::team().rivalry[foe] == heat);
+}
+
+// A grid of the most cars; the season begun with the small one goes on with it.
+void largeGrid() {
+  const fs::path mods = fs::temp_directory_path() / "kamata_team_career_test";
+  CHECK(team::enter(0) && team::fieldCars() == team::kSmallField);
+  std::ofstream(mods / "options.txt") << "; cars\nteam_cars = 40\n";
+  team::configure(mods);
+  team::select("Test");
+  CHECK(team::team().season.championship == 0 && team::fieldCars() == team::kSmallField);
+  team::abandon();
+  constexpr std::int32_t kMost = static_cast<std::int32_t>(team::kEntrants);
+  CHECK(team::fieldCars() == kMost && team::enter(0));
+  team::setRaceCar(team::ownCar());
+  const std::int32_t extras = team::fieldExtras(), small = team::championshipAt(0).tour.extras;
+  CHECK(extras > small && extras < kMost / 2);
+  std::vector<std::int32_t> order;
+  for (std::int32_t k = 1; k < kMost; ++k) order.push_back(k);
+  order.push_back(0);
+  team::beginRace();
+  const kamata::assets::Rr2Tour* tour = kamata::assets::activeRr2Tour();
+  CHECK(tour != nullptr && tour->extras == extras && tour->gridGap > 0.0f && tour->races[0].rivals == kMost - 1 && tour->races[0].place == kMost);
+  team::noteFinish(std::array<std::int32_t, 3>{0, 1, 2}, true);   // not this race's cars
+  CHECK(team::team().season.round == 0);
+  team::noteFinish(order, true);
+  const team::Report& r = team::settle();
+  team::endRace();
+  CHECK(r.place == kMost - 1 && r.gained[1] == team::kLargePoints[0] && r.gained[static_cast<std::size_t>(extras) + 1] == team::kLargePoints[0] && r.gained[0] == 0);
+  CHECK(team::standings().size() == static_cast<std::size_t>(team::team().season.extra ? extras + 1 : kMost - extras));
+  const auto points = team::team().season.points;
+  team::configure(mods);
+  team::select("Test");
+  CHECK(team::fieldCars() == kMost && team::team().season.points == points && team::team().season.round == 1);
+  for (std::size_t k = 0; k < team::kRivals; ++k)
+    for (std::size_t other = k + 1; other < team::kRivals; ++other) CHECK(team::rival(k).name != team::rival(other).name);
+  team::closeSeason();
 }
 
 void workshop() {
@@ -303,6 +341,7 @@ int main() {
   hiredDriver();
   rivalries();
   workshop();
+  largeGrid();
   liveryPaint();
   fs::remove_all(mods);
   if (g_failures == 0) std::printf("team career: ok\n");

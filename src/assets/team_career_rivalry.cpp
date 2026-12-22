@@ -36,7 +36,7 @@ std::int32_t raceRival() {
   const Season& season = team().season;
   if (season.championship < 0) return -1;
   std::int32_t best = -1;
-  for (std::size_t k = 0; k < kRivals; ++k) {
+  for (std::size_t k = 0; k < fieldRivals(); ++k) {
     if (static_cast<std::int32_t>(k) == mateSlot() || rivalExtra(k) != season.extra || team().rivalry[k] < kRival) continue;
     if (best < 0 || team().rivalry[k] > team().rivalry[static_cast<std::size_t>(best)]) best = static_cast<std::int32_t>(k);
   }
@@ -47,7 +47,7 @@ Rivalries rivalriesAfter(const RivalryRace& race) {
   Rivalries out = team().rivalry;
   const Season& season = team().season;
   const auto placeOf = [&](std::int32_t entrant) { return std::find(race.classOrder.begin(), race.classOrder.end(), entrant) - race.classOrder.begin(); };
-  for (std::size_t k = 0; k < kRivals; ++k) {
+  for (std::size_t k = 0; k < fieldRivals(); ++k) {
     const std::int32_t entrant = static_cast<std::int32_t>(k) + 1;
     if (static_cast<std::int32_t>(k) == mateSlot()) continue;
     std::int32_t heat = std::min(race.hits[k], kMostHits) * kPerHit;

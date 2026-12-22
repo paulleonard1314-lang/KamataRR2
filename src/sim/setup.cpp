@@ -200,7 +200,7 @@ void createPlayers(Setup& s) {
     Car& car = s.carOfNumber(race.playerList[at], i, "list of players", body);
     if (body->player != static_cast<std::uint32_t>(i) || body->spec != specRef(kClassSpecCount + at)) refuse("the body of a player's car is not the one the loader made for it");
     RandomStream stream{s.state.words.randomFirst, s.data.constants.streamDrawDivisor};
-    const CarOrder order{i, kGridSlots - race.playerCount + i};
+    const CarOrder order{i, gridSlots(race.carCount) - race.playerCount + i};
     const bool built = createPlayerCar(
         car, order, *body, s.data.carModels[at], stream,
         [&s](Car& placed, const CarBody& placing, std::int32_t slot) { return s.place(placed, placing, slot); }, [&s](std::int32_t node) { return s.nodeBits(node); });

@@ -36,10 +36,11 @@ struct State {
   std::vector<LiverySticker> stickers;   // by sponsor; one with no picture is empty. Read once, before any car is made
   bool showsLivery = false;
   bool racing = false, noted = false, finished = false;
-  std::array<std::int32_t, kEntrants> order{};
+  std::vector<std::int32_t> order;
   std::array<std::int32_t, kEntrants> hits{};
   Report report;
-  Rr2Tour raceTour;               // the season's championship as the menus race it: with the next race's target
+  std::int32_t cars = static_cast<std::int32_t>(kEntrants);   // options.txt `team_cars = 12 to 22`: of the championships entered from now on
+  Rr2Tour raceTour;               // the season's championship as the menus race it: with its number of cars and the next race's target
   std::optional<Showroom> showroom;
   std::vector<Championship> events;   // the selected team's, by kind and slot, made for `eventsOf` and `eventSlots`
   std::string eventsOf;
@@ -173,12 +174,14 @@ void readLine(Team& t, const std::string& line) {
   } else if (word == "season") {
     Season s;
     words >> s.round;
-    for (std::int32_t& p : s.points) words >> p;
+    // The points of each car, as many as race in the season, then the class.
     std::string kind;
-    words >> kind;
+    s.cars = 0;
+    while (words >> kind && kind.find_first_not_of("0123456789") == std::string::npos)
+      if (static_cast<std::size_t>(s.cars) < kEntrants) s.points[static_cast<std::size_t>(s.cars++)] = std::atoi(kind.c_str());
     s.extra = kind == "extra";
     s.championship = seasonNamed(restOf(words));
-    if (s.championship >= 0) t.season = s;   // its round is checked once the team is whole (`read`)
+    if (s.championship >= 0 && s.cars >= kSmallField) t.season = s;   // its round is checked once the team is whole (`read`)
   }
 }
 
@@ -215,9 +218,25 @@ void writeTeam(std::ostream& out, const std::string& name, const Team& t) {
       if (const EventSlot& at = t.events[k][slot]; at.issue > 0) out << "event " << k << " " << slot << " " << at.issue << " " << at.tier << "\n";
   if (t.season.championship < 0 || t.season.round >= roundsOf(name, t)) return;
   out << "season " << t.season.round;
-  for (const std::int32_t p : t.season.points) out << " " << p;
+  for (std::size_t k = 0; k < static_cast<std::size_t>(t.season.cars); ++k) out << " " << t.season.points[k];
   out << (t.season.extra ? " extra " : " standard ") << seasonName(static_cast<std::size_t>(t.season.championship)) << "\n";
   if (t.season.driver >= 0) out << "mate " << drivers()[static_cast<std::size_t>(t.season.driver)].name << "\n";
+}
+
+// An even number, so that with a second car of the team's every team has two.
+std::int32_t carsOption(const std::filesystem::path& file) {
+  constexpr std::int32_t kMost = static_cast<std::int32_t>(kEntrants);
+  std::ifstream in(file);
+  std::string line;
+  std::int32_t cars = kMost;
+  while (std::getline(in, line)) {
+    std::replace(line.begin(), line.end(), '=', ' ');
+    std::istringstream words(line);
+    std::string name;
+    std::int32_t value = 0;
+    if (words >> name >> value && name == "team_cars") cars = value;
+  }
+  return std::clamp(cars, kSmallField, kMost) / 2 * 2;
 }
 
 // The whole file again, by a second one put in its place: a run that ends half way through a write loses nothing.
@@ -367,6 +386,7 @@ void configure(const std::filesystem::path& modsFolder) {
   State& s = state();
   s.file = modsFolder / "team_career.txt";
   s.teams.clear();
+  s.cars = carsOption(modsFolder / "options.txt");
   if (championships().empty()) return;
   read();
   s.emblem = readModLogo(modsFolder, "TEAM_CAREER");
@@ -500,26 +520,36 @@ std::vector<std::int32_t> raceRows() {
   return rows;
 }
 
+std::int32_t fieldCars() { return team().season.championship >= 0 ? team().season.cars : state().cars; }
+std::size_t fieldRivals() { return static_cast<std::size_t>(fieldCars() - 1); }
+// Three in ten of the cars a larger grid adds are EXTRA ones: a class's cars go from its fastest to its slowest, and past these an EXTRA car would be no faster than the STANDARD ones.
+std::int32_t fieldExtras() {
+  const std::int32_t championship = team().season.championship;
+  if (championship < 0) return 0;
+  constexpr std::int32_t kOf = 10, kAdded = 3;
+  return championshipAt(static_cast<std::size_t>(championship)).tour.extras + ((fieldCars() - kSmallField) * kAdded + kOf / 2) / kOf;
+}
+
 bool rivalExtra(std::size_t rival) {
   const std::int32_t championship = team().season.championship;
-  return championship >= 0 && static_cast<std::int32_t>(rival) < championshipAt(static_cast<std::size_t>(championship)).tour.extras;
+  return championship >= 0 && static_cast<std::int32_t>(rival) < fieldExtras();
 }
 
 // Behind every EXTRA car for a STANDARD one; in the class, the dearer the car the better the place: fourth, third or second.
 std::int32_t targetPlace() {
   const std::int32_t row = raceCar(), championship = team().season.championship;
-  if (row < 0 || championship < 0) return static_cast<std::int32_t>(kEntrants);
+  if (row < 0 || championship < 0) return fieldCars();
   const bool extra = isExtra(row);
   const std::int32_t price = standardPrice(row);
   constexpr std::int32_t kMiddle = 28000, kTop = 70000;
   const std::int32_t inClass = price < kMiddle ? 4 : price < kTop ? 3 : 2;
-  return inClass + (extra ? 0 : championshipAt(static_cast<std::size_t>(championship)).tour.extras);
+  return inClass + (extra ? 0 : fieldExtras());
 }
 
 std::int32_t classRival() {
   const Season& season = team().season;
   std::int32_t best = -1;
-  for (std::size_t k = 0; k < kRivals; ++k)
+  for (std::size_t k = 0; k < fieldRivals(); ++k)
     if (static_cast<std::int32_t>(k) != mateSlot() && rivalExtra(k) == season.extra && (best < 0 || season.points[k + 1] > season.points[static_cast<std::size_t>(best) + 1])) best = static_cast<std::int32_t>(k);
   return std::max(best, 0);
 }
@@ -565,6 +595,7 @@ bool enter(std::size_t championship) {
   t.money -= championshipAt(championship).fee;
   t.season = Season{};
   t.season.championship = static_cast<std::int32_t>(championship);
+  t.season.cars = state().cars;
   t.season.driver = t.driver;
   t.season.extra = championshipAt(championship).loan >= 0 && isExtra(championshipAt(championship).loan);
   save();
@@ -636,6 +667,9 @@ void beginRace() {
   s.noted = false;
   if (s.racing) {
     s.raceTour = championshipAt(static_cast<std::size_t>(season.championship)).tour;
+    s.raceTour.extras = fieldExtras();
+    s.raceTour.gridGap = kGridGap;
+    for (Rr2TourRace& race : s.raceTour.races) race.place = fieldCars(), race.rivals = fieldCars() - 1;
     s.raceTour.goal = "Target: place " + std::to_string(targetPlace());
   }
   setCareerTour(s.racing ? &s.raceTour : nullptr);
@@ -648,8 +682,8 @@ bool racing() { return state().racing; }
 
 void noteFinish(std::span<const std::int32_t> order, bool finished, std::span<const std::int32_t> hits) {
   State& s = state();
-  if (!s.racing || order.size() != kEntrants) return;
-  std::copy(order.begin(), order.end(), s.order.begin());
+  if (!s.racing || order.size() != static_cast<std::size_t>(fieldCars())) return;
+  s.order.assign(order.begin(), order.end());
   s.finished = finished;
   s.hits.fill(0);
   std::copy_n(hits.begin(), std::min(hits.size(), s.hits.size()), s.hits.begin());
@@ -673,9 +707,9 @@ const Report& settle() {
   RivalryRace fight;
   fight.rival = r.rival = raceRival();
   fight.finished = s.finished;
-  for (std::size_t k = 0; k < kRivals; ++k) r.hits += fight.hits[k] = s.hits[k + 1];
+  for (std::size_t k = 0; k < fieldRivals(); ++k) r.hits += fight.hits[k] = s.hits[k + 1];
   std::array<std::size_t, 2> placed{};   // of each class, the cars already in
-  for (std::size_t place = 0; place < kEntrants; ++place) {
+  for (std::size_t place = 0; place < s.order.size(); ++place) {
     const std::size_t entrant = static_cast<std::size_t>(s.order[place]);
     const bool extra = entrant == 0 ? r.extra : rivalExtra(entrant - 1);
     const std::size_t inClass = placed[extra ? 1 : 0]++;
@@ -685,8 +719,8 @@ const Report& settle() {
       r.classPlace = static_cast<std::int32_t>(inClass);
     }
     if (mate >= 0 && entrant == static_cast<std::size_t>(mate) + 1) r.driverPlace = static_cast<std::int32_t>(inClass);
-    const bool scores = inClass < kPoints.size() && (entrant != 0 || s.finished);
-    r.gained[entrant] = scores ? kPoints[inClass] : 0;
+    const std::int32_t worth = static_cast<std::int32_t>(s.order.size()) > kSmallField ? shareOf(kLargePoints, static_cast<std::int32_t>(inClass)) : shareOf(kPoints, static_cast<std::int32_t>(inClass));
+    r.gained[entrant] = entrant != 0 || s.finished ? worth : 0;
     t.season.points[entrant] += r.gained[entrant];
   }
   r.points = r.gained[0];
@@ -717,7 +751,7 @@ const Report& settle() {
   ++t.season.round;
   const Rivalries before = t.rivalry;
   t.rivalry = rivalriesAfter(fight);
-  for (std::size_t k = 0; k < kRivals; ++k)
+  for (std::size_t k = 0; k < fieldRivals(); ++k)
     if (rivalryLevel(t.rivalry[k]) > rivalryLevel(before[k]) && t.rivalry[k] > before[k] && rivalryLevel(t.rivalry[k]) >= RivalryLevel::Rival && (r.newRival < 0 || t.rivalry[k] > t.rivalry[static_cast<std::size_t>(r.newRival)])) r.newRival = static_cast<std::int32_t>(k);
   const std::vector<Standing> table = standings();
   r.standing = static_cast<std::int32_t>(std::find_if(table.begin(), table.end(), [](const Standing& line) { return line.entrant == 0; }) - table.begin());
@@ -752,7 +786,7 @@ const Report& report() { return state().report; }
 std::vector<Standing> standings() {
   const auto& points = team().season.points;
   std::vector<Standing> out;
-  for (std::size_t i = 0; i < kEntrants; ++i)
+  for (std::size_t i = 0; i < static_cast<std::size_t>(fieldCars()); ++i)
     if (i == 0 || rivalExtra(i - 1) == team().season.extra) out.push_back({static_cast<std::int32_t>(i), points[i]});
   std::stable_sort(out.begin(), out.end(), [](const Standing& a, const Standing& b) { return a.points > b.points; });
   return out;

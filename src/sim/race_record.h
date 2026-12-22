@@ -17,8 +17,8 @@ struct Race {
   std::int32_t lapThreshold;   // External
   std::int32_t carCount;       // External
   std::uint32_t playerList[2]; // External; ref: 0 none, else index + 1 once the loader has walked it (simstate.md 3.4), a guest pointer until then
-  std::uint32_t computerList[13]; // External; ref: 0 none, else index + 1 once the loader has walked it (simstate.md 3.4), a guest pointer until then
-  std::uint32_t allCars[14];   // External; ref: 0 none, else index + 1 once the loader has walked it (simstate.md 3.4), a guest pointer until then
+  std::uint32_t computerList[21]; // External; ref: 0 none, else index + 1 once the loader has walked it (simstate.md 3.4), a guest pointer until then
+  std::uint32_t allCars[22];   // External; ref: 0 none, else index + 1 once the loader has walked it (simstate.md 3.4), a guest pointer until then
   std::int32_t playerCount;    // External
   std::int32_t computerCount;  // External
   std::uint32_t rampWord;      // External
@@ -57,7 +57,7 @@ struct Race {
   std::int32_t timeShown;      // State
   std::int32_t bonusIndex;     // State
   std::int32_t hudHold[2];     // State
-  std::uint32_t rankedPairs[28]; // Output
+  std::uint32_t rankedPairs[44]; // Output
   std::uint32_t countdownSlots[2]; // State
   std::uint32_t beepFlag;      // State
   std::uint32_t firstPlaceCalled; // State
@@ -72,7 +72,7 @@ struct Race {
   std::int32_t leaderPlayer;   // State
   std::int32_t trackChoice;    // External
   std::int32_t musicPause;     // State
-  std::uint32_t ringCars[14];  // State; ref: 0 none, else index + 1 once the loader has walked it (simstate.md 3.4), a guest pointer until then
+  std::uint32_t ringCars[22];  // State; ref: 0 none, else index + 1 once the loader has walked it (simstate.md 3.4), a guest pointer until then
   std::int32_t ringCursor;     // State
   std::uint32_t padPointers[2]; // State
   std::int32_t inputMode;      // State
@@ -88,6 +88,6 @@ struct Race {
   std::uint16_t throttlePressed[2]; // State
 };
 
-static_assert(sizeof(Race) == 2708, "the record is its fields and nothing else: no padding, so a comparison by bytes is a comparison of the fields");
+static_assert(sizeof(Race) == 2868, "the record is its fields and nothing else: no padding, so a comparison by bytes is a comparison of the fields");
 
 }  // namespace kamata::sim

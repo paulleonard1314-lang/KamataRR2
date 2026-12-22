@@ -19,7 +19,17 @@ constexpr std::array<Rival, kRivals> kRivalTable = {{{"A. Moreau", "Solvalou"},
                                                      {"L. Bergman", "Polar Star"},
                                                      {"T. Okafor", "Red Mesa"},
                                                      {"N. Petrov", "Iron Gate"},
-                                                     {"C. Dubois", "Azur Racing"}}};
+                                                     {"C. Dubois", "Azur Racing"},
+                                                     {"P. Marchetti", "Vento Nero"},
+                                                     {"H. Lindgren", "Aurora"},
+                                                     {"O. Santana", "Costa Verde"},
+                                                     {"B. Kowalski", "Baltic Speed"},
+                                                     {"W. Tanaka", "Blue Comet"},
+                                                     {"F. Reinhardt", "Schwarzwald"},
+                                                     {"G. Leclair", "Mistral"},
+                                                     {"I. Novak", "Redline Union"},
+                                                     {"E. Hoshino", "Night Heron"},
+                                                     {"V. Costa", "Praia Sul"}}};
 
 struct Round {
   const char* course;   // a folder of mods/courses
@@ -92,8 +102,8 @@ std::vector<Championship> installed() {
       if (round.course == nullptr) break;
       const auto at = std::find_if(courses.begin(), courses.end(), [&](const Rr2TourCourse& course) { return course.folder == round.course; });
       whole = whole && at != courses.end();
-      // Every place passes the round: the championship is won by its points.
-      if (whole) c.tour.races.push_back({static_cast<std::size_t>(at - courses.begin()), round.laps, static_cast<std::int32_t>(kEntrants), static_cast<std::int32_t>(kRivals)});
+      // Every place passes the round: the championship is won by its points. The season's own number of cars takes the place of these (`beginRace`).
+      if (whole) c.tour.races.push_back({static_cast<std::size_t>(at - courses.begin()), round.laps, kSmallField, kSmallField - 1});
     }
     if (whole) out.push_back(std::move(c));
   }

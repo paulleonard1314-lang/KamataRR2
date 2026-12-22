@@ -28,7 +28,7 @@ struct Cars {
 };
 // The computer cars of the player's class: the EXTRA ones stand first.
 Cars classCars() {
-  const std::int32_t extras = championshipAt(static_cast<std::size_t>(team().season.championship)).tour.extras, all = static_cast<std::int32_t>(kRivals);
+  const std::int32_t extras = fieldExtras(), all = static_cast<std::int32_t>(fieldRivals());
   return team().season.extra ? Cars{0, extras} : Cars{extras, all - extras};
 }
 
@@ -38,7 +38,7 @@ std::vector<std::array<std::int32_t, 2>> pairs(std::int32_t mate) {
   std::vector<std::int32_t> left;
   for (const bool extra : {true, false}) {
     std::vector<std::int32_t> cars;
-    for (std::int32_t k = 0; k < static_cast<std::int32_t>(kRivals); ++k)
+    for (std::int32_t k = 0; k < static_cast<std::int32_t>(fieldRivals()); ++k)
       if (k != mate && rivalExtra(static_cast<std::size_t>(k)) == extra) cars.push_back(k);
     std::size_t a = 0, b = cars.size();
     for (; a + 1 < b; ++a, --b) out.push_back({cars[a] + 1, cars[b - 1] + 1});
@@ -57,8 +57,11 @@ std::int32_t mateSlot() {
   if (season.championship < 0 || season.driver < 0) return -1;
   const Cars cars = classCars();
   if (cars.count <= 0) return -1;
+  // A larger grid's cars past a small one's are slower: no driver for hire is as slow as they are.
+  const std::int32_t extras = championshipAt(static_cast<std::size_t>(season.championship)).tour.extras, small = season.extra ? extras : kSmallField - 1 - extras;
+  const std::int32_t count = std::min(cars.count, small);
   const std::int32_t skill = kDriverTable[static_cast<std::size_t>(season.driver)].skill;
-  return cars.first + ((kTopSkill - skill) * (cars.count - 1) + (kTopSkill - 1) / 2) / (kTopSkill - 1);
+  return cars.first + ((kTopSkill - skill) * (count - 1) + (kTopSkill - 1) / 2) / (kTopSkill - 1);
 }
 
 std::int32_t mateCar() {
