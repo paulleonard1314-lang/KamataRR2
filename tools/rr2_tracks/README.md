@@ -59,6 +59,14 @@ Python 3 with numpy (OpenCV for `glass.py --sheet`, scipy for `visible.py`). The
       python untile.py <course folder>...
 
   `COURSES` names the pictures and how each may be moved: joints, bricks and tiles are not, or by whole panels alone. Without the file the course is drawn as before.
+- `rocks.py` (with `rocks.cpp`, which it compiles) gives the cliffs a natural relief: RR2's are a few flat faces, which show as triangles and cubes. It cuts the faces of the rock pictures into small ones,
+  rounds their edges and pushes them in and out by a noise of the place in the world. What the rock stands against, the road's sides, the tunnels and the replay's cameras keep their places; the trees on it
+  go with it. Then it looks from all along the road for sky that shows through where it did not, and puts the rock back there. The pictures, the blocks and the order of the ranges stay, so the other files go on
+  fitting. Run it last of what changes `scene.kcs`, on a scene it has not done yet (it leaves `rocks.txt`), before `card.py`:
+
+      python rocks.py <course folder>...
+
+  `COURSES` names the pictures. To make it again, start from the scene as it was.
 - `tours.py` writes `mods/rr2_tours.txt`, RR2's World Tours (their courses, races and texts), out of the same disc:
 
       python tours.py BOOT.BIN RRP.DAT <game>/mods/rr2_tours.txt
