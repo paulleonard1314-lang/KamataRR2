@@ -256,7 +256,8 @@ int drawResultsRound(MenuKit& kit) {
   drawQuitText(kit);
   if (const auto* race = assets::activeRr2Race(info.round); race != nullptr) {   // RR2 project: a tour's course: its road at the game's place, over the backdrop without a picture
     constexpr std::uint32_t kFaint = 0x33808080u;   // the course pictures' own tint
-    if (const auto road = assets::rr2CourseRoadSprite(race->course)) kit.sprite(0x277978, static_cast<int>(*road), 0, 0, 0xFFFFFF, 1, kFaint);
+    constexpr int kRoadShift = 0x30;                // to the middle of the oval, as on the tour's page
+    if (const auto road = assets::rr2CourseRoadSprite(race->course)) kit.sprite(0x277978, static_cast<int>(*road), kRoadShift, 0, 0xFFFFFF, 1, kFaint);
     results::resultsBackdrop(kit, -1);
   } else {
     results::resultsBackdrop(kit, static_cast<std::int32_t>(kit.state().race.course));
