@@ -37,8 +37,8 @@ class FirstGamepadMotors final : public RumbleDevice {
   }
   void send(const RumbleLevels& levels) override {
     const std::lock_guard<std::mutex> lock(mutex_);
-    // The large motor is the low-frequency one. The small motor of the original's is on or off; the platform's is a level: on is its full.
-    if (pad_ != nullptr) SDL_RumbleGamepad(pad_, static_cast<Uint16>(levels.large * 257u), levels.small != 0 ? 0xFFFF : 0, kRumbleDurationMs);   // false when the controller cannot: the race plays on
+    // The large motor is the low-frequency one. The small motor of the original's is on or off; the platform's is a level: on is its full, and a rough road's (`road`) is less.
+    if (pad_ != nullptr) SDL_RumbleGamepad(pad_, static_cast<Uint16>(levels.large * 257u), levels.small != 0 ? 0xFFFF : static_cast<Uint16>(levels.road * 257u), kRumbleDurationMs);   // false when the controller cannot: the race plays on
   }
 
  private:

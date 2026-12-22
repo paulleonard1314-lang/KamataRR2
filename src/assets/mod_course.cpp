@@ -228,6 +228,14 @@ std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, 
       if (in >> a >> b) course.tunnels.emplace_back(a, b);
     }
   }
+  if (std::ifstream rough{dir / "rough.txt"}) {
+    std::string line;
+    while (std::getline(rough, line)) {
+      line = trimmed(line);
+      if (line.empty() || line[0] == ';') continue;
+      if (!readRoughLine(line, course.rough)) std::fprintf(stderr, "kamata: mod course %s: rough.txt: a line that does not read: %s\n", folder.c_str(), line.c_str());
+    }
+  }
   if (std::ifstream seen{dir / "seen.txt"}) {
     std::string line;
     while (std::getline(seen, line)) {
@@ -482,6 +490,27 @@ std::optional<ModGrandPrixRound> rr2GrandPrixRound(std::uint32_t classId, std::u
   const auto& [folder, sub] = kCourses[(classId * 4 + round) % 8];
   if (!std::filesystem::exists(g_modsFolder / "courses" / folder / "course.pack")) return std::nullopt;
   return ModGrandPrixRound{folder, sub};
+}
+
+bool readRoughLine(const std::string& line, std::vector<sim::RoughRow>& rows) {
+  constexpr std::int32_t kMostNodes = 0x10000, kMostAcross = 200;   // more than any course has
+  std::istringstream in{line};
+  std::int32_t node = 0;
+  sim::RoughRow row;
+  std::string letters;
+  if (!(in >> node >> row.first >> letters) || node < 0 || node >= kMostNodes || row.first < -kMostAcross || row.first > kMostAcross) return false;
+  for (const char letter : letters) {
+    switch (letter) {
+      case '.': row.kinds.push_back(sim::RoughGround::Smooth); break;
+      case 'c': row.kinds.push_back(sim::RoughGround::Cobbles); break;
+      case 'e': row.kinds.push_back(sim::RoughGround::Earth); break;
+      case 's': row.kinds.push_back(sim::RoughGround::Slabs); break;
+      default: return false;
+    }
+  }
+  if (rows.size() <= static_cast<std::size_t>(node)) rows.resize(static_cast<std::size_t>(node) + 1);
+  rows[static_cast<std::size_t>(node)] = std::move(row);
+  return true;
 }
 
 const ModCourse* activeModCourse() { return g_course ? &*g_course : nullptr; }

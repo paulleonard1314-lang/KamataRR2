@@ -140,6 +140,8 @@ std::vector<std::uint8_t> readModTrack(const ModTrack& track);
 std::int32_t modRivals();
 // Whether the mod cars drive by their own `handling` (mods/options.txt `rr2_handling = on | off`; on when unsaid); off: as their base row's car.
 bool modHandlingOn();
+// How strongly the controller lets one feel a mod course's rough ground (host/road_rumble.h), in percent (mods/options.txt `road_rumble = off | on | 0..200`; 100 when unsaid).
+std::int32_t modRoadRumble();
 
 // The information line's text ids of the mod cars' descriptions: this plus the car's index (ui/menu/kit/info_line.cpp expands them from `modCarText`).
 inline constexpr std::uint32_t kModCarTextFirst = 0x7000;
