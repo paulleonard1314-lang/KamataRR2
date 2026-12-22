@@ -12,6 +12,7 @@ import numpy as np
 import shapely
 from shapely.geometry import Polygon
 import kmc
+import lantern
 import lamps as finder
 import seals
 
@@ -29,18 +30,19 @@ def slot(left, top, right, bottom, sides=6):
     return np.concatenate([end, [left + right, top + bottom] - end]) / 1024
 
 
-# `deep`, `shade` in 1/16 m units. Places are in the picture the lamp is drawn in, 1024 wide. `tint`: the lens in place of the cover RR2
+# `deep`, `shade` in 1/16 m units. Places are in the picture the lamp is drawn in, 1024 wide. `anew`, `diodes`: the lamp gets lantern.py's picture.
+# `tint`: the lens in place of the cover RR2
 # has over the lamp, which lies as deep as RRV's already. `sides`: 1 where each side of the car has a drawing of its own
 CARS = {
     # RRV's lamps lie .15 to .33 (1 to 2 cm) behind the shell: with the lens it comes to .28 here
     'abeille': dict(deep=.2, box=(.829, .503, .995, .622)),
-    'prophetie': dict(deep=.2, box=(0, 0, .125, .17)),
+    'prophetie': dict(deep=.2, box=(0, 0, .125, .17), anew=True),
     'raggio': dict(deep=.2, holes=[disc(60.5, 115, 19.5), disc(108.5, 115, 15.7)]),
     'bisonte_0': dict(deep=.2, holes=[disc(890.5, 60, 20), disc(941.5, 35, 19.7), disc(970, 94, 19.7)]),
     'bisonte_1': dict(tint=(70, 2, 14, 84)),
     'bayonet': dict(tint=(17, 17, 18, 66)),
     'fiera': dict(deep=.2, holes=[slot(a, b, c, b + 5) for a, c in ((335, 386), (391, 438), (75, 126), (23, 71)) for b in (709.4, 717.4)], sides=1),
-    'eo': {}, 'fatalita': {}, 'esperanza': {},
+    'eo': dict(diodes=True), 'fatalita': {}, 'esperanza': {},
 }
 COVER = (26, 20, 21, 48)                # depth.py's too
 OUT, ROUND = .08, .14                   # how far a lens stands out of the body, and how wide its rounded edge is
@@ -198,7 +200,13 @@ class Work:
     def done(self):
         def part(old, groups):
             vertices, ranges, at = [], [], 0
-            for picture, kind, triangles in groups:
+            joined = []
+            for picture, kind, triangles in groups:     # one range for each run of the same picture and kind
+                if joined and triangles and joined[-1][:2] == (picture, kind) and kind in (5, 6) and not any(g[2] is triangles for g in self.ranges):
+                    joined[-1][2].extend(triangles)
+                elif triangles:
+                    joined.append((picture, kind, list(triangles)))
+            for picture, kind, triangles in joined:
                 if triangles:
                     vertices += triangles
                     ranges.append((at, 3 * len(triangles), picture, kind))
@@ -221,6 +229,10 @@ def back(v, sign):
 def whole(work, wanted, picture, light):
     """One lens: all of it goes in, under a clear cover"""
     walls, (left, top, right, bottom) = work.add(rim()), wanted['box']
+    anew = work.add(lantern.drawn()) if wanted.get('anew') else None
+    if anew is not None:
+        glow, on_glow = lantern.lit(work.pack['pics'][light])
+        glow = work.add(glow)
     for sign in (-1, 1):
         def mine(p, k, v):
             m = v['uv'].mean(0)
@@ -243,17 +255,21 @@ def whole(work, wanted, picture, light):
                     v['p'] = [sink(x) for x in v['p'].astype(float)]
                     low['p'] = [sink(x, LIFT) for x in low['p'].astype(float)]
                     low['uv'] = place(flat(low['p']))
+                    if anew is not None:
+                        v['uv'] = lantern.place(v['uv'])
                     moved.append(v)
                     overlay.append(low)
                 elif p == light and k == 5 and back(v, sign):
                     v = v.copy()
                     v['p'] = [sink(x) for x in v['p'].astype(float)]
-                    work.lights.append((p, k, [v]))
+                    if anew is not None:
+                        v['uv'] = on_glow(v['uv'])
+                    work.lights.append((p if anew is None else glow, k, [v]))
                 else:
                     left_.append(v)
             work.ranges[number] = (p, k, left_)
             if moved:
-                work.laid.append((p, 6, moved))
+                work.laid.append((p if anew is None else anew, 6, moved))
         links, where, _ = seals.outline([(p, vn) for p, _, vn in faces])
         edges = [(where[a], where[b]) for a in links for b in links[a] if a < b]
         work.laid += [(walls, 6, sides(edges, sink(flat.at), sink)), (dark, 6, overlay)]
@@ -325,6 +341,37 @@ def covered(work, wanted, light):
                     v['p'] = [x + flat.out * (surface(x) + 1.5 * LIFT - (x - flat.at) @ flat.out) for x in v['p'].astype(float)]
             work.ranges[number] = (p, k, [v for v in group if id(v) not in chosen])
         work.panes.append(panes)
+
+
+def diodes(work, light):
+    """The Himmel's lamp, which finish.py has set in, with lantern.py's picture and light"""
+    count = 0
+    for number, (p, k, group) in enumerate(work.ranges):
+        if k == 5 and p == light:
+            work.ranges[number] = (p, k, [v for v in group if v['p'][:, 2].max() > 20])
+    lamp, glow = (work.add(p) for p in lantern.fan())
+    for number, (p, k, group) in enumerate(work.ranges):
+        if p < 0 or k != 6 or p == light or work.pack['pics'][p][1] is None:
+            continue
+        mine = []
+        for v in group:
+            uv = lantern.in_fan(v['uv'])
+            if v['p'][:, 2].max() < 20 and uv.min() > -.02 and uv.max() < 1.02:
+                mine.append(v)
+        if not mine:
+            continue
+        out = smooth([facing(v) for v in mine])[0]
+        chosen = {id(v) for v in mine}
+        work.ranges[number] = (p, k, [v for v in group if id(v) not in chosen])
+        for v in mine:
+            v['uv'] = lantern.in_fan(v['uv'])
+            shine = v.copy()
+            shine['p'] = [x + out(x) * LIFT * 1.5 for x in v['p'].astype(float)]
+            work.laid.append((lamp, 6, [v]))
+            work.lights.append((glow, 5, [shine]))
+        count += len(mine)
+    if count != 26:
+        raise SystemExit(f'{count} triangles of the lamps')
 
 
 def brought_out(work):
@@ -428,8 +475,10 @@ def recess(pack, car):
     if wanted is None:
         return None
     work, light = Work(pack), finder.drawn(pack)
-    if not wanted:
+    if not wanted or 'diodes' in wanted:
         brought_out(work)
+        if wanted:
+            diodes(work, light)
         return work.done()
     if 'tint' in wanted:
         covered(work, wanted, light)

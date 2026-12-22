@@ -36,3 +36,5 @@ Last of all, on every car, `recess.py` (needs shapely) sets the tail lamps into 
     python recess.py <car.kmc> <car.kmc to write> <the car's name, as raggio_0_r>
 
 The whole order is improve, check, finish (Himmel, Fatalita, Esperanza), swing (Raggio 0, Fatalita), glows, recess. RR2's own pictures and their order do not change; the new ones come last.
+
+`lantern.py` draws the inside of two of these lamps anew for `recess.py`: the Prophetie's, which RR2 has in few, scattered colours, and the Himmel's, as light diodes, unlit and lit. Nothing in it comes from the game but the lamps' places in the cars' pictures.
