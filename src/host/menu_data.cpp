@@ -12,6 +12,7 @@
 #include "assets/menu/menu_lattice_art.h"
 #include "assets/menu/menu_letters.h"
 #include "assets/menu/menu_models.h"
+#include "assets/menu/rr2_course_art.h"
 
 namespace kamata::host {
 
@@ -73,6 +74,7 @@ core::Outcome<std::unique_ptr<MenuData>> MenuData::make(const std::filesystem::p
     data->art.sheets.push_back(std::move(sheet));
     data->art.sprites.push_back(std::move(sprite));
   }
+  assets::addRr2CourseSprites(data->art);
   auto tables = MenuTables::make(data->image, data->game->release());
   if (!tables.ok()) return Result::failure(tables.error);
   data->tables = std::move(tables.value);
@@ -123,7 +125,7 @@ core::Outcome<std::unique_ptr<MenuData>> MenuData::make(const std::filesystem::p
   data->layers->useMenuRelease(data->game->release().menu);   // the backdrops' slots and which loaded files wait for their page's send
   // The course card's 3D scenes (K8 U6): their camera paths' lengths go to the kit (the card's camera ring), their art to the layers. Not fatal.
   CourseCardArt cards = readCourseCardArt(*data->game, data->image, words.ok() ? &words.value.projection : nullptr, words.ok() && words.value.mirrored);
-  data->tables->useCourseCards(cards.points, std::move(cards.rows));
+  data->tables->useCourseCards(std::move(cards.points), std::move(cards.rows));
   data->courseCards = std::move(cards.art);
   data->layers->useCourseCards(data->courseCards.get());
   // Playtest 4: the turntable paths' frame counts (the status report's driver runs to the count its loads set). Not fatal: without them the screen keeps the intro's 0x4B0 and the log says so.

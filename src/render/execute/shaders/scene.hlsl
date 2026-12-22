@@ -90,9 +90,7 @@ struct VSOut {
     float3 carLight : TEXCOORD4;     // a car's draws: the brightness and the reflected direction of the vertex, which the game computes per vertex and the chip interpolates
     float3 carReflection : TEXCOORD5;
     float carFarSide : TEXCOORD6;     // an environment surface of types 6 and 7: 1 at a vertex whose reflected direction does not face the map (e.z not below zero), 0 elsewhere
-#if defined(KAMATA_RT_REFLECT) || defined(KAMATA_RT_OBJECTS) || defined(KAMATA_RT_LIGHTING)
-    float3 worldPosition : TEXCOORD7; // (the look checkpoint's ray-traced reflection variant and RT lighting's variants only: the surface's place in the world)
-#endif
+    float3 worldPosition : TEXCOORD7; // the surface's place in the world (the ray-traced variants, and the untiled surfaces: `sampleSurface`)
 #ifdef KAMATA_RT_OBJECTS
     float3 sunLight : TEXCOORD8;      // (RT lighting L3: a car-shaded draw's sun term, n.L times the sun's colour, per vertex: the pixel shader multiplies it by the shadow ray's answer)
 #endif
@@ -142,9 +140,7 @@ VSOut main_vs(VSIn v)
         o.colour.rgb = lerp(v.colour.rgb, v.colourB, weight);
     }
     if (gMode == MODE_SKY) {
-#if defined(KAMATA_RT_REFLECT) || defined(KAMATA_RT_OBJECTS) || defined(KAMATA_RT_LIGHTING)
         o.worldPosition = float3(0, 0, 0);
-#endif
         o.pos = mul(p, loadMatrix(fc, FC_SKY));
         o.pos.z = 0.0;   // the far plane (reversed-Z): the sky is behind everything, and the finite far plane never clips it
         o.clipNow = mul(p, loadMatrix(fc, FC_UNJITTERED_SKY));
@@ -153,9 +149,7 @@ VSOut main_vs(VSIn v)
     } else {
         const TransformGpu t = transforms[gTransform];
         const float4 world = mul(p, t.world);
-#if defined(KAMATA_RT_REFLECT) || defined(KAMATA_RT_OBJECTS) || defined(KAMATA_RT_LIGHTING)
         o.worldPosition = world.xyz;
-#endif
         o.pos = mul(world, loadMatrix(fc, FC_VIEW_PROJECTION));
         o.clipNow = mul(world, loadMatrix(fc, FC_UNJITTERED));
         o.clipBefore = mul(mul(pBefore, t.previousWorld), loadMatrix(fc, FC_PREVIOUS_UNJITTERED));
@@ -229,7 +223,8 @@ float4 tapLevel(Texture2D<float4> colour, Texture2D<float4> alpha, SamplerState 
     return colour.SampleLevel(s, coord, lod) * float4(1.0, 1.0, 1.0, alpha.SampleLevel(s, coord, lod).r);
 }
 
-float4 sampleTexture(MaterialGpu m, float2 uv)
+// `shift` moves the read alone: the level of detail and the gradients stay `uv`'s, so a shift that jumps from a pixel to the next leaves no line (`sampleSurface`).
+float4 sampleTexture(MaterialGpu m, float2 uv, float2 shift)
 {
     Texture2D<float4> t = KAMATA_HEAP(Tex2DFloat4, gHeapBase + SCENE_TEXTURE_COLOUR(m.texture));
     Texture2D<float4> a = KAMATA_HEAP(Tex2DFloat4, gHeapBase + SCENE_TEXTURE_ALPHA(m.texture));
@@ -237,7 +232,7 @@ float4 sampleTexture(MaterialGpu m, float2 uv)
     // The build for the materials whose two axes both repeat or both clamp (`simpleWraps`, pipelines.cpp): what the code below does for them, with nothing else in the program.
     // Neither wrap is done by hand and no region is read, so the coordinate is the declared one, moved to the rectangle of a cut texture by the same expressions, and the sampler wraps or clamps both axes.
     {
-        float2 lodUv = uv, coord = uv;
+        float2 lodUv = uv, coord = uv + shift;
         if (m.fullSize != 0u) {
             uint width, height, levels;
             t.GetDimensions(0, width, height, levels);
@@ -245,7 +240,7 @@ float4 sampleTexture(MaterialGpu m, float2 uv)
             const float2 size = float2(m.fullSize & 0xFFFFu, m.fullSize >> 16);
             const float2 corner = float2(m.cropOrigin & 0xFFFFu, m.cropOrigin >> 16);
             lodUv = uv * (size / stored);
-            coord = (uv * size - corner) / stored;
+            coord = ((uv + shift) * size - corner) / stored;
         }
         float lod = 0.0;
         if (m.flags & MAT_MIPMAPPED) lod = clamp(t.CalculateLevelOfDetail(gLinearClamp, lodUv) + m.lodBias, 0.0, float(m.maxMip));
@@ -273,7 +268,7 @@ float4 sampleTexture(MaterialGpu m, float2 uv)
     const float2 lodUv = cropped ? uv * (size / stored) : uv;
     if (m.flags & MAT_MIPMAPPED) lod = clamp(t.CalculateLevelOfDetail(gLinearClamp, lodUv) + m.lodBias, 0.0, float(m.maxMip));
     const float2 gradX = ddx(lodUv), gradY = ddy(lodUv);   // (`MAT_ANISO`, as above: taken before the wraps, in uniform control flow)
-    float2 coord = uv;
+    float2 coord = uv + shift;
     for (uint axis = 0; axis < 2; ++axis) {
         const uint wrapMode = wraps[axis];
         const float texel = coord[axis] * size[axis];
@@ -296,6 +291,55 @@ float4 sampleTexture(MaterialGpu m, float2 uv)
     }
     return allRepeat ? tapLevel(t, a, gPointWrap, coord, lod) : tapLevel(t, a, gPointClamp, coord, lod);
 #endif
+}
+
+// RR2 project: the surfaces whose small picture shows its repeats (`MAT_UNTILE`: the RR2 courses' grass, rock and walls, mods/courses/<name>/untile.txt). The ground is parted into patches by a slow noise
+// of the place in the world, each patch reads the picture moved by a shift of its own, and a narrow band joins two patches: the picture keeps its sharpness, and only its places repeat no more. The
+// noise is the world's and not the picture's, so it goes on over the seams of the meshes, whose coordinates start anew at each. A picture with courses or joints is moved by whole ones (`steps`).
+uint untileHash(uint3 cell)
+{
+    uint h = cell.x * 0x8DA6B343u ^ cell.y * 0xD8163841u ^ cell.z * 0xCB1AB31Fu;
+    h = (h ^ (h >> 15)) * 0x2C1B3C6Du;
+    h = (h ^ (h >> 12)) * 0x297A2D39u;
+    return h ^ (h >> 15);
+}
+float untileCorner(int3 cell) { return float(untileHash(asuint(cell)) >> 8) / 16777215.0; }
+float untileNoise(float3 p)   // 0 to 1, one hill a unit
+{
+    const int3 c = int3(floor(p));
+    const float3 f = p - floor(p);
+    const float3 w = f * f * (3.0 - 2.0 * f);
+    const float4 low = float4(untileCorner(c), untileCorner(c + int3(1, 0, 0)), untileCorner(c + int3(0, 1, 0)), untileCorner(c + int3(1, 1, 0)));
+    const float4 high = float4(untileCorner(c + int3(0, 0, 1)), untileCorner(c + int3(1, 0, 1)), untileCorner(c + int3(0, 1, 1)), untileCorner(c + int3(1, 1, 1)));
+    const float4 level = lerp(low, high, w.z);
+    const float2 row = lerp(level.xz, level.yw, w.x);
+    return lerp(row.x, row.y, w.y);
+}
+float2 untileShift(float place, uint word)
+{
+    const uint h = untileHash(uint3(asuint(int(place)), 17u, 91u));
+    float2 shift = float2(h & 0xFFFFu, h >> 16) / 65536.0;
+    const float2 steps = float2((word >> UNTILE_STEPS_U_SHIFT) & UNTILE_STEPS_MASK, (word >> UNTILE_STEPS_V_SHIFT) & UNTILE_STEPS_MASK);
+    if (steps.x > 0.0) shift.x = floor(shift.x * steps.x) / steps.x;
+    if (steps.y > 0.0) shift.y = floor(shift.y * steps.y) / steps.y;
+    return shift * float2((word & UNTILE_AXIS_U) != 0u ? 1.0 : 0.0, (word & UNTILE_AXIS_V) != 0u ? 1.0 : 0.0);
+}
+float4 sampleSurface(MaterialGpu m, float2 uv, float3 worldPosition)
+{
+    if ((m.flags & MAT_UNTILE) == 0u) return sampleTexture(m, uv, float2(0.0, 0.0));
+    const uint word = m.regionV;
+    const float3 p = worldPosition / asfloat(m.regionU);
+    const float slow = untileNoise(p);
+    const float at = slow * UNTILE_PATCHES;
+    const float4 a = sampleTexture(m, uv, untileShift(floor(at), word));
+    const float4 b = sampleTexture(m, uv, untileShift(floor(at) + 1.0, word));
+    // the band between two patches bends round what is light and dark in them, so that it is not seen as a fade
+    const float light = dot(a.rgb - b.rgb, float3(1.0, 1.0, 1.0));
+    float4 texel = lerp(a, b, smoothstep(0.38, 0.62, frac(at) - 0.25 * clamp(light, -0.8, 0.8)));
+    // and a slow light and shade over many repeats
+    const float shade = 0.5 * slow + 0.5 * untileNoise(p * 2.7 + 31.4);
+    texel.rgb *= 1.0 + (shade - 0.5) * 2.0 * float(word >> UNTILE_SHADE_SHIFT) / 100.0;
+    return texel;
 }
 
 // The cars' reflection map read at the map pixel of a reflected direction (docs/formats/ENV_MAP.md; docs/status/k3b-cars.md 8). The game draws the map into a 256 x 256 picture: mode 2
@@ -430,7 +474,7 @@ PSOut glarePixel(VSOut i)
 {
     Texture2D<float> depth = KAMATA_HEAP(Tex2DFloat, gHeapBase + SCENE_SLOT_DEPTH);
     StructuredBuffer<MaterialGpu> materials = KAMATA_HEAP(MaterialGpu, gHeapBase + SCENE_SLOT_MATERIALS);
-    const float4 texel = sampleTexture(materials[gMaterial], i.uv);
+    const float4 texel = sampleTexture(materials[gMaterial], i.uv, float2(0.0, 0.0));
     if (i.pos.z < depth.Load(int3(int2(i.pos.xy), 0))) discard;
     // Modulated by a vertex colour of 255 (the texel twice, held at one), its alpha the texel's times the glare's blink alpha, added to the picture.
     return overlayOut(saturate(texel.rgb * (255.0 / 128.0)) * saturate(texel.a * i.colour.a));
@@ -588,7 +632,7 @@ PSOut main_ps(VSOut i)
         // The texture function and the alpha the pixel carries (As): decal takes the texel's colour, modulate multiplies it by the vertex's (the chip's modulate: 0x80 is one and the result is held at one);
         // the texel's alpha counts where the texture has one. The same for a car's part, the course and the sky.
         if (textured) {
-            const float4 texel = sampleTexture(m, i.uv);
+            const float4 texel = sampleSurface(m, i.uv, i.worldPosition);
             const bool decal = (m.passShade & PASS_DECAL) != 0;
             const bool hasTextureAlpha = (m.passShade & PASS_TEXTURE_ALPHA) != 0;
 #ifdef KAMATA_RT_LIGHTING

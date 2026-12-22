@@ -52,6 +52,13 @@ Python 3 with numpy (OpenCV for `glass.py --sheet`, scipy for `visible.py`). The
       python rough.py <course folder>...
 
   `COURSES` names the pictures. `mods/options.txt`: `road_rumble = off`, or how strong in percent (100 when unsaid, up to 200).
+- `untile.py` lists the pictures whose repeats show (grass, earth, rock, walls, tunnel walls), for the game to break them up (`untile.txt`; `sampleSurface` in `src/render/execute/shaders/scene.hlsl`).
+  The game parts the surface into patches by a slow noise of the place in the world, reads the picture in each from another place of it, and lays a slow light and shade over them. It writes no other file,
+  and a reversed course takes the base course's:
+
+      python untile.py <course folder>...
+
+  `COURSES` names the pictures and how each may be moved: joints, bricks and tiles are not, or by whole panels alone. Without the file the course is drawn as before.
 - `tours.py` writes `mods/rr2_tours.txt`, RR2's World Tours (their courses, races and texts), out of the same disc:
 
       python tours.py BOOT.BIN RRP.DAT <game>/mods/rr2_tours.txt
@@ -70,10 +77,12 @@ Python 3 with numpy (OpenCV for `glass.py --sheet`, scipy for `visible.py`). The
 - `balloon.py` lights the hot air balloon of Brightest Nite and Shooting Hoops from inside, with a coloured flame (after `moving.py`):
 
       python balloon.py <course folder>...
-- `day_sky.py` repaints a day course's `sky.kcs` as a clear Mediterranean day, with the sun where `light.txt` has it, and gives `light.txt` the haze's fog and brighter scenery. Overpass City, both ways. The last
-  step for the sky, after `fog.py`; it changes `light.txt` each time, so run it once on what `light.py` made:
+- `day_sky.py` repaints the `sky.kcs` of the courses that came from Rage Racer as a Mediterranean sky at RR2's own hour (Overpass City midday, Lakeside Gate late afternoon, Mythical Coast sunset),
+  with the sun where `light.txt` has it, and gives `light.txt` the haze's fog and brighter scenery. The clouds are those of RR2's own Overpass City sky, so keep that file. The Extreme Oval keeps its own
+  overcast picture, without the green and the seam. The last step for the sky, after `fog.py`; it
+  changes `light.txt` each time, so run it once on what `light.py` made:
 
-      python day_sky.py <course folder>...
+      python day_sky.py <RR2's own sky.kcs of Overpass City> <course folder>...
 
 - `apart.py` parts the faces that lie back to back in one plane (a footbridge's deck and its underside), which flicker through each other as RR5 draws both sides:
 
@@ -87,6 +96,17 @@ Python 3 with numpy (OpenCV for `glass.py --sheet`, scipy for `visible.py`). The
   car, the next camera takes over, or a shot that rides with the car. After the scene is made; without the file the Replay follows the car from behind:
 
       python replay.py BOOT.BIN RRP.DAT City_N <course folder>
+
+- `card.py` makes the flight over the course on the card before a race (`card.bin`): the scenery as flat orange faces, the road's line, the START/GOAL and sector marks. It runs on the finished scene:
+
+      python card.py <a course card of the RR5 disc, unpacked> <course folder>...
+
+- `photo.py` makes the picture behind the course on a tour's page (`photo.bin`). `view` writes the race-start shot of the place chosen for each course; the picture of a race with it goes to `pack`:
+
+      python photo.py view <course folder> > intro.txt
+      python photo.py pack <picture> <course folder>
+
+  A course without `card.bin` keeps its map on the card, one without `photo.bin` a plain backdrop. The road drawn over the picture is made by the game, from `course.pack`.
 
 ## How RR5's glass works
 

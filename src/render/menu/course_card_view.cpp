@@ -5,6 +5,7 @@
 
 #include "core/atan.h"
 #include "render/menu/menu_camera.h"
+#include "view/menu_scene_kinds.h"
 
 namespace kamata::render::menu {
 namespace {
@@ -125,7 +126,7 @@ std::array<float, 7> courseCardCameraBlock(const MenuCourseCardArt& art, const C
   const std::int64_t back = (static_cast<std::int64_t>(at) + static_cast<std::int64_t>(count) - kLookBack * camera.direction) % static_cast<std::int64_t>(count);
   std::array<float, 3> eye = scene.path[at], target = scene.path[static_cast<std::size_t>(back < 0 ? back + static_cast<std::int64_t>(count) : back)];
   eye[1] -= art.eyeDrop;
-  if (count == kOddPathPoints) {
+  if (count == kOddPathPoints && camera.scene < view::kFirstModCourseCard) {
     eye[0] -= kOddShiftX, eye[2] -= kOddShiftZ;
     target[0] -= kOddShiftX, target[2] -= kOddShiftZ;
   }

@@ -60,8 +60,8 @@ class MenuTables final : public ui::menu::TextMetrics {
   const ui::menu::kit::ext::exe::ExeTables& exe() const { return exe_; }
   void useRecordDefaults(std::shared_ptr<const career::RecordDefaults> defaults) { exe_.recordDefaults = std::move(defaults); }
   // K8 U6: the course card scenes' camera path lengths and visibility rows (`KitTables::courseCardPoints`, `courseCardRows`), read from the disc by the menu data.
-  void useCourseCards(const std::array<std::uint32_t, view::kCourseCardScenes>& points, std::array<ui::menu::KitTables::CourseCardRows, view::kCourseCardScenes> rows) {
-    kit_.courseCardPoints = points;
+  void useCourseCards(std::vector<std::uint32_t> points, std::vector<ui::menu::KitTables::CourseCardRows> rows) {
+    kit_.courseCardPoints = std::move(points);
     kit_.courseCardRows = std::move(rows);
   }
 
