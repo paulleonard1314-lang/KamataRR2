@@ -2,7 +2,8 @@
 
 #include "assets/team_career.h"
 #include "assets/mod_car.h"
-#include "assets/hud/rr2_hud_assets.h"
+#include "assets/hud/rr2_gauge.h"
+#include "assets/speed_unit.h"
 #include "assets/mod_course.h"
 #include "sim/car_build.h"
 #include "assets/course_pack.h"
@@ -417,8 +418,9 @@ core::Outcome<assets::HudArt> DiscGame::hudArt(const RaceSelection& selection, s
   if (selection.group < 0) return core::Outcome<assets::HudArt>::failure("the race's group is " + std::to_string(selection.group));
   auto art=assets::buildHudArt(*files_, image_, kind, static_cast<std::uint32_t>(selection.group), static_cast<std::uint32_t>(rankTableEntry(selection)));
   if (art.ok() && selection.finishPlace > 0) art.value.rankLimit = selection.finishPlace;
+  if (art.ok()) art.value.kmh = assets::speedInKmh();
   if(art.ok() && (selection.mode!=core::RaceMode::TwoPlayers || selection.onlinePlayer>=0))
-    assets::loadRr2Hud(art.value,assets::modCar(drawnModCarOf(selection,selection.onlinePlayer==1 ? 1 : 0)));
+    assets::loadRr2Gauge(art.value,assets::modCar(drawnModCarOf(selection,selection.onlinePlayer==1 ? 1 : 0)));
   return art;
 }
 

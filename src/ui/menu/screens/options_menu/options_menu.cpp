@@ -1,5 +1,6 @@
 #include "ui/menu/screens/options_menu/options_menu.h"
 
+#include "assets/speed_unit.h"
 #include "ui/menu/kit/ext/draw_primitives.h"
 #include "ui/menu/kit/ext/resource_load.h"
 #include "ui/menu/kit/ext/u1b_primitives.h"
@@ -36,7 +37,8 @@ constexpr std::int32_t kMenusMusicTrack = 4;   // the menus' track: started when
 
 constexpr std::uint32_t kStateLoading = static_cast<std::uint32_t>(-1), kStateEnter = 0, kStateOpening = 1, kStateList = 2;
 constexpr std::uint32_t kSubLoad = static_cast<std::uint32_t>(-2), kSubFadeIn = static_cast<std::uint32_t>(-1), kSubOpen = 0, kSubList = 1, kSubLeave = 3;
-constexpr std::uint32_t kItemController1 = 0, kItemController2 = 1, kItemSound = 2, kItemScreen = 3, kItemPattern = 4, kItemMusic = 5, kItemExit = 6;
+constexpr std::uint32_t kItemController1 = 0, kItemController2 = 1, kItemSound = 2, kItemScreen = 3, kItemPattern = 4, kItemMusic = 5;
+constexpr std::uint32_t kTextExit = 7, kTextExitToMainMenu = 8;
 constexpr int kScreenController1 = 6, kScreenMusicPlayer = 0xB, kScreenMainMenu = 4, kScreenCarousel = 0x15;
 constexpr std::uint32_t kReturnToMainMenu = 2;   // the return flag `0x1E30868` the main menu set
 constexpr std::uint32_t kCounterStart = 100;
@@ -45,6 +47,9 @@ constexpr std::uint32_t kPreludeHelp = 2, kPreludeProfile = 4;
 constexpr std::uint32_t kCarouselItem = 5;
 
 int asInt(std::uint32_t v) { return static_cast<std::int32_t>(v); }
+
+std::uint32_t exitItem() { return static_cast<std::uint32_t>(options::itemCount()) - 1; }
+bool isSpeedUnit(std::uint32_t item) { return assets::speedUnitOffered() && item == static_cast<std::uint32_t>(options::kItemSpeedUnit); }
 
 // The opening's drawing (state 1 and the entry tick): the loading line with its spinner, the dim, the title and the seven labels.
 void drawOpening(MenuKit& kit) {
@@ -57,8 +62,8 @@ void drawOpening(MenuKit& kit) {
   kit.fill(kDim, kDimRect, 0, 0, 0x280, 0x1C0, 0x40000000u, 0xFFFFFF, 1);
   kit.text(kTitleText, 0, 0xE, 0xF, kit::ext::u1b::bufferText(frame, options::kHeaderText), kit.colour(kTitleColour, 0xF3));
   int y = options::kFirstRowY;
-  for (int i = 0; i < options::kItemCount; ++i) {
-    const std::uint32_t label = exeText(options::kLabelTable + static_cast<std::uint32_t>(i) * options::kLabelStride);
+  for (int i = 0; i < options::itemCount(); ++i) {
+    const std::uint32_t label = options::itemLabel(frame, i);
     if (options::labelColour(kit.pads(), i) != 0xFB) {
       kit.text(kLabelDimText, 2, 0x30, y, label, kit.colour(kLabelDimColour, 0xF7));
     } else {
@@ -122,19 +127,24 @@ void stepList(MenuKit& kit) {
   std::uint32_t& counter = kit.word(word::kCounter);
   hintSet(kit, kListHint, kHintSet);
   options::slidingList(kit, asInt(selection), kList);
-  kit.word(word::kTextId) = selection + 1;
+  const std::uint32_t exit = exitItem();
+  kit.word(word::kTextId) = isSpeedUnit(selection) ? assets::kSpeedUnitText : selection == exit ? kTextExit : selection + 1;
   kit.word(word::kSelH) = 0;
-  if (kit.word(word::kReturnFlag) == 1 && selection == kItemExit) kit.word(word::kTextId) = 8;
+  if (kit.word(word::kReturnFlag) == 1 && selection == exit) kit.word(word::kTextId) = kTextExitToMainMenu;
 
   bool chosen = false;
   if (subMode == kSubList) {
-    if (kit.listNav(kListNav, options::kItemCount, 0, 0, 0)) counter = 0;
+    if (kit.listNav(kListNav, options::itemCount(), 0, 0, 0)) counter = 0;
     chosen = subMode == kSubList && kit.listConfirm(kListConfirm, 0) != 0;
   }
   // The second pad's decision also chooses its own controller item (the pad record's pressed word of port 1 against port 0's decision).
   if (!chosen) chosen = selection == kItemController2 && (kit.pads().pad[1].pressed & kit.listConfirm(kSecondPadConfirm, 0)) != 0;
 
-  if (chosen) {
+  if (chosen && isSpeedUnit(selection)) {
+    assets::switchSpeedUnit();
+  } else if (chosen && selection == exit) {
+    subMode = kSubLeave;
+  } else if (chosen) {
     bool enter = true;
     switch (selection) {
       case kItemController1:
@@ -155,10 +165,6 @@ void stepList(MenuKit& kit) {
         kit.enterScreen(kEnterMusicPlayer, kScreenMusicPlayer, -1, 0);
         kit.word(word::kTimer18) = kMusicPlayerTimer;
         break;
-      case kItemExit:
-        subMode = kSubLeave;
-        enter = false;
-        break;
       default:
         break;
     }
@@ -171,8 +177,8 @@ void stepList(MenuKit& kit) {
   }
 
   if (subMode == kSubLeave || (subMode == kSubList && kit.listCancel(kListCancel, 0) != 0)) {
-    if (selection != kItemExit) {   // the cancel button moves the cursor to Exit first
-      selection = kItemExit;
+    if (selection != exit) {   // the cancel button moves the cursor to Exit first
+      selection = exit;
       counter = 0;
     } else if (!kit.fadeOutStep(kFadeOut)) {
       subMode = kSubLeave;

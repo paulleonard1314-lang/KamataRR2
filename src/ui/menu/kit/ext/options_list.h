@@ -13,6 +13,11 @@ inline constexpr std::uint32_t kLabelTable = 0x30C1E8;
 inline constexpr std::uint32_t kLabelStride = 0x10;
 inline constexpr std::uint32_t kHeaderText = 0x3342F8;   // the screen's title, formatted into the shared buffer
 inline constexpr int kItemCount = 7;
+// RR2 project: one more item before EXIT, the unit of the speed (assets/speed_unit.h), when it is offered: `itemCount` items, EXIT the last.
+inline constexpr int kItemSpeedUnit = kItemCount - 1;
+int itemCount();
+// The label of an item: the game's (`buffered`: formatted into the shared buffer, as the list draws it), or the unit's with the choice in it.
+std::uint32_t itemLabel(view::MenuCallFrame& frame, int item, bool buffered = false);
 inline constexpr int kRowStep = 0x2C;
 inline constexpr int kFirstRowY = 0x26;
 

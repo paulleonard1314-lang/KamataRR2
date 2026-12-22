@@ -1,5 +1,6 @@
 #include "ui/menu/kit/ext/options_list.h"
 
+#include "assets/speed_unit.h"
 #include "ui/menu/kit/ext/draw_primitives.h"
 #include "ui/menu/kit/ext/u1b_primitives.h"
 #include "ui/menu/kit/text_ref.h"
@@ -27,9 +28,16 @@ std::uint32_t asWord(int value) { return static_cast<std::uint32_t>(value); }
 int asInt(std::uint32_t value) { return static_cast<std::int32_t>(value); }
 int toInt(float value) { return static_cast<int>(value); }   // `0x2D2C40`: the float's integer part
 
-std::uint32_t labelText(int item) { return exeText(kLabelTable + static_cast<std::uint32_t>(item) * kLabelStride); }
-
 }  // namespace
+
+int itemCount() { return kItemCount + (assets::speedUnitOffered() ? 1 : 0); }
+
+std::uint32_t itemLabel(view::MenuCallFrame& frame, int item, bool buffered) {
+  const bool extra = assets::speedUnitOffered();
+  if (extra && item == kItemSpeedUnit) return runtimeText(frame, assets::speedInKmh() ? "SPEED IN KM/H" : "SPEED IN MPH");
+  const std::uint32_t label = kLabelTable + static_cast<std::uint32_t>(extra && item > kItemSpeedUnit ? item - 1 : item) * kLabelStride;
+  return buffered ? kit::ext::u1b::bufferText(frame, label) : exeText(label);
+}
 
 int labelColour(const MenuPads& pads, int item) {
   if (static_cast<std::int32_t>(pads.pad[0].mode) < 1 && item == 0) return kColourDim;
@@ -56,8 +64,8 @@ void slidingList(MenuKit& kit, int item, Site callSite) {
   const int slide = toInt(kit.gauge(kSlideGauge, counter - kSlideStart, 0x1E, item * -kRowStep));
   kit.text(kHeaderDraw, 0, 0xE, 0xF, kit::ext::u1b::bufferText(frame, options::kHeaderText), kit.colour(kHeaderColour, kColourLine));
   int y = kFirstRowY;
-  for (int i = 0; i < kItemCount; ++i) {
-    const std::uint32_t label = kit::ext::u1b::bufferText(frame, kLabelTable + static_cast<std::uint32_t>(i) * kLabelStride);
+  for (int i = 0; i < itemCount(); ++i) {
+    const std::uint32_t label = itemLabel(frame, i, true);
     const int colourId = labelColour(kit.pads(), i);
     if (item == i) {
       kit.textFaded(kItemSelected, 2, 0x30, item * kRowStep + slide + kFirstRowY, label, colourId, 0);
@@ -90,7 +98,7 @@ void slidingList(MenuKit& kit, int item, Site callSite) {
   // The rule after the item's label, and its two arrows.
   kit.colourSave(kRuleSave, 0, kColourLine);
   kit.colourFade(kRuleFade, kColourLine, toInt(127.0f - kit.gauge(kRuleFadeGauge, counter - kSlideStart, 0x1E, 0x7F)));
-  const int ruleStart = kit.textWidth(kRuleTextWidth, 2, labelText(item)) + 0x3C;
+  const int ruleStart = kit.textWidth(kRuleTextWidth, 2, itemLabel(frame, item)) + 0x3C;
   const int ruleLength = toInt(kit.gauge(kRuleLengthGauge, counter - kSlideStart, 0x1E, 0x264 - ruleStart));
   const int yC = rowTop + 0x2C;
   {
