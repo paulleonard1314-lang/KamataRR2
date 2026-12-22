@@ -1,6 +1,6 @@
 # The RR2 cars' gauges
 
-Ridge Racer 2's nine cars (two generations each) have gauges of their own, pictures of 128 x 128 pixels on the PSP. Here they are drawn again as shapes, eight times larger, and the game puts the pieces where RR2 does.
+Ridge Racer 2's nine cars (two generations each) have gauges of their own, pictures of 128 x 128 pixels on the PSP. Here they are drawn again as shapes, eight times larger, then brought to the resolution of RRV's own gauges (`ACROSS` and `DOWN` of `make.py`), and the game puts the pieces where RR2 does.
 
     python make.py <mods folder> [body ...]        (Python 3 with Pillow)
 

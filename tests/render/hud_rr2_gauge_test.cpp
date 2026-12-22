@@ -101,8 +101,9 @@ void theGaugeIsDrawnInItsCorner() {
   appendRr2Gauge(layer, art, facts, 796.0f);
   CHECK(layer.quads.size() == 3 + 7);   // the face, MT, the gear, three digits, the unit
   const Quad2d& face = layer.quads[3];
-  CHECK(std::abs(face.x + face.width - 796.0f) < 0.01f && std::abs(face.y + face.height - kLayer2dHeight) < 0.01f && face.angle != 0.0f);
-  CHECK(std::abs(face.width / kLayer2dShownRows - face.height / kLayer2dHeight) < 0.0001f);                             // round on the screen, where 480 units across are as long as 448 down
+  CHECK(face.x + face.width == 796.0f && face.y + face.height == kLayer2dHeight && face.width == 224.0f && face.height == 208.0f);
+  CHECK(std::abs(face.width / kLayer2dShownRows / (face.height / kLayer2dHeight) - 1.0f) < 0.01f);   // round on the screen, where 480 units across are as long as 448 down
+  for (std::size_t k = 3; k < layer.quads.size(); ++k) CHECK(layer.quads[k].x == std::floor(layer.quads[k].x) && layer.quads[k].y == std::floor(layer.quads[k].y) && layer.quads[k].angle == 0.0f);
   CHECK(layer.quads[6].u0 == 1.0f / 8.0f && layer.quads[7].u0 == 2.0f / 8.0f && layer.quads[8].u0 == 4.0f / 8.0f);   // 124 mph
   CHECK(layer.quads[9].u0 == 0.5f);                                                                                    // "mph"
   // Two triangles for each needle, the boost's first. The needle at 3000 is level: its piece's corners stand 52 left and 4 above its pivot, (64, 70) of the face.

@@ -17,9 +17,9 @@ using Gauge = assets::Rr2Gauge;
 using Place = Gauge::Place;
 
 // The PSP's picture is 272 rows high and the gauge stands in its bottom right corner, 128 a side. The layer's units are not square (layer2d.h): the output's height is 448 of them down and
-// 480 across, so a round face needs a scale for each way.
-constexpr float kAcross = kLayer2dShownRows / 272.0f, kDown = kLayer2dHeight / 272.0f;
-constexpr float kStill = 1e-6f;                         // an angle too small to see: a quad with none is moved to whole pixels, and the gauge's pieces must stay where its face has them
+// 480 across, so a round face needs a scale for each way: 480 / 272 and 448 / 272, or rather the nearest eighths, those of the gauge's pictures (tools/rr2_gauges/make.py). A pixel of the pictures is
+// then one of the layer's, whole and not smoothed, as RRV's own gauges have them: they look as sharp as those, no more and no less.
+constexpr float kAcross = 14.0f / 8.0f, kDown = 13.0f / 8.0f;
 constexpr float kRadians = 0.017453292519943295f;
 constexpr float kDigitStep = 10.0f, kMphInKmh = 0.621371f;
 constexpr std::int32_t kMostSpeed = 999;
@@ -30,7 +30,7 @@ struct Cell {
 
 class Painter {
  public:
-  Painter(Layer2d& layer, const Gauge& gauge, float width) : layer_(layer), gauge_(gauge), left_(width - Gauge::kUnits * kAcross), top_(kLayer2dHeight - Gauge::kUnits * kDown) {}
+  Painter(Layer2d& layer, const Gauge& gauge, float width) : layer_(layer), gauge_(gauge), left_(std::floor(width - Gauge::kUnits * kAcross)), top_(kLayer2dHeight - Gauge::kUnits * kDown) {}
 
   void whole(std::int32_t sheet) { quad(sheet, {0, 0, Gauge::kUnits, Gauge::kUnits}, {0, 0, 1, 1}); }
 
@@ -45,14 +45,14 @@ class Painter {
       return Corner{x(pivot[0] + dx * c - dy * s), y(pivot[1] + dx * s + dy * c), (cell.x + right * cell.w) / Gauge::kUnits, (cell.y + down * cell.h) / Gauge::kPiecesHeight};
     };
     const Corner a = corner(0, 0), b = corner(1, 0), d = corner(1, 1), e = corner(0, 1);
-    triangle(gauge_.pieces, a, b, d);
-    triangle(gauge_.pieces, a, d, e);
+    triangle(gauge_.pieces, a, b, d, Filter2d::Linear);   // a turned picture: smoothed, or its edges would be steps
+    triangle(gauge_.pieces, a, d, e, Filter2d::Linear);
   }
 
   // The part of the bars' picture between two of their lines.
   void bar(std::int32_t sheet, const Gauge::Bar& from, const Gauge::Bar& to) {
-    triangle(sheet, onFace(from.outer), onFace(to.outer), onFace(to.inner));
-    triangle(sheet, onFace(from.outer), onFace(to.inner), onFace(from.inner));
+    triangle(sheet, onFace(from.outer), onFace(to.outer), onFace(to.inner), Filter2d::Point);
+    triangle(sheet, onFace(from.outer), onFace(to.inner), onFace(from.inner), Filter2d::Point);
   }
 
  private:
@@ -67,8 +67,8 @@ class Painter {
 
   void quad(std::int32_t sheet, const Cell& place, const Cell& uv) {
     Quad2d q;
-    q.x = x(place.x);
-    q.y = y(place.y);
+    q.x = std::round(x(place.x));
+    q.y = std::round(y(place.y));
     q.width = place.w * kAcross;
     q.height = place.h * kDown;
     q.u0 = uv.x;
@@ -77,17 +77,18 @@ class Painter {
     q.v1 = uv.y + uv.h;
     q.pivotX = q.x;
     q.pivotY = q.y;
-    q.angle = kStill;
+    q.filter = Filter2d::Point;
     q.texture = hudTextureId(static_cast<std::size_t>(sheet));
     layer_.quads.push_back(q);
   }
 
-  void triangle(std::int32_t sheet, const Corner& a, const Corner& b, const Corner& c) {
+  void triangle(std::int32_t sheet, const Corner& a, const Corner& b, const Corner& c, Filter2d filter) {
     Triangle2d t;
     t.x0 = a.x, t.y0 = a.y, t.u0 = a.u, t.v0 = a.v;
     t.x1 = b.x, t.y1 = b.y, t.u1 = b.u, t.v1 = b.v;
     t.x2 = c.x, t.y2 = c.y, t.u2 = c.u, t.v2 = c.v;
     t.texture = hudTextureId(static_cast<std::size_t>(sheet));
+    t.filter = filter;
     t.quadsBefore = static_cast<std::uint32_t>(layer_.quads.size());
     layer_.triangles.push_back(t);
   }

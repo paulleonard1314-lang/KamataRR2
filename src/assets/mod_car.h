@@ -71,6 +71,8 @@ struct ModCarPack {
   std::int32_t engineCc = 0;
   float redline = 0.0f;
   float power = 1.0f;
+  // How much faster than the game's car its handling names (`modSheetRow`) the car is on a long straight, by column (Standard, Extra, Oval): the loader works it out (load/mod_top_speed.h).
+  std::array<float, 3> topSpeedShare = {1.0f, 1.0f, 1.0f};
   // `engine_sound = fiera_0`: the car's own engine sound (mods/engines/fiera_0.kme, `ModEngineSound`), its index in `modEngineSounds`; -1: the base car's.
   std::int32_t engineSound = -1;
   // `engine_sound_ai = fiera_0_com`: the sound when a computer drives the car (RR2's lighter sounds of its computer cars); -1: `engineSound`.
@@ -149,6 +151,10 @@ std::vector<std::uint8_t> readModTrack(const ModTrack& track);
 std::int32_t modRivals();
 // Whether the mod cars drive by their own `handling` (mods/options.txt `rr2_handling = on | off`; on when unsaid); off: as their base row's car.
 bool modHandlingOn();
+// The row of the game's table of car data (top speed, gears, bars; six cars for each of Standard, Extra and Oval) that says what the car `pack` drives as: its handling's class, in the
+// column of `row`, its base row's. `row` itself for a car without a handling, for the game's own (null), and with the handlings off.
+std::int32_t modSheetRow(const ModCarPack* pack, std::int32_t row);
+void setModTopSpeedShare(std::size_t pack, std::size_t column, float share);
 // How strongly the controller lets one feel a mod course's rough ground (host/road_rumble.h), in percent (mods/options.txt `road_rumble = off | on | 0..200`; 100 when unsaid).
 std::int32_t modRoadRumble();
 

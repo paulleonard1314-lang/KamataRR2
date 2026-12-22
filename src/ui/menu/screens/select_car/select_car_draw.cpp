@@ -3,6 +3,7 @@
 // The select car screen's drawing, `0x266F40(param_1 .. param_5)` (docs/behaviour/menus/select_car.md 3): the title in 3D letters, the car's data and the list's neighbours (2D through the kit), the camera of the list and the
 // 3D parts as scene requests (the floor's tiles, the platforms, the cars). Mode 1 the list, 2 the colour choice, 3 the gearbox choice. The same function draws the three; the step functions call it last.
 #include <bit>
+#include <cmath>
 #include <vector>
 
 #include "core/rotation.h"
@@ -84,14 +85,28 @@ std::uint32_t formatted(MenuKit& kit, std::uint32_t format, std::initializer_lis
 int fadeStep(float value) { return static_cast<int>(value) & 0xFF; }
 
 // The three bars (the car's speed, power and handling; each of `byte * 10` wide) and their colours, at the sites of the mode's code.
-void statBars(MenuKit& kit, std::uint32_t row, const Site (&colours)[3], const Site (&fills)[3]) {
+void statBars(MenuKit& kit, std::uint32_t row, const Site (&colours)[3], const Site (&fills)[3], int moreSpeed = 0) {
   const int ids[3] = {0x54, 0x55, 0x56};
   const int ys[3] = {300, 0x138, 0x144};
   for (int i = 0; i < 3; ++i) {
-    const int width = asInt(kit.exeByte(0x304DB2 + row * 0x2E + static_cast<std::uint32_t>(i))) * 10;
+    const int width = (asInt(kit.exeByte(0x304DB2 + row * 0x2E + static_cast<std::uint32_t>(i))) + (i == 1 ? moreSpeed : 0)) * 10;
     const std::uint32_t colour = kit.colour(colours[i], ids[i]);
     kit.fill(fills[i], kRect, 0x78, ys[i], width, 6, colour, 0xFFFFFF, 1);
   }
+}
+
+// RR2 project: a mod car's data come from the row of the car it drives as (assets::modSheetRow), with its own top speed and the speed bar moved by the difference.
+int sheetSpeed(MenuKit& kit, const assets::ModCarPack* mod, int cls) {
+  const int row = assets::modSheetRow(mod, cls), speed = asInt(kit.exeHalf(0x304DB0 + asWord(row) * 0x2E));
+  constexpr int kColumns = 3, kClasses = 6;
+  if (mod == nullptr || cls < 0 || cls >= kColumns * kClasses) return speed;
+  return static_cast<int>(static_cast<float>(speed) * mod->topSpeedShare[static_cast<std::size_t>(cls / kClasses)] + 0.5f);
+}
+
+int moreSpeedBar(MenuKit& kit, const assets::ModCarPack* mod, int cls) {
+  constexpr float kSpeedPerStep = 15.0f;   // mph: about what a step of the bar is worth in the game's own table
+  const int own = sheetSpeed(kit, mod, cls), row = asInt(kit.exeHalf(0x304DB0 + asWord(assets::modSheetRow(mod, cls)) * 0x2E));
+  return static_cast<int>(std::lround(static_cast<float>(own - row) / kSpeedPerStep));
 }
 
 // The neighbours' name boxes (the two lines at the right: the next car and the previous one, drawn with their arrows by the caller).
@@ -209,14 +224,14 @@ void carData(MenuKit& kit, std::uint32_t colour, std::uint32_t counter, int mode
   kit.colourRestore(kRestoreCar, 0, 0xF3);
   kit.text(kTextLength, 5, 0xB4, 0x3C, formatted(kit, 0x32C4E0, {Arg::number(asInt(kit.exeHalf(nameAddress + 0x10)))}), colour);
   kit.text(kTextWidth, 5, 0xBD, 0x46, formatted(kit, 0x32C4F8, {Arg::number(asInt(kit.exeHalf(nameAddress + 0x12)))}), colour);
-  const std::uint32_t row = asWord(cls) * 0x2E;
+  const std::uint32_t row = asWord(assets::modSheetRow(mod, cls)) * 0x2E;
   static constexpr int kGearsOfCode[7] = {4, 5, 6, 7, 3, 1, 2};
   const int code = static_cast<std::int8_t>(kit.exeByte(0x304DAC + row));
   kit.text(kTextGears, 5, 0xC2, 0x50, formatted(kit, 0x32C510, {Arg::number(kGearsOfCode[code < 0 || code > 6 ? 0 : code])}), colour);
-  kit.text(kTextSpeed, 5, 0xE9, 0x5A, formatted(kit, 0x32C528, {Arg::number(asInt(kit.exeHalf(0x304DB0 + row)))}), colour);
+  kit.text(kTextSpeed, 5, 0xE9, 0x5A, formatted(kit, 0x32C528, {Arg::number(sheetSpeed(kit, mod, cls))}), colour);
   static constexpr Site kColours[3] = {kColourBar1, kColourBar2, kColourBar3};
   static constexpr Site kFills[3] = {kFillBar1, kFillBar2, kFillBar3};
-  statBars(kit, asWord(cls), kColours, kFills);
+  statBars(kit, asWord(assets::modSheetRow(mod, cls)), kColours, kFills, moreSpeedBar(kit, mod, cls));
 }
 
 // RR2 project: which of its paints a mod car wears, as one more line of its data, between the arrows that change it. Nothing for a car of one paint.
@@ -257,7 +272,7 @@ void classData(MenuKit& kit, std::uint32_t counter, int cls, int count, int sele
   kit.colourRestore(kRestoreClass, 0, 0xF3);
   static constexpr Site kColours[3] = {kColourClassBar1, kColourClassBar2, kColourClassBar3};
   static constexpr Site kFills[3] = {kFillClassBar1, kFillClassBar2, kFillClassBar3};
-  statBars(kit, asWord(cls), kColours, kFills);
+  statBars(kit, asWord(assets::modSheetRow(mod, cls)), kColours, kFills, moreSpeedBar(kit, mod, cls));
   if (cls < 6 || cls < 0xC) {
     const std::uint32_t c = kit.colour(kColourEngineA, 0xFC);
     kit.text(kTextEngineA, 7, 0xB4, 0x3C, exeRef(cls < 6 ? 0x32C540 : 0x32C550), c);
@@ -556,7 +571,7 @@ void drawEnginePage(MenuKit& kit, CarState& s, int slot, int model, int cls, int
     const std::uint32_t b = kit.colour(kEngineGearHeadB, 0xF6);
     kit.textShadow(kEngineGearHead, 0, 0x20, 0x86, exeRef(0x32C640), a, b);
   }
-  const int row = static_cast<std::int8_t>(kit.exeByte(0x304DAC + asWord(cls) * 0x2E)) * 2 + gear;
+  const int row = static_cast<std::int8_t>(kit.exeByte(0x304DAC + asWord(assets::modSheetRow(mod, cls)) * 0x2E)) * 2 + gear;
   {
     const std::uint32_t a = kit.colour(kEngineGearA, 0xFA);
     const std::uint32_t b = kit.colour(kEngineGearB, 0xF6);

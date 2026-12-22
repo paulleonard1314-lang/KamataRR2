@@ -11,7 +11,19 @@ from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from PIL import Image, ImageChops  # noqa: E402
 
+import draw  # noqa: E402
 import gauges  # noqa: E402
+
+
+# The pixels of a picture for one unit, across and down: those of the game's own 640 x 448 screen, one for one (kAcross and kDown of src/render/hud/rr2_gauge_layer.cpp), as RRV's gauges have them, so that
+# the cars' new gauges look as sharp as those, no more and no less. Every piece of the sheet starts and ends on whole pixels.
+ACROSS, DOWN = 14 / 8, 13 / 8
+
+
+def as_sharp_as_rrv(image):
+    """The picture at RRV's own resolution; the colours weighed by their alpha, so that an edge keeps the shape's colour."""
+    size = round(image.width / draw.PIXELS * ACROSS), round(image.height / draw.PIXELS * DOWN)
+    return image.convert("RGBa").resize(size, Image.HAMMING).convert("RGBA")
 
 
 def bled(image):
@@ -79,6 +91,7 @@ def write(job):
     numbers = words(d, pieces.cell)
     body = [b"KRG1", struct.pack("<I", len(numbers)), struct.pack(f"<{len(numbers)}f", *(round(v, 4) for v in numbers)), struct.pack("<I", len(pictures))]
     for image in pictures:
+        image = as_sharp_as_rrv(image)
         runs = packed(bled(image))
         body += [struct.pack("<III", *image.size, len(runs)), runs]
     body = b"".join(body)

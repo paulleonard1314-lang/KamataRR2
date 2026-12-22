@@ -2,9 +2,11 @@
 #include <cmath>
 #include <string>
 
+#include "assets/mod_car.h"
 #include "assets/mod_handling.h"
 #include "check.h"
 #include "load/mod_handling_load.h"
+#include "load/mod_top_speed.h"
 
 using namespace kamata;
 
@@ -88,11 +90,40 @@ void changesOnlyWhatItNames() {
   CHECK(near(s.engine.torqueCurve[19], 60.0f));   // and past it
 }
 
+// The data page's row: the class of the handling in the car's own column, for the mod cars alone.
+void namesTheSheetsRow() {
+  assets::ModCarPack pack;
+  CHECK(assets::modSheetRow(nullptr, 9) == 9);
+  CHECK(assets::modSheetRow(&pack, 9) == 9);
+  pack.handling = assets::ModHandling{};
+  pack.handling->carClass = 4;
+  CHECK(assets::modSheetRow(&pack, 3) == 4);
+  CHECK(assets::modSheetRow(&pack, 9) == 10);
+  CHECK(assets::modSheetRow(&pack, 15) == 16);
+  CHECK(assets::modSheetRow(&pack, 20) == 20);
+}
+
+void findsTheTopSpeed() {
+  sim::EngineData engine{};
+  engine.torqueCurve.fill(20.0f);
+  engine.gearRatios.fill(3.0f);
+  engine.gearCount = 1;
+  engine.driveScale = 1.0f;
+  engine.idle = 1000.0f;
+  engine.redline = 9000.0f;
+  const sim::DragConstants drag{1.0f, 1.0f, 0.3f};   // 0.3 v^2
+  CHECK(std::fabs(load::topSpeedOf(engine, drag) - std::sqrt((30.63f * 60.0f - 155.0f) / 0.3f)) < 0.05f);   // the air stops it
+  engine.redline = 6000.0f;
+  CHECK(std::fabs(load::topSpeedOf(engine, drag) - 5000.0f / (29.9f * 3.0f)) < 0.05f);   // the red line does
+}
+
 }  // namespace
 
 int main() {
   readsALine();
   refusesBadLines();
   changesOnlyWhatItNames();
+  namesTheSheetsRow();
+  findsTheTopSpeed();
   return g_failures == 0 ? 0 : 1;
 }

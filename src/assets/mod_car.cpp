@@ -564,6 +564,14 @@ const ModEngineSound* modEngineSound(std::int32_t index) { return index >= 0 && 
 const std::vector<ModLogo>& modLogos() { return g_logos; }
 std::int32_t modRivals() { return g_rivals; }
 bool modHandlingOn() { return g_handlingOn; }
+std::int32_t modSheetRow(const ModCarPack* pack, std::int32_t row) {
+  constexpr std::int32_t kClasses = 6, kColumns = 3;
+  if (!g_handlingOn || pack == nullptr || !pack->handling || row < 0 || row >= kClasses * kColumns) return row;
+  return row / kClasses * kClasses + pack->handling->carClass;
+}
+void setModTopSpeedShare(std::size_t pack, std::size_t column, float share) {
+  if (pack < g_cars.size() && column < g_cars[pack].topSpeedShare.size()) g_cars[pack].topSpeedShare[column] = share;
+}
 std::int32_t modRoadRumble() { return g_roadRumble; }
 void setModMakerSpriteBase(std::int32_t firstSprite) { g_logoSprite = firstSprite; }
 std::int32_t readModLogo(const std::filesystem::path& modsFolder, const std::string& name) { return makerOf(modsFolder, name); }
