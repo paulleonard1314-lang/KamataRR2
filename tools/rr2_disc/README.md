@@ -5,11 +5,11 @@ its art are in this repository. What the disc does not have (our own changes) is
 
 Python 3 with numpy and Pillow; the cars' last step also needs what `tools/rr2_cars` does. Each file made is checked against its SHA-256, and a wrong one stops the tool.
 
-- `extras.py`: the engine sounds, the four makers' logos and the 42 songs.
+- `extras.py`: the four makers' logos and the 42 songs.
 
       python extras.py apply <PSP_GAME folder> <patch file> <mods folder out>
 
-- `engines.py`: the engine sounds out of the disc alone, tuned as RR2 plays them. No patch; it says how RR2 plays an engine. A patch of `extras.py` made before it has the old, wrongly tuned sounds.
+- `engines.py`: the engine sounds out of the disc alone, tuned as RR2 plays them. No patch; it says how RR2 plays an engine.
 
       python engines.py <PSP_GAME folder> <mods folder out>
 

@@ -73,7 +73,9 @@ def convert(psp, pack, card, patches, work, mods, course):
 
 
 def extras(psp, patches, mods, tours):
+    import engines
     import extras as e
+    engines.make(e.Disc(psp), mods)
     for name in ("extras.r2p", "musicas.r2p"):
         e.apply(e.Disc(psp), os.path.join(patches, name), mods)
     courses.step("tours", os.path.join(psp, "SYSDIR", "BOOT.BIN"), os.path.join(psp, "USRDIR", "Data", "RRP.DAT"), tours)
@@ -225,7 +227,7 @@ class Setup:
 
 def check(own):
     """Everything the setup runs can be imported, and the networks draw."""
-    import bodies, cars, extras, fog, pictures, sharpen  # noqa: E401, F401
+    import bodies, cars, engines, extras, fog, pictures, sharpen  # noqa: E401, F401
     import numpy as np
     for name in ("convert", "glass", "visible", "moving", "light", "lamps", "panes", "night_sky", "balloon", "day_sky", "card", "rocks", "tours"):
         try:

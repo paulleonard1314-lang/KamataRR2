@@ -1,4 +1,4 @@
-"""The engine sounds (mods/engines), the makers' logos (mods/logos) and the music (mods/music), out of the player's own Ridge Racers 2.
+"""The makers' logos (mods/logos) and the music (mods/music), out of the player's own Ridge Racers 2, and the reading of its samples for engines.py.
 
     python extras.py make <PSP_GAME folder> <mods folder> <patch file>       (the maker's side: checks that every file comes back byte for byte)
     python extras.py apply <PSP_GAME folder> <patch file> <mods folder out>  (the player's side)
@@ -76,47 +76,7 @@ def at_our_rate(x, rate):
     return ((2 * total + OURS) // (2 * OURS)).astype("<i2")
 
 
-def read_kme(b):
-    at, samples = 16, []
-    for _ in range(struct.unpack_from("<I", b, 12)[0]):
-        frames, loop = struct.unpack_from("<Ii", b, at)
-        samples.append((loop, np.frombuffer(b, "<i2", frames, at + 8)))
-        at += 8 + (frames * 2 + 3 & ~3)
-    return b[4:12], samples, b[at:]
-
-
 # ---- one maker per kind: `find` (the maker's side) gives the recipe, `cook` the bytes
-
-def find_engine(disc, b):
-    head, samples, tail = read_kme(b)
-    recipe = {"head": np.frombuffer(head, np.uint8), "tail": np.frombuffer(tail, np.uint8)}
-    where = []
-    for k, (loop, s) in enumerate(samples):
-        best = (1 << 60,)
-        for number, name in enumerate(disc.banks()):
-            data = disc.bank(name)
-            start = 0
-            for end in np.flatnonzero(np.frombuffer(data, np.uint8)[1::16] & 1).tolist():
-                blocks = end + 1 - start
-                for rate in RATES:
-                    if length_at_our_rate(blocks * 28, rate) == len(s):
-                        off = int(np.abs(disc.sample(name, start, blocks, rate).astype(int) - s).sum())
-                        best = min(best, (off, number, start, blocks, rate))
-                start = end + 1
-        if len(best) == 1:
-            raise SystemExit("a sample that is not on the disc")
-        where.append((loop, *best[1:]))
-        recipe[f"s{k}"] = (s.view("<u2") - disc.sample(disc.banks()[best[1]], *best[2:]).view("<u2"))
-    return dict(recipe, where=np.array(where, "<i4"))
-
-
-def cook_engine(disc, r):
-    out = [b"KME1", r["head"].tobytes(), struct.pack("<I", len(r["where"]))]
-    for k, (loop, bank, start, blocks, rate) in enumerate(r["where"].tolist()):
-        s = (disc.sample(disc.banks()[bank], start, blocks, rate).view("<u2") + r[f"s{k}"]).tobytes()
-        out += [struct.pack("<Ii", len(s) // 2, loop), s, b"\0" * (-len(s) % 4)]
-    return b"".join(out) + r["tail"].tobytes()
-
 
 def find_logo(disc, b):
     return {"place": np.frombuffer(b, "<i4", 4, 4)}   # its size and where it is drawn
@@ -164,7 +124,6 @@ def cook_song(disc, r, name):
 
 
 KINDS = {   # by folder: the ending, the finder, the maker
-    "engines": (".kme", lambda d, b, n: find_engine(d, b), lambda d, r, n: cook_engine(d, r)),
     "logos": (".klg", lambda d, b, n: find_logo(d, b), cook_logo),
     "music": (".kms", find_song, cook_song),
 }
