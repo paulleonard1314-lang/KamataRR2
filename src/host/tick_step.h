@@ -16,6 +16,13 @@
 
 namespace kamata::host {
 
+// Where the player's car was at the last tick any race stepped: what the report of a lost graphics device says, so that a loss that comes back at one place of a course can be looked for there.
+struct RacePlace {
+  std::uint64_t tick = 0;
+  std::int32_t node = 0, lap = 0;   // `sim::Car`'s
+};
+std::optional<RacePlace> lastRacePlace();   // none: no race has run
+
 enum class TickKind : std::uint8_t {
   Stepped,    // the tick ran and its hashes are in the chain
   Refused,    // the simulation or the adapter refused it: the race is over (`message` says why)
