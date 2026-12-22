@@ -24,7 +24,7 @@
 #define RT_SLOT_PROBES 16         // StructuredBuffer<RtProbeGpu>: by transform index, what the probe pass wrote this frame
 #define RT_SLOT_PROBES_UAV 17     // RWStructuredBuffer<RtProbeGpu>: the same buffer, written by the probe pass
 #define RT_SLOT_PROBE_LIST 18     // StructuredBuffer<uint>: the transform indices to probe this frame
-#define RT_SLOT_LIGHT_TARGET 19   // Texture2D<float4>: the scene pass's fourth target, the light the albedo was multiplied by (RT lighting L4; set by the dynamic light's pass)
+#define RT_SLOT_LIGHT_TARGET 19   // Texture2D<float4>: the scene pass's fourth target, the albedo of what each pixel shows (RT lighting L4; set by the dynamic light's pass)
 #define RT_SLOT_TUNNEL 20         // StructuredBuffer<float>: the course's vertices' tunnel weights (RT lighting, tunnels; set after the bake). A read past its end is 0 (a car's or a prop's probe hits no vertex of a tunnel: open)
 #define RT_SET_SIZE 21
 #define RT_OBJECT_SUN_BIAS 3.0                // the object shader's sun ray: its start along the geometric normal, and per unit of distance from the camera (`kRtObjectSunBias`, `kRtObjectSunBiasPerDistance`: executor.cpp checks them)
@@ -44,7 +44,12 @@
 #define RT_CAR_PROBE_OPEN_SCALE 0.80         // a car's probe light in the open (`kRtCarProbeOpenScale`; 1 in a tunnel)
 #define RT_LAMP_SHADOW_LAMPS 2
 #define RT_LAMP_SHADOW_MIN_WEIGHT 0.06
+#define RT_SHADOW_FACING_FADE 0.35            // the object shader's sun ray skips the first RT_SHADOW_SKIP units on a face the sun grazes or misses (a coarse body's own next face), less and less up to this n.L
+#define RT_SHADOW_SKIP 14.0
 #define RT_LAMP_CLEARANCE 24.0
+#define RT_DECAL_ALBEDO 0.6                   // what a light added to an object's decal (a sticker: its texel is its colour, unlit) is multiplied by, times the texel
+#define RT_DYNAMIC_KNEE 0.45                  // the light the dynamic pass adds to a pixel, albedo included, is unchanged up to the knee and held under the ceiling by a soft shoulder
+#define RT_DYNAMIC_CEILING 0.75
 #define RT_PROBE_BYTES 112      // RtProbeGpu: float4 cube[6] (the faces +x, -x, +y, -y, +z, -z), uint4 lamps (the nearest lamps' indices, 0xFFFFFFFF: none)
 
 // The load-time bake's own descriptor set (RT lighting, rt_bake.cpp and rt_bake.hlsl): the lamp grid, the output stream, the first pass's light, the materials' bounce albedo and the emitter grid.
@@ -58,7 +63,10 @@
 #define RT_BAKE_SLOT_EMIT_OF_CELL 7
 #define RT_BAKE_SLOT_EMIT_DATA 8
 #define RT_BAKE_SLOT_TUNNEL 9
-#define RT_BAKE_SET_SIZE 10
+#define RT_BAKE_SLOT_POINT_SET 10   // StructuredBuffer<uint>: by vertex, its set of sample points (0xFFFFFFFF: none, the vertex itself)
+#define RT_BAKE_SLOT_POINTS 11      // StructuredBuffer<uint>: RT_BAKE_POINTS a set, two words each (the offset from the vertex, three halves, and the seed of the set's rays)
+#define RT_BAKE_SET_SIZE 12
+#define RT_BAKE_POINTS 16           // `CourseSamplePoints::kPoints` (rt_bake.cpp checks it)
 #define RT_SHADE_BYTES 128
 #define RT_LIGHT_BYTES 48
 

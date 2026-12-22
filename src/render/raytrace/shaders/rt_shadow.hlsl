@@ -3,10 +3,10 @@
 // a bridge casts nothing) but never darkens itself (its light is baked in its vertex colours). Hard shadow, no denoiser. The darkening is a multiply blend of the pass's pipeline; where it darkens, the reactive mask is
 // raised (an additive blend of target 1, saturating) so that the temporal resolve does not smear a shadow that moves.
 //
-// The surface's normal comes from the depth around the pixel (there is no normal target), and only where the three pixels of each axis lie on one plane (the relative second difference of their world positions is
-// small: independent of the resolution and the slant); at a silhouette, a crease or the picture's border the pixel is left alone (no shadow) rather than risk a ray that starts inside a body or leaks.
+// The surface's normal comes from the depth around the pixel (there is no normal target: rt_depth_normal.hlsli).
 #include "rhi/shaders/rhi_heap.hlsli"
 #include "rt_layout.h"
+#include "render/raytrace/shaders/rt_depth_normal.hlsli"
 
 cbuffer Root : register(b0)
 {
@@ -67,17 +67,11 @@ Out main_ps(float4 position : SV_Position)
         return untouched();   // the sky (reversed depth: 0 is the far plane)
     if (pixel.x < 1 || pixel.y < 1 || pixel.x >= int(width) - 1 || pixel.y >= int(height) - 1)
         return untouched();   // the picture's border: no neighbour on one side
-    // The surface's normal from the depth around the pixel, by central differences, and only where the surface is one plane over the three pixels of each axis: the step to the next pixel is the same as the step from the
-    // last, within `limits.z` (a relative second difference, so it does not depend on the resolution, the distance or a surface's slant). Where it is not (a silhouette, a crease, a thin object) the pixel is left alone: a
-    // normal that is not this surface's would start a ray inside a body or leak.
     const float3 px0 = worldAt(depth, pixel + int2(-1, 0), dx0), px1 = worldAt(depth, pixel + int2(1, 0), dx1);
     const float3 py0 = worldAt(depth, pixel + int2(0, -1), dy0), py1 = worldAt(depth, pixel + int2(0, 1), dy1);
-    const float3 ax0 = p - px0, ax1 = px1 - p, ay0 = p - py0, ay1 = py1 - p;
-    if (length(ax1 - ax0) > limits.z * max(length(ax0), length(ax1)) || length(ay1 - ay0) > limits.z * max(length(ay0), length(ay1)))
-        return untouched();
     const float3 toCamera = cameraAndBias.xyz - p;
     const float distanceToCamera = length(toCamera);
-    float3 n = cross(px1 - px0, py1 - py0);
+    float3 n = rtDepthNormal(p, px0, px1, py0, py1, limits.z);
     const float nLength = length(n);
     if (nLength < 1e-12)
         return untouched();

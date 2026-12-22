@@ -52,7 +52,8 @@ float rtSunVisibility(uint rtBase, float3 position, float3 geometricNormal, floa
     RayDesc ray;
     ray.Origin = position + geometricNormal * (bias + distanceToCamera * biasPerDistance);
     ray.Direction = toSun;
-    ray.TMin = 0.0;
+    // (A coarse body is lit by its smooth normals: a face the sun grazes or misses still has light on it at its lit edge, and a ray from there meets the body's own next face at once, which drew the faces' outlines in shadow.)
+    ray.TMin = RT_SHADOW_SKIP * (1.0 - smoothstep(0.0, RT_SHADOW_FACING_FADE, dot(geometricNormal, toSun)));
     ray.TMax = 60000.0;
     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_FORCE_OPAQUE> q;
     q.TraceRayInline(tlas, 0, 0xFF, ray);

@@ -23,12 +23,25 @@ struct CourseNormalStats {
   std::uint64_t degenerateTriangles = 0;
 };
 
+// Where the bake looks for a vertex's light: not at the vertex alone (a course's vertices are a road's width apart: a light taken at single points and drawn as a line between them makes blocks and hard bands of a bridge's
+// shade, and a vertex in the corner of a road and a wall is dark whatever lies beside it) but at `kPoints` points spread over the faces that meet in it, denser near it. The vertices of one place and one normal share a set, so
+// two strips that meet have the same light, and so nearly do the vertices of two blocks across their seam.
+struct CourseSamplePoints {
+  static constexpr std::uint32_t kPoints = 16;                 // rt_layout.h `RT_BAKE_POINTS`
+  static constexpr std::uint32_t kNone = 0xFFFFFFFFu;
+  std::vector<std::vector<std::uint32_t>> setOfMesh;           // by MeshId: each vertex's set (kNone: a vertex no lit face uses; empty: not a mesh of the course)
+  std::vector<std::uint32_t> offsets;                          // two words a point: the offset from the vertex as three halves, and the seed of the set's rays (x | y << 16, z | seed << 16)
+  std::uint32_t sets() const { return static_cast<std::uint32_t>(offsets.size() / (kPoints * 2)); }
+};
+
 // The core: unit normals for `positions`, given the triangles as indices into them (3 to a triangle); a position no non-degenerate triangle uses gets (0, 0, 0). `positions` holds each mesh vertex of the set; equal
-// positions (bit for bit) are welded. Deterministic: the order of the triangles is the only order used.
-std::vector<std::array<float, 3>> weldedVertexNormals(std::span<const std::array<float, 3>> positions, std::span<const std::uint32_t> triangleIndices, float creaseCosine, CourseNormalStats* stats = nullptr);
+// positions (bit for bit) are welded. The signs agree over a triangle wherever the surface lets them (a pixel then tells its side from the interpolated normal). Deterministic: the order of the triangles is the only order used.
+// `setOfVertex` and `offsets` (optional, together): the sample points, `CourseSamplePoints` for the vertices as given.
+std::vector<std::array<float, 3>> weldedVertexNormals(std::span<const std::array<float, 3>> positions, std::span<const std::uint32_t> triangleIndices, float creaseCosine, CourseNormalStats* stats = nullptr,
+                                                     std::vector<std::uint32_t>* setOfVertex = nullptr, std::vector<std::uint32_t>* offsets = nullptr);
 
 // Sets `SceneVertex::normal` of every vertex of the course's meshes (`scene.courseBlocks`): the triangles of the items that are not billboards (a billboard's `normal` is its corner offset: it stays). A vertex of a billboard-only
 // range, or of no triangle, keeps the zero normal. Returns the stats. Call it once, before the scene is uploaded (the vertices are copied there).
-CourseNormalStats addCourseNormals(Scene& scene, float creaseCosine);
+CourseNormalStats addCourseNormals(Scene& scene, float creaseCosine, CourseSamplePoints* points = nullptr);
 
 }  // namespace kamata::render

@@ -45,8 +45,8 @@ struct RtDynamicPass::Impl {
     g.depthStencil.depthTest = false;
     g.depthStencil.depthWrite = false;
     g.raster.cull = rhi::CullMode::None;
-    // The picture is multiplied by the shader's factor: destination times source colour; the alpha is not written.
-    g.blend[0] = {true, rhi::BlendFactor::Zero, rhi::BlendFactor::SrcColor, rhi::BlendFactor::One, rhi::BlendFactor::Zero, rhi::BlendOp::Add, rhi::BlendOp::Add, 0x7};
+    // The shader's colour is added and what is there multiplied by its alpha (what the lamps' shadows leave); the alpha is not written.
+    g.blend[0] = {true, rhi::BlendFactor::One, rhi::BlendFactor::SrcAlpha, rhi::BlendFactor::One, rhi::BlendFactor::Zero, rhi::BlendOp::Add, rhi::BlendOp::Add, 0x7};
     g.blend[1] = {true, rhi::BlendFactor::One, rhi::BlendFactor::One, rhi::BlendFactor::One, rhi::BlendFactor::One, rhi::BlendOp::Add, rhi::BlendOp::Add, 0x1};   // (the mask is added to; it saturates at 1)
     pipeline = d.graphicsPipeline(g);
   }
@@ -59,7 +59,7 @@ RtDynamicPass::~RtDynamicPass() {
   if (impl_ && impl_->pipeline) impl_->device->retireForTeardown(std::move(impl_->pipeline));
 }
 
-void RtDynamicPass::record(rhi::CommandList& cl, RayTraceScene& scene, unsigned unit, const FrameConstants& frame, std::uint32_t lights, const RtLampGrid* lamps, rhi::Texture& colour, rhi::Texture& reactive, rhi::Texture& lightTarget,
+void RtDynamicPass::record(rhi::CommandList& cl, RayTraceScene& scene, unsigned unit, const FrameConstants& frame, std::uint32_t lights, const RtLampGrid* lamps, float ambient, rhi::Texture& colour, rhi::Texture& reactive, rhi::Texture& lightTarget,
                            rhi::Texture& depth, std::uint32_t depthIndex, std::uint32_t width, std::uint32_t height) {
   const std::uint32_t lampCount = lamps != nullptr ? static_cast<std::uint32_t>(lamps->lamps.size()) : 0u;
   if (lights == 0 && lampCount == 0) return;
@@ -75,7 +75,7 @@ void RtDynamicPass::record(rhi::CommandList& cl, RayTraceScene& scene, unsigned 
   words.camera[1] = frame.cameraPosition.y;
   words.camera[2] = frame.cameraPosition.z;
   words.limits[0] = kRtPlanarityTolerance;
-  words.limits[1] = kRtDynamicLargestFactor;
+  words.limits[1] = ambient;
   words.counts[0] = lights;
   words.counts[1] = lampCount;
   words.counts[2] = scene.set(unit).baseIndex() + RT_SLOT_LIGHT_TARGET;

@@ -204,7 +204,7 @@ std::shared_ptr<rhi::Pipeline> makeStatePipeline(rhi::Device& device, const Outp
   if (solid && !d.blend[0].enable && writeColour && !state.write.alpha) d.blend[0].writeMask = 0xF;
   d.blend[1] = writeColour ? rhi::BlendDesc{false, rhi::BlendFactor::One, rhi::BlendFactor::Zero, rhi::BlendFactor::One, rhi::BlendFactor::Zero, rhi::BlendOp::Add, rhi::BlendOp::Add, 0x3} : kNoWrite;
   d.blend[2] = writeColour ? rhi::BlendDesc{false, rhi::BlendFactor::One, rhi::BlendFactor::Zero, rhi::BlendFactor::One, rhi::BlendFactor::Zero, rhi::BlendOp::Add, rhi::BlendOp::Add, 0x1} : kNoWrite;
-  if (lighting || objects != 0) {   // RT lighting L4: the light target (the shader's alpha says whether the pixel stores its light: 1 stores, 0 keeps what is there)
+  if (lighting || objects != 0) {   // RT lighting L4: the albedo target (the shader's alpha says how much of the pixel the draw covers: 1 stores, 0 keeps what is there)
     d.colorFormats[3] = kSceneLightFormat;
     d.blend[3] = writeColour ? rhi::BlendDesc{true, rhi::BlendFactor::SrcAlpha, rhi::BlendFactor::InvSrcAlpha, rhi::BlendFactor::Zero, rhi::BlendFactor::One, rhi::BlendOp::Add, rhi::BlendOp::Add, 0xF} : kNoWrite;
   }
