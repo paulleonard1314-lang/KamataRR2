@@ -8,7 +8,10 @@ namespace kamata::rhi::d3d12 {
 // Switches on the device-removed extended data for the devices made after it: the page-fault data always (measured: no cost), the auto breadcrumbs only when asked for (`breadcrumbs`: 8 to 10% of the GPU frame time at 1440p, measured: docs/status/k10/real-machine.md). Called before D3D12CreateDevice; where the system does not offer it, nothing happens.
 void enableRemovalData(bool breadcrumbs);
 
-// The device whose loss `noteDeviceLost` reads (the last one made: the program has one). The device's constructor and destructor.
+// Whether they were asked for (by any device made so far): the lists' scopes are then marked, so that the report can name the pass that stopped.
+bool removalBreadcrumbs();
+
+// The live devices, whose loss `noteDeviceLost` reads (the program has the frames' and, during a load, the texture encoder's). A device's constructor and destructor.
 void trackDevice(ID3D12Device *device);
 void untrackDevice(ID3D12Device *device);
 

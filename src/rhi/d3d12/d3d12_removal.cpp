@@ -1,20 +1,22 @@
 // rhi/d3d12/d3d12_removal.cpp -- the report of a lost device (DRED: breadcrumbs and page-fault data) and the allocation test hook (see d3d12_removal.h).
 #include "rhi/d3d12/d3d12_removal.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdarg>
 #include <cstdio>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <vector>
 
 namespace kamata::rhi::d3d12 {
 namespace {
 
 std::mutex g_deviceLock;
-ID3D12Device *g_device = nullptr;   // raw: the device owns itself, and untrackDevice runs in its destructor before it is released
+std::vector<ID3D12Device *> g_devices; // the live devices, the oldest (the frames') first: the texture encoder makes and frees one of its own at every load; raw: a device owns itself, and untrackDevice runs in its destructor before it is released
 ID3D12Device *g_reportedFor = nullptr;
-bool g_breadcrumbs = false;   // the auto breadcrumbs were asked for (enableRemovalData)
+std::atomic<bool> g_breadcrumbs{false}; // the auto breadcrumbs were asked for (enableRemovalData); stays on: a later device made without them must not switch them off
 std::shared_ptr<const std::string> g_report; // the loss of the device tracked (or of the last one, after it is gone); a new device starts with none
 std::atomic<long> g_failAfter{-1};
 
@@ -90,20 +92,75 @@ void add(std::string &out, const char *format, ...)
     out += '\n';
 }
 
+// The device a loss is told of: the oldest that says it is lost, else the oldest; null when none is alive.
+ID3D12Device *lostDevice()
+{
+    for (ID3D12Device *device : g_devices)
+        if (FAILED(device->GetDeviceRemovedReason()))
+            return device;
+    return g_devices.empty() ? nullptr : g_devices.front();
+}
+
+// What a list that stopped was doing: the scopes (frame passes) open at the operation it stopped at, by their number in the list and, where the system kept it, their name, and the operations up to that one.
+void describeHistory(const D3D12_AUTO_BREADCRUMB_NODE1 &node, UINT done, std::string &out)
+{
+    if (!node.pCommandHistory)
+        return;
+    const UINT end = std::min(done + 1, node.BreadcrumbCount);
+    std::vector<UINT> open; // the operations that opened the scopes still open
+    std::vector<UINT> number;
+    UINT scopes = 0;
+    for (UINT i = 0; i < end; ++i)
+    {
+        if (node.pCommandHistory[i] == D3D12_AUTO_BREADCRUMB_OP_BEGINEVENT)
+        {
+            open.push_back(i);
+            number.push_back(scopes++);
+        }
+        else if (node.pCommandHistory[i] == D3D12_AUTO_BREADCRUMB_OP_ENDEVENT && i + 1 < end && !open.empty())
+        {
+            open.pop_back();
+            number.pop_back();
+        }
+    }
+    for (size_t k = 0; k < open.size(); ++k)
+    {
+        const wchar_t *name = nullptr;
+        for (UINT c = 0; node.pBreadcrumbContexts && c < node.BreadcrumbContextsCount; ++c)
+            if (node.pBreadcrumbContexts[c].BreadcrumbIndex == open[k])
+                name = node.pBreadcrumbContexts[c].pContextString;
+        char text[96] = "(no name)";
+        if (name)
+        {
+            size_t n = 0;
+            for (; name[n] && n + 1 < sizeof text; ++n)
+                text[n] = name[n] < 128 ? static_cast<char>(name[n]) : '?';
+            text[n] = 0;
+        }
+        add(out, "  in scope %u of the list: %s, %u operations into it", number[k], text, done - open[k]);
+    }
+    constexpr UINT kShownOps = 12;
+    for (UINT i = end > kShownOps ? end - kShownOps : 0; i < end; ++i)
+    {
+        const char *op = opName(node.pCommandHistory[i]);
+        add(out, "  operation %u: %s%s", i, op ? op : "(another)", i == done ? "   <- not finished" : "");
+    }
+}
+
 // The command lists that did not finish (their last breadcrumb is short of their count) and the objects at the address the GPU faulted at.
 void describeDred(ID3D12Device *device, std::string &out)
 {
-    ComPtr<ID3D12DeviceRemovedExtendedData> dred;
+    ComPtr<ID3D12DeviceRemovedExtendedData1> dred;
     if (FAILED(device->QueryInterface(IID_PPV_ARGS(&dred))))
     {
         add(out, "DRED: not available on this system");
         return;
     }
-    D3D12_DRED_AUTO_BREADCRUMBS_OUTPUT breadcrumbs{};
-    if (SUCCEEDED(dred->GetAutoBreadcrumbsOutput(&breadcrumbs)) && breadcrumbs.pHeadAutoBreadcrumbNode)
+    D3D12_DRED_AUTO_BREADCRUMBS_OUTPUT1 breadcrumbs{};
+    if (SUCCEEDED(dred->GetAutoBreadcrumbsOutput1(&breadcrumbs)) && breadcrumbs.pHeadAutoBreadcrumbNode)
     {
         int shown = 0;
-        for (const D3D12_AUTO_BREADCRUMB_NODE *node = breadcrumbs.pHeadAutoBreadcrumbNode; node && shown < 8; node = node->pNext)
+        for (const D3D12_AUTO_BREADCRUMB_NODE1 *node = breadcrumbs.pHeadAutoBreadcrumbNode; node && shown < 8; node = node->pNext)
         {
             const UINT done = node->pLastBreadcrumbValue ? *node->pLastBreadcrumbValue : 0;
             if (done >= node->BreadcrumbCount)
@@ -115,6 +172,7 @@ void describeDred(ID3D12Device *device, std::string &out)
                 add(out, "DRED breadcrumbs: command list %s stopped at operation %u of %u (%s)", name, done, node->BreadcrumbCount, op);
             else
                 add(out, "DRED breadcrumbs: command list %s stopped at operation %u of %u", name, done, node->BreadcrumbCount);
+            describeHistory(*node, done, out);
         }
         if (shown == 0)
             add(out, "DRED breadcrumbs: every recorded command list had finished");
@@ -140,25 +198,33 @@ void describeDred(ID3D12Device *device, std::string &out)
 
 void enableRemovalData(bool breadcrumbs)
 {
-    g_breadcrumbs = breadcrumbs;    ComPtr<ID3D12DeviceRemovedExtendedDataSettings> settings;
+    if (breadcrumbs)
+        g_breadcrumbs = true;
+    breadcrumbs = g_breadcrumbs;
+    ComPtr<ID3D12DeviceRemovedExtendedDataSettings> settings;
     if (FAILED(D3D12GetDebugInterface(IID_PPV_ARGS(&settings))))
         return;
     settings->SetAutoBreadcrumbsEnablement(breadcrumbs ? D3D12_DRED_ENABLEMENT_FORCED_ON : D3D12_DRED_ENABLEMENT_FORCED_OFF);
     settings->SetPageFaultEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
+    ComPtr<ID3D12DeviceRemovedExtendedDataSettings1> contexts; // the scopes' names (an older system has none: the report then gives their numbers alone)
+    if (SUCCEEDED(settings.As(&contexts)))
+        contexts->SetBreadcrumbContextEnablement(breadcrumbs ? D3D12_DRED_ENABLEMENT_FORCED_ON : D3D12_DRED_ENABLEMENT_FORCED_OFF);
 }
+
+bool removalBreadcrumbs() { return g_breadcrumbs.load(std::memory_order_relaxed); }
 
 void trackDevice(ID3D12Device *device)
 {
     const std::lock_guard<std::mutex> lock(g_deviceLock);
-    g_device = device;
-    g_report.reset();
+    g_devices.push_back(device);
+    if (!g_reportedFor)
+        g_report.reset();
 }
 
 void untrackDevice(ID3D12Device *device)
 {
     const std::lock_guard<std::mutex> lock(g_deviceLock);
-    if (g_device == device)
-        g_device = nullptr;
+    std::erase(g_devices, device);
     if (g_reportedFor == device)
         g_reportedFor = nullptr;
 }
@@ -166,23 +232,24 @@ void untrackDevice(ID3D12Device *device)
 std::shared_ptr<const std::string> noteDeviceLost(HRESULT hr)
 {
     const std::lock_guard<std::mutex> lock(g_deviceLock);
-    if (g_report && ((g_reportedFor != nullptr && g_reportedFor == g_device) || !g_device))
+    ID3D12Device *const device = lostDevice();
+    if (g_report && ((g_reportedFor != nullptr && g_reportedFor == device) || !device))
         return g_report; // this device's loss is in the report already, or there is no device to ask: a weaker report must not replace the one made while the device still existed
     std::string report;
     HRESULT reason = hr;
-    if (g_device)
+    if (device)
     {
-        const HRESULT asked = g_device->GetDeviceRemovedReason();
+        const HRESULT asked = device->GetDeviceRemovedReason();
         if (FAILED(asked))
             reason = asked;
     }
     add(report, "the device was lost: %s (0x%08lX)", reasonName(reason), static_cast<unsigned long>(reason));
     if (hr != reason)
         add(report, "the failing call returned %s (0x%08lX)", reasonName(hr), static_cast<unsigned long>(hr));
-    if (g_device)
+    if (device)
     {
-        describeDred(g_device, report);
-        g_reportedFor = g_device;
+        describeDred(device, report);
+        g_reportedFor = device;
     }
     g_report = std::make_shared<const std::string>(std::move(report));
     return g_report;

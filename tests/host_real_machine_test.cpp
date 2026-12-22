@@ -163,6 +163,7 @@ void aRemovedDeviceIsALostDevice() {
   rhi::BufferDesc survivorDesc;
   survivorDesc.bytes = 4096;
   std::shared_ptr<rhi::Buffer> survivor = device->createBuffer(survivorDesc);   // (made before the loss: retired after it)
+  rhi::Device::create(rhi::builtBackend(), options).reset();   // (a second device made and freed, as the texture encoder's at each load: the first one's loss is still told whole)
   rhi::removeDeviceForTest(*device);
   bool lost = false;
   try {
@@ -175,6 +176,7 @@ void aRemovedDeviceIsALostDevice() {
     const host::live::FailureReport report = host::live::describeFailure(e);
     CHECK(report.kind == host::live::FailureKind::DeviceLost);
     CHECK(report.deviceReport.find("the device was lost") != std::string::npos);
+    CHECK(report.deviceReport.find("DRED") != std::string::npos);
     std::printf("  device lost: %s\n%s", e.what(), report.deviceReport.c_str());
     const auto dialog = host::live::failureDialog(report, "C:\\kamata.log", {});
     CHECK(dialog && dialog->offersRestart && dialog->body.find("Start Kamata again?") != std::string::npos && dialog->title.find("graphics device was lost") != std::string::npos);

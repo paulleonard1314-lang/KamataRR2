@@ -2,7 +2,10 @@
 #include "rhi/d3d12/d3d12_profiling.h"
 
 #include <cstring>
+#include <iterator>
 #include <new>
+
+#include "rhi/d3d12/d3d12_removal.h"
 
 #if defined(KAMATA_TRACY)
 #include <tracy/TracyD3D12.hpp>
@@ -55,6 +58,16 @@ void ScopeMarkers::begin(GpuProfiler &profiler, ID3D12GraphicsCommandList *list,
     (void)name;
 #if defined(KAMATA_PIX)
     PIXBeginEvent(list, PIX_COLOR_DEFAULT, "%s", name);
+#else
+    if (removalBreadcrumbs()) // a plain event (metadata 0: a UTF-16 string), for the report of a lost device
+    {
+        wchar_t text[64];
+        size_t n = 0;
+        for (; name[n] && n + 1 < std::size(text); ++n)
+            text[n] = static_cast<unsigned char>(name[n]);
+        text[n] = 0;
+        list->BeginEvent(0, text, static_cast<UINT>((n + 1) * sizeof(wchar_t)));
+    }
 #endif
 #if defined(KAMATA_TRACY)
     // The transient form of Tracy's zone macro, written out: the name is a run-time string, copied by Tracy.
@@ -73,6 +86,9 @@ void ScopeMarkers::end(ID3D12GraphicsCommandList *list)
 #endif
 #if defined(KAMATA_PIX)
     PIXEndEvent(list);
+#else
+    if (removalBreadcrumbs())
+        list->EndEvent();
 #endif
 }
 
