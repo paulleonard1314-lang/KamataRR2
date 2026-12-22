@@ -53,6 +53,7 @@ SoundWants menuSoundWants() {
   for (std::uint32_t team = 0; team < load::kTeamVoiceBankCount; ++team) wants.banks.push_back(load::kFirstTeamVoiceBank + 2 * team);
   wants.banks.push_back(load::kTitleBank);
   wants.banks.push_back(load::kLogoBank);
+  wants.banks.push_back(load::kResultsBank);
   for (const std::uint32_t bank : load::kMusicPlayerBanks) wants.banks.push_back(bank);
   return wants;
 }
@@ -69,7 +70,7 @@ core::Outcome<std::unique_ptr<MenuSound>> makeMenuSound(assets::GameFiles& game,
     if (!groups.ok()) return Result::failure("the voice bank of team " + std::to_string(team) + ": " + groups.error);
     voiceBanks.emplace(bank, std::move(groups.value));
   }
-  for (const std::uint32_t bank : {load::kTitleBank, load::kLogoBank}) {   // the attract screens' banks (playtest 1.3), brought in and out by their screens
+  for (const std::uint32_t bank : {load::kTitleBank, load::kLogoBank, load::kResultsBank}) {   // the attract screens' banks (playtest 1.3) and the results', brought in and out by their screens
     auto groups = load::loadBankGroups(bank, readEntry);
     if (!groups.ok()) return Result::failure("the screens' bank " + std::to_string(bank) + ": " + groups.error);
     voiceBanks.emplace(bank, std::move(groups.value));

@@ -760,11 +760,18 @@ void beginRace() {
   }
   setCareerTour(s.racing ? &s.raceTour : nullptr);
 }
+
 void endRace() {
   state().racing = false;
   setCareerTour(nullptr);
 }
 bool racing() { return state().racing; }
+
+std::int32_t trophyClass() {
+  constexpr std::int32_t kTrophyClasses = 6;
+  const std::int32_t at = team().season.championship;
+  return at < 0 ? 0 : std::clamp(championshipAt(static_cast<std::size_t>(at)).tour.level, 1, kTrophyClasses) - 1;
+}
 
 void noteFinish(std::span<const std::int32_t> order, bool finished, std::span<const std::int32_t> hits) {
   State& s = state();

@@ -359,7 +359,9 @@ void largeGrid() {
   CHECK(team::team().season.championship == 0 && team::fieldCars() == team::kSmallField);
   team::abandon();
   constexpr std::int32_t kMost = static_cast<std::int32_t>(team::kEntrants);
+  CHECK(team::trophyClass() == 0);   // no season
   CHECK(team::fieldCars() == kMost && team::enter(0));
+  CHECK(team::trophyClass() == team::championshipAt(0).tour.level - 1);
   team::setRaceCar(team::ownCar());
   const std::int32_t extras = team::fieldExtras(), small = team::championshipAt(0).tour.extras;
   const bool mine = team::team().season.extra;

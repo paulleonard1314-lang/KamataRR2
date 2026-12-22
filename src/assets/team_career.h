@@ -260,6 +260,8 @@ Rivalries rivalriesAfter(const RivalryRace& race);   // of the season's race jus
 void beginRace();
 void endRace();
 bool racing();
+// Of the season's championship: the game's Grand Prix class, 0 to 5, whose trophy its champion is shown (a class for each level, `Rr2Tour::level` 1 to 6).
+std::int32_t trophyClass();
 // The race's finish as the host read it: the entrants in their order (0 the player, 1 + k the rival k), whether the player finished, and how often the player's car and each entrant's touched.
 void noteFinish(std::span<const std::int32_t> order, bool finished, std::span<const std::int32_t> hits = {});
 
