@@ -51,6 +51,17 @@ Python 3 with numpy (OpenCV for `glass.py --sheet`, scipy for `visible.py`). The
   are kept in `mods/rr2_tours_won.txt`. A tour whose course is not in `mods/courses` is left out. The races on Seaside Route 765 and Ridge City Highway are left out too: they are RR5's own Sunny Beach
   and Green Field.
 
+- `card.py` makes the flight over the course on the card before a race (`card.bin`): the scenery as flat orange faces, the road's line, the START/GOAL and sector marks. It runs on the finished scene:
+
+      python card.py <a course card of the RR5 disc, unpacked> <course folder>...
+
+- `photo.py` makes the picture behind the course on a tour's page (`photo.bin`). `view` writes the race-start shot of the place chosen for each course; the picture of a race with it goes to `pack`:
+
+      python photo.py view <course folder> > intro.txt
+      python photo.py pack <picture> <course folder>
+
+  A course without `card.bin` keeps its map on the card, one without `photo.bin` a plain backdrop. The road drawn over the picture is made by the game, from `course.pack`.
+
 ## How RR5's glass works
 
 The facade is drawn with alpha 0 on its panes. The same triangles are then drawn again with the course's reflection picture, a skyline, only where that alpha is below 0x80. A pane

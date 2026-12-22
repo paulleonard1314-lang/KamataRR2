@@ -52,6 +52,7 @@ void MenuLayers::remake(const std::vector<std::uint32_t>& loaded) {
   };
   for (const assets::MenuSprite& s : art_.sprites) {
     render::menu::MenuSpriteArt out{s.record.x, s.record.y, s.record.width, s.record.height, render::kNoTexture};
+    out.smooth = s.smooth;
     if (const assets::MenuPicture* pick = pickOf(s.pictures); pick != nullptr) out.texture = id(pick->sheet);
     if (const assets::MenuPicture* strip = pickOf(s.strips); strip != nullptr) {   // the sprite the game shifts along its row (K8 R2): each call is drawn from its cell of the strip
       out.strip = id(strip->sheet);

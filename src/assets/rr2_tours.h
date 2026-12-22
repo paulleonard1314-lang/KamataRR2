@@ -37,6 +37,8 @@ struct Rr2Tour {
 void configureRr2Tours(const std::filesystem::path& modsFolder);
 const std::vector<Rr2Tour>& rr2Tours();   // empty: no file, or `rr2_tours = off`
 const std::vector<Rr2TourCourse>& rr2TourCourses();
+// The place of a course of the list in its folder of mods/courses (`file`); a reversed course (X_r) without that file has X's when `ofBase`.
+std::filesystem::path rr2CourseFile(std::size_t course, const char* file, bool ofBase = false);
 // Whether the tour may be raced: `rr2_tours = open`, or the grade before is all won and no more than three tours of its own grade before it are not.
 bool rr2TourOpen(std::size_t tour);
 bool rr2TourWon(std::size_t tour);

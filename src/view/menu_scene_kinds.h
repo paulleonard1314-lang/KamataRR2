@@ -98,6 +98,8 @@ inline constexpr std::size_t kX = 0, kWhich = 1, kTurn = 2, kColour = 3, kText =
 // The course card's scene of a course and direction (docs/formats/COURSE_CARD.md 1): the row `course + 7 * reverse` of the executable's table, the one rule the card (its camera's ring), the host (the
 // scenes it reads) and the builder (the scene it draws) share. 14 scenes.
 inline constexpr std::uint32_t kCourseCardCourses = 7, kCourseCardScenes = 2 * kCourseCardCourses;
+// RR2 project: the scenes of the RR2 courses (`assets::rr2TourCourses`, by index) follow the disc's: such a course's number is its slot, and its camera goes direction 1 (a reversed course has a scene of its own).
+inline constexpr std::uint32_t kFirstModCourseCard = kCourseCardScenes;
 constexpr std::uint32_t courseCardSlot(std::uint32_t course, bool reverse) { return course + (reverse ? kCourseCardCourses : 0); }
 // The visibility row of a camera point (`0x27E0B8`: the point divided by the points a row covers, C division); 0 for a scene with no rows' width.
 constexpr std::uint32_t courseCardRow(std::uint32_t point, std::uint32_t pointsPerRow) { return pointsPerRow != 0 ? point / pointsPerRow : 0; }

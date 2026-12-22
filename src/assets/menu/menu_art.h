@@ -40,6 +40,7 @@ struct MenuSprite {
   // the first source that writes any). Empty for every other sprite; `pictures` is filled as for any sprite.
   std::vector<MenuPicture> columns;
   std::int32_t columnRows = 0;
+  bool smooth = false;   // RR2 project: a picture finer than its cell (the RR2 courses'), drawn filtered
 };
 
 // A font of the text routine with the pictures of its glyph grid: the whole grid (`cellsPerRow` cells wide, as many rows as the 0x60 characters need), one per source that writes at least one glyph cell

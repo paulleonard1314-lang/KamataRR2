@@ -18,7 +18,7 @@ constexpr std::size_t kOpenAhead = 3;   // the tours of a grade that may be open
 std::vector<Rr2Tour> g_tours;
 std::vector<Rr2TourCourse> g_courses;
 std::vector<bool> g_won;
-std::filesystem::path g_wonFile;
+std::filesystem::path g_wonFile, g_coursesFolder;
 bool g_allOpen = false;
 std::int32_t g_active = -1;
 
@@ -127,7 +127,8 @@ void configureRr2Tours(const std::filesystem::path& modsFolder) {
   g_allOpen = option == "open";
   std::ifstream in(modsFolder / "rr2_tours.txt");
   if (option == "off" || !in) return;
-  Reader reader{modsFolder / "courses", {}};
+  g_coursesFolder = modsFolder / "courses";
+  Reader reader{g_coursesFolder, {}};
   std::string text;
   while (std::getline(in, text))
     if (text = trimmed(text); !text.empty() && text[0] != ';') reader.line(text);
@@ -149,6 +150,14 @@ void configureRr2Tours(const std::filesystem::path& modsFolder) {
 
 const std::vector<Rr2Tour>& rr2Tours() { return g_tours; }
 const std::vector<Rr2TourCourse>& rr2TourCourses() { return g_courses; }
+std::filesystem::path rr2CourseFile(std::size_t course, const char* file, bool ofBase) {
+  if (course >= g_courses.size()) return {};
+  const std::string& folder = g_courses[course].folder;
+  const std::filesystem::path own = g_coursesFolder / folder / file;
+  std::error_code none;
+  if (ofBase && folder.ends_with("_r") && !std::filesystem::exists(own, none)) return g_coursesFolder / folder.substr(0, folder.size() - 2) / file;
+  return own;
+}
 bool rr2TourWon(std::size_t tour) { return tour < g_won.size() && g_won[tour]; }
 
 bool rr2TourOpen(std::size_t tour) {

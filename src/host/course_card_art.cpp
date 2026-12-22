@@ -2,7 +2,9 @@
 
 #include <cstdio>
 
+#include "assets/menu/rr2_course_art.h"
 #include "assets/release.h"
+#include "assets/rr2_tours.h"
 
 namespace kamata::host {
 namespace {
@@ -52,9 +54,16 @@ render::menu::MenuCourseCardSceneArt courseCardArtOf(const assets::CourseCardSce
 CourseCardArt readCourseCardArt(assets::GameFiles& game, const assets::ExecutableImage& image, const std::array<float, 9>* projection, bool mirrored) {
   CourseCardArt result;
   auto art = std::make_unique<render::menu::MenuCourseCardArt>();
-  art->scenes.resize(view::kCourseCardScenes);
-  for (std::uint32_t slot = 0; slot < view::kCourseCardScenes; ++slot) {
-    auto scene = assets::readCourseCardScene(game, image, slot);
+  // RR2 project: the RR2 courses' scenes follow the disc's (mods/courses/<course>/card.bin); a course without one keeps its map.
+  const auto& modCourses = assets::rr2TourCourses();
+  const std::size_t scenes = view::kFirstModCourseCard + modCourses.size();
+  art->scenes.resize(scenes);
+  result.points.resize(scenes);
+  result.rows.resize(scenes);
+  for (std::uint32_t slot = 0; slot < scenes; ++slot) {
+    const bool mod = slot >= view::kFirstModCourseCard;
+    if (mod && !assets::hasRr2CourseCard(slot - view::kFirstModCourseCard)) continue;
+    auto scene = mod ? assets::readRr2CourseCard(slot - view::kFirstModCourseCard) : assets::readCourseCardScene(game, image, slot);
     if (!scene.ok()) {
       std::fprintf(stderr, "menus: no course card scene %u (%s)\n", slot, scene.error.c_str());
       continue;
