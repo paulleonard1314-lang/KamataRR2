@@ -47,6 +47,8 @@
 #define RT_SHADOW_FACING_FADE 0.35            // the object shader's sun ray skips the first RT_SHADOW_SKIP units on a face the sun grazes or misses (a coarse body's own next face), less and less up to this n.L
 #define RT_SHADOW_SKIP 14.0
 #define RT_LAMP_CLEARANCE 24.0
+#define RT_TREE_SHADOW_SKIP 250.0             // a cars' light's ray from a tree of crossed cards passes over the first units, the tree's own other cards
+#define RT_TREE_FACING 0.7                    // ... and the tree takes this share of the light, as a round body does, whichever way a card is turned
 #define RT_DECAL_ALBEDO 0.6                   // what a light added to an object's decal (a sticker: its texel is its colour, unlit) is multiplied by, times the texel
 #define RT_DYNAMIC_KNEE 0.45                  // the light the dynamic pass adds to a pixel, albedo included, is unchanged up to the knee and held under the ceiling by a soft shoulder
 #define RT_DYNAMIC_CEILING 0.75
@@ -66,6 +68,7 @@
 #define RT_BAKE_SLOT_POINT_SET 10   // StructuredBuffer<uint>: by vertex, its set of sample points (0xFFFFFFFF: none, the vertex itself)
 #define RT_BAKE_SLOT_POINTS 11      // StructuredBuffer<uint>: RT_BAKE_POINTS a set, two words each (the offset from the vertex, three halves, and the seed of the set's rays)
 #define RT_BAKE_SET_SIZE 12
+#define RT_BAKE_ONE_LIGHT 0x40000000u   // in a vertex's set: `CourseSamplePoints::kOneLight`
 #define RT_BAKE_POINTS 16           // `CourseSamplePoints::kPoints` (rt_bake.cpp checks it)
 #define RT_SHADE_BYTES 128
 #define RT_LIGHT_BYTES 48

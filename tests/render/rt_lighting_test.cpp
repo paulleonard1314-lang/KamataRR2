@@ -8,6 +8,7 @@
 #include "check.h"
 #include "render/frontend/command_stream.h"
 #include "render/frontend/rt_course_normals.h"
+#include "render/frontend/rt_foliage.h"
 #include "render/frontend/rt_lighting.h"
 #include "render/frontend/rt_lighting_values.h"
 #include "render/frontend/rt_probe_set.h"
@@ -61,6 +62,35 @@ float unpackHalf(std::uint32_t h) {
   h &= 0xFFFFu;
   if ((h & 0x7FFFu) == 0) return 0.0f;
   return std::ldexp(static_cast<float>(0x400u | (h & 0x3FFu)), static_cast<int>((h >> 10) & 31u) - 25) * ((h & 0x8000u) != 0 ? -1.0f : 1.0f);
+}
+
+void testCrossedCards() {
+  // Two upright 100 x 100 cards that cross in their middles, a level card in their crown, a third card far off, and a fence that meets the first card at its end only.
+  std::vector<P3> positions;
+  std::vector<std::uint32_t> triangles, pictures;
+  const auto card = [&](P3 a, P3 b, P3 c, P3 d, std::uint32_t picture) {
+    const auto first = static_cast<std::uint32_t>(positions.size());
+    positions.insert(positions.end(), {a, b, c, d});
+    for (const std::uint32_t i : {0u, 1u, 2u, 2u, 1u, 3u}) triangles.push_back(first + i);
+    pictures.insert(pictures.end(), 2, picture);
+  };
+  card({-50, 0, 0}, {50, 0, 0}, {-50, -100, 0}, {50, -100, 0}, 7);
+  card({0, 0, -50}, {0, 0, 50}, {0, -100, -50}, {0, -100, 50}, 7);
+  card({-30, -60, -30}, {30, -60, -30}, {-30, -60, 30}, {30, -60, 30}, 7);
+  card({950, 0, 0}, {1050, 0, 0}, {950, -100, 0}, {1050, -100, 0}, 7);
+  card({50, 0, 0}, {50, 0, 90}, {50, -100, 0}, {50, -100, 90}, 7);
+  card({0, 0, -50}, {0, 0, 50}, {0, -100, -50}, {0, -100, 50}, CourseTrees::kNone);
+  const CourseTrees found = findCrossedCards(positions, triangles, pictures);
+  CHECK(found.trees.size() == 1);
+  for (std::size_t t = 0; t < 12; ++t) CHECK(found.treeOfTriangle[t] == (t < 6 ? 0u : CourseTrees::kNone));
+  CHECK(std::fabs(found.trees[0].centre[0]) < 0.01f && std::fabs(found.trees[0].centre[1] + 50.0f) < 0.01f && std::fabs(found.trees[0].reach - 50.0f) < 0.01f);
+  // The light of a round body: the same up at every corner, outwards from the middle, and its rays start where no corner is.
+  const std::span<const P3> corners(positions.data(), 12);
+  for (const P3& at : corners) {
+    const TreeVertexLight light = treeVertexLight(found.trees[0], at, corners);
+    CHECK(light.normal[1] < -0.5f && light.normal[0] * at[0] + light.normal[2] * at[2] > 0.0f);
+    for (const P3& c : corners) CHECK((c[0] - at[0]) * light.normal[0] + (c[1] - at[1]) * light.normal[1] + (c[2] - at[2]) * light.normal[2] < light.clear);
+  }
 }
 
 void testSamplePoints() {
@@ -555,6 +585,7 @@ int main() {
   testAlternatingWinding();
   testSignsAgree();
   testSamplePoints();
+  testCrossedCards();
   testCrease();
   testSmoothAndDegenerate();
   testSceneNormals();
