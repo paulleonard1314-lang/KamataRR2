@@ -4,9 +4,11 @@
 //   scene.kcs    its scenery: KCS1 (tracks/mkscene.py): indexed pictures, and blocks of world-space triangles in ranges of one picture each;
 //   textures.kcs (optional) the same pictures as scene.kcs has, in its order, sharper (tools/rr2_tracks/sharpen.py): taken in their place; a reversed course (X_r) with none takes X's;
 //   intro.txt    (optional) its race-start flyover: one `shot` line per shot (tracks/mkintro.py);
+//   replay.txt   (optional) its replay's cameras (tools/rr2_tracks/replay.py): one `view` line per range of its road; without it the replay is seen from behind the car;
 //   glass.txt    (optional) the building point of each glass range of the scene (tools/rr2_tracks/glass.py), what RR5's window reflection turns round;
 //   slide.txt    (optional) the ranges of the scene and of the props whose pictures move over them (tools/rr2_tracks/moving.py): water, moving signs;
 //   seen.txt     (optional) the blocks each 20 nodes of its road see (tools/rr2_tracks/visible.py), as RR2 has it; without it the nearest blocks are drawn;
+//   rough.txt    (optional) where its road is cobbled, earth or slabs (tools/rr2_tracks/rough.py): what the controller's rumble lets one feel (host/road_rumble.h);
 //   tunnels.txt  (optional) its tunnels: `start end` node ranges (tracks/tunnels.py).
 // Everything else a race reads of its course (the sky, the fog, the light, the sounds, the HUD map, the flyover) stays the chosen RR5 course's: the race keeps
 // its group and takes the mod's road and scenery in place of the disc's. For now a mod course is raced by mods/options.txt `test_course = <folder>` (every race).
@@ -20,6 +22,7 @@
 
 #include "assets/geometry/mesh.h"
 #include "assets/texture/cpu_texture.h"
+#include "sim/course_data.h"
 
 namespace kamata::assets {
 
@@ -48,6 +51,16 @@ struct ModIntroShot {
   float nodeHint = 0;   // the course node the camera first looks for its place from (the node nearest the eye)
   float from[8] = {};
   float to[8] = {};
+};
+
+// A camera of the mod course's replay (replay.txt): the range of the road's nodes the car is seen by it in, and a pose as the flyover's, the kinds 3 and 4 too (`CameraPointKind`, camera_path.h).
+struct ModReplayShot {
+  std::int32_t section = 0;             // 1 to 3, as the camera-path file's: 1 the Race Analysis, 2 and 3 the Normal view on the odd laps and the even
+  std::int32_t highNode = 0, lowNode = 0;
+  std::uint8_t eyeKind = 2, targetKind = 0;
+  float pose[8] = {};                   // eye x, y, z, focal length; target x, y, z, roll
+  bool autoFocal = false;               // the focal length is the distance times `focalPerDistance`, held between the two
+  float focalPerDistance = 0, focalMin = 0, focalMax = 0;
 };
 
 // The course's moving objects (props.kcs, anim.txt; tools/rr2_tracks/moving.py): paths of frames (place in the eye's units and a rotation by rows, the RR5 frame) and the objects that ride
@@ -98,6 +111,7 @@ struct ModCourse {
   std::vector<ModCourseBlock> blocks;
   std::vector<std::vector<std::uint16_t>> seen;   // seen.txt: for each section of the road's nodes (sim::kNodesPerSection) its blocks, the nearest first; empty: none given
   std::vector<ModIntroShot> intro;       // empty: the chosen RR5 course's flyover
+  std::vector<ModReplayShot> replay;     // each section's from its highest nodes down, over the whole road; empty: none given
   std::vector<CpuTexture> propPictures;  // props.kcs: its pictures and its blocks (one a part, in the part's own frame)
   std::vector<ModCourseBlock> propParts;
   std::vector<ModMotion> motions;
@@ -106,10 +120,14 @@ struct ModCourse {
   std::vector<ModCourseBlock> sky;
   std::optional<ModCourseLight> light;   // light.txt
   std::vector<std::pair<std::uint32_t, std::uint32_t>> tunnels;   // tunnels.txt: node ranges [start, end) under cover (tracks/tunnels.py); the light and the cars' reflection take the RR5 course's tunnel's there
+  std::vector<sim::RoughRow> rough;      // rough.txt: a row for each node up to the last that has rough ground
 };
 
 // The synthetic block address the mod course's pictures take in their texture keys (above every address the course's memory has).
 inline constexpr std::uint16_t kModCourseTextureBase = 0xE000;
+
+// A line of rough.txt, `<node> <first column> <letters>`: a letter for each metre across the road from the first column on: c cobbles, e earth or grass, s slabs, . smooth. False: it does not read.
+bool readRoughLine(const std::string& line, std::vector<sim::RoughRow>& rows);
 
 // Reads mods/options.txt `test_course` under `modsFolder` and that course's files (a course that does not read is reported and left out).
 void configureModCourses(const std::filesystem::path& modsFolder);

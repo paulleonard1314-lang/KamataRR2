@@ -43,6 +43,11 @@ Python 3 with numpy (OpenCV for `glass.py --sheet`, scipy for `visible.py`). The
   of RR2's purple:
 
       python night_sky.py <course folder>
+- `rough.py` lists where the road is cobbled, earth or slabs, for the controller's rumble (`rough.txt`; `src/host/road_rumble.h`). It writes no other file:
+
+      python rough.py <course folder>...
+
+  `COURSES` names the pictures. `mods/options.txt`: `road_rumble = off`, or how strong in percent (100 when unsaid, up to 200).
 - `tours.py` writes `mods/rr2_tours.txt`, RR2's World Tours (their courses, races and texts), out of the same disc:
 
       python tours.py BOOT.BIN RRP.DAT <game>/mods/rr2_tours.txt
@@ -50,6 +55,21 @@ Python 3 with numpy (OpenCV for `glass.py --sheet`, scipy for `visible.py`). The
   The game lists them after the four Grand Prix of EXTRA (`src/assets/rr2_tours.h`). `mods/options.txt`: `rr2_tours = on` opens them grade by grade, `open` opens them all, `off` hides them; the ones won
   are kept in `mods/rr2_tours_won.txt`. A tour whose course is not in `mods/courses` is left out. The races on Seaside Route 765 and Ridge City Highway are left out too: they are RR5's own Sunny Beach
   and Green Field.
+- `panes.py` keeps the reflection to the panes: `glass.py` marks a facade by its colours, and by night a whole facade is as dark as its glass. `PANES` gives each facade the rectangles of its
+  windows, lit and dark, as RR5's own pictures have them; walls, frames and signs get none. Run after `sharpen.py`, once or more, the courses before their reversed ones:
+
+      python panes.py <course folder>...
+- `fog.py` gives the fog the colour that the course's own sky has over the horizon (RR2's has its own by stretches of the road, a red brown under Midtown Expressway's near black sky).
+  After `light.py` and `night_sky.py`:
+
+      python fog.py <course folder>...
+- `balloon.py` lights the hot air balloon of Brightest Nite and Shooting Hoops from inside, with a coloured flame (after `moving.py`):
+
+      python balloon.py <course folder>...
+- `replay.py` writes `replay.txt`, the cameras of the game's Replay, from RR2's own trackside cameras (the course's `Replay` file). Where a hill or a building stands between a camera and the
+  car, the next camera takes over, or a shot that rides with the car. After the scene is made; without the file the Replay follows the car from behind:
+
+      python replay.py BOOT.BIN RRP.DAT City_N <course folder>
 
 ## How RR5's glass works
 

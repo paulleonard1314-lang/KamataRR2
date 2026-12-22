@@ -96,7 +96,16 @@ float3 hemisphere(float3 direction)
 uint pointSetOf(uint vertex)
 {
     StructuredBuffer<uint> sets = KAMATA_HEAP(StructUint, ids.y + RT_BAKE_SLOT_POINT_SET);
-    return sets[vertex];
+    const uint set = sets[vertex];
+    return set == 0xFFFFFFFFu ? set : set & ~RT_BAKE_ONE_LIGHT;
+}
+
+// Whether both sides of the surface take the light of the normal's side: a tree of crossed cards (rt_foliage.h).
+bool oneLightOf(uint vertex)
+{
+    StructuredBuffer<uint> sets = KAMATA_HEAP(StructUint, ids.y + RT_BAKE_SLOT_POINT_SET);
+    const uint set = sets[vertex];
+    return set != 0xFFFFFFFFu && (set & RT_BAKE_ONE_LIGHT) != 0u;
 }
 
 float3 pointOf(float3 p, uint set, uint k)
@@ -274,7 +283,10 @@ float3 withFallback(float3 light, float3 bounce, float3 gameColour, float open)
     {
         const float3 unit = normalize(n);
         front = lightOfSide(tlas, p, unit, vertex, 0u) * sunAndExposure.w;
-        back = lightOfSide(tlas, p, -unit, vertex, 1u) * sunAndExposure.w;
+        if (oneLightOf(vertex))
+            back = front;
+        else
+            back = lightOfSide(tlas, p, -unit, vertex, 1u) * sunAndExposure.w;
     }
     first.Store3(vertex * RT_LIGHT_STREAM_BYTES, asuint(front));
     first.Store3(vertex * RT_LIGHT_STREAM_BYTES + 12u, asuint(back));
@@ -356,7 +368,10 @@ float3 bounceOfSide(RaytracingAccelerationStructure tlas, float3 p, float3 n, ui
         const float3 unit = normalize(n);
         const float3 fill = ids.w != 0u ? fillColour.xyz * (1.0 - unit.y * unit.y) * sunAndExposure.w : float3(0, 0, 0);   // (L2c: the vertical-face fill: a face turned from the sky and the ground gets it, a floor or a ceiling none)
         bounceFront = bounceOfSide(tlas, p, unit, vertex, 0u);   // (the first pass's light the hit brings back is already exposed)
-        bounceBack = bounceOfSide(tlas, p, -unit, vertex, 1u);
+        if (oneLightOf(vertex))
+            bounceBack = bounceFront;
+        else
+            bounceBack = bounceOfSide(tlas, p, -unit, vertex, 1u);
         if (ids.w != 0u)   // a course with a sun: its tunnels' light is the game's; a lit course's lamps are traced
         {
             StructuredBuffer<float> tunnelOf = KAMATA_HEAP(StructFloat, ids.y + RT_BAKE_SLOT_TUNNEL);
