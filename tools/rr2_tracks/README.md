@@ -66,8 +66,9 @@ Python 3 with numpy (OpenCV for `glass.py --sheet`, scipy for `visible.py`). The
 - `balloon.py` lights the hot air balloon of Brightest Nite and Shooting Hoops from inside, with a coloured flame (after `moving.py`):
 
       python balloon.py <course folder>...
-- `day_sky.py` repaints the `sky.kcs` of the courses that came from Rage Racer as a Mediterranean sky at RR2's own hour (Overpass City midday, Lakeside Gate late afternoon, Mythical Coast sunset, The Extreme Oval
-  dusk), with the sun where `light.txt` has it, and gives `light.txt` the haze's fog and brighter scenery. The clouds are those of RR2's own Overpass City sky, so keep that file. The last step for the sky, after `fog.py`; it
+- `day_sky.py` repaints the `sky.kcs` of the courses that came from Rage Racer as a Mediterranean sky at RR2's own hour (Overpass City midday, Lakeside Gate late afternoon, Mythical Coast sunset),
+  with the sun where `light.txt` has it, and gives `light.txt` the haze's fog and brighter scenery. The clouds are those of RR2's own Overpass City sky, so keep that file. The Extreme Oval keeps its own
+  overcast picture, without the green and the seam. The last step for the sky, after `fog.py`; it
   changes `light.txt` each time, so run it once on what `light.py` made:
 
       python day_sky.py <RR2's own sky.kcs of Overpass City> <course folder>...

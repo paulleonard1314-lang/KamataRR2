@@ -2,7 +2,8 @@
 
     python day_sky.py <RR2's own sky.kcs of Overpass City> <course folder> ...
 
-Each course keeps RR2's hour (HOURS, by the folder's name): midday in Overpass City, late afternoon in Lakeside Gate, sunset in Mythical Coast, dusk in The Extreme Oval.
+Each course keeps RR2's hour (HOURS, by the folder's name): midday in Overpass City, late afternoon in Lakeside Gate, sunset in Mythical Coast.
+The Extreme Oval keeps RR2's own sky, the overcast one of Rage Racer's end: only its green goes, and the seam where its picture closes.
 
 Run it last, after light.py, sharpen.py and fog.py: the fog takes the haze's colour, and the scenery's colours come up to the sky's day. RR2's Overpass City has burnt white clouds on a slate near black, with two suns, under a light of midday. The dome is made anew, one turn of the
 picture to one turn of the sky, and what RR2 blends over its own dome is left out. The painted sky is known by its picture's size: it is not painted twice.
@@ -43,11 +44,12 @@ HOURS = {
         [[218, 174, 126], [254, 213, 146], [251, 205, 142], [238, 193, 147], [208, 180, 158], [150, 157, 174], [90, 118, 156], [66, 92, 130]],
         [[160, 146, 144], [204, 180, 168], [196, 176, 172], [174, 168, 176], [140, 152, 174], [106, 129, 162], [80, 106, 143], [66, 92, 130]],
         (255, 238, 196), (255, 226, 184), (160, 138, 144), (172, 153, 136), 1.25, 0.62, 0.9),
-    "theextremeoval": Hour(
-        [[178, 134, 106], [240, 184, 134], [230, 178, 138], [198, 166, 150], [146, 146, 158], [94, 114, 144], [58, 82, 118], [42, 64, 98]],
-        [[112, 110, 122], [146, 140, 150], [138, 136, 151], [116, 124, 148], [90, 106, 136], [68, 88, 122], [50, 72, 107], [42, 64, 98]],
-        (255, 222, 176), (240, 196, 164), (88, 94, 116), (116, 114, 124), 1.3, 0.15, 1.0),
 }
+# The Extreme Oval: what grey a cloud of each lightness has, how much of RR2's own green stays, the haze, and the scenery
+GREYS = np.array([0, 60, 110, 160, 210, 255], float)
+OVERCAST = np.array([[14, 18, 22], [58, 68, 77], [108, 118, 125], [163, 169, 171], [218, 215, 203], [255, 250, 232]], float)
+OWN_COLOUR, SEAM, OVERCAST_FOG, OVERCAST_BRIGHTER = 0.25, 160, (112, 118, 119), 1.2
+REPAINTED = "; sky.kcs is repainted (day_sky.py)"
 # where RR2's own dome has the rows of its cloud picture
 ROWS = np.array([0, 0.1, 0.2, 0.4, 0.6, 0.8, 1.0])
 ROW_DEGREES = np.array([48, 30, 21.5, 14, 8.5, 3, -2.0])
@@ -113,6 +115,23 @@ def painted(texels, sun, hour):
     return out
 
 
+def overcast(texels):
+    """RR2's own overcast picture without its green, and closed where its last column meets its first."""
+    sky = texels.astype(np.float32)
+    step = gaussian_filter(sky[:, 0] - sky[:, -1], (3, 0))[:, None, :] / 2
+    fade = np.clip(1 - np.arange(sky.shape[1]) / SEAM, 0, 1)
+    fade = (fade * fade * (3 - 2 * fade))[None, :, None]
+    sky += step * fade[:, ::-1] - step * fade
+    level = sky @ np.array([0.299, 0.587, 0.114], np.float32)
+    level += 0.35 * (level - gaussian_filter(level, 40, mode=("nearest", "wrap")))     # more shape in the clouds
+    grey = np.stack([np.interp(level, GREYS, OVERCAST[:, k]) for k in range(3)], -1)
+    sky = grey + (sky - grey) * OWN_COLOUR
+    noise = np.random.default_rng(6).random(level.shape + (1,))
+    out = np.full(level.shape + (4,), 255, np.uint8)
+    out[:, :, :3] = np.clip(np.floor(sky + noise), 0, 255)
+    return out
+
+
 def dome(picture):
     rows = np.concatenate([np.linspace(0, TOP_ROWS, 9)[:-1], np.linspace(TOP_ROWS, 1, 13)])
     columns = np.linspace(0, 1, 49)
@@ -127,32 +146,46 @@ def dome(picture):
     return kcs.Block((0.0, 0.0, 0.0), vertices[corners], np.arange(len(corners), dtype=np.uint32), [(0, len(corners), picture, 8)])
 
 
-def relight(folder, hour):
+def relight(folder, fog, brighter):
     path = os.path.join(folder, "light.txt")
     with open(path, encoding="utf-8") as f:
         lines = f.read().split("\n")
     for k, line in enumerate(lines):
         word = line.split()
         if word and word[0] == "fog":
-            lines[k] = " ".join(word[:4] + ["%d" % c for c in hour.fog])
+            lines[k] = " ".join(word[:4] + ["%d" % c for c in fog])
         if word and word[0] == "colours":
-            lines[k] = "colours " + " ".join("%.3f" % (float(w) * hour.brighter ** 0.5) for w in word[1:3])
+            lines[k] = "colours " + " ".join("%.3f" % (float(w) * brighter ** 0.5) for w in word[1:3])
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines))
 
 
-def repaint(folder, texels):
-    path = os.path.join(folder, "sky.kcs")
-    hour = HOURS[os.path.basename(os.path.normpath(folder)).removesuffix("_r")]
-    if kcs.read(path)[0][0].indices.shape[1] == WIDTH:
+def texels_of(pictures, blocks):
+    p = pictures[blocks[0].ranges[0][2]]
+    return (p.palette[p.indices] if p.palette is not None else p.indices)[:, :, :3]
+
+
+def repaint(folder, clouds):
+    path, light = os.path.join(folder, "sky.kcs"), os.path.join(folder, "light.txt")
+    course = os.path.basename(os.path.normpath(folder)).removesuffix("_r")
+    pictures, blocks = kcs.read(path)[:2]
+    with open(light, encoding="utf-8") as f:
+        done = REPAINTED in f.read()
+    if done or texels_of(pictures, blocks).shape[1] == WIDTH:
         raise SystemExit(f"{path} is repainted already")
-    kcs.write(path, [kcs.Picture(None, painted(texels, sun_of(folder), hour))], [dome(0)])
-    relight(folder, hour)
+    if course == "theextremeoval":
+        pictures[blocks[0].ranges[0][2]] = kcs.Picture(None, overcast(texels_of(pictures, blocks)))
+        kcs.write(path, pictures, blocks)
+        relight(folder, OVERCAST_FOG, OVERCAST_BRIGHTER)
+        with open(light, "a", encoding="utf-8", newline="\n") as f:
+            f.write(REPAINTED + "\n")
+        return
+    hour = HOURS[course]
+    kcs.write(path, [kcs.Picture(None, painted(clouds, sun_of(folder), hour))], [dome(0)])
+    relight(folder, hour.fog, hour.brighter)
 
 
 if __name__ == "__main__":
-    pictures, blocks = kcs.read(sys.argv[1])
-    p = pictures[blocks[0].ranges[0][2]]
-    clouds = (p.palette[p.indices] if p.palette is not None else p.indices)[:, :, :3]
+    clouds = texels_of(*kcs.read(sys.argv[1])[:2])
     for name in sys.argv[2:]:
         repaint(name, clouds)
