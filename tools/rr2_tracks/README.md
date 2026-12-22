@@ -43,6 +43,11 @@ Python 3 with numpy (OpenCV for `glass.py --sheet`, scipy for `visible.py`). The
   of RR2's purple:
 
       python night_sky.py <course folder>
+- `rough.py` lists where the road is cobbled, earth or slabs, for the controller's rumble (`rough.txt`; `src/host/road_rumble.h`). It writes no other file:
+
+      python rough.py <course folder>...
+
+  `COURSES` names the pictures. `mods/options.txt`: `road_rumble = off`, or how strong in percent (100 when unsaid, up to 200).
 - `tours.py` writes `mods/rr2_tours.txt`, RR2's World Tours (their courses, races and texts), out of the same disc:
 
       python tours.py BOOT.BIN RRP.DAT <game>/mods/rr2_tours.txt

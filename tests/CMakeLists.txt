@@ -356,6 +356,8 @@ kamata_large_stack(kamata_host_race_tests)
 kamata_add_test(host_pacing_choice_unit kamata_host_pacing_choice_tests SOURCES host_pacing_choice_test.cpp LIBS kamata_core kamata_host_race)
 # The controller's motors off the tick (K10 deck pacing): only a change is sent, the newest pair wins, a zero pair stops them; a fake device, no SDL.
 kamata_add_test(host_rumble_sender_unit kamata_host_rumble_sender_tests SOURCES host_rumble_sender_test.cpp LIBS kamata_core kamata_host_race)
+# RR2 project: a mod course's rough ground on the controller (rough.txt, host/road_rumble.h): the file's lines, the ground under a car's wheels and the levels.
+kamata_add_test(host_road_rumble_unit kamata_host_road_rumble_tests SOURCES host_road_rumble_test.cpp LIBS kamata_core kamata_sim kamata_assets kamata_host_race)
 # The tick's tail off the tick (K10 deck pacing): the worker thread's join and exception rules, and a race stepped through the stage (tail on the worker) against one stepped whole (replay and audio hashes equal; needs the disc).
 kamata_add_test(host_tail_worker_unit kamata_host_tail_worker_tests SOURCES host_tail_worker_test.cpp LIBS kamata_core kamata_host_race)
 kamata_add_test(host_race_stage_tail kamata_host_race_stage_tail_tests SOURCES host_race_stage_tail_test.cpp LIBS kamata_host_race)
