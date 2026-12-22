@@ -13,6 +13,7 @@
 #include "ui/menu/screens/select_car/select_car.h"
 
 #include "assets/mod_car.h"
+#include "assets/team_career.h"
 #include "assets/mod_engine_model.h"
 #include "ui/menu/kit/text_ref.h"
 #include "ui/menu/screens/select_car/select_car_state.h"
@@ -216,6 +217,16 @@ void carData(MenuKit& kit, std::uint32_t colour, std::uint32_t counter, int mode
   static constexpr Site kColours[3] = {kColourBar1, kColourBar2, kColourBar3};
   static constexpr Site kFills[3] = {kFillBar1, kFillBar2, kFillBar3};
   statBars(kit, asWord(cls), kColours, kFills);
+}
+
+// RR2 project: the price of a car of the team career's dealer, under its data, and the team's money across from it. Nothing outside the dealer.
+void dealerPrice(MenuKit& kit, int row) {
+  if (assets::team::showroom() == nullptr || !assets::team::showroom()->dealer) return;
+  constexpr int kPriceFont = 7, kMoneyFont = 5, kPriceX = 0xB4, kPriceY = 0x6A, kMoneyRight = 0x262, kMoneyY = 0x44;
+  view::MenuCallFrame& frame = kit.context().frame;
+  kit.text(kSiteAddition, kPriceFont, kPriceX, kPriceY, runtimeText(frame, assets::team::moneyText(assets::team::carPrice(row))), kit.colour(kSiteAddition, 0xFC));
+  const std::uint32_t money = runtimeText(frame, "funds : " + assets::team::moneyText(assets::team::team().money));
+  kit.text(kSiteAddition, kMoneyFont, kMoneyRight - kit.textWidth(kSiteAddition, kMoneyFont, money), kMoneyY, money, kit.colour(kSiteAddition, 0xFB));
 }
 
 // The class's data of the colour and the gearbox choices (modes 2 and 3): the class's name in 3D letters, its three bars, the engine label and the neighbouring classes' names.
@@ -431,6 +442,14 @@ void planRequests(MenuKit& kit, CarState& s, const int* listA, int countA, const
   std::uint32_t e[1 + view::car_engine_set_word::kMost] = {asWord(engineCount < mostEngines ? engineCount : mostEngines)};
   for (int i = 0; i < engineCount && i < mostEngines; ++i) e[view::car_engine_set_word::kFirst + static_cast<std::size_t>(i)] = asWord(engines[i]);
   runner::sceneWords(kit, car::kSceneEngineSet, kSiteAddition, {e[0], e[1], e[2], e[3], e[4], e[5], e[6]});
+  // RR2 project: the team career's lists mix the classes, so the first six engines are not all the window shows: the rest of the window's, in more sets.
+  if (assets::team::showroom() != nullptr) {
+    for (int first = s.window; first < std::min(s.window + countA, engineCount); first += mostEngines) {
+      std::uint32_t w[1 + view::car_engine_set_word::kMost] = {};
+      for (int i = first; i < std::min({first + mostEngines, s.window + countA, engineCount}); ++i) w[++w[view::car_engine_set_word::kCount]] = asWord(engines[i]);
+      runner::sceneWords(kit, car::kSceneEngineSet, kSiteAddition, {w[0], w[1], w[2], w[3], w[4], w[5], w[6]});
+    }
+  }
   modEngineRequests(kit, listA, countA);
 }
 
@@ -527,6 +546,7 @@ void drawCarScreen(MenuKit& kit, CarState& s, const int* listA, int p1, int p2, 
     gradientLine(kit, kLineA, 0xB4, 0x38, 0x140, 0x38, c88, c89, 0xFFFFFF);
     const std::uint32_t c89b = kit.colour(kColour89b, 0x89);
     gradientLine(kit, kLineB, 0x140, 0x38, 500, 0x38, c89b, 0, 0xFFFFFF);
+    dealerPrice(kit, listA[mode == 1 ? selection : p2]);
     if (mode == 1) {
       carData(kit, colour, counter, p2, p3);
       if (count > 1) {

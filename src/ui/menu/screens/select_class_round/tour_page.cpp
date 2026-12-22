@@ -76,7 +76,7 @@ MenuResult tourPage(MenuKit& kit, ClassRound& s) {
   const int leaving = asInt(kit.word(word::kTimer20));
   if (leaving > 0) kit::ext::race::helper(kit, kWaitFadePacket, kPacketFill, {asWord(toInt(kit.gauge(kWaitFadeGauge, leaving, 0x3C, 0x7F))) << 24, 1});
 
-  text(kLineFont, kLeft, kHeadY, std::string(assets::rr2TourGradeName(tour.grade)) + " TOUR", entered(c), kWhite);
+  text(kLineFont, kLeft, kHeadY, tour.series.empty() ? std::string(assets::rr2TourGradeName(tour.grade)) + " TOUR" : tour.series, entered(c), kWhite);
   text(kNameFont, kLeft, kNameY, tour.name, entered(c), kWhite);
   const std::uint32_t rule = kit.colour(kLineColour, 0xF3);
   gradientLine(kit, kRunLine, 0, kRuleY, toInt(kit.gauge(kRunGaugeA, c, kFadeTicks, 0x118)), kRuleY, rule, rule, 0xFFFFFF);
@@ -91,7 +91,7 @@ MenuResult tourPage(MenuKit& kit, ClassRound& s) {
   const assets::Rr2TourRace& race = tour.races[static_cast<std::size_t>(shown.round)];
   const assets::Rr2TourCourse& course = assets::rr2TourCourses()[race.course];
   const std::string laps = std::to_string(race.laps) + (race.laps == 1 ? " lap" : " laps");
-  const std::string lines[3] = {lengthText(course.feet), laps, goalText(race)};
+  const std::string lines[3] = {lengthText(course.feet), laps, tour.goal.empty() ? goalText(race) : tour.goal};
   for (int i = 0; i < 3; ++i) text(kLineFont, kInfoX - widthOf(kLineFont, lines[i]), kInfoY + 0x18 + i * kInfoHeight, lines[i], shown.level, kWhite);
   text(kNameFont, kInfoX - widthOf(kNameFont, course.name), kInfoY, course.name, shown.level, kWhite);
 

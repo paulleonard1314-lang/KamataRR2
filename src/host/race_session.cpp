@@ -1,8 +1,10 @@
 #include "host/race_session.h"
 #include "host/race_load.h"
 
+#include <algorithm>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "core/race_mode.h"
 #include "sim/cars_by_ref.h"
@@ -13,6 +15,26 @@
 #include "sim/sim_fault.h"
 
 namespace kamata::host {
+
+namespace {
+
+// The entrants as `ResultsFacts::order` numbers them: the player at the place the finish took (last when the race ended without one), the others by their rank.
+std::vector<std::int32_t> finishOrder(const sim::SimState& state, std::size_t player) {
+  const std::size_t cars = std::min(static_cast<std::size_t>(std::max(state.race.carCount, 0)), state.cars.size());
+  std::vector<std::pair<std::uint32_t, std::int32_t>> others;
+  std::int32_t number = 0;
+  for (std::size_t i = 0; i < cars; ++i)
+    if (i != player) others.emplace_back(state.cars[i].rank, ++number);
+  std::stable_sort(others.begin(), others.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+  std::vector<std::int32_t> order;
+  for (const auto& [rank, entrant] : others) order.push_back(entrant);
+  const bool finished = state.race.finishLap[0] - 1 == state.race.lapThreshold;
+  const std::size_t place = finished ? std::min(static_cast<std::size_t>(std::max(state.race.finishRank[0], 0)), order.size()) : order.size();
+  order.insert(order.begin() + static_cast<std::ptrdiff_t>(place), 0);
+  return order;
+}
+
+}  // namespace
 
 RaceSession::RaceSession(const SessionSetup& setup, std::unique_ptr<sim::SimData> data, sim::ViewData view)
     : state_(std::make_unique<sim::SimState>()), data_(std::move(data)), view_(std::move(view)), run_(sim::makeViewRun(view_, {.cycleCameraModes = setup.debugCameraCycle, .extraChaseCycle = setup.extraChaseCamera, .rearMirror = setup.view.rearMirror})), setup_(setup), adapter_(makeAdapter()) {}
@@ -45,6 +67,7 @@ RaceSession::ResultsFacts RaceSession::resultsFactsOf(const sim::SimState& state
     const sim::Car& car = state.cars[sim::poolIndexOfRef(ref)];
     facts.playerTravelled = static_cast<std::uint32_t>(car.travelled);
     facts.playerLap = static_cast<std::uint32_t>(car.lap);
+    facts.order = finishOrder(state, sim::poolIndexOfRef(ref));
   }
   return facts;
 }

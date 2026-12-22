@@ -30,6 +30,9 @@ struct Rr2Tour {
   std::int32_t grade = 0;
   std::int32_t level = 1;        // the class of RR2's machines, 1 to 6, 7 the special class, 8 the last tour's
   std::string name, text;
+  std::string series;            // what the tour's page and caption say in place of the grade and the class; empty: those
+  std::int32_t extras = -1;      // of the rivals of each race, how many drive EXTRA cars, the others STANDARD ones, whatever the player drives; -1: all of the player's sort
+  std::string goal;              // what the tour's page says a race asks for, in place of the race's own; empty: that
   std::vector<Rr2TourRace> races;
 };
 
@@ -50,6 +53,8 @@ std::int32_t activeRr2TourIndex();   // -1: none
 // Its race of the round (the last one's past the end), and that race's course; null without a tour.
 const Rr2TourRace* activeRr2Race(std::int32_t round);
 const Rr2TourCourse* activeRr2Course(std::int32_t round);
+// The team career's championship (assets/team_career.h) as the active tour, in place of the one chosen; null: the career's race is over.
+void setCareerTour(const Rr2Tour* tour);
 void winActiveRr2Tour();   // its last race was passed: kept in mods/rr2_tours_won.txt
 
 // The Grand Prix class the menus race a tour as (EXTRA's first: four ordinary rounds, forward), and the class whose computer cars suit the tour's machines.
@@ -59,6 +64,7 @@ std::int32_t rr2TourRivalClass(const Rr2Tour& tour, std::int32_t variant);
 
 // The information line's text ids of the tours' descriptions: this plus the tour's index.
 inline constexpr std::uint32_t kRr2TourTextFirst = 0x6000;
+inline constexpr std::uint32_t kCareerTourIndex = 0xFFF;   // the career's championship
 const std::string* rr2TourText(std::uint32_t id);
 
 const char* rr2TourGradeName(std::int32_t grade);

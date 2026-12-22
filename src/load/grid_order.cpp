@@ -136,7 +136,7 @@ std::int32_t drawnModCarOf(const RaceSelection& selection, const GridEntries& en
     if (assets::modRivals() == 1 && (h & 1u) == 0) continue;   // mix: about half the computer cars keep the game's
     std::vector<std::int32_t> fits, fresh;
     const std::int32_t player = selection.players[0].variant;
-    const std::int32_t unlike = selection.mode != core::RaceMode::GrandPrix || player == 0 ? -1 : player == 2 ? 1 : 2;   // a Grand Prix raced with an EXTRA car has no oval's car among the rivals, nor the other way round
+    const std::int32_t unlike = selection.extraCars >= 0 ? 2 : selection.mode != core::RaceMode::GrandPrix || player == 0 ? -1 : player == 2 ? 1 : 2;   // a Grand Prix raced with an EXTRA car has no oval's car among the rivals, nor the other way round
     for (std::size_t k = 0; k < assets::modCars().size(); ++k) {
       // the model of the pack's base row (the car table's rows 0 to 17: car row / 3, model 2 * car + 1 for the second and third columns; measured on the table at 0x304A48)
       const std::int32_t row = assets::modCars()[k].baseRow;

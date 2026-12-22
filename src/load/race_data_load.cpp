@@ -1,6 +1,7 @@
 #include "assets/mod_course.h"
 #include "load/race_data_load.h"
 
+#include <algorithm>
 #include <vector>
 #include <optional>
 #include <string>
@@ -44,6 +45,25 @@ core::Status loadExecutableTables(const assets::ExecutableImage& image, const as
   return core::done();
 }
 
+// RR2 project: the computer cars of a grid of two classes (`RaceSelection::extraCars`), put into the race's class table: the EXTRA cars, then the STANDARD ones, each from its own table's first record.
+core::Status mixClasses(const assets::ExecutableImage& image, const RaceSelection& selection, const EntryReader& readEntry, Bytes& classTable) {
+  if (selection.extraCars < 0) return core::done();
+  constexpr std::size_t kRecordBytes = 0x114;   // of the class table (load/grid_order.cpp)
+  const std::size_t extras = static_cast<std::size_t>(std::min(selection.extraCars, selection.computerCars)), all = static_cast<std::size_t>(std::max(selection.computerCars, 0));
+  const auto copy = [&](std::int32_t classWord, std::size_t to, std::size_t count) -> core::Status {
+    const auto number = classTableEntry(image, {selection.mode, selection.difficulty, classWord, selection.group});
+    if (!number.ok()) return named("the second class table's entry", number.error);
+    if (!number.value) return core::failed("the race has no second class table");
+    const auto table = readNamed(readEntry, *number.value, "the second class table");
+    if (!table.ok()) return core::failed(table.error);
+    if (count * kRecordBytes > table.value.size() || (to + count) * kRecordBytes > classTable.size()) return core::failed("the class tables do not hold the cars of the two classes");
+    std::copy_n(table.value.begin(), count * kRecordBytes, classTable.begin() + static_cast<std::ptrdiff_t>(to * kRecordBytes));
+    return core::done();
+  };
+  if (const core::Status status = copy(selection.extraClassWord, 0, extras); !status.ok()) return status;
+  return copy(selection.standardClassWord, extras, all - extras);
+}
+
 // The class table of the mode (its fifteen specifications and class count) and the tables the mode hangs on it (line-up limits, time limit). `classTable`
 // is left empty for a mode that has none.
 core::Status loadClassTables(const assets::ExecutableImage& image, const assets::EntryNumbers& entries, const RaceSelection& selection, const EntryReader& readEntry, Bytes& classTable, sim::SimData& data) {
@@ -53,6 +73,7 @@ core::Status loadClassTables(const assets::ExecutableImage& image, const assets:
     auto table = readNamed(readEntry, *number.value, "the class table");
     if (!table.ok()) return core::failed(table.error);
     classTable = std::move(table.value);
+    if (const core::Status mixed = mixClasses(image, selection, readEntry, classTable); !mixed.ok()) return mixed;
     const auto classes = loadClassSpecifications(classTable);
     // (entry 143, the Grand Prix's MAXIMUM class on course group 4 at difficulty 1, holds malformed records from 11 on, which a computer car of the race reads: refused, register D1981)
     if (!classes.ok()) return named("the class table (archive entry " + std::to_string(*number.value) + ")", classes.error);

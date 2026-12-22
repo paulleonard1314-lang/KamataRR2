@@ -1,0 +1,179 @@
+#include "ui/menu/screens/team_career/team_career_pages.h"
+
+#include <algorithm>
+
+#include "assets/team_career.h"
+#include "career/record.h"
+#include "ui/menu/kit/ext/draw_primitives.h"
+#include "ui/menu/kit/ext/race_helpers.h"
+#include "ui/menu/kit/ext/runner_draw.h"
+#include "ui/menu/kit/ext/runner_support.h"
+#include "ui/menu/kit/ext/selection_bar.h"
+#include "ui/menu/kit/ext/u1b_primitives.h"
+#include "ui/menu/kit/text_ref.h"
+
+namespace kamata::ui::menu::career_pages {
+
+namespace {
+
+namespace runner = kit::ext::runner;
+namespace rules = assets::team;
+
+constexpr Site kSite = runner::kSiteAddition;   // the pages are ours: no call of the game's stands behind them
+constexpr int kText = 0xFB, kShadow = 0xF6, kRule = 0xF3, kSpecial = 0xFC, kChosen = 0xE8;   // entries of the game's colour table
+constexpr int kFull = 0x7F, kFadeTicks = 0x18, kStagger = 5;
+constexpr int kTitleFont = 0, kLabelFont = 7, kHintFont = 5, kLineFont = 6, kNameFont = 2;
+constexpr int kLeft = 0x18, kRight = 0x268;
+constexpr std::uint32_t kPacketGlow = 0x25A110;   // the oval of light of the course roll
+constexpr std::uint32_t kLoadingFormat = 0x32DBE0, kSpinner = 0x334110;   // "NOW LOADING...%c" and its four characters
+
+int asInt(std::uint32_t v) { return static_cast<std::int32_t>(v); }
+std::uint32_t asWord(int v) { return static_cast<std::uint32_t>(v); }
+
+std::uint32_t textOf(MenuKit& kit, const std::string& words) { return runtimeText(kit.context().frame, words); }
+int widthOf(MenuKit& kit, int font, const std::string& words) { return kit.textWidth(kSite, font, textOf(kit, words)); }
+
+// How far something that begins at `since` has come, 0 to 0x7F.
+int levelAt(MenuKit& kit, int since) { return static_cast<int>(kit.gauge(kSite, since, kFadeTicks, kFull)); }
+
+void write(MenuKit& kit, int font, int x, int y, const std::string& words, int colourId, int level = kFull) {
+  if (level <= 0) return;
+  const std::uint32_t ref = textOf(kit, words);
+  runner::textFaded(kit, kSite, font, x, y, colourId, kFull - level, ref);
+  runner::textFaded(kit, kSite, font, x + 2, y + 2, kShadow, kFull - level, ref);
+}
+void writeRight(MenuKit& kit, int font, int right, int y, const std::string& words, int colourId, int level = kFull) { write(kit, font, right - widthOf(kit, font, words), y, words, colourId, level); }
+
+void rule(MenuKit& kit, int x0, int x1, int y) {
+  const std::uint32_t a = kit.colour(kSite, kRule), b = kit.colour(kSite, kRule);
+  gradientLine(kit, kSite, x0, y, x1, y, a, b, 0xFFFFFF);
+}
+
+// The page's title and, across from it, the team's money.
+void header(MenuKit& kit, const std::string& title) {
+  constexpr int kTitleX = 10, kTitleY = 0x46;
+  kit.text(kSite, kTitleFont, kTitleX, kTitleY, textOf(kit, title), kit.colour(kSite, kText));
+  const std::string money = rules::moneyText(rules::team().money);
+  kit.text(kSite, kTitleFont, kRight - widthOf(kit, kTitleFont, money), kTitleY, textOf(kit, money), kit.colour(kSite, kText));
+}
+
+std::string nameOf(const rules::Standing& line, MenuKit& kit) {
+  if (line.entrant != 0) return rules::rival(static_cast<std::size_t>(line.entrant - 1)).name;
+  const auto& name = kit.record().name_long;
+  return std::string(name.begin(), std::find(name.begin(), name.end(), 0));
+}
+
+}  // namespace
+
+void drawList(MenuKit& kit, const std::string& title, const std::vector<Row>& rows, bool exitApart) {
+  constexpr int kFirstY = 0x79, kRowHeight = 0x1C, kExitGap = 0x12, kLabelX = 0x58, kHintX = 0x74;
+  constexpr int kMostRows = 7, kClosed = 0x38;   // what a closed row keeps of its light
+  const int count = static_cast<int>(rows.size()), chosen = std::clamp(asInt(kit.word(word::kSelV)), 0, count - 1);
+  const int first = std::clamp(chosen - kMostRows / 2, 0, std::max(count - kMostRows, 0));
+  const auto rowY = [&](int row) { return kFirstY + (row - first) * kRowHeight + (exitApart && row == count - 1 ? kExitGap : 0); };
+  header(kit, title);
+  for (int i = first; i < std::min(first + kMostRows, count); ++i) {
+    const Row& row = rows[static_cast<std::size_t>(i)];
+    write(kit, kLabelFont, kLabelX, rowY(i), row.label, kText, row.open || i == chosen ? kFull : kClosed);
+  }
+  const std::uint32_t arrowColour = kit.colour(kSite, kText);
+  constexpr int kArrowX = 0x24, kArrowSize = 9, kUp = 0, kDown = 1;
+  if (first > 0) arrow(kit, kSite, kArrowX, rowY(first) + 2, kArrowSize, kUp, arrowColour);
+  if (first + kMostRows < count) arrow(kit, kSite, kArrowX, rowY(first + kMostRows - 1) + 2, kArrowSize, kDown, arrowColour);
+  const Row& row = rows[static_cast<std::size_t>(chosen)];
+  const int width = widthOf(kit, kLabelFont, row.label), y = rowY(chosen);
+  constexpr int kHintDelay = 0x12;
+  runner::textFaded(kit, kSite, kHintFont, width + kHintX, y + 1, kShadow, kFull - levelAt(kit, asInt(kit.word(word::kTimer20)) - kHintDelay), textOf(kit, row.hint));
+  kit::ext::bar::selectionBar(kit, y, width);
+  runner::classBackdrop(kit, -1, 0);
+}
+
+void drawCard(MenuKit& kit, const std::string& heading, const std::string& name, const std::vector<Detail>& lines, bool swatch) {
+  constexpr int kMiddle = 0x140, kHeadingY = 0x62, kNameY = 0x7C, kFirstLine = 0xA4, kLineHeight = 0x18, kGap = 6;
+  constexpr int kGlowA = 0x10E, kGlowB = 0xA0, kGlowY = 0xCC, kGlowTicks = 0x30;
+  const int c = asInt(kit.word(word::kCounter));
+  write(kit, kLabelFont, kMiddle - widthOf(kit, kLabelFont, heading) / 2, kHeadingY, heading, kText, levelAt(kit, c - kStagger));
+  write(kit, kNameFont, kMiddle - widthOf(kit, kNameFont, name) / 2, kNameY, name, kText, levelAt(kit, c - 2 * kStagger));
+  int y = kFirstLine;
+  if (swatch) {   // the three team colours, as the status report's page shows them
+    constexpr int kSwatchWidth = 0x3C, kSwatchHeight = 4;
+    const std::string label = "team color :";
+    write(kit, kLabelFont, kMiddle - kGap - widthOf(kit, kLabelFont, label), y, label, kText, levelAt(kit, c - 3 * kStagger));
+    const auto& colours = kit.record().team_colours[static_cast<std::uint8_t>(kit.record().colour_slot) % kit.record().team_colours.size()];
+    for (std::size_t i = 0; i < 3; ++i) {
+      const std::uint32_t packed = colours[i].r | std::uint32_t{colours[i].g} << 8 | std::uint32_t{colours[i].b} << 16;
+      kit.fill(kSite, kRectangleBlock, kMiddle + kGap, y + 2 + static_cast<int>(i) * kSwatchHeight, kSwatchWidth, kSwatchHeight, packed | 0x80000000u, 0xFFFFFF, 1);
+    }
+    y += kLineHeight;
+  }
+  int at = 4;
+  for (const Detail& line : lines) {
+    const int level = levelAt(kit, c - at++ * kStagger);
+    write(kit, kLabelFont, kMiddle - kGap - widthOf(kit, kLabelFont, line.label), y, line.label, kText, level);
+    write(kit, kLabelFont, kMiddle + kGap, y, line.value, kText, level);
+    y += kLineHeight;
+  }
+  kit::ext::race::helper(kit, kSite, kPacketGlow, {asWord(static_cast<int>(kit.gauge(kSite, c, kGlowTicks, kGlowA))), asWord(static_cast<int>(kit.gauge(kSite, c, kGlowTicks, kGlowB))), asWord(kMiddle), asWord(kGlowY)});
+  runner::classBackdrop(kit, -1, 0);
+}
+
+void drawReport(MenuKit& kit) {
+  constexpr int kNoteX = 0x130, kHeadY = 0x62, kRuleY = 0x78, kFirstY = 0x84, kLineHeight = 0x18;
+  const rules::Report& r = rules::report();
+  const rules::Championship& c = rules::championships()[static_cast<std::size_t>(rules::team().season.championship)];
+  const assets::Rr2TourCourse& course = assets::rr2TourCourses()[c.tour.races[static_cast<std::size_t>(r.round)].course];
+  const int t = asInt(kit.word(word::kCounter));
+  header(kit, "RACE REPORT");
+  write(kit, kLabelFont, kLeft, kHeadY, "ROUND " + std::to_string(r.round + 1) + "  " + course.name, kText, levelAt(kit, t));
+  writeRight(kit, kLabelFont, kRight, kHeadY, (r.finished ? "PLACE " + std::to_string(r.place + 1) : std::string("NOT FINISHED")) + "   +" + std::to_string(r.points) + " PTS", kChosen, levelAt(kit, t));
+  rule(kit, kLeft, kRight, kRuleY);
+  int y = kFirstY, at = 2;
+  const auto line = [&](const std::string& label, const std::string& note, std::int32_t money, int noteColour) {
+    const int level = levelAt(kit, t - at++ * 2 * kStagger);
+    write(kit, kLineFont, kLeft, y, label, kText, level);
+    write(kit, kLineFont, kNoteX, y, note, noteColour, level);
+    writeRight(kit, kLineFont, kRight, y, rules::moneyText(money), kText, level);
+    y += kLineHeight;
+  };
+  line("PRIZE MONEY", r.finished ? (r.extra ? "EXTRA place " : "STANDARD place ") + std::to_string(r.classPlace + 1) : "", r.purse, kText);
+  line("TARGET", "place " + std::to_string(r.target) + (r.onTarget ? " met" : " missed"), r.targetMoney, r.onTarget ? kSpecial : kText);
+  for (const rules::SponsorReport& paid : r.sponsors) {
+    const std::string note = !paid.demand ? (paid.ended ? "contract lost" : "warning") : paid.objective ? "objective met" : "objective missed";
+    line(rules::sponsors()[static_cast<std::size_t>(paid.sponsor)].name, paid.ended && paid.demand ? note + ", contract over" : note, paid.paid, paid.demand && paid.objective ? kSpecial : kText);
+  }
+  if (r.last) line("CHAMPIONSHIP", r.standing == 0 ? "champion" : "place " + std::to_string(r.standing + 1), r.bonus, r.standing == 0 ? kSpecial : kText);
+  rule(kit, kLeft, kRight, y);
+  y += 0xA;
+  const int level = levelAt(kit, t - at * 2 * kStagger);
+  write(kit, kLabelFont, kLeft, y, "TOTAL", kText, level);
+  write(kit, kLabelFont, kNoteX, y, "FAME +" + std::to_string(r.fame), kText, level);
+  writeRight(kit, kLabelFont, kRight, y, rules::moneyText(r.total), kChosen, level);
+  runner::classBackdrop(kit, -1, 0);
+}
+
+void drawStandings(MenuKit& kit) {
+  constexpr int kNumberRight = 0x34, kNameX = 0x44, kTeamX = 0x110, kGainedRight = 0x210, kFirstY = 0x68, kLineHeight = 0x1A;
+  const std::vector<rules::Standing> table = rules::standings();
+  const int t = asInt(kit.word(word::kCounter));
+  header(kit, rules::team().season.extra ? "EXTRA CLASS" : "STANDARD CLASS");
+  int y = kFirstY;
+  for (std::size_t i = 0; i < table.size(); ++i, y += kLineHeight) {
+    const rules::Standing& line = table[i];
+    const int level = levelAt(kit, t - static_cast<int>(i) * 3), colour = line.entrant == 0 ? kChosen : kText;
+    writeRight(kit, kLineFont, kNumberRight, y, std::to_string(i + 1), colour, level);
+    write(kit, kLineFont, kNameX, y, nameOf(line, kit), colour, level);
+    if (line.entrant != 0) write(kit, kLineFont, kTeamX, y, rules::rival(static_cast<std::size_t>(line.entrant - 1)).team, colour, level);
+    if (const std::int32_t gained = rules::report().gained[static_cast<std::size_t>(line.entrant)]; gained > 0) writeRight(kit, kLineFont, kGainedRight, y, "+" + std::to_string(gained), kSpecial, level);
+    writeRight(kit, kLineFont, kRight, y, std::to_string(line.points), colour, level);
+  }
+  runner::classBackdrop(kit, -1, 0);
+}
+
+void drawLoading(MenuKit& kit) {
+  const int quarter = asInt(kit.word(word::kFrame)) / 4;
+  const std::uint32_t spinner = kit.exeByte(kSpinner + asWord(quarter % 4));
+  const std::uint32_t text = kit::ext::u1b::bufferText(kit.context().frame, kLoadingFormat, {kit::ext::u1b::FormatArg::number(asInt(spinner))});
+  kit.text(kSite, kTitleFont, 0x1AC, 0x13D, text, kit.colour(kSite, kText));
+}
+
+}  // namespace kamata::ui::menu::career_pages

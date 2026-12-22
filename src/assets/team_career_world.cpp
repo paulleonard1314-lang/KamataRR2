@@ -1,0 +1,123 @@
+// RR2 project: the team career's world (assets/team_career.h): the rivals, the championships and the sponsors. Plain tables: the numbers to change to balance the career are here.
+#include <algorithm>
+#include <cstdio>
+#include <iterator>
+
+#include "assets/team_career.h"
+
+namespace kamata::assets::team {
+
+namespace {
+
+constexpr std::array<Rival, kRivals> kRivalTable = {{{"A. Moreau", "Solvalou"},
+                                                     {"K. Tachibana", "Mach Storm"},
+                                                     {"R. Falk", "Nordring"},
+                                                     {"D. Castellano", "Rossa Corse"},
+                                                     {"J. Whitlock", "Grayline"},
+                                                     {"M. Ferreira", "Atlantica"},
+                                                     {"S. Ito", "Shindo Works"},
+                                                     {"L. Bergman", "Polar Star"},
+                                                     {"T. Okafor", "Red Mesa"},
+                                                     {"N. Petrov", "Iron Gate"},
+                                                     {"C. Dubois", "Azur Racing"}}};
+
+struct Round {
+  const char* course;   // a folder of mods/courses
+  std::int32_t laps;
+};
+struct Entry {
+  const char* name;
+  const char* text;
+  std::int32_t level, extras;   // of the computer cars: Rr2Tour's
+  std::int32_t fame, fee, purse, bonus;
+  std::array<Round, kRr2TourMaxRaces> rounds;
+};
+
+constexpr std::array<Entry, 9> kEntries = {{
+    {"Rookie Cup", "Two short races for new teams. No entry fee.", 1, 4, 0, 0, 3000, 4000, {{{"novice", 2}, {"mountain", 2}}}},
+    {"Skyway Series", "Three rounds on the city's fast roads.", 1, 4, 10, 500, 4000, 6000, {{{"helterskelter", 2}, {"plateau", 3}, {"novice_r", 3}}}},
+    {"Coast Line Trophy", "The seaside roads, from the parkway to the bay.", 2, 5, 25, 1000, 5500, 9000, {{{"lakesidegate", 2}, {"mythicalcoast", 3}, {"outofblue", 3}}}},
+    {"City Lights", "Three night races downtown.", 2, 5, 45, 1500, 7000, 12000, {{{"city", 3}, {"shootinghoops", 3}, {"brightestnite", 3}}}},
+    {"Mountain Masters", "Four rounds of climbs and blind corners.", 3, 5, 70, 2500, 9000, 17000, {{{"wonderhill", 3}, {"mountain_r", 3}, {"heavenandhell", 3}, {"expert", 3}}}},
+    {"Oval Invitational", "A single race flat out. Invited teams only.", 4, 6, 95, 3000, 20000, 0, {{{"theextremeoval", 6}}}},
+    {"Grand Touring League", "Four rounds against stronger machines.", 4, 6, 120, 4000, 12000, 24000, {{{"overpasscity", 3}, {"advanced", 3}, {"phantomile", 5}, {"outofblue_r", 3}}}},
+    {"Midnight Masters", "The fastest teams of the city meet after dark.", 5, 6, 160, 6000, 16000, 32000, {{{"edgeoftheearth", 3}, {"town", 3}, {"brightestnite_r", 3}, {"city_r", 4}}}},
+    {"Ridge City Championship", "Six rounds for the title every team wants.", 6, 6, 210, 10000, 22000, 60000,
+     {{{"advanced_r", 3}, {"helterskelter_r", 3}, {"heavenandhell_r", 3}, {"overpasscity_r", 3}, {"edgeoftheearth_r", 3}, {"expert_r", 3}}}},
+}};
+
+constexpr std::array<Sponsor, 8> kSponsorTable = {{
+    {"RIDGE CITY FM", 0, 1000, 300, 700, 6, Objective::Finish, 5, Demand::None, nullptr},
+    {"NAVIWAY", 0, 500, 500, 900, 6, Objective::Finish, 4, Demand::FinishRaces, nullptr},
+    {"MAPPY PARTS", 15, 2000, 600, 1500, 6, Objective::Finish, 3, Demand::FinishRaces, nullptr},
+    {"GALAXIAN", 30, 3000, 900, 2200, 8, Objective::BeatRival, 1, Demand::FinishRaces, nullptr},
+    {"DRUAGA", 60, 5000, 1200, 3500, 8, Objective::Finish, 2, Demand::Podium, nullptr},
+    {"KAMATA MOTORS", 80, 6000, 1500, 3000, 8, Objective::Finish, 3, Demand::Maker, "KAMATA"},
+    {"BOSCONIAN", 110, 8000, 1800, 6000, 10, Objective::Win, 1, Demand::FinishRaces, nullptr},
+    {"XEVIOUS", 170, 15000, 2500, 9000, 10, Objective::Win, 1, Demand::Podium, nullptr},
+}};
+
+// "1st" to "12th".
+std::string ordinal(std::int32_t place) {
+  const char* const ending = place == 1 ? "st" : place == 2 ? "nd" : place == 3 ? "rd" : "th";
+  return std::to_string(place) + ending;
+}
+
+std::vector<Championship> installed() {
+  std::vector<Championship> out;
+  const std::vector<Rr2TourCourse>& courses = rr2TourCourses();
+  for (const Entry& entry : kEntries) {
+    Championship c;
+    c.tour.series = "TEAM CAREER";
+    c.tour.level = entry.level;
+    c.tour.extras = entry.extras;
+    c.tour.name = entry.name;
+    c.tour.text = entry.text;
+    c.fame = entry.fame;
+    c.fee = entry.fee;
+    c.purse = entry.purse;
+    c.bonus = entry.bonus;
+    bool whole = true;
+    for (const Round& round : entry.rounds) {
+      if (round.course == nullptr) break;
+      const auto at = std::find_if(courses.begin(), courses.end(), [&](const Rr2TourCourse& course) { return course.folder == round.course; });
+      whole = whole && at != courses.end();
+      // Every place passes the round: the championship is won by its points.
+      if (whole) c.tour.races.push_back({static_cast<std::size_t>(at - courses.begin()), round.laps, static_cast<std::int32_t>(kEntrants), static_cast<std::int32_t>(kRivals)});
+    }
+    if (whole) out.push_back(std::move(c));
+  }
+  return out;
+}
+
+}  // namespace
+
+const Rival& rival(std::size_t which) { return kRivalTable[std::min(which, kRivals - 1)]; }
+
+const std::vector<Championship>& championships() {
+  static const std::vector<Championship> kAll = installed();
+  return kAll;
+}
+
+std::span<const Sponsor> sponsors() { return kSponsorTable; }
+
+std::string objectiveText(const Sponsor& sponsor) {
+  switch (sponsor.objective) {
+    case Objective::Finish: return ordinal(sponsor.target) + " in class or better";
+    case Objective::Win: return "Win your class";
+    case Objective::BeatRival: return "Beat the leader of your class";
+  }
+  return {};
+}
+
+std::string demandText(const Sponsor& sponsor) {
+  switch (sponsor.demand) {
+    case Demand::None: return "No demands";
+    case Demand::FinishRaces: return "Finish every race";
+    case Demand::Podium: return "Class podium every race";
+    case Demand::Maker: return std::string("Race a ") + sponsor.maker + " car";
+  }
+  return {};
+}
+
+}  // namespace kamata::assets::team

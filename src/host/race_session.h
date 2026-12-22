@@ -148,6 +148,8 @@ class RaceSession {
     // player's lap word (`finishLap[1]`, 0x1DC0A00), the two-player winner (0x1DC0B6C, 0 outside race mode 6), the best lap's three sector times (0x1DC0998) and the three sector words the page shows (0x1DC04B4).
     std::uint32_t distance = 0, secondFinishLap = 0, winner = 0;
     std::array<std::uint32_t, 3> sectorsRun{}, sectorsShown{};
+    // RR2 project (the team career's points): the cars in the order they stand in, 0 the first player's and 1 + k the k-th of the others in the car list; empty without a first player.
+    std::vector<std::int32_t> order;
   };
   ResultsFacts resultsFacts() const;
   // The same words of any state (a test sets them by hand: the two-player winner, the sections), with the race's set-up for the course and class words.

@@ -59,9 +59,14 @@ core::Outcome<RaceStart> tourStart(const MenuRaceChoice& choice, const assets::R
   if (!start.ok()) return start;
   load::RaceSelection& s = start.value.selection;
   s.menuClass = 0;
-  s.menuRound = 4 - race.place;
+  s.menuRound = std::max(4 - race.place, 0);   // a place past the table's (the team career's races pass at any) reads the widest limit
   s.computerCars = race.rivals;
   s.carCount = s.playerCount + race.rivals;
+  if (tour.extras >= 0) {   // the two classes on one grid (the team career's championships)
+    s.extraCars = std::min(tour.extras, race.rivals);
+    s.extraClassWord = assets::rr2TourRivalClass(tour, 1);
+    s.standardClassWord = assets::rr2TourRivalClass(tour, 0);
+  }
   sim::RaceConfig& c = start.value.config;
   c.carCount = sim::fieldCount(core::RaceMode::GrandPrix, s.carCount);
   c.rampWord = round + 1 == static_cast<std::int32_t>(tour.races.size()) ? 1u : 0u;

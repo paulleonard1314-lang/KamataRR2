@@ -1,5 +1,6 @@
 #include "assets/mod_car.h"
 #include "assets/rr2_tours.h"
+#include "assets/team_career.h"
 #include "ui/menu/screens/results_gp_standings/results_gp_standings.h"
 
 #include <algorithm>
@@ -19,6 +20,7 @@
 #include "ui/menu/screens/results_gp_round/results_gp_round.h"
 #include "ui/menu/screens/results_gp_standings/standings_page.h"
 #include "ui/menu/kit/ext/prelude.h"
+#include "ui/menu/screens/team_career/team_career.h"
 
 namespace kamata::ui::menu {
 
@@ -168,6 +170,10 @@ int listNextOrRetry(MenuKit& kit, Words& w, const Round& r) {
     runner::setPrefixHalf(kit, 0x1E2D140, static_cast<std::uint32_t>(r.chances - 1));
     pushHistory(kit, 0x26C590, r.place, static_cast<std::uint32_t>(r.round));
     return kResultRetry;
+  }
+  if (assets::team::racing()) {   // RR2 project: the team career counts its own points and money, and shows them in the menus
+    enterCareerReport(kit);
+    return kResultNextRound;
   }
   pushHistory(kit, 0x26C5C8, r.place, static_cast<std::uint32_t>(r.round));   // (the call passes three arguments: the fourth is a stale register that holds the round)
   const bool tour = assets::activeRr2Tour() != nullptr;

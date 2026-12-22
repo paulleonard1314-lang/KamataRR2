@@ -17,6 +17,7 @@ constexpr std::uint32_t kSpecialMachines = 7;        // RR2's special class (Rr2
 }  // namespace
 
 std::uint32_t tourCaption(MenuKit& kit, const assets::Rr2Tour& tour) {
+  if (!tour.series.empty()) return runtimeText(kit.context().frame, tour.series + " / " + std::to_string(tour.races.size()) + (tour.races.size() == 1 ? " round" : " rounds"));
   const std::string machines = tour.level < static_cast<std::int32_t>(kSpecialMachines) ? "class " + std::to_string(tour.level) : "special class";
   return runtimeText(kit.context().frame, std::string(assets::rr2TourGradeName(tour.grade)) + " tour / " + std::to_string(tour.races.size()) + (tour.races.size() == 1 ? " round / " : " rounds / ") + machines);
 }
