@@ -21,7 +21,7 @@ RacePicture PlayerRaceFlowScreen::race() const {
 
 // The game's pause for this tick: the pause menu's code as the handler `0x212748` reads it (0 resume, 2 retire, 4 quit; the codes while it is up are none). The state the screen has not been ported to (the RETRY / QUIT GP page
 // after the retire's fade) is the retire, the page's first choice, said once (register D1623).
-static sim::PauseInput gamePauseChoice(RacePause& pause, const RaceSession& session, bool& unportedNoted_, RaceFailure& failure) {
+static sim::PauseInput gamePauseChoice(RacePause& pause, const RaceSession& session, bool& unportedNoted_, RaceFailure& failure, bool online = false) {
   // The race words the retire page reads come from the session (`RaceSession::pauseFacts`, register D1630).
   const RaceSession::PauseFacts words = session.pauseFacts();
   ui::menu::RaceFacts facts;
@@ -29,7 +29,7 @@ static sim::PauseInput gamePauseChoice(RacePause& pause, const RaceSession& sess
   facts.direction = words.direction;
   facts.lapRecordCount = words.lapRecordCount;
   facts.lapTimes = words.lapTimes;
-  const RacePause::Answer answer = pause.step({.raceMode = words.raceMode, .port = words.port, .race = facts});
+  const RacePause::Answer answer = pause.step({.raceMode = words.raceMode, .port = words.port, .race = facts, .online = online});
   switch (answer.kind) {
     case RacePause::Kind::Stay: return sim::PauseChoice::None;
     case RacePause::Kind::SoundPage: return sim::PauseChoice::SoundPage;
@@ -108,7 +108,7 @@ flow::ScreenStatus PlayerRaceFlowScreen::stepOnline(flow::ScreenContext& context
   pause_.beginSoundTick();
   pause_.feedPads(live, paused_);
   if (paused_) {
-    switch (gamePauseChoice(pause_, stage.session(), unportedNoted_, failure_).choice()) {
+    switch (gamePauseChoice(pause_, stage.session(), unportedNoted_, failure_, true).choice()) {
       case sim::PauseChoice::None:
       case sim::PauseChoice::SoundPage: break;
       case sim::PauseChoice::Resume:

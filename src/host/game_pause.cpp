@@ -125,6 +125,7 @@ GamePause::Answer GamePause::step(const Facts& facts) {
   // The menu's music word is the game's one word 0x1DC0040 (music_word.h): a track chosen on the sound page is the word the race's loads hold, for a Retry's set-up and the resume.
   parts_.music.set(static_cast<std::int32_t>(state.screen[row_][pg::kMusicChoice]));
 
+  if (facts.online && state.screen[row_][pg::kState] == pg::kStateRetireFade) return {Kind::Exit, kRetire};
   switch (result.kind) {
     case ui::menu::MenuResultKind::Stay:
       if (result.code == kSoundPage) return {Kind::SoundPage, result.code};   // the sound page (the handler's case 16: the race answers it)
