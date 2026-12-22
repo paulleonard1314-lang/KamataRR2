@@ -49,11 +49,11 @@ def convert(psp, pack, card, patches, work, mods, course):
     import warnings
     warnings.filterwarnings("ignore")
     made = courses.base(psp, pack, course, work)
+    courses.apply(psp, pack, card, patches, work, os.path.join(mods, "courses"), course, made)
     waiting = os.path.join(work, "pictures", course)
     shutil.rmtree(waiting, ignore_errors=True)
-    shutil.copytree(made, waiting)
-    courses.apply(psp, pack, card, patches, work, os.path.join(mods, "courses"), course, made)
-    shutil.rmtree(made)
+    os.makedirs(os.path.dirname(waiting), exist_ok=True)
+    shutil.move(made, waiting)
 
 
 def extras(psp, patches, mods, tours):

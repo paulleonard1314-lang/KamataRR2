@@ -140,8 +140,9 @@ def apply(psp, pack, card, patches, work, courses, course, made=None):
         at += length
         if digest(data) != sha256:
             wrong.append(name)
-        with open(os.path.join(folder, name), "wb") as f:
-            f.write(data)
+        for there in (folder, out) if name == "scene.kcs" else (folder,):    # the pictures are drawn larger from the scene as it is here, before the relief
+            with open(os.path.join(there, name), "wb") as f:
+                f.write(data)
     if wrong:
         raise SystemExit(f"{course}: not as they should be: {', '.join(wrong)}; are the discs Ridge Racer V (SLUS-20002) and Ridge Racer 2 (UCES-00422)?")
     finish(folder, card, recipe["rocks"])
