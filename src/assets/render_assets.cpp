@@ -625,6 +625,10 @@ geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarMod
   geometry::Material lensMaterial = bodyMaterial;
   lensMaterial.alphaTest = {true, geometry::Compare::Never, geometry::kNoDepthWriteReference, geometry::AlphaFail::ColourOnly};
   const geometry::Material rubberMaterial = templateMaterial(base.wheels, 0, 4, rubberType);
+  // RR2 project: the brake disc's glow, as the base's own (block type 15: the alpha of the car's table, the picture's over the disc). It writes no depth: it only tints the disc.
+  std::uint8_t brakeGlowType = 15;
+  geometry::Material brakeGlowMaterial = templateMaterial(base.wheels, 0, 15, brakeGlowType);
+  brakeGlowMaterial.alphaTest = {true, geometry::Compare::Never, geometry::kNoDepthWriteReference, geometry::AlphaFail::ColourOnly};
   geometry::Material untextured = bodyMaterial;
   untextured.primitive.textured = false;
   geometry::CarModel model;
@@ -639,10 +643,11 @@ geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarMod
     made.mesh.vertices = part.vertices;
     made.mesh.indices = part.indices;
     for (const ModCarPart::Range& range : part.ranges) {
-      static constexpr std::size_t kKinds = 9;
-      const geometry::Material* materials[kKinds] = {&bodyMaterial, &wheelMaterial, &fixedMaterial, &glassOver, &headMaterial, &tailMaterial, &trimMaterial, &rubberMaterial, &lensMaterial};
-      const std::uint8_t types[kKinds] = {bodyType, wheelType, fixedType, glassType, headType, tailType, trimType, rubberType, bodyType};
+      static constexpr std::size_t kKinds = kModBrakeGlowKind + 1;
+      const geometry::Material* materials[kKinds] = {&bodyMaterial, &wheelMaterial, &fixedMaterial, &glassOver, &headMaterial, &tailMaterial, &trimMaterial, &rubberMaterial, &lensMaterial, &brakeGlowMaterial};
+      const std::uint8_t types[kKinds] = {bodyType, wheelType, fixedType, glassType, headType, tailType, trimType, rubberType, bodyType, brakeGlowType};
       const std::size_t kind = range.kind < kKinds ? range.kind : 0;
+      if (kind == kModBrakeGlowKind && brakeGlowType != 15) continue;   // a base with no glow of its own has no state to draw one with
       geometry::Material material = *materials[kind];
       if (range.texture < 0) material.primitive.textured = false;
       else material.texture = modKey(material.texture, pack, range.texture);
