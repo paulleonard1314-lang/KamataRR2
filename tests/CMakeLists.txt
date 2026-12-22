@@ -227,6 +227,11 @@ kamata_add_test(assets_menu_engine_disc kamata_assets_menu_engine_disc_tests SOU
 set_tests_properties(assets_menu_engine_disc PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 LABELS disc)
 # RR2 project: a mod car's own menu engine (mods/engine_models): the KEM1 read and its refusals over made-up bytes.
 kamata_add_test(assets_mod_engine_model_unit kamata_assets_mod_engine_model_tests SOURCES assets_mod_engine_model_test.cpp LIBS kamata_core kamata_assets)
+# RR2 project: the team career's rules and its file.
+kamata_add_test(assets_mod_paint_unit kamata_assets_mod_paint_tests SOURCES assets_mod_paint_test.cpp LIBS kamata_core kamata_assets)
+kamata_add_test(assets_team_career_unit kamata_assets_team_career_tests SOURCES assets_team_career_test.cpp LIBS kamata_core kamata_assets)
+# RR2 project: the start grid with the cars closer together
+kamata_add_test(load_close_grid_unit kamata_load_close_grid_tests SOURCES load_close_grid_test.cpp LIBS kamata_core kamata_assets kamata_load)
 # RR2 project: a mod car's own handling (car.txt `handling`): the line's read and what it does to a specification.
 kamata_add_test(load_mod_handling_unit kamata_load_mod_handling_tests SOURCES load_mod_handling_test.cpp LIBS kamata_core kamata_assets kamata_load)
 # RR2 project: the team's number on a mod car's plates (mods/number_plates.txt).

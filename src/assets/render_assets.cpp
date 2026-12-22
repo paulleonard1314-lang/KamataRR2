@@ -513,6 +513,10 @@ struct PreparedCar {
   const ModCarPack* mod = nullptr;   // a mod car (RR2 project): its pictures come from the pack, not from chains
   std::array<std::uint8_t, 3> modPaint{};   // the mod car's paint: the car's first colour, added where its pictures' paint masks say (RR2's paint)
   std::optional<std::uint32_t> modNumber;   // the number its plates are repainted with (assets/car_number.h); none: RR2's stays
+  std::optional<CarLivery> livery;          // the team career's paint (assets/car_livery.h)
+  // For a game car with a livery: its printed designs, each painted all white and all black, its own first (what differs between the two is the paint).
+  struct Design { CarChainSet white, black; };
+  std::vector<Design> designs;
 };
 
 // ---- Mod cars (RR2 project) ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -651,9 +655,69 @@ geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarMod
   return model;
 }
 
+// The triangles of a car's painted shell, for the livery.
+void addLiveryTriangles(const std::vector<geometry::CarVertex>& vertices, std::span<const std::uint32_t> indices, std::uint32_t sheet, std::vector<LiveryTriangle>& out) {
+  for (std::size_t i = 0; i + 2 < indices.size(); i += 3) {
+    LiveryTriangle t;
+    t.sheet = sheet;
+    for (std::size_t k = 0; k < 3; ++k) {
+      const geometry::CarVertex& v = vertices[indices[i + k]];
+      t.position[k] = {v.position[0], v.position[1], v.position[2]};
+      t.normal[k] = {v.normal[0], v.normal[1], v.normal[2]};
+      t.uv[k] = {v.uv[0], v.uv[1]};
+    }
+    out.push_back(t);
+  }
+}
+
+// The pictures of a mod car that take paint, in the livery's. A body comes in packs that differ by their prints (`fiera_0_s`, `_r`, `_z`), laid out alike: together they show the body without them.
+std::map<std::size_t, std::vector<std::uint32_t>> modLiveryPictures(const ModCarPack& pack, const std::map<std::size_t, std::vector<std::uint32_t>>& numbered, const CarLivery& livery) {
+  std::vector<const ModCarPack*> designs = {&pack};
+  const std::string body = pack.name.substr(0, pack.name.find_last_of('_') + 1);
+  for (const ModCarPack& other : modCars()) if (&other != &pack && !body.empty() && other.name.size() == body.size() + 1 && other.name.compare(0, body.size(), body) == 0) designs.push_back(&other);
+  std::vector<LiverySheet> sheets;
+  std::vector<std::size_t> pictures;
+  std::vector<LiveryTriangle> triangles;
+  for (std::size_t p = 0; p < pack.pictures.size(); ++p) {
+    const ModCarPicture& own = pack.pictures[p];
+    if (own.paintMask.size() != own.rgba.size() || own.rgba.empty()) continue;
+    std::vector<LiverySheet> prints;
+    for (const ModCarPack* design : designs) {
+      if (p >= design->pictures.size() || design->pictures[p].paintMask.size() != own.rgba.size()) continue;
+      prints.push_back({own.width, own.height, design->pictures[p].rgba, design->pictures[p].paintMask, {}});
+    }
+    if (const auto it = numbered.find(p); it != numbered.end()) prints[0].base = it->second;
+    std::vector<std::uint8_t>& kept = prints[0].kept;
+    kept.assign(own.rgba.size(), 0);
+    for (const CarNumberPlate& plate : pack.numberPlates) {
+      if (std::find(plate.pictures.begin(), plate.pictures.end(), p) == plate.pictures.end()) continue;
+      const float w = static_cast<float>(own.width), h = static_cast<float>(own.height);
+      const float rx = plate.right[0] * w, ry = plate.right[1] * h, dx = plate.down[0] * w, dy = plate.down[1] * h, area = rx * dy - ry * dx;
+      if (area == 0) continue;
+      for (std::uint32_t y = 0; y < own.height; ++y)
+        for (std::uint32_t x = 0; x < own.width; ++x) {
+          const float ax = static_cast<float>(x) + 0.5f - plate.centre[0] * w, ay = static_cast<float>(y) + 0.5f - plate.centre[1] * h;
+          if (std::abs((ax * dy - ay * dx) / area) <= 1.0f && std::abs((ay * rx - ax * ry) / area) <= 1.0f) kept[std::size_t{y} * own.width + x] = 1;
+        }
+    }
+    const std::uint32_t sheet = static_cast<std::uint32_t>(sheets.size());
+    for (const ModCarPart& part : pack.parts) {
+      if (part.wheelSet) continue;
+      for (const ModCarPart::Range& r : part.ranges)
+        if (r.texture == static_cast<std::int32_t>(p) && (r.kind == 0 || r.kind == 8)) addLiveryTriangles(part.vertices, std::span<const std::uint32_t>(part.indices).subspan(r.first, r.count), sheet, triangles);
+    }
+    sheets.push_back(withoutPrints(prints));
+    pictures.push_back(p);
+  }
+  std::vector<std::vector<std::uint32_t>> made = paintLivery(sheets, triangles, livery);
+  std::map<std::size_t, std::vector<std::uint32_t>> out;
+  for (std::size_t s = 0; s < made.size(); ++s) out.emplace(pictures[s], std::move(made[s]));
+  return out;
+}
+
 // A mod car's levels: every state its parts draw with holds every key its parts name, read from the pack's pictures.
 // `number`: the car's (the player's team's or the rival's own), written on the plates in copies of the pack's pictures.
-core::Status makeModCarLevels(const ModCarPack& pack, const std::array<std::uint8_t, 3>& paint, std::optional<std::uint32_t> number, const geometry::CarModel& model, std::int32_t modelNumber, const RenderAssets& assets, CarPictures& pictures, RenderCar& out) {
+core::Status makeModCarLevels(const ModCarPack& pack, const std::array<std::uint8_t, 3>& paint, std::optional<std::uint32_t> number, const CarLivery* livery, const geometry::CarModel& model, std::int32_t modelNumber, const RenderAssets& assets, CarPictures& pictures, RenderCar& out) {
   // The window glass as the game's (car-draw-passes 9): in the underbody's slots with the cabin, which the draw calls twice: first before the bodies (the glass's texels are then at alpha 0: nothing of
   // them is drawn) and last in the glass pass (the cabin's texels at alpha 0 there, the glass's its own): so the glass is drawn as the game's glass, over every body.
   // RR2 project: the glass is hidden by its own key (kModGlassKey, modCarGeometry), not by its picture: a picture the glass shares with the body's pieces (the lamps, the trim's cut-out pieces)
@@ -670,6 +734,7 @@ core::Status makeModCarLevels(const ModCarPack& pack, const std::array<std::uint
       }
     }
   }
+  const std::map<std::size_t, std::vector<std::uint32_t>> painted = livery != nullptr ? modLiveryPictures(pack, numbered, *livery) : std::map<std::size_t, std::vector<std::uint32_t>>{};
   std::vector<bool> cabinPicture(pack.pictures.size(), false);
   for (const ModCarPart& part : pack.parts) {
     if (part.wheelSet || (part.index != 1 && part.index != 3)) continue;
@@ -697,11 +762,12 @@ core::Status makeModCarLevels(const ModCarPack& pack, const std::array<std::uint
         texture.width = pack.pictures[picture].width;
         texture.height = pack.pictures[picture].height;
         const auto withNumber = numbered.find(picture);
-        texture.levels.push_back(withNumber != numbered.end() ? withNumber->second : pack.pictures[picture].rgba);
+        const auto inLivery = painted.find(picture);
+        texture.levels.push_back(inLivery != painted.end() ? inLivery->second : withNumber != numbered.end() ? withNumber->second : pack.pictures[picture].rgba);
         const bool glassKey = key.paletteBase == kModGlassKey;
         const bool hidden = (firstUnderbody && state == *firstUnderbody && glassKey) || (glassState && state == *glassState && !glassKey && cabinPicture[picture]);
         if (hidden) for (std::uint32_t& px : texture.levels[0]) px &= 0x00FFFFFFu;
-        if (const std::vector<std::uint8_t>& mask = pack.pictures[picture].paintMask; mask.size() == texture.levels[0].size()) {
+        if (const std::vector<std::uint8_t>& mask = pack.pictures[picture].paintMask; inLivery == painted.end() && mask.size() == texture.levels[0].size()) {
           for (std::size_t i = 0; i < mask.size(); ++i) {   // RR2's paint: the base palette plus the mask times the colour (rts.py's rgba)
             if (mask[i] == 0) continue;
             std::uint32_t& px = texture.levels[0][i];
@@ -747,6 +813,7 @@ core::Status prepareRenderCar(GameFiles& game, const ExecutableImage& image, con
     }
     out.modPaint = colours[0];
     out.modNumber = request.number;
+    out.livery = request.livery;
     out.car.model = request.model;
     out.car.bodyVariant = 0;
     out.car.partSet = 0;
@@ -779,6 +846,8 @@ core::Status prepareRenderCar(GameFiles& game, const ExecutableImage& image, con
     if (!entry.ok()) return core::failed(car + ": the colours: " + entry.error);
     paint.colours = pack->colours[entry.value];
   }
+  // What the livery does not reach (the windows' posts lie outside the shell's painted draws) takes its first colour.
+  if (request.livery) for (auto& colour : paint.colours) colour = request.livery->colours[0];
   if (const core::Status painted = paintCarTextureFile(file.value, paint, image, release.paint); !painted.ok()) return core::failed(car + ": the paint: " + painted.error);
   out.name = car;
   if (const core::Status bundles = readBundles(game, bodyEntry, request.bodyVariant, request.partSet, car, out.chains); !bundles.ok()) return bundles;
@@ -787,9 +856,94 @@ core::Status prepareRenderCar(GameFiles& game, const ExecutableImage& image, con
     if (!stream.ok()) return core::failed(car + ": the texture: " + stream.error);
     out.chains.painted[section] = std::move(stream.value);
   }
+  if (request.livery) {
+    out.livery = request.livery;
+    for (std::int32_t k = 0; k < kCarBodyVariants; ++k) {
+      const std::int32_t variant = (request.bodyVariant + k) % kCarBodyVariants;
+      PreparedCar::Design design;
+      for (const bool white : {true, false}) {
+        CarChainSet& chains = white ? design.white : design.black;
+        auto painted = game.archive().readUnpacked(bodyEntry + kCarTextureFileEntry + static_cast<std::size_t>(variant));
+        if (!painted.ok()) return core::failed(car + ": the texture file: " + painted.error);
+        CarPaint plain = paint;
+        for (auto& colour : plain.colours) colour.fill(white ? 255 : 0);
+        if (const core::Status s = paintCarTextureFile(painted.value, plain, image, release.paint); !s.ok()) return core::failed(car + ": the paint: " + s.error);
+        if (const core::Status s = readBundles(game, bodyEntry, variant, request.partSet, car, chains); !s.ok()) return s;
+        for (std::size_t section = 0; section < chains.painted.size(); ++section) {
+          auto stream = carSectionStream(painted.value, section, image);
+          if (!stream.ok()) return core::failed(car + ": the texture: " + stream.error);
+          chains.painted[section] = std::move(stream.value);
+        }
+      }
+      out.designs.push_back(std::move(design));
+    }
+  }
   out.car.model = request.model;
   out.car.bodyVariant = request.bodyVariant;
   out.car.partSet = request.partSet;
+  return core::done();
+}
+
+// A game car's painted pictures in the livery's paint, level by level (each level of detail has pictures of its own).
+core::Status paintGameCar(PreparedCar& car, const geometry::CarModel& model, const RenderAssets& assets, CarPictures& pictures) {
+  constexpr std::uint8_t kPaintType = 6;
+  struct Made { RenderCar white, black; CarPictures whites, blacks; };
+  std::vector<Made> designs(car.designs.size());
+  for (std::size_t d = 0; d < designs.size(); ++d) {
+    if (const core::Status s = makeCarLevels(car.designs[d].white, model, car.car.model, car.name, assets, designs[d].whites, designs[d].white); !s.ok()) return s;
+    if (const core::Status s = makeCarLevels(car.designs[d].black, model, car.car.model, car.name, assets, designs[d].blacks, designs[d].black); !s.ok()) return s;
+  }
+  for (unsigned level = 0; level < geometry::kCarLodLevels; ++level) {
+    // One sheet a picture: a picture that several keys or states name is painted once.
+    std::map<std::uint32_t, std::uint32_t> sheetOf;   // by the car's own picture
+    std::vector<LiverySheet> sheets;
+    std::vector<LiveryTriangle> triangles;
+    for (const CarDrawnPart& drawn : carDrawnParts(assets.carLod, static_cast<unsigned>(car.car.model), level)) {
+      if (drawn.set != CarPartSet::Body) continue;
+      const geometry::CarMesh& mesh = model.body[drawn.part].mesh;
+      std::vector<RenderCarState>& states = car.car.levels[level];
+      const auto state = std::find_if(states.begin(), states.end(), [&](const RenderCarState& s) { return s.chainsPlayed == drawn.chainsPlayed; });
+      if (state == states.end()) continue;
+      const std::size_t at = static_cast<std::size_t>(state - states.begin());
+      for (const geometry::CarRange& range : mesh.ranges) {
+        if (range.blockType != kPaintType || !range.draw.material.primitive.textured) continue;
+        const geometry::TextureKey& key = range.draw.material.texture;
+        const std::uint32_t own = state->textures.at(key);
+        const auto [sheet, fresh] = sheetOf.try_emplace(own, static_cast<std::uint32_t>(sheets.size()));
+        if (fresh) {
+          std::vector<LiverySheet> prints;
+          for (const Made& design : designs) {
+            const RenderTexture& white = design.whites.textures[design.white.levels[level][at].textures.at(key)];
+            const RenderTexture& black = design.blacks.textures[design.black.levels[level][at].textures.at(key)];
+            LiverySheet print{white.width, white.height, black.levels[0], std::vector<std::uint8_t>(white.levels[0].size()), {}};
+            for (std::size_t i = 0; i < print.paint.size(); ++i) {
+              std::uint32_t most = 0;
+              for (unsigned c = 0; c < 3; ++c) {
+                const std::uint32_t w = (white.levels[0][i] >> (8 * c)) & 0xFF, b = (black.levels[0][i] >> (8 * c)) & 0xFF;
+                if (w > b) most = std::max(most, w - b);
+              }
+              print.paint[i] = static_cast<std::uint8_t>(most);
+            }
+            prints.push_back(std::move(print));
+          }
+          sheets.push_back(withoutPrints(prints));
+        }
+        addLiveryTriangles(mesh.vertices, std::span<const std::uint32_t>(mesh.indices).subspan(range.draw.firstIndex, range.draw.indexCount), sheet->second, triangles);
+      }
+    }
+    std::vector<std::vector<std::uint32_t>> painted = paintLivery(sheets, triangles, *car.livery);
+    for (RenderCarState& state : car.car.levels[level]) {
+      for (auto& [key, index] : state.textures) {
+        const auto sheet = sheetOf.find(index);
+        if (sheet == sheetOf.end()) continue;
+        RenderTexture texture;
+        texture.width = sheets[sheet->second].width;
+        texture.height = sheets[sheet->second].height;
+        texture.levels.push_back(painted[sheet->second]);
+        index = internCarTexture(pictures.textures, pictures.byHash, std::move(texture));
+      }
+    }
+  }
   return core::done();
 }
 
@@ -806,8 +960,9 @@ core::Status makeRenderCars(std::vector<PreparedCar>& prepared, RenderAssets& as
     for (std::size_t k = 0; k < count; ++k) blocks.push_back({k, k + 1});
     core::runBlocks(blocks, [&](std::size_t, const core::IndexRange& block) {
       PreparedCar& car = prepared[first + block.begin];
-      made[block.begin] = car.mod != nullptr ? makeModCarLevels(*car.mod, car.modPaint, car.modNumber, assets.carModels.at(car.car.model), car.car.model, assets, pictures[block.begin], car.car)
+      made[block.begin] = car.mod != nullptr ? makeModCarLevels(*car.mod, car.modPaint, car.modNumber, car.livery ? &*car.livery : nullptr, assets.carModels.at(car.car.model), car.car.model, assets, pictures[block.begin], car.car)
                                              : makeCarLevels(car.chains, assets.carModels.at(car.car.model), car.car.model, car.name, assets, pictures[block.begin], car.car);
+      if (made[block.begin].ok() && car.mod == nullptr && car.livery) made[block.begin] = paintGameCar(car, assets.carModels.at(car.car.model), assets, pictures[block.begin]);
     });
     for (std::size_t k = 0; k < count; ++k) {
       if (!made[k].ok()) return made[k];

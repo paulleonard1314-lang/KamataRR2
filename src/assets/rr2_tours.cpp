@@ -22,6 +22,7 @@ std::vector<Rr2TourCourse> g_courses;
 std::vector<bool> g_won;
 std::filesystem::path g_wonFile, g_coursesFolder;
 bool g_allOpen = false;
+const Rr2Tour* g_career = nullptr;
 std::int32_t g_active = -1, g_free = -1;
 std::vector<std::string> g_courseTexts;
 
@@ -181,8 +182,12 @@ bool rr2TourOpen(std::size_t tour) {
 }
 
 void chooseRr2Tour(std::int32_t tour) { g_active = tour >= 0 && static_cast<std::size_t>(tour) < g_tours.size() ? tour : -1; }
-std::int32_t activeRr2TourIndex() { return g_active; }
-const Rr2Tour* activeRr2Tour() { return g_active >= 0 ? &g_tours[static_cast<std::size_t>(g_active)] : nullptr; }
+void setCareerTour(const Rr2Tour* tour) { g_career = tour; }
+std::int32_t activeRr2TourIndex() { return g_career != nullptr ? static_cast<std::int32_t>(kCareerTourIndex) : g_active; }
+const Rr2Tour* activeRr2Tour() {
+  if (g_career != nullptr) return g_career;
+  return g_active >= 0 ? &g_tours[static_cast<std::size_t>(g_active)] : nullptr;
+}
 
 const Rr2TourRace* activeRr2Race(std::int32_t round) {
   const Rr2Tour* tour = activeRr2Tour();
@@ -215,7 +220,7 @@ std::vector<std::size_t> rr2CourseListOrder() {
 }
 
 void winActiveRr2Tour() {
-  if (g_active < 0) return;
+  if (g_career != nullptr || g_active < 0) return;   // the career keeps its own titles
   g_won[static_cast<std::size_t>(g_active)] = true;
   std::ofstream out(g_wonFile);
   out << "; RR2 mod: the World Tours won, a name a line\n";
@@ -231,6 +236,7 @@ std::int32_t rr2TourRivalClass(const Rr2Tour& tour, std::int32_t variant) {
 }
 
 const std::string* rr2TourText(std::uint32_t id) {
+  if (id == kRr2TourTextFirst + kCareerTourIndex) return g_career != nullptr ? &g_career->text : nullptr;
   if (const std::size_t course = id - kRr2CourseTextFirst; id >= kRr2CourseTextFirst) return course < g_courseTexts.size() ? &g_courseTexts[course] : nullptr;
   const std::size_t tour = id - kRr2TourTextFirst;
   return id >= kRr2TourTextFirst && tour < g_tours.size() ? &g_tours[tour].text : nullptr;

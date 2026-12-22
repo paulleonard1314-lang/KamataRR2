@@ -1,6 +1,7 @@
 #include "host/menu_car_set.h"
 
 #include "assets/mod_car.h"
+#include "assets/team_career.h"
 #include "assets/mod_engine_model.h"
 
 #include <algorithm>
@@ -222,6 +223,7 @@ core::Status MenuCarSet::addCars(assets::GameFiles& game, const assets::Executab
     request.colour = -1;   // the player's own colours: the cars are painted in the team's (the record's colour slot)
     request.ownColours = plan_.colours;
     if (styled || assets::isModCarModel(request.model)) request.number = static_cast<std::uint32_t>(std::max(plan_.style.number, 0));
+    request.livery = assets::team::liveryOf(plan_.livery);
     requests.push_back(request);
   }
   if (!reader.status().ok()) return core::failed("the car table: " + reader.status().error);

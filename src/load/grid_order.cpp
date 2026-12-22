@@ -111,6 +111,16 @@ core::Outcome<GridEntries> gridEntries(const RaceSelection& selection, std::span
     entries[static_cast<std::size_t>(selection.playerCount + c)] = entryOfRecord(classTable, static_cast<std::size_t>(first + c));
   }
   if (selection.mode == core::RaceMode::GrandPrix && selection.group < kFirstUnrearrangedGroup && selection.carCount > 0) giveCarsThePlayersVariant(entries, selection.carCount);
+  if (selection.mateCar >= 0 && selection.mateCar < selection.computerCars) {
+    const auto chosen = modelOfMenuChoice(selection.mate);
+    if (!chosen.ok()) return Result::failure("the team's second car: " + chosen.error);
+    CarEntry& entry = entries[static_cast<std::size_t>(selection.playerCount + selection.mateCar)];   // its colour stays the record's: the livery covers it
+    entry.model = chosen.value.model;
+    entry.bodyVariant = selection.mate.bodyVariant;
+    entry.partSet = selection.mate.partSet;
+    entry.colour = chosen.value.colour.value_or(entry.colour);
+    entry.number = entry.model <= kLastModelWithNumber ? selection.mate.number : -1;
+  }
   return Result::success(entries);
 }
 
@@ -123,6 +133,7 @@ std::int32_t drawnModCarOf(const RaceSelection& selection, std::size_t n) {
 
 std::int32_t drawnModCarOf(const RaceSelection& selection, const GridEntries& entries, std::size_t n) {
   if (static_cast<std::int32_t>(n) < selection.playerCount) return drawnModCarOf(selection, n);
+  if (isMate(selection, n)) return assets::modCar(selection.mate.modCar) != nullptr ? selection.mate.modCar : -1;
   if (assets::modRivals() == 0 || static_cast<std::int32_t>(n) >= selection.carCount || n >= entries.size()) return -1;
   // The race's seed: the choice that makes it (mode, class, round, course, direction), so the race and its replays draw the same cars.
   std::uint32_t seed = 2166136261u;
@@ -136,7 +147,7 @@ std::int32_t drawnModCarOf(const RaceSelection& selection, const GridEntries& en
     if (assets::modRivals() == 1 && (h & 1u) == 0) continue;   // mix: about half the computer cars keep the game's
     std::vector<std::int32_t> fits, fresh;
     const std::int32_t player = selection.players[0].variant;
-    const std::int32_t unlike = selection.mode != core::RaceMode::GrandPrix || player == 0 ? -1 : player == 2 ? 1 : 2;   // a Grand Prix raced with an EXTRA car has no oval's car among the rivals, nor the other way round
+    const std::int32_t unlike = selection.extraCars >= 0 ? 2 : selection.mode != core::RaceMode::GrandPrix || player == 0 ? -1 : player == 2 ? 1 : 2;   // a Grand Prix raced with an EXTRA car has no oval's car among the rivals, nor the other way round
     for (std::size_t k = 0; k < assets::modCars().size(); ++k) {
       // the model of the pack's base row (the car table's rows 0 to 17: car row / 3, model 2 * car + 1 for the second and third columns; measured on the table at 0x304A48)
       const std::int32_t row = assets::modCars()[k].baseRow;
@@ -151,6 +162,8 @@ std::int32_t drawnModCarOf(const RaceSelection& selection, const GridEntries& en
   }
   return pick;
 }
+
+bool isMate(const RaceSelection& selection, std::size_t n) { return selection.mateCar >= 0 && n == static_cast<std::size_t>(selection.playerCount + selection.mateCar); }
 
 std::int32_t drawnModelOf(const RaceSelection& selection, const GridEntries& entries, std::size_t n) {
   const std::int32_t mod = drawnModCarOf(selection, entries, n);

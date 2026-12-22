@@ -1,5 +1,6 @@
 #include "load/disc_game.h"
 
+#include "assets/team_career.h"
 #include "assets/mod_car.h"
 #include "assets/hud/rr2_hud_assets.h"
 #include "assets/mod_course.h"
@@ -389,6 +390,8 @@ core::Outcome<assets::RenderAssets> DiscGame::renderAssets(const RaceSelection& 
         }
       }
     }
+    if (n < selection.playerCount) request.livery = assets::team::liveryOf(selection.players[static_cast<std::size_t>(n)].livery);
+    if (isMate(selection, static_cast<std::size_t>(n))) request.livery = assets::team::liveryOf(selection.mate.livery);
     cars.push_back(request);
   }
   // The same table of events `viewData` loads (a viewed run is never a demo or a replay).

@@ -11,6 +11,7 @@
 #include "assets/mod_car.h"
 #include "assets/mod_course.h"
 #include "assets/rr2_tours.h"
+#include "assets/team_career.h"
 #include "career/rr2_times.h"
 #include "host/apply_settings.h"
 #include "host/kamata_version.h"
@@ -86,6 +87,7 @@ RunEnd run(int argc, char** argv, kamata::host::live::LaunchFiles& files) {
   kamata::assets::configureModCars(files.root.folder / "mods");   // RR2 project: mod cars beside the exe (assets/mod_car.h)
   kamata::assets::configureModCourses(files.root.folder / "mods");   // RR2 project: a mod course raced in place of every course (assets/mod_course.h)
   kamata::assets::configureRr2Tours(files.root.folder / "mods");   // RR2 project: the World Tours of Ridge Racers 2 in the EXTRA class (assets/rr2_tours.h)
+  kamata::assets::team::configure(files.root.folder / "mods");   // RR2 project: the team career, on their courses (assets/team_career.h)
   kamata::career::configureRr2Times(files.root.folder / "mods" / "rr2_times.txt");   // RR2 project: the best times on its courses (career/rr2_times.h)
   // kamata.exe.old and .new of the last update; after one, a box names the version now installed (host/live/update_launch.h)
   live::UpdateCheck updateCheck;   // asks GitHub for the latest release on its own thread while the disc is set up; answered just before the run starts (host/live/update_launch.h)

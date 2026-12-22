@@ -13,7 +13,7 @@
 
 namespace kamata::sim {
 
-inline constexpr std::size_t kEngineSets = 2, kEngineParts = 16, kEngineCars = 20, kEngineListeners = 2;
+inline constexpr std::size_t kEngineSets = 2, kEngineParts = 16, kEngineCars = 23, kEngineListeners = 2;
 // The engines the game numbers (the short table at 0x1D9A880 that says which block of the banks holds an engine has this many places: it ends where the cars' table at 0x1D9A948 begins).
 // A bound of ours from the guest's layout (D699): the loader and the stage refuse a number beyond it.
 inline constexpr std::size_t kEngineNumbers = 100;

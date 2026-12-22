@@ -318,8 +318,9 @@ core::Outcome<std::uint64_t> MenuScenePainter::draw(const MenuScenePicture& pict
   publishReady(plan);
   // The set draws only for the cars of this tick's list (a new plan under way leaves the old set, whose slots are not the new list's places), and when its scene is whole on the GPU.
   if (set_ && recorder_ && waitForSets_ && !recorder_->sceneReady()) device_.flush();
+  // RR2 project: a long list is held a window at a time (`select_car::planRequests`): the old window draws its cars while the new one is made.
   // K8 U5: the factory's car page edits its car's paint and pattern a step at a time; the set built for the last step stands in until the new one is made (D1946).
-  if (set_ && recorder_ && recorder_->sceneReady() && (!plan || sameCars(set_->plan(), *plan) || menuSameFactoryCar(set_->plan(), *plan))) {
+  if (set_ && recorder_ && recorder_->sceneReady() && (!plan || sameCars(set_->plan(), *plan) || menuSameFactoryCar(set_->plan(), *plan) || menuHoldsListCar(set_->plan(), *plan, frame))) {
     if (const std::optional<Fence> scene = drawPosedScene(picture, plan, layer, output, finalUse, newTick)) return *scene;
   }
   if (recorder_) {
@@ -354,8 +355,8 @@ std::optional<core::Outcome<std::uint64_t>> MenuScenePainter::drawPosedScene(con
   if (const MenuTurntableScene* turntable = set_->turntable(); turntable != nullptr && plan && plan->turntable) {
     shot = turntableViewFacts(frame, look_, *turntable, set_->shapes(), generation_, *facts_, floor_, overFacts_.get());   // playtest 4: the path's camera, the car or the engine
     posed = shot.posed;
-  } else if (menuViewFacts(frame, look_, set_->shapes(), generation_, *facts_)) {
-    menuFloorFrame(set_->floorArt(), look_.reflectionLight, frame, floor_);
+  } else if (menuViewFacts(frame, look_, set_->shapes(), generation_, *facts_, set_->plan().rows)) {
+    menuFloorFrame(set_->floorArt(), look_.reflectionLight, frame, floor_, set_->plan().rows);
     menuEngineFrames(frame, look_, set_->engines(), floor_);
     menuAwardFrames(frame, look_, set_->awards(), set_->firstAward(), floor_);
     posed = true;

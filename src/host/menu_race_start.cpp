@@ -2,6 +2,7 @@
 #include "host/menu_race_start.h"
 
 #include "assets/mod_car.h"
+#include "assets/team_career.h"
 #include "assets/rr2_tours.h"
 
 #include <algorithm>
@@ -60,9 +61,15 @@ core::Outcome<RaceStart> tourStart(const MenuRaceChoice& choice, const assets::R
   if (!start.ok()) return start;
   load::RaceSelection& s = start.value.selection;
   s.menuClass = 0;
-  s.menuRound = 4 - race.place;
+  s.menuRound = std::max(4 - race.place, 0);   // a place past the table's (the team career's races pass at any) reads the widest limit
   s.computerCars = race.rivals;
   s.carCount = s.playerCount + race.rivals;
+  if (tour.extras >= 0) {   // the two classes on one grid (the team career's championships)
+    s.extraCars = std::min(tour.extras, race.rivals);
+    s.extraClassWord = assets::rr2TourRivalClass(tour, 1);
+    s.standardClassWord = assets::rr2TourRivalClass(tour, 0);
+  }
+  s.gridGap = tour.gridGap;
   sim::RaceConfig& c = start.value.config;
   c.carCount = sim::fieldCount(core::RaceMode::GrandPrix, s.carCount);
   c.rampWord = round + 1 == static_cast<std::int32_t>(tour.races.size()) ? 1u : 0u;
@@ -160,6 +167,10 @@ core::Status applyChosenCar(RaceStart& start, const career::Record& record, cons
   const int row = record.selected_car;
   // RR2 project: the mod car the car select chose races as the record's row (its pack's base row) and is drawn as itself (load::PlayerMenu::modCar).
   start.selection.players[0].modCar = assets::modBaseRowOfRow(assets::chosenModRow()) == row ? assets::chosenModCar() : -1;
+  if (assets::team::racing()) {
+    start.selection.players[0].livery = assets::team::livery();
+    start.selection.players[0].tuning = assets::team::raceTuning();
+  }
   if (row < 0 || static_cast<std::size_t>(row) >= cars.size()) return core::failed("the record's car " + std::to_string(row) + " is no row of the car table");
   load::PlayerMenu& player = start.selection.players[0];
   player.carClass = cars[static_cast<std::size_t>(row)][ui::menu::kit::ext::exe::kCarRowClass];
@@ -174,6 +185,23 @@ core::Status applyChosenCar(RaceStart& start, const career::Record& record, cons
   } else {
     player.colour = 0;
   }
+  return core::done();
+}
+
+// RR2 project: the car of the driver the team career has hired (assets/team_career.h): another car of the team in its livery, with the next number, on the wheels of the player's.
+core::Status applyTeamsSecondCar(load::RaceSelection& selection, const MenuCarRows& cars) {
+  if (!assets::team::racing() || assets::team::mateSlot() < 0) return core::done();
+  const std::int32_t row = assets::team::mateCar(), base = assets::isModCarRow(row) ? assets::modBaseRowOfRow(row) : row;
+  if (base < 0 || static_cast<std::size_t>(base) >= cars.size()) return core::failed("the car " + std::to_string(row) + " is no row of the car table");
+  const load::PlayerMenu& player = selection.players[0];
+  load::PlayerMenu& mate = selection.mate;
+  mate = player;
+  mate.carClass = cars[static_cast<std::size_t>(base)][ui::menu::kit::ext::exe::kCarRowClass];
+  mate.variant = cars[static_cast<std::size_t>(base)][ui::menu::kit::ext::exe::kCarRowVariant];
+  mate.modCar = assets::modPackOfRow(row);
+  constexpr std::int32_t kNumbers = 100;
+  mate.number = (player.number + 1) % kNumbers;
+  selection.mateCar = assets::team::mateSlot();
   return core::done();
 }
 
@@ -216,6 +244,7 @@ core::Outcome<RaceStart> raceStartOfMenus(const MenuRaceChoice& choice, const ca
   // The team's car number (issue #29): every mode's runner copies the record's byte 0x83 (`team_number`, a signed byte) into the hub's +0xDC at its race start (`0x2824B0`, `0x282A00`, `0x282D88`,
   // `0x283308`, `0x2836F8`, `0x2839E0`), the word the grid entry paints on the car (a model under 12: `grid_order.cpp`). Until then the player's car was number 0 whatever the factory set.
   start.value.selection.players[0].number = static_cast<std::int32_t>(choice.number);
+  if (const core::Status mate = applyTeamsSecondCar(start.value.selection, cars); !mate.ok()) return Result::failure("the team's second car: " + mate.error);
   start.value.config.trackChoice = choice.track;   // the card's music: the set-up `0x213D58` copies `0x1DC0040` to the race's track word, and the sound's load reads its stream (`soundWantsOf`)
   if (const core::Status valid = load::validateSelection(start.value.selection); !valid.ok()) return Result::failure("the menus' race: " + valid.error);
   return start;

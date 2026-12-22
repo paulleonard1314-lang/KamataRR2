@@ -4,6 +4,7 @@
 #include <optional>
 #include <span>
 
+#include "assets/car_livery.h"
 #include "assets/course_pack.h"
 #include "assets/executable_image.h"
 #include "assets/game_files.h"
@@ -22,6 +23,7 @@ struct RaceCarRequest {
   std::int32_t colour = 0;
   CarColours ownColours{};  // used when `colour` is negative
   std::optional<std::uint32_t> number;
+  std::optional<CarLivery> livery;   // RR2 project: the team career's paint and stickers, over the car's own design (assets/car_livery.h)
 };
 
 // Reads the course of `courseEntryIndex` (its place in the release's list of course entries) and the cars of the race from the user's game, on `threads` threads (the

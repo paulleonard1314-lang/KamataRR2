@@ -33,9 +33,9 @@
 
 namespace kamata::sim {
 
-// The specifications: the game's 15 classes of car (the table at hub +0x37C, which the AI cars take theirs from), then one for each of the two players (a
+// The specifications: the game's 15 classes of car (RR2 project: room for one for each car of a larger grid) (the table at hub +0x37C, which the AI cars take theirs from), then one for each of the two players (a
 // record of its own that the hub lists, at hub +0x1B4, 32 bytes an entry: the player's car, as chosen, which the class table does not hold).
-inline constexpr std::size_t kClassSpecCount = 15, kPlayerSpecCount = 2, kSpecCount = kClassSpecCount + kPlayerSpecCount;
+inline constexpr std::size_t kTableSpecCount = 15, kClassSpecCount = static_cast<std::size_t>(kMaxRaceCars) - 1, kPlayerSpecCount = 2, kSpecCount = kClassSpecCount + kPlayerSpecCount;
 
 // The set-up reads some more of the disc's data than the update does (docs/behaviour/setup-and-seed.md 5 and 6): the model block each car of the pool is built
 // from (the original reaches it through a table of pointers, one for each car's number), the start line (the block hub +0x370 names), the table of the

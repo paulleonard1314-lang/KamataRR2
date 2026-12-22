@@ -1,0 +1,61 @@
+#pragma once
+// The paint shop of the team career (RR2 project): a paint scheme in up to three colours and the sponsors' stickers, painted on a car's pictures at load. Nothing of a car's files changes.
+//
+// The scheme is laid out on the body in space (a stripe is so many units wide on the car, wherever its picture lies) and carried to the pictures through the shell's triangles, so one scheme fits every
+// car. What it needs of a picture is how much paint a texel takes (its shading under the paint) and what is there without paint: a mod car's pack has both, a game car's come from its file painted
+// white and painted black.
+#include <array>
+#include <cstdint>
+#include <span>
+#include <string_view>
+#include <vector>
+
+namespace kamata::assets {
+
+using PaintColour = std::array<std::uint8_t, 3>;
+
+// A sticker's picture, red in the low byte, alpha its cover.
+struct LiverySticker {
+  std::uint32_t width = 0, height = 0;
+  std::vector<std::uint32_t> rgba;
+};
+
+// A livery as the menus and the race's selection hand it on: plain numbers. `scheme` -1: none, the car's own printed design.
+struct LiveryPick {
+  std::int32_t scheme = -1;
+  std::array<PaintColour, 3> colours{};
+  std::array<std::int32_t, 3> sponsors{-1, -1, -1};   // of `team::sponsors()`
+  friend bool operator==(const LiveryPick&, const LiveryPick&) = default;
+};
+
+struct CarLivery {
+  std::int32_t scheme = 0;                    // of `liverySchemes`
+  std::array<PaintColour, 3> colours{};
+  std::vector<const LiverySticker*> stickers;   // the sponsors', the first the most prominent
+};
+
+std::span<const std::string_view> liverySchemes();   // their names
+
+// A picture of the body.
+struct LiverySheet {
+  std::uint32_t width = 0, height = 0;
+  std::vector<std::uint32_t> base;     // without paint
+  std::vector<std::uint8_t> paint;     // how much of the paint's colour adds to a texel
+  std::vector<std::uint8_t> kept;      // empty, or 1 where a number's plate is: no sticker covers it, and the cleaning leaves it
+};
+
+// The same picture of the car's other printed designs tells the prints from the car: where the designs differ, the texel that shows the most paint is the car's. Prints that lie over each other in every
+// design are filled from the paint around them. `designs[0]` is the car's own.
+LiverySheet withoutPrints(std::span<const LiverySheet> designs);
+
+// A triangle of the painted shell, in the body's frame (1/16 m, y down, +z forward).
+struct LiveryTriangle {
+  std::uint32_t sheet = 0;
+  std::array<std::array<float, 3>, 3> position{}, normal{};
+  std::array<std::array<float, 2>, 3> uv{};
+};
+
+// The sheets' pictures in the livery's paint.
+std::vector<std::vector<std::uint32_t>> paintLivery(std::span<const LiverySheet> sheets, std::span<const LiveryTriangle> triangles, const CarLivery& livery);
+
+}  // namespace kamata::assets

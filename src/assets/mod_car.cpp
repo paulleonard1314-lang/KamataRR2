@@ -138,6 +138,10 @@ std::vector<ModLogo> g_logos;
 std::vector<ModFamily> g_families;
 std::vector<std::int32_t> g_rowStates;   // by family * 3 + column
 std::filesystem::path g_progressFile;
+std::vector<std::size_t> g_models;   // by family: the first family of the same car (`modModelRow`)
+std::vector<std::size_t> g_paints;   // by first family: the family whose paint was picked last
+bool g_paintsChanged = false;
+constexpr const char* kPaintWord = "paint";   // progress.txt's line of a picked paint: this and the family's Standard pack
 std::int32_t g_chosenRow = -1;
 std::int32_t g_rivals = 1;
 std::int32_t g_roadRumble = 100;   // options.txt `road_rumble = off | <percent>`
@@ -168,9 +172,44 @@ std::int32_t makerOf(const std::filesystem::path& modsFolder, const std::string&
   return -1;
 }
 
-std::string rowKey(std::size_t family, std::int32_t column) {
-  const ModCarPack& standard = g_cars[static_cast<std::size_t>(g_families[family].packs[0])];
-  return standard.name + " " + std::to_string(column);
+const std::string& familyName(std::size_t family) { return g_cars[static_cast<std::size_t>(g_families[family].packs[0])].name; }
+std::string rowKey(std::size_t family, std::int32_t column) { return familyName(family) + " " + std::to_string(column); }
+
+// "fiera_0" of "fiera_0_r"; a name with no paint is itself.
+std::string unpainted(const std::string& name) {
+  const bool painted = name.size() > 2 && (name.ends_with("_s") || name.ends_with("_r") || name.ends_with("_z"));
+  return painted ? name.substr(0, name.size() - 2) : name;
+}
+
+// A car's name without its paint's letter ("FIERA R" is "FIERA").
+std::string unpaintedTitle(const std::string& name) {
+  const std::size_t n = name.size();
+  return n > 2 && name[n - 2] == ' ' && std::string_view("SRZ").find(name[n - 1]) != std::string_view::npos ? name.substr(0, n - 2) : name;
+}
+
+// Which families are one car, and one name and one power for its paints (the powers' mean): the paint is a choice of looks.
+void groupPaints() {
+  g_models.clear();
+  for (std::size_t f = 0; f < g_families.size(); ++f) {
+    std::size_t first = 0;
+    while (first < f && unpainted(familyName(first)) != unpainted(familyName(f))) ++first;
+    g_models.push_back(first);
+  }
+  for (std::size_t model = 0; model < g_families.size(); ++model) {
+    if (g_models[model] != model) continue;
+    for (std::size_t c = 0; c < 3; ++c) {
+      float sum = 0.0f, count = 0.0f;
+      const auto each = [&](auto&& act) {
+        for (std::size_t f = model; f < g_families.size(); ++f)
+          if (g_models[f] == model) act(g_cars[static_cast<std::size_t>(g_families[f].packs[c])]);
+      };
+      each([&](const ModCarPack& pack) { sum += pack.power, count += 1.0f; });
+      each([&](ModCarPack& pack) {
+        pack.power = sum / count;
+        if (count > 1.0f) pack.displayName = unpaintedTitle(pack.displayName);
+      });
+    }
+  }
 }
 
 void saveProgress() {
@@ -179,6 +218,8 @@ void saveProgress() {
   out << "; RR2 mod: the families' progression (standard pack, column 0 Standard / 1 Extra / 2 Oval, state 0 locked / 1 available / 2 won)\n";
   for (std::size_t f = 0; f < g_families.size(); ++f)
     for (std::int32_t c = 0; c < 3; ++c) out << rowKey(f, c) << " " << g_rowStates[f * 3 + static_cast<std::size_t>(c)] << "\n";
+  for (std::size_t f = 0; f < g_families.size(); ++f)
+    if (g_models[f] == f && modPaintRows(modRowOf(static_cast<std::int32_t>(f), 0)).size() > 1) out << kPaintWord << " " << familyName(g_paints[f]) << "\n";
 }
 
 void loadProgress(const std::filesystem::path& file) {
@@ -188,15 +229,28 @@ void loadProgress(const std::filesystem::path& file) {
     if (g_families[f].rr2Class <= 1) g_rowStates[f * 3] = 2;
   std::ifstream in(file);
   std::string line;
+  std::vector<std::string> picked;
   while (std::getline(in, line)) {
     if (line.empty() || line[0] == ';') continue;
     std::istringstream words(line);
     std::string name;
+    if (std::istringstream paint(line); paint >> name && name == kPaintWord && paint >> name) {
+      picked.push_back(name);
+      continue;
+    }
     std::int32_t column = 0, state = 0;
     if (!(words >> name >> column >> state) || column < 0 || column > 2) continue;
     for (std::size_t f = 0; f < g_families.size(); ++f)
-      if (g_cars[static_cast<std::size_t>(g_families[f].packs[0])].name == name) g_rowStates[f * 3 + static_cast<std::size_t>(column)] = std::clamp(state, 0, 2);
+      if (familyName(f) == name) g_rowStates[f * 3 + static_cast<std::size_t>(column)] = std::clamp(state, 0, 2);
   }
+  // The paint of each car: the one picked, else (a progress from before the paints were one car) the one the player got furthest with.
+  g_paints = g_models;
+  g_paintsChanged = false;
+  const auto progressOf = [](std::size_t f) { return g_rowStates[f * 3] + g_rowStates[f * 3 + 1] + g_rowStates[f * 3 + 2]; };
+  for (std::size_t f = 0; f < g_families.size(); ++f)
+    if (std::size_t& paint = g_paints[g_models[f]]; progressOf(f) > progressOf(paint)) paint = f;
+  for (std::size_t f = 0; f < g_families.size(); ++f)
+    if (std::find(picked.begin(), picked.end(), familyName(f)) != picked.end()) g_paints[g_models[f]] = f;
 }
 
 // mods/engines/<name>.kme (KME1): red rev, max rev (f32 each); the samples (u32 frames, i32 loop start or -1, the frames as i16, padded to 4 bytes); the layers (i32 set, part, tone;
@@ -383,6 +437,7 @@ void configureModCars(const std::filesystem::path& modsFolder) {
       g_families.push_back(family);
     }
   }
+  groupPaints();
   loadProgress(modsFolder / "progress.txt");
   if (std::ifstream test{modsFolder / "test_car.txt"}) {
     std::string name;
@@ -413,6 +468,7 @@ std::int32_t modRivals() { return g_rivals; }
 bool modHandlingOn() { return g_handlingOn; }
 std::int32_t modRoadRumble() { return g_roadRumble; }
 void setModMakerSpriteBase(std::int32_t firstSprite) { g_logoSprite = firstSprite; }
+std::int32_t readModLogo(const std::filesystem::path& modsFolder, const std::string& name) { return makerOf(modsFolder, name); }
 std::int32_t modMakerSprite(std::int32_t maker) {
   const std::int32_t k = maker - kModMakerFirst;
   return g_logoSprite >= 0 && k >= 0 && static_cast<std::size_t>(k) < g_logos.size() ? g_logoSprite + k : -1;
@@ -425,10 +481,36 @@ std::int32_t modBaseRowOfRow(std::int32_t row) {
   const ModCarPack* standard = modCar(g_families[static_cast<std::size_t>(modFamilyOfRow(row))].packs[0]);
   return standard != nullptr ? standard->baseRow + modColumnOfRow(row) : -1;
 }
+std::int32_t modModelRow(std::int32_t row) {
+  return isModCarRow(row) ? modRowOf(static_cast<std::int32_t>(g_models[static_cast<std::size_t>(modFamilyOfRow(row))]), modColumnOfRow(row)) : row;
+}
+std::vector<std::int32_t> modPaintRows(std::int32_t row) {
+  if (!isModCarRow(row)) return {row};
+  std::vector<std::int32_t> rows;
+  for (std::size_t f = 0; f < g_models.size(); ++f)
+    if (g_models[f] == g_models[static_cast<std::size_t>(modFamilyOfRow(row))]) rows.push_back(modRowOf(static_cast<std::int32_t>(f), modColumnOfRow(row)));
+  return rows;
+}
+std::int32_t modPaintRow(std::int32_t row) {
+  return isModCarRow(row) ? modRowOf(static_cast<std::int32_t>(g_paints[g_models[static_cast<std::size_t>(modFamilyOfRow(row))]]), modColumnOfRow(row)) : row;
+}
+void pickModPaint(std::int32_t row) {
+  if (!isModCarRow(row) || modPaintRow(row) == row) return;
+  const std::size_t family = static_cast<std::size_t>(modFamilyOfRow(row));
+  g_paints[g_models[family]] = family;
+  g_paintsChanged = true;
+}
+void saveModPaints() {
+  if (!g_paintsChanged) return;
+  g_paintsChanged = false;
+  saveProgress();
+}
+
 std::int32_t modRowState(std::int32_t row) {
   if (!isModCarRow(row)) return 0;
-  const std::size_t i = static_cast<std::size_t>(row - kFirstModCarRow);
-  return i < g_rowStates.size() ? g_rowStates[i] : 0;
+  std::int32_t best = 0;
+  for (const std::int32_t paint : modPaintRows(row)) best = std::max(best, g_rowStates[static_cast<std::size_t>(paint - kFirstModCarRow)]);
+  return best;
 }
 
 std::int32_t claimModWin(std::int32_t row) {
@@ -440,7 +522,7 @@ std::int32_t claimModWin(std::int32_t row) {
   // state says nothing about what the win opened.)
   std::int32_t opened = -1, openedColumn = -1;
   g_rowStates[i] = 2;
-  if (c < 2 && g_rowStates[i + 1] < 1) {
+  if (c < 2 && modRowState(row + 1) < 1) {
     g_rowStates[i + 1] = 1;
     openedColumn = row + 1;
   }
@@ -450,9 +532,9 @@ std::int32_t claimModWin(std::int32_t row) {
   for (std::size_t g = 0, n = 0; g < g_families.size(); ++g) {
     if (g_families[g].rr2Class != g_families[f].rr2Class + 1) continue;
     if (n++ != place) continue;
-    if (g_rowStates[g * 3] < 1) {
+    if (const std::int32_t next = modRowOf(static_cast<std::int32_t>(g), 0); modRowState(next) < 1) {
       g_rowStates[g * 3] = 1;
-      opened = kFirstModCarRow + static_cast<std::int32_t>(g * 3);
+      opened = next;
     }
   }
   saveProgress();
