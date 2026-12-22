@@ -111,6 +111,9 @@ def apply(psp, pack, card, patches, work, courses, course, made=None):
     recipe = json.loads(whole[4:at])
     out, folder = made or base(psp, pack, course, work), os.path.join(courses, course)
     os.makedirs(folder, exist_ok=True)
+    for name in MADE_AFTER:           # of a run that was cut short: rocks.py would take the scene for one that already has its relief
+        if os.path.exists(os.path.join(folder, name)):
+            os.remove(os.path.join(folder, name))
     wrong = []
     for name, (length, sha256) in recipe["files"].items():
         ours = os.path.join(out, name)
