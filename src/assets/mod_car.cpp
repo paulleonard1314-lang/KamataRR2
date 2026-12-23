@@ -10,6 +10,7 @@
 #include <fstream>
 #include <sstream>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <utility>
 
@@ -290,6 +291,7 @@ void groupPaints() {
   }
 }
 
+constexpr const char* kOnlyHere = "only_here";   // cars.txt's word (`ModCarPack::onlyHere`)
 constexpr const char* kOpenedBy = "opened_by";   // cars.txt's key (`ModFamily::openedBy`)
 
 void checkOpeners() {
@@ -466,10 +468,15 @@ void configureModCars(const std::filesystem::path& modsFolder) {
   g_tracks.clear();
   if (std::ifstream music{modsFolder / "music.txt"}) {
     std::string line;
+    std::map<std::string, std::string> artists;   // by the file's name without its extension
     while (std::getline(music, line)) {
       line = trimmed(line);
       const std::size_t eq = line.find('=');
       if (line.empty() || line[0] == ';' || line[0] == '#' || eq == std::string::npos) continue;
+      if (const std::filesystem::path name = trimmed(line.substr(0, eq)); name.extension() == ".artist") {
+        artists[name.stem().string()] = trimmed(line.substr(eq + 1));
+        continue;
+      }
       ModTrack track;
       track.file = modsFolder / "music" / trimmed(line.substr(0, eq));
       track.title = trimmed(line.substr(eq + 1));
@@ -481,6 +488,8 @@ void configureModCars(const std::filesystem::path& modsFolder) {
       }
       g_tracks.push_back(std::move(track));
     }
+    for (ModTrack& track : g_tracks)
+      if (const auto artist = artists.find(track.file.stem().string()); artist != artists.end()) track.artist = artist->second;
     std::printf("mods: %zu music tracks\n", g_tracks.size());
   }
   g_logos.clear();
@@ -510,7 +519,7 @@ void configureModCars(const std::filesystem::path& modsFolder) {
       ModFamily family;
       std::vector<std::string> names;
       std::string word;
-      std::istringstream words(line.substr(0, std::min({line.find("after"), line.find("class"), line.find(kOpenedBy)})));
+      std::istringstream words(line.substr(0, std::min({line.find("after"), line.find("class"), line.find(kOpenedBy), line.find(kOnlyHere)})));
       while (words >> word) names.push_back(word);
       if (const std::size_t at = line.find("after"); at != std::string::npos) {
         const std::size_t eq = line.find('=', at);
@@ -528,6 +537,8 @@ void configureModCars(const std::filesystem::path& modsFolder) {
       for (std::size_t c = 0; c < 3; ++c) family.packs[c] = loadPack(modsFolder, names[std::min(c, names.size() - 1)]);
       if (family.packs[0] < 0) continue;
       for (std::size_t c = 1; c < 3; ++c) if (family.packs[c] < 0) family.packs[c] = family.packs[0];
+      if (line.find(kOnlyHere) != std::string::npos)
+        for (const std::int32_t pack : family.packs) g_cars[static_cast<std::size_t>(pack)].onlyHere = true;
       g_families.push_back(family);
     }
   }

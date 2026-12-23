@@ -28,6 +28,7 @@
 #include "host/live/live_run.h"
 #include "host/live/menus_shot.h"
 #include "host/live/portable_launch.h"
+#include "host/live/rr2_setup_launch.h"
 #include "host/live/update_launch.h"
 #include "host/live/user_data.h"
 #include "host/options.h"
@@ -85,12 +86,6 @@ RunEnd run(int argc, char** argv, kamata::host::live::LaunchFiles& files) {
     return {kRaceExitError, policy.showDialogs};
   }
   if (policy.playerFiles) live::clearUpdateLeftovers(policy.showDialogs);
-  kamata::assets::configureModCars(files.root.folder / "mods");   // RR2 project: mod cars beside the exe (assets/mod_car.h)
-  if (std::filesystem::is_directory(files.root.folder / "mods")) kamata::assets::loadSpeedUnit(files.root.folder / "mods");   // RR2 project: km/h or mph (assets/speed_unit.h)
-  kamata::assets::configureModCourses(files.root.folder / "mods");   // RR2 project: a mod course raced in place of every course (assets/mod_course.h)
-  kamata::assets::configureRr2Tours(files.root.folder / "mods");   // RR2 project: the World Tours of Ridge Racers 2 in the EXTRA class (assets/rr2_tours.h)
-  kamata::assets::team::configure(files.root.folder / "mods");   // RR2 project: the team career, on their courses (assets/team_career.h)
-  kamata::career::configureRr2Times(files.root.folder / "mods" / "rr2_times.txt");   // RR2 project: the best times on its courses (career/rr2_times.h)
   // kamata.exe.old and .new of the last update; after one, a box names the version now installed (host/live/update_launch.h)
   live::UpdateCheck updateCheck;   // asks GitHub for the latest release on its own thread while the disc is set up; answered just before the run starts (host/live/update_launch.h)
   updateCheck.start(run, policy, files.settings);
@@ -99,6 +94,15 @@ RunEnd run(int argc, char** argv, kamata::host::live::LaunchFiles& files) {
     std::fprintf(stderr, "kamata: %s\n", disc.error.c_str());
     return {kRaceExitError, policy.showDialogs};
   }
+  if (policy.showDialogs) {
+    if (const std::string said = live::offerRr2Setup(files.root.folder, kamata::host::pathFromUtf8(run.disc)); !said.empty()) std::printf("%s\n", said.c_str());   // it fills the mods folder, which is read next
+  }
+  kamata::assets::configureModCars(files.root.folder / "mods");   // RR2 project: mod cars beside the exe (assets/mod_car.h)
+  if (std::filesystem::is_directory(files.root.folder / "mods")) kamata::assets::loadSpeedUnit(files.root.folder / "mods");   // RR2 project: km/h or mph (assets/speed_unit.h)
+  kamata::assets::configureModCourses(files.root.folder / "mods");   // RR2 project: a mod course raced in place of every course (assets/mod_course.h)
+  kamata::assets::configureRr2Tours(files.root.folder / "mods");   // RR2 project: the World Tours of Ridge Racers 2 in the EXTRA class (assets/rr2_tours.h)
+  kamata::assets::team::configure(files.root.folder / "mods");   // RR2 project: the team career, on their courses (assets/team_career.h)
+  kamata::career::configureRr2Times(files.root.folder / "mods" / "rr2_times.txt");   // RR2 project: the best times on its courses (career/rr2_times.h)
   if (policy.playerFiles && !run.headless) run.settingsMenu = settingsMenuSetupOf(files.root.folder / kSettingsFileName, files.settings.settingsShown, line.value.given);   // the in-game settings menu (Select or F1), over the ini beside the exe
   if (run.debugCameraCycle) {
     std::printf("debug: the camera button (V, the gamepad's North button) cycles the race camera's modes%s\n", run.replay.empty() ? "" : " (not in a race run from a replay file)");

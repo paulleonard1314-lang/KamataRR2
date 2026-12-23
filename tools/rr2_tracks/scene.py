@@ -11,7 +11,7 @@ import rr2
 
 BLENDED, CUT, CLAMP_U, CLAMP_V, LAMP, ADDITIVE = 1, 2, 4, 8, 32, 64
 TO_WORLD = np.array([0.016, -0.016, -0.016], np.float32)   # RR2's millimetres
-COLOUR = np.array([2, 2, 2, 1], np.float32) / 255       # RR2 has the GE double the colour of what it draws, not the alpha
+COLOUR = np.array([2, 2, 2, 1]) / 255   # RR2 has the GE double the colour of what it draws, not the alpha
 CULL = 0x1D         # the GE's command that turns the drawing of back faces off
 BESIDE = 25 * 16.0  # how far from the road a wall's far side can show through its near side
 APART = 0.3 * 16

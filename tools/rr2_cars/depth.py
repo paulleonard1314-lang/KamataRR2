@@ -11,9 +11,9 @@ import kmc
 import lamps as finder
 import seals
 
-# how deep (1/16 m units); `only`: the lamp's place in its picture, where more than the lamp lies under the glow; `cover`: the only part
+# how deep (1/16 m units): RRV's lamps lie .15 to .33 behind the body, and recess.py's lens adds .08; `only`: the lamp's place in its picture, where more than the lamp lies under the glow; `cover`: the only part
 # that needs a cover, in a hollow lamp which has RR2's own over the rest
-CARS = {'eo': dict(deep=.5), 'fatalita': dict(deep=.5, only=(.70, .54, .815, .655)), 'esperanza': dict(deep=.45, cover=(.84, .27, .912, .385))}
+CARS = {'eo': dict(deep=.2), 'fatalita': dict(deep=.2, only=(.70, .54, .815, .655)), 'esperanza': dict(deep=.2, cover=(.84, .27, .912, .385))}
 SMOOTH = 2.0
 SIDE = (20, 18, 19, 255)
 COVER = (26, 20, 21, 48)

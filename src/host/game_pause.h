@@ -11,6 +11,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <thread>
 #include <vector>
 
 #include "career/record.h"
@@ -83,6 +84,8 @@ class GamePause final : public RacePause {
   std::uint64_t ticks() const { return ticks_; }
 
  private:
+  void readAhead(std::int32_t word);
+
   Parts parts_;
   std::unique_ptr<ui::menu::MenuState> state_;
   std::unique_ptr<MenuPadDriver> pads_;
@@ -98,6 +101,7 @@ class GamePause final : public RacePause {
   bool codeNoted_ = false;
   std::vector<std::int16_t> lane_;
   bool soundOn_ = false;
+  std::jthread reading_;
 };
 
 }  // namespace kamata::host

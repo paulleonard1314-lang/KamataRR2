@@ -98,7 +98,7 @@ std::string answer(const std::string& digest) {
 void assets() {
   const Version v{1, 4, 0};
   CHECK(assetName(v) == "Kamata-1.4.0-win64.zip");
-  CHECK(assetPath(v) == "/danisandoval/Kamata/releases/download/v1.4.0/Kamata-1.4.0-win64.zip");
+  CHECK(assetPath(v) == "/paulleonard1314-lang/kamatarr2/releases/download/v1.4.0/Kamata-1.4.0-win64.zip");
   const std::vector<std::string> entries = packageEntries(v);
   CHECK(entries.size() == 4 && entries[0] == "Kamata-1.4.0/kamata.exe" && entries[1] == "Kamata-1.4.0/README.txt" && entries[2] == "Kamata-1.4.0/LICENSE" && entries[3] == "Kamata-1.4.0/THIRD_PARTY_NOTICES.txt");
   const std::string good(64, 'a');

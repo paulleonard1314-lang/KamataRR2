@@ -26,3 +26,23 @@ The Himmel EO, the Fatalita and the Esperanza have their tail lamps painted on t
 RR2's Raggio and Fatalita have pop-up lamps. The packs opened them by the Solare's 35 degrees; RR2 opens them by 19 and 22, an angle each model carries. `swing.py` writes it into the hinges' scale:
 
     python swing.py <car.kmc> <the car's Mdl.bin from RR2> <car.kmc to write>
+
+Shut, RR2's lids lie under the hood: by 2 cm at the Fatalita's front edge. `lids.py` turns them up until they are flush, and takes the same angle off the swing, so that open lamps stand where they did:
+
+    python lids.py <car.kmc> <car.kmc to write>
+
+Then, on every car, `glows.py` gives back to the lamps the light the first conversion had left among the trim and the paint, where it is always drawn (the red wedge on the Abeille's tail lamps; from afar, the Bisonte 1, the Himmel and the Esperanza 1 R too). Only the kind of those triangles changes, and `check.py` would report that. It says `nothing to move`, and writes no file, for the other cars:
+
+    python glows.py <car.kmc> <car.kmc to write>
+
+Then, on every car, `recess.py` (needs shapely) sets the tail lamps into the body as RRV does: each lamp lies 1 to 2 cm behind the shell, with dark sides and the shade of the edge on it, and a lens stands 5 mm out of the body. RRV's own measure is .15 to .33 units (16 to a metre). Run it once:
+
+    python recess.py <car.kmc> <car.kmc to write> <the car's name, as raggio_0_r>
+
+The whole order is improve, check, finish (Himmel, Fatalita, Esperanza), swing and lids (Raggio 0, Fatalita), glows, recess, soften. RR2's own pictures and their order do not change; the new ones come last.
+
+`lantern.py` draws the inside of two of these lamps anew for `recess.py`: the Prophetie's, which RR2 has in few, scattered colours, and the Himmel's, as light diodes, unlit and lit. Nothing in it comes from the game but the lamps' places in the cars' pictures.
+
+Last of all, on every car, `soften.py` brings the pictures to the sharpness of RRV's own cars, which carry half the texels ours do: a blur of .5 cm on the body, .35 on the lamps, .25 on the wheels. The pictures' sizes, the alphas and the meshes stay as they are. Run it once (a second run blurs again):
+
+    python soften.py <car.kmc> <car.kmc to write>
