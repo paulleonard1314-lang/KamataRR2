@@ -42,11 +42,12 @@ CameraInput cameraInputOf(const SimState& state, const SimData& data, const Came
   return in;
 }
 
-void stepCamera(CameraState& camera, const CameraConstants& constants, const SimState& state, const SimData& data, const CameraPad& pad, std::int32_t view, RaceCameraModeState& modes, ViewButtonRule rule, bool wholeView) {
+void stepCamera(CameraState& camera, const CameraConstants& constants, const SimState& state, const SimData& data, const CameraPad& pad, std::int32_t view, RaceCameraModeState& modes, ViewButtonRule rule, bool wholeView, bool lookBackCar) {
   // The chase camera's ground test is over the course; the frame record's old words are the ones a cleared work record has (`RaceCameraUntracedWords`, zero).
   const RaceCameraModeContext context{.state = modes, .ground = raceCameraGroundOf(data), .untraced = {}};
   CameraInput in = cameraInputOf(state, data, pad, view);
   in.wholeView = wholeView;
+  in.lookBackCar = lookBackCar;
   stepCameraStage(camera, in, constants, context, rule);
 }
 

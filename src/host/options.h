@@ -101,6 +101,7 @@ struct RaceOptions {
   PadLayout padLayout = kDefaultPadLayout;  // --pad-layout game|analog: the gamepads' layout (host/pad_layout.h)
   ControlBindings bindings;                // kamata.ini `bindings` alone: the player's own keys and buttons (host/control_bindings.h)
   bool extraChaseCamera = false;            // --extra-chase-camera / --no-extra-chase-camera (kamata.ini extra_chase_camera; ours): the view button has a farther chase camera after the game's (`RaceStart::extraChaseCamera`)
+  bool lookBackCar = false;                 // --look-back-car / --no-look-back-car (kamata.ini look_back_car; ours): the look back shows the car, from in front of it (`RaceStart::lookBackCar`)
   // K9's graphics options (kamata.ini [graphics]): always off / Taa in a run nobody plays unless the switch is given (`applyPlayerSettings` never fills them there).
   bool rayShadows = false;                  // --ray-shadows / --no-ray-shadows
   bool rayReflections = false;              // --ray-reflections / --no-ray-reflections
@@ -180,7 +181,7 @@ bool readOnOff(std::span<const std::string_view> args, std::size_t& i, std::stri
 
 // Which of the options the player's settings also hold (kamata.ini) the command line gave: those keep the command line's value over the ini's (host/apply_settings.h, the portable launch).
 struct GivenOnCommandLine {
-  bool threads = false, size = false, fullScreen = false, rate = false, vrr = false, adapter = false, sound = false, rumble = false, padLayout = false, extraChaseCamera = false, drawDistance = false, rayShadows = false, rayReflections = false, textureFiltering = false, textureCompression = false, lighting = false, antiAliasing = false, frameLatency = false, temporal = false;   // size: --size or --resize-at; temporal: --taa or --no-taa
+  bool threads = false, size = false, fullScreen = false, rate = false, vrr = false, adapter = false, sound = false, rumble = false, padLayout = false, extraChaseCamera = false, lookBackCar = false, drawDistance = false, rayShadows = false, rayReflections = false, textureFiltering = false, textureCompression = false, lighting = false, antiAliasing = false, frameLatency = false, temporal = false;   // size: --size or --resize-at; temporal: --taa or --no-taa
 };
 
 // The options and what the command line gave of them.

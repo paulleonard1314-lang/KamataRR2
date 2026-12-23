@@ -64,7 +64,8 @@ ModeInput raceInput(const SimState& state, const Course& course, const CameraSta
   m.viewer = viewer;
   m.in = commonInput(course, camera, static_cast<std::int32_t>(state.cars[static_cast<std::size_t>(viewer)].node));
   m.in.particles.gameMode = race.gameMode;
-  m.in.particles.cameraMode = camera.mode;
+  const std::int32_t cameraMode = camera.lookBackAtCar ? kChaseCamera : camera.mode;   // (ours: the look back that shows the car draws what the chase camera does)
+  m.in.particles.cameraMode = cameraMode;
   m.in.particles.lookBackPose = camera.lookBackPose;
   m.in.particles.viewer = viewer;
   if (race.computerCount < 0 || race.computerCount > kMaxRaceCars || static_cast<std::size_t>(race.computerCount) > std::size(race.computerList))
@@ -80,7 +81,7 @@ ModeInput raceInput(const SimState& state, const Course& course, const CameraSta
   m.lit[0] = viewer;   // the viewer first, then the other player and the computer cars
   m.litCount = 1;
   for (std::int32_t i = 0; i < others; ++i) m.lit[static_cast<std::size_t>(m.litCount++)] = m.in.particles.others[static_cast<std::size_t>(i)];
-  m.lodRow.fill(splitting ? kSplitProfile : camera.mode == kDriverCamera ? kDriverProfile : kChaseProfile);
+  m.lodRow.fill(splitting ? kSplitProfile : cameraMode == kDriverCamera ? kDriverProfile : kChaseProfile);
   m.refreshesViewer = true;
   m.split = splitting;
   if (splitting) m.in.detail = view == 0 ? 2 : 3;   // the layout id of the view (`0x220150`): the blocks' counts `0x21AF20` takes by it

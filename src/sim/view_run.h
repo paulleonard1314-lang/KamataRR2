@@ -1,6 +1,8 @@
 #pragma once
 // The records of a run that follows the picture's side (K3 S4, docs/behaviour/draw-select.md 1): what the camera and the draw selection keep beside the state (`ViewRun`) and what
 // they read beside the data (`ViewData`), as `DrawSelection` and `CameraState` are held beside `SimState` (K3 plan 3.2). `stepView` and `stepViewedRaceTick` (race_run.h) use them.
+#include <array>
+
 #include "sim/camera_constants.h"
 #include "sim/camera_state.h"
 #include "sim/car_draw_frame.h"
@@ -48,6 +50,9 @@ struct ViewRun {
   // framed farther back (`RaceCameraModeState::extraChase`), then back (`ViewButtonRule::ExtraChaseCycle`). Not in `SimState`, but not free of the state hash either (the extra framing moves the eye, and the cars' cull and particle
   // permission follow the eye): a race played with it replays the same only with it, so the recording keeps it (the race start block's word 72, docs/formats/REPLAY.md 2.6). The debug cycle wins over it.
   bool extraChaseCycle = false;
+  // OURS (the player's setting `look_back_car`; set once by `makeViewRun`), for each view: the look back shows the car, from in front of it (`CameraState::lookBackAtCar`). As the extra chase camera it is not free of the state
+  // hash (the viewed car is handed to the car pass, and the trails' levels follow the eye), so the race start holds it.
+  std::array<bool, 2> lookBackCar{};
   // The one-player race's rear mirror (ours to switch on: the game's option word 0x333B34 has no writer; the developer's --rear-mirror; PARKED, not for the launch: docs/status/k8/rear-mirror.md): a second, small view behind the car while the
   // view from the car is on (hasMirrorView), in second. PARKED (docs/status/k8/rear-mirror.md): its pass writes only its own camera and selection (no particle permission, no trails' bank 1), so the state is the same with it or without.
   bool rearMirror = false;
@@ -81,6 +86,7 @@ struct ViewRun {
 struct ViewRunOptions {
   bool cycleCameraModes = false;   // `ViewRun::cycleCameraModes`: the host's debug option of the race, false for every race a replay file or the game's own rules run
   bool extraChaseCycle = false;    // `ViewRun::extraChaseCycle`: the player's extra chase camera, from the race's start (a replay file's says whether its race had it)
+  std::array<bool, 2> lookBackCar{};   // `ViewRun::lookBackCar`: each view's player's
   bool rearMirror = false;         // `ViewRun::rearMirror`: the developer's --rear-mirror (parked)
   bool wholeViews = false;         // `ViewRun::wholeViews`: an online race
   std::int32_t heardPlayer = -1;   // `ViewRun::heardPlayer`: an online race's player at this PC
@@ -90,6 +96,7 @@ inline ViewRun makeViewRun(const ViewData& view, const ViewRunOptions& options) 
   ViewRun run;
   run.cycleCameraModes = options.cycleCameraModes;
   run.extraChaseCycle = options.extraChaseCycle;
+  run.lookBackCar = options.lookBackCar;
   run.rearMirror = options.rearMirror;
   run.wholeViews = options.wholeViews;
   run.heardPlayer = options.heardPlayer;

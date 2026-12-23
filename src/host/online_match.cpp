@@ -33,7 +33,7 @@ std::uint64_t hashValue(const T& value, std::uint64_t seed) {
 }
 
 std::uint32_t readGame() {
-  std::uint64_t h = hashText(KAMATA_VERSION_STRING " online 1", core::kFnvOffset);
+  std::uint64_t h = hashText(KAMATA_VERSION_STRING " online 2", core::kFnvOffset);
   h = hashValue(assets::modHandlingOn(), h);
   h = hashValue(assets::modRivals(), h);
   for (const assets::ModCarPack& car : assets::modCars()) {
@@ -139,7 +139,7 @@ std::optional<load::PlayerMenu> decodeEntry(std::span<const std::uint8_t> bytes)
   return entry;
 }
 
-void showOnlineCard(const career::Record& record, const MenuCarRows& cars, const core::LivePadSetups& pads) {
+void showOnlineCard(const career::Record& record, const MenuCarRows& cars, const core::LivePadSetups& pads, bool lookBackCar) {
   online::Room& room = online::room();
   online::PlayerCard card = room.mine();
   const std::uint16_t race = room.race().race;
@@ -157,6 +157,7 @@ void showOnlineCard(const career::Record& record, const MenuCarRows& cars, const
   card.row = row;
   card.entry = encodeEntry(entry);
   card.entryRace = race;
+  card.lookBackCar = lookBackCar;
   std::copy_n(pads.begin(), card.pads.size(), card.pads.begin());
   room.show(card);
 }
@@ -187,6 +188,7 @@ core::Outcome<OnlineStart> onlineRaceStart() {
     const auto entry = decodeEntry(cards[player].entry);
     if (!entry) return Result::failure("the car of player " + std::to_string(player + 1) + " is not installed");
     start.selection.players[player] = *entry;
+    start.lookBackCar[player] = cards[player].lookBackCar;
     std::copy(cards[player].pads.begin(), cards[player].pads.end(), made.value.pads.begin() + static_cast<std::ptrdiff_t>(player * core::kPadSetupRecordBytes));
   }
   if (const core::Status valid = load::validateSelection(start.selection); !valid.ok()) return Result::failure(valid.error);

@@ -46,6 +46,9 @@ class LiveSettings {
   // in a run that loads no races of the player's (the loop's own race).
   virtual core::Status setExtraChaseCamera(bool on) = 0;
 
+  // The look back that shows the car (kamata.ini `[display] look_back_car`, ours): as the extra chase camera, for the races loaded from now on (`RaceStart::lookBackCar`).
+  virtual core::Status setLookBackCar(bool on) = 0;
+
   // A graphics choice of the races (`GraphicsChoice`): the races the run loads from now on are made with it (the scene's load decides it: mip levels, ray tracing with its fallback where the device has no ray queries); the race in place keeps
   // what it was loaded with. Refused in a run that loads no races of the player's (the loop's own race).
   virtual core::Status setGraphicsChoice(GraphicsChoice which, bool on) = 0;

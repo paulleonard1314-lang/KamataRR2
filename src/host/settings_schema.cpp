@@ -173,6 +173,8 @@ const std::vector<Key>& keys() {
       {"display", "extra_chase_camera", [](const std::string& v, PlayerSettings& s, std::string& why) { why = "extra_chase_camera is true or false"; return readBool(v, s.extraChaseCamera); },
        "; true: the race's view button has a third camera, the chase camera from farther back: view from the car, chase camera, far chase camera, view from the car. false: the game's two (changes at the next race;\n"
        "; --extra-chase-camera and --no-extra-chase-camera win over it).", "false"},
+      {"display", "look_back_car", [](const std::string& v, PlayerSettings& s, std::string& why) { why = "look_back_car is true or false"; return readBool(v, s.lookBackCar); },
+       "; true: the look-back button shows your car, from in front of it, with the road behind. false: the game's look back, from inside the car (changes at the next race; --look-back-car and --no-look-back-car win over it).", "false"},
       textureFilteringKey(), textureCompressionKey(),
       {"graphics", "ray_shadows", [](const std::string& v, PlayerSettings& s, std::string& why) { why = "ray_shadows is off or on"; return readBool(v, s.rayShadows); },
        "; on: ray-traced sun shadows (needs a graphics card with ray queries; changes at the next race). Off: the game's own shadows alone. (--ray-shadows and --no-ray-shadows win over it.)", "off"},

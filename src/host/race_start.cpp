@@ -117,12 +117,12 @@ std::vector<std::string> raceStartWordNames() {
 std::vector<std::uint8_t> encodeRaceStart(const RaceStart& s) {
   RaceStart copy = s;   // the walk takes fields by reference for the reader's sake; the writer only looks
   WriteWords out;
-  const bool camera = s.extraChaseCamera;
+  const bool camera = hasCameraOptions(s);
   const bool steps = camera || s.soundSteps != core::kDefaultSoundSteps;
   out.w.u32(camera ? kRaceStartWordsWithCamera : steps ? kRaceStartWordsWithSteps : kRaceStartWords);
   walkStartWords(copy, out);
   if (steps) out.w.u32(std::uint32_t{s.soundSteps[0]} | std::uint32_t{s.soundSteps[1]} << 8 | std::uint32_t{s.soundSteps[2]} << 16);
-  if (camera) out.w.u32(kExtraChaseCameraBit);
+  if (camera) out.w.u32((s.extraChaseCamera ? kExtraChaseCameraBit : 0) | (s.lookBackCar[0] ? kLookBackCarBit : 0) | (s.lookBackCar[1] ? kLookBackCarBit << 1 : 0));
   return out.w.release();
 }
 
@@ -145,8 +145,9 @@ core::Outcome<RaceStart> decodeRaceStart(std::span<const std::uint8_t> bytes) {
   }
   if (count == kRaceStartWordsWithCamera) {
     const std::uint32_t options = reader.in.u32();
-    if (options != kExtraChaseCameraBit) return Result::failure("race start: the camera options word is " + std::to_string(options) + ", not 1 (the extra chase camera, the only option)");
-    s.extraChaseCamera = true;
+    if (options == 0 || (options & ~(kExtraChaseCameraBit | kLookBackCarBit | kLookBackCarBit << 1)) != 0) return Result::failure("race start: the camera options word is " + std::to_string(options) + ", not 1 to 7 (the extra chase camera and the two players' look back at their car)");
+    s.extraChaseCamera = (options & kExtraChaseCameraBit) != 0;
+    s.lookBackCar = {(options & kLookBackCarBit) != 0, (options & kLookBackCarBit << 1) != 0};
   }
   if (!reader.in.ok()) return Result::failure("race start: truncated");
   if (!reader.error.empty()) return Result::failure("race start: " + reader.error);

@@ -38,6 +38,7 @@ Settings worth knowing (kamata.ini; every key has its own comment there)
 - [graphics] texture_compression = off   keeps the textures uncompressed on the graphics card (on by default: about half the video memory; each load is up to a second longer, while the graphics card compresses them; also on the settings menu's Graphics page).
 - [graphics] ray_shadows and ray_reflections = on  the experimental ray-traced sun shadows and reflections.
 - [display] extra_chase_camera = true   adds a farther chase camera to the view button: from the car, chase, far chase (also on the settings menu's Display page).
+- [display] look_back_car = true   shows your car when you look back, from in front of it (Car in look back on the settings menu's Display page).
 
 More
 - kamata.exe --help lists every option; kamata.exe --version says the version.

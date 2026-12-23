@@ -42,6 +42,7 @@ class FlowTrackSession {
   const std::string& careerPath() const { return careerPath_; }
   // The extra chase camera the races are made with: the recording's when replaying, else the options'.
   bool extraChaseCamera() const { return extraChaseCamera_; }
+  bool lookBackCar() const { return lookBackCar_; }   // (as it)
   const FlowTrack* played() const { return playing_ ? &track_ : nullptr; }
   FlowTrackWriter* writer() { return recording_ ? &writer_ : nullptr; }
   void refuse(std::string reason) { if (recording_) writer_.refuse(std::move(reason)); }
@@ -62,6 +63,7 @@ class FlowTrackSession {
 
   bool recording_ = false, playing_ = false;
   bool extraChaseCamera_ = false;
+  bool lookBackCar_ = false;
   std::string path_;         // where a recording is written
   std::string careerPath_;
   FlowTrack track_;          // a replay's recording

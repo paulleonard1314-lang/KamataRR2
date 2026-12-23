@@ -48,6 +48,7 @@ bool givenFor(std::string_view name, const GivenOnCommandLine& g) {
   if (name == "display.frame_latency") return g.frameLatency;
   if (name == "display.draw_distance") return g.drawDistance;
   if (name == "display.extra_chase_camera") return g.extraChaseCamera;
+  if (name == "display.look_back_car") return g.lookBackCar;
   if (name == "graphics.ray_shadows") return g.rayShadows;
   if (name == "graphics.ray_reflections") return g.rayReflections;
   if (name == "graphics.texture_filtering") return g.textureFiltering;

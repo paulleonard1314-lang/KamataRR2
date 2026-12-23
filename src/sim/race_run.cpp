@@ -58,9 +58,9 @@ namespace {
 // One view's camera, listener, draw selection and light trails (the original's `0x2123E8(view)`, `0x220150(view)`, `0x218968(target)`), over the records of that view. The first view of a race that has not begun
 // (`inFlyover`) is posed by the flyover's camera from the tick's clock step.
 void stepOneView(SimState& state, const SimData& data, const CarDrawFrames& frames, const ViewData& view, std::int32_t number, CameraState& camera, RaceCameraModeState& modes, DrawSelection& selection, LightTrails& trails, ShakeState& shake,
-                 const std::optional<IntroTick>& clock, ViewButtonRule buttonRule, bool wholeView) {
+                 const std::optional<IntroTick>& clock, ViewButtonRule buttonRule, bool wholeView, bool lookBackCar) {
   const std::uint32_t lampRefreshBefore = camera.lampRefresh;
-  stepCamera(camera, view.camera, state, data, cameraPadOf(state, number), number, modes, buttonRule, wholeView);
+  stepCamera(camera, view.camera, state, data, cameraPadOf(state, number), number, modes, buttonRule, wholeView, lookBackCar);
   if (number == 0 && inFlyover(state.race)) {
     if (!clock) throw SimFault("flyover camera: the tick's clock step is missing (the view of a race before its countdown needs it)");
     core::LibraryRandomStream random{state.libraryRandom};   // a shot with the shake draws two values a tick (0x242C88)
@@ -86,9 +86,9 @@ ViewButtonRule buttonRuleOf(const ViewRun& run) {
 void stepView(SimState& state, const SimData& data, const ViewData& view, ViewRun& run, std::optional<IntroTick> clock) {
   if (!isViewed(state)) return;
   const ViewButtonRule buttonRule = buttonRuleOf(run);
-  stepOneView(state, data, run.carFrames, view, 0, run.camera, run.modes, run.selection, run.trails, run.shake, clock, buttonRule, run.wholeViews);
+  stepOneView(state, data, run.carFrames, view, 0, run.camera, run.modes, run.selection, run.trails, run.shake, clock, buttonRule, run.wholeViews, run.lookBackCar[0]);
   // The two-player race's second view, after the first (the original draws view 0 completely before view 1).
-  if (hasSecondView(state)) stepOneView(state, data, run.carFrames, view, 1, run.second.camera, run.second.modes, run.second.selection, run.second.trails, run.shake, clock, buttonRule, run.wholeViews);
+  if (hasSecondView(state)) stepOneView(state, data, run.carFrames, view, 1, run.second.camera, run.second.modes, run.second.selection, run.second.trails, run.shake, clock, buttonRule, run.wholeViews, run.lookBackCar[1]);
   // The one-player race's rear mirror (`0x2123E8(1)`, `0x218968(1)`), after the first view. PARKED (docs/status/k8/rear-mirror.md): only its own camera and selection (`ViewRun::rearMirror`).
   if (hasMirrorView(state, run)) {
     stepMirrorCamera(run.second.camera, run.camera, view.camera, state, data);

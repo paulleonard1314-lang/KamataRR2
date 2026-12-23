@@ -194,7 +194,7 @@ flow::ScreenStatus MenuFlowScreen::step(const flow::ScreenInput& input, flow::Sc
     const bool firstTick = state_->block[ui::menu::word::kGroup] == kMenusFirstTickGroup;
     std::optional<career::Record> held;   // the career before the first tick's rebuild: `--save`'s at the run's start, the session's (a race's odometer, a sound page's levels, a save) on a later first tick
     if (firstTick && parts_.recordLoaded) held = record_;
-    if (online::room().state() == online::RoomState::Connected) showOnlineCard(record_, parts_.tables.exe().carRows, livePads_);
+    if (online::room().state() == online::RoomState::Connected) showOnlineCard(record_, parts_.tables.exe().carRows, livePads_, parts_.races != nullptr && parts_.races->lookBackCar());
     const ui::menu::MenuResult result = ui::menu::stepMenu(*state_, pads, menu);
     if (held) putLoadedRecord(*held);
     if (parts_.demos != nullptr) parts_.demos->useSoundSteps(soundStepsOf(record_));   // (the game's volume bytes are global: the demos that follow play at what the page and the loaded career left)

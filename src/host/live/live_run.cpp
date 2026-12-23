@@ -307,6 +307,10 @@ class WindowHost final : public LoopHost, public RumbleSink, public LiveSettings
     if (!extraChaseCamera_ || !extraChaseCamera_(on)) return core::failed("this run loads no races of the player's: it takes a restart");
     return core::done();
   }
+  core::Status setLookBackCar(bool on) override {
+    if (!lookBackCar_ || !lookBackCar_(on)) return core::failed("this run loads no races of the player's: it takes a restart");
+    return core::done();
+  }
   core::Status setGraphicsChoice(GraphicsChoice which, bool on) override {
     if (!graphicsChoice_ || !graphicsChoice_(which, on)) return core::failed("this run loads no races of the player's: it takes a restart");
     return core::done();
@@ -315,6 +319,7 @@ class WindowHost final : public LoopHost, public RumbleSink, public LiveSettings
   // Where `setExtraChaseCamera` goes: the player's races, once the run has them (`LiveRun::makeStages`; the callback reaches the run's `RunRaces`, which the
   // `LiveRun` that owns this host keeps for as long as the host pumps). It answers false when there are no player's races.
   void onExtraChaseCamera(std::function<bool(bool)> use) { extraChaseCamera_ = std::move(use); }
+  void onLookBackCar(std::function<bool(bool)> use) { lookBackCar_ = std::move(use); }   // (the same)
 
  private:
   void feedOverlay() {
@@ -359,6 +364,7 @@ class WindowHost final : public LoopHost, public RumbleSink, public LiveSettings
   std::function<void()> holders_;                   // called at the end of every pump (`setHolders`)
   std::function<bool(GraphicsChoice, bool)> graphicsChoice_;   // the player's races' graphics choices (`onGraphicsChoice`; empty: the run has none)
   std::function<bool(bool)> extraChaseCamera_;      // the player's races' extra chase camera (`onExtraChaseCamera`; empty: the run has none)
+  std::function<bool(bool)> lookBackCar_;           // and their look back that shows the car (`onLookBackCar`)
   DisplayChangeWatch display_;
   std::uint64_t pictures_ = 0;   // the picture the last `pump` was for
   bool everFocused_ = false;   // the window has had the input focus once (`suspendedForFocus`)
@@ -512,6 +518,7 @@ class LiveRun {
       std::printf("--play-flow: recorded by version %s, this is %s (the checkpoints say whether the flow still goes the same)\n", played->version.c_str(), KAMATA_VERSION_STRING);
     }
     sized_.extraChaseCamera = flowTrack_->extraChaseCamera();
+    sized_.lookBackCar = flowTrack_->lookBackCar();
     return core::done();
   }
 
@@ -855,6 +862,10 @@ class LiveRun {
       if (flowTrack_) flowTrack_->refuse("the settings menu changed the extra chase camera at flow tick " + std::to_string(lead_ ? lead_->lead.ticks() : 0) + ": the races it loads are not those of the recording's start");
       return races_->useExtraChaseCamera(on);
     });   // the settings menu's change: the races loaded from now on
+    if (host_) host_->onLookBackCar([this](bool on) {
+      if (flowTrack_) flowTrack_->refuse("the settings menu changed the look back at flow tick " + std::to_string(lead_ ? lead_->lead.ticks() : 0) + ": the races it loads are not those of the recording's start");
+      return races_->useLookBackCar(on);
+    });
     net_ = std::make_unique<NetLink>(online::room());
     const FlowParts parts{.logoData = flowRun_->screens.logo,
                           .titleWords = flowRun_->screens.title.words,

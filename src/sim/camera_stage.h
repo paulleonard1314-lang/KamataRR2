@@ -40,6 +40,7 @@ struct CameraInput {
   std::int32_t gameMode = 0;     // the game's mode word (0x1DC0140): 0 before the race, while the intro camera runs; above 0 while racing
   core::RaceMode raceMode = core::RaceMode::GrandPrix;  // the hub's first word (0x1DBFCE0)
   bool wholeView = false;        // OURS: a view of an online race (`ViewRun::wholeViews`): the two-player race with the one-player race's button and focal length
+  bool lookBackCar = false;      // OURS (the player's setting `look_back_car`, `ViewRun::lookBackCar`): the look back shows the car
   std::int32_t playerCount = 0;  // 0x1DBFD8C
   bool silent = false;           // 0x1DC0BD8: nonzero in a demo or a replay
   float positionScale = 0;       // 16.0, the word the car's first vector is scaled by (`GameConstants::positionScale`, 0x334D60)
@@ -88,6 +89,7 @@ inline CameraPose stepLookBack(CameraState& camera, const CameraInput& in, const
 inline void beginCameraView(CameraState& camera, const CameraConstants& constants) {
   camera.farDistance = constants.farDistance;
   camera.lookBackPose = false;
+  camera.lookBackAtCar = false;
   camera.nearDistance = 1.0f;
 }
 
@@ -97,10 +99,13 @@ inline void endCameraView(CameraState& camera, const CameraPose& pose) {
   camera.viewChanged = false;
 }
 
+// 0x2001B8's focal length: the two-player word in race mode 6.
+inline float driverFocal(const CameraInput& in, const CameraConstants& constants) { return in.raceMode == core::RaceMode::TwoPlayers && !in.silent && !in.wholeView ? constants.twoPlayerFocal : constants.focal; }
+
 // 0x200518 mode 0, the view from the car (or the look back, while the button is held).
 inline CameraPose driverViewPose(CameraState& camera, const CameraInput& in, const CameraConstants& constants) {
   if (camera.lookingBack) return stepLookBack(camera, in, constants);
-  camera.focal = in.raceMode == core::RaceMode::TwoPlayers && !in.silent && !in.wholeView ? constants.twoPlayerFocal : constants.focal;   // 0x2001B8: the two-player word in race mode 6
+  camera.focal = driverFocal(in, constants);
   return driverPose(in.car.bodyPosition, in.car.angles, in.car.footprintFront, in.positionScale, constants.driverDrop);
 }
 
@@ -110,26 +115,43 @@ inline void stepDriverView(CameraState& camera, const CameraInput& in, const Cam
   endCameraView(camera, driverViewPose(camera, in, constants));
 }
 
+inline ChaseInput chaseInputOf(const CameraInput& in, const RaceCameraModeContext& context, const RaceCameraModeState& state) {
+  return {.car = in.car,
+          .positionScale = in.positionScale,
+          .frozen = chaseFrozen(in.padsHeld, in.pausedTicks),
+          .farChase = state.extraChase,
+          .ground = context.ground,
+          .untraced = context.untraced};
+}
+
 // 0x200518 mode 1, the chase camera, over `next` (the copy of the view's state that `stepCameraView` commits when the whole call went through): the filter starts on the tick of the press, the focal length is set before the
 // look-back test, and without the look back the filter's step and the ground test pose the camera.
 inline CameraPose chaseViewPose(CameraState& camera, const CameraInput& in, const CameraConstants& constants, const RaceCameraModeContext& context, RaceCameraModeState& next) {
   if (camera.viewChanged) startChaseFilter(next.chase, in.car.angles);
   camera.focal = constants.modes.chaseFocal;
   if (camera.lookingBack) return stepLookBack(camera, in, constants);
-  const ChaseInput chase{.car = in.car,
-                         .positionScale = in.positionScale,
-                         .frozen = chaseFrozen(in.padsHeld, in.pausedTicks),
-                         .farChase = next.extraChase,
-                         .ground = context.ground,
-                         .untraced = context.untraced};
-  return chasePose(next.chase, camera.angles, chase, constants.modes).pose;
+  return chasePose(next.chase, camera.angles, chaseInputOf(in, context, next), constants.modes).pose;
+}
+
+// OURS (`CameraInput::lookBackCar`): the look back of the modes 0 and 1 from in front of the car. From the view from the car the chase filter, which that view does not step, starts with the button (`starts`).
+inline CameraPose lookBackAtCarViewPose(CameraState& camera, const CameraInput& in, const CameraConstants& constants, std::int32_t mode, const RaceCameraModeContext& context, RaceCameraModeState& next, bool starts) {
+  if (camera.viewChanged || (mode == kDriverCamera && starts)) startChaseFilter(next.chase, in.car.angles);
+  camera.focal = mode == kChaseCamera ? constants.modes.chaseFocal : driverFocal(in, constants);
+  camera.lookBackAtCar = true;
+  return lookBackAtCarPose(next.chase, camera.angles, chaseInputOf(in, context, next), constants);
 }
 
 // 0x200518 for a view: the words every mode writes, then the mode's pose. `context.state` is the view's state of the chase camera and of mode 2 (race_camera_mode_state.h): written when the call went through. A refusal
 // (`SimFault`) leaves it as it was; `camera` is the caller's to restore (`stepCameraStage` does). Mode 4 and the values above it are refused. `mode` is 0x200518's argument: the race word `camera.mode`.
 inline void stepCameraView(CameraState& camera, const CameraInput& in, const CameraConstants& constants, std::int32_t mode, const RaceCameraModeContext& context) {
+  const bool wasAtCar = camera.lookBackAtCar;
   beginCameraView(camera, constants);
   RaceCameraModeState next = context.state;
+  if (in.lookBackCar && camera.lookingBack && (mode == kDriverCamera || mode == kChaseCamera)) {
+    endCameraView(camera, lookBackAtCarViewPose(camera, in, constants, mode, context, next, !wasAtCar));
+    context.state = next;
+    return;
+  }
   CameraPose pose;
   switch (mode) {
     case kDriverCamera:

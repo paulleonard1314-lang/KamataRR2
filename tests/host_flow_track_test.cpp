@@ -56,6 +56,7 @@ host::FlowTrack sample() {
   track.version = "1.2.0";
   track.endTick = 2000;
   track.extraChaseCamera = true;
+  track.lookBackCar = true;
   track.hasStore = true;
   track.hasCareer = true;
   track.career = {1, 2, 3, 0, 255};

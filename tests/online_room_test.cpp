@@ -293,6 +293,7 @@ void damaged() {
   CHECK(a.room.state() == RoomState::Waiting);
   Cards cards;
   cards.player.name = "A";
+  cards.player.lookBackCar = true;
   cards.race = RaceCard{};
   cards.race->laps = 7;
   const auto bytes = encodeCards(cards);

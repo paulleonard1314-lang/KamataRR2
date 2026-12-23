@@ -17,7 +17,7 @@ std::vector<std::uint8_t> encodeCards(const Cards& cards) {
   w.string16(p.car.substr(0, kMostNameBytes));
   w.u32(static_cast<std::uint32_t>(p.row));
   w.u32(p.game);
-  w.u8(p.ready ? 1 : 0);
+  w.u8(static_cast<std::uint8_t>((p.ready ? 1 : 0) | (p.lookBackCar ? 2 : 0)));
   w.u16(p.loaded);
   w.u16(p.left);
   w.u16(p.entryRace);
@@ -45,7 +45,9 @@ std::optional<Cards> decodeCards(std::span<const std::uint8_t> bytes) {
   p.car = in.string16();
   p.row = static_cast<std::int32_t>(in.u32());
   p.game = in.u32();
-  p.ready = in.u8() != 0;
+  const std::uint8_t flags = in.u8();
+  p.ready = (flags & 1) != 0;
+  p.lookBackCar = (flags & 2) != 0;
   p.loaded = in.u16();
   p.left = in.u16();
   p.entryRace = in.u16();

@@ -68,6 +68,8 @@ std::vector<SettingsRow> makeRows() {
                           SettingWhen::NextRace));
   rows.push_back(listRow(Page::Display, "display", "extra_chase_camera", "Far chase camera", "On adds a chase camera from farther back to the view button: car, chase, far chase, car.", onOff("On", "Off", true),
                          SettingWhen::NextRace));
+  rows.push_back(listRow(Page::Display, "display", "look_back_car", "Car in look back", "On shows your car when you look back, from in front of it. Off is the game's look back, from inside the car.", onOff("On", "Off", true),
+                         SettingWhen::NextRace));
   // Graphics
   rows.push_back(listRow(Page::Graphics, "graphics", "anti_aliasing", "Anti-aliasing", "Off is the sharpest, with jagged edges. TAA is Kamata's own. DLAA needs an NVIDIA RTX card; FSR runs on any card.", {{"off", "Off"}, {"taa", "TAA"}, {"dlaa", "DLAA", true}, {"fsr", "FSR"}},
                          SettingWhen::Restart));

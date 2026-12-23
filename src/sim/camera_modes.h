@@ -89,6 +89,11 @@ core::Vec4 stepChaseFilter(ChaseFilter& filter, const core::Vec4& carAngles, con
 // the second offset turned and scaled by the position scale. Throws `SimFault` for a ground with no course, no arctangent table or a course with no nodes, and for a probe point in no segment.
 ChaseResult chasePose(ChaseFilter& filter, const core::Vec4& anglesBefore, const ChaseInput& in, const RaceCameraConstants& k);
 
+// OURS (the player's setting `look_back_car`): the look back that shows the car, in place of the game's from inside it (`lookBackPose`). It is the chase camera's framing turned round: the eye stands in front of the car by
+// the front footprint corner as far as the chase camera (the far one with `farChase`) stands behind by the rear one, at its height, pulled in by the same ground test, and looks back along the filter's heading. A probe
+// point outside the course pulls nothing. The filter steps as in the chase camera, so the chase camera goes on from it when the button is let go.
+CameraPose lookBackAtCarPose(ChaseFilter& filter, const core::Vec4& anglesBefore, const ChaseInput& in, const CameraConstants& constants);
+
 // ---- Mode 2, the camera above the car ----
 
 // 0x200518 mode 2: the angles about x is the word 0x332728 as it is, the one about y the car's heading negated and brought back by the mode's words, the one about z zero put through its own (the comparison

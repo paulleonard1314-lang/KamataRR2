@@ -24,7 +24,7 @@ std::vector<std::uint8_t> encodeEntry(const load::PlayerMenu& entry);
 std::optional<load::PlayerMenu> decodeEntry(std::span<const std::uint8_t> bytes);   // none: not an entry, or a car this PC does not have
 
 // This PC's card in the room, kept as the save and the menus have it (its name, its car, its controls), a tick at a time; once the room starts a race the card is that race's entry until the race is left.
-void showOnlineCard(const career::Record& record, const MenuCarRows& cars, const core::LivePadSetups& pads);
+void showOnlineCard(const career::Record& record, const MenuCarRows& cars, const core::LivePadSetups& pads, bool lookBackCar);   // `lookBackCar`: this PC's `RaceLoads::lookBackCar`
 
 struct OnlineStart {
   RaceStart start;

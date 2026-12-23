@@ -49,6 +49,8 @@ class PlayerStage final : public PlayerRaces {
   void useTeamName(const std::string& name) override { teamName_ = name; }
   // The settings menu's extra chase camera (ours): the races loaded from now on start with it (a restart is a load too); the race in place keeps its start's.
   void useExtraChaseCamera(bool on) { options_.extraChaseCamera = on; }
+  void useLookBackCar(bool on) { options_.lookBackCar = on; }   // (the same, for the look back that shows the car)
+  bool lookBackCar() const override { return options_.lookBackCar; }
   // The settings menu's graphics choices (texture filtering, ray tracing, lighting): the races loaded from now on are prepared with them (`carryGraphicsChoices` reads `options_` at each load).
   void useGraphicsChoice(GraphicsChoice which, bool on) { kamata::host::useGraphicsChoice(options_, which, on); }
   void load(const RaceStart& start) override;

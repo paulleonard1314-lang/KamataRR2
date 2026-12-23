@@ -20,6 +20,7 @@ struct PlayerCard {
   std::int32_t row = 0;        // the car's in the menus' car table
   std::uint32_t game = 0;      // what the two PCs must have alike: the program and the mods (host/online_match.h)
   bool ready = false;
+  bool lookBackCar = false;    // the player's look back shows their car: it changes the race, so both PCs' start has it (`host::RaceStart::lookBackCar`)
   std::uint16_t loaded = 0;    // the last race this PC has loaded
   std::uint16_t left = 0;      // the last race this player is through with: its results are closed, or it was left
   std::vector<std::uint8_t> entry;   // for the race `entryRace`: the player's car as the race takes it (`host::encodeEntry`)

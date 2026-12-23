@@ -81,6 +81,10 @@ class FakeLive final : public LiveSettings {
     calls.push_back(on ? "extra chase on" : "extra chase off");
     return result("extrachase");
   }
+  kamata::core::Status setLookBackCar(bool on) override {
+    calls.push_back(on ? "look back car on" : "look back car off");
+    return result("lookbackcar");
+  }
 
  private:
   kamata::core::Status result(const char* name) const { return refuse == name ? kamata::core::failed("refused") : kamata::core::done(); }
@@ -238,6 +242,7 @@ void testApplyChange() {
   CHECK(applyKey("pad_layout", "analog") == Applied::Now && live.calls.back() == "padlayout");
   CHECK(applyKey("rumble", "false") == Applied::Now && live.calls.back() == "rumble off");
   CHECK(applyKey("extra_chase_camera", "true") == Applied::Now && live.calls.back() == "extra chase on");   // the races loaded from now on
+  CHECK(applyKey("look_back_car", "true") == Applied::Now && live.calls.back() == "look back car on");
   // The graphics choices made at a race's load are in force for the next race (the call reaches the player's next loads), each with its own value; the report says so.
   CHECK(applyKey("texture_filtering", "off") == Applied::Now && live.calls.back() == "graphics filtering off" && report == "from the next race");
   CHECK(applyKey("texture_filtering", "on") == Applied::Now && live.calls.back() == "graphics filtering on");
