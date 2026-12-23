@@ -7,13 +7,13 @@ Ela não é feita nem apoiada pelo autor do Kamata original (github.com/danisand
 O que você precisa
 - Windows 10 ou 11 de 64 bits e uma placa de vídeo com Direct3D 12.
 - Ridge Racer V, versão americana (SLUS-20002), em uma imagem .chd.
-- Ridge Racers 2, versão europeia (UCES-00422, versão 1.00), em ISO, CSO ou pasta PSP_GAME.
+- Ridge Racers 2, versão europeia (UCES-00422, versão 1.00), em uma imagem .iso ou .cso.
 - Cerca de 8 GB livres na pasta do jogo.
 
 Primeira vez
 1. Extraia esta pasta em um lugar onde você possa gravar e abra o kamata.exe. Se o Windows avisar que o programa não é assinado, escolha "Mais informações" e "Executar assim mesmo".
 2. O Kamata pede o .chd do Ridge Racer V. Ele confere a imagem e a extrai para a pasta disc.
-3. Depois abre a preparação do Ridge Racer 2. Escolha a sua imagem ou pasta do Ridge Racers 2. Ela faz os carros, as pistas e as músicas a partir do seu disco, uma vez só: alguns minutos com uma
+3. Depois abre a preparação do Ridge Racer 2. Escolha a sua imagem do Ridge Racers 2. Ela faz os carros, as pistas e as músicas a partir do seu disco, uma vez só: alguns minutos com uma
    placa de vídeo recente, mais de uma hora sem ela. Você pode fechar e continuar em outra abertura. Até terminar, o jogo fica só com o Ridge Racer V.
 4. O jogo começa. Nas próximas vezes ele abre direto.
 
