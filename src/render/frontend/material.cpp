@@ -147,6 +147,10 @@ void applyCarPass(OutputState& state, ModelPass pass) {
     case ModelPass::SceneryBase:
       state.alphaTest = behaviour::kSceneryBaseTest;
       break;
+    case ModelPass::SceneryBlended:   // RR2 project: a mod course's translucent moving part: as the course's own blended surfaces, and it hides nothing drawn after it
+      state.alphaTest = {true, Compare::Greater, 0x00, AlphaFail::Keep};
+      state.depth.write = false;
+      break;
     case ModelPass::SceneryEnvironment:
       state.alphaTest = behaviour::kSceneryEnvironmentTest;
       break;
@@ -195,6 +199,8 @@ core::Outcome<Material> convertCourseMaterial(const geo::Material& lifted, const
   Material m = worldSurface(lifted, context);
   const core::Outcome<StreamBlend> blend = streamBlendOf(lifted);
   if (!blend.ok()) return Result::failure(blend.error);
+  m.untile = lifted.untile.word;
+  m.untileUnits = lifted.untile.patchUnits;
   // A source-over surface with nothing translucent in it is drawn as it is: its alpha is one, and a blend and a test of one change nothing (an added surface still adds: Cs + Cd).
   if (blend.value == StreamBlend::Add || (blend.value == StreamBlend::Over && context.translucent)) {
     m.state.output.blend = blendOfStream(blend.value);
@@ -268,15 +274,16 @@ core::Outcome<Material> convertCarMaterial(const geo::Material& lifted, const Ca
 
 std::uint64_t hashMaterial(const Material& material) {
   using core::mixValue;
-  static_assert(sizeof(Material) == 52);
+  static_assert(sizeof(Material) == 60);
   // The structured binding names every member: one added to Material stops the build here until it is hashed.
-  const auto& [texture, fogged, lit, paintColour, magnify, minify, mipmapped, maxMipLevel, billboard, frontOnly, state, lodBias, wrapU, wrapV, regionMinU, regionMaxU, regionMinV, regionMaxV, aniso] = material;
+  const auto& [texture, fogged, lit, paintColour, magnify, minify, mipmapped, maxMipLevel, billboard, frontOnly, state, lodBias, wrapU, wrapV, regionMinU, regionMaxU, regionMinV, regionMaxV, aniso, untile, untileUnits] = material;
   std::uint64_t h = mixValue(core::kFnvOffset, texture);
   h = mixValue(mixValue(mixValue(h, fogged), lit), paintColour);
   h = mixValue(mixValue(mixValue(mixValue(mixValue(mixValue(mixValue(h, magnify), minify), mipmapped), maxMipLevel), billboard), frontOnly), lodBias);
   h = hashPassState(h, state);
   h = mixValue(mixValue(h, wrapU), wrapV);
   h = mixValue(mixValue(mixValue(mixValue(h, regionMinU), regionMaxU), regionMinV), regionMaxV);
+  if (untile != 0) h = mixValue(mixValue(h, untile), untileUnits);   // (as the next)
   return aniso ? mixValue(h, aniso) : h;   // (mixed only when set: every hash of a scene the player's texture filtering did not touch is what it was)
 }
 

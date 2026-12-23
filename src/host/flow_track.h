@@ -33,6 +33,7 @@ struct FlowTrack {
   std::string version;              // the program's version that recorded it (a note, not a gate: the checkpoints are the gate)
   std::uint64_t endTick = 0;        // the flow's ticks when the run ended: the replay has controls for no more
   bool extraChaseCamera = false;    // the player's extra chase camera at the start (it changes the race's own state; kamata.ini's value in a played run)
+  bool lookBackCar = false;         // and the player's look back that shows the car, for the same reason
   bool hasStore = false;            // the menus had a career file to save to at all (a run played by hand does; a hidden one does not)
   bool hasCareer = false;           // the career file existed at the start
   std::vector<std::uint8_t> career; // its bytes at the start (the replay's own copy is the career the menus load and save)

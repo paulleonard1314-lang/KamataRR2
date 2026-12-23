@@ -9,6 +9,7 @@
 #include "assets/texture/chain_file_picture.h"
 #include "assets/texture/cpu_texture.h"
 #include "core/rotation.h"
+#include "host/menu_scene_facts.h"
 #include "render/frontend/command_stream.h"
 #include "view/menu_scene_kinds.h"
 #include "view/view_facts.h"
@@ -126,7 +127,7 @@ core::Outcome<MenuFloorArt> readMenuFloorArt(assets::GameFiles& game, const asse
   return Result::success(std::move(art));
 }
 
-void menuFloorFrame(const MenuFloorArt& art, const view::LightFacts& reflectionLight, const view::MenuCallFrame& frame, render::MenuFloorFrame& out) {
+void menuFloorFrame(const MenuFloorArt& art, const view::LightFacts& reflectionLight, const view::MenuCallFrame& frame, render::MenuFloorFrame& out, std::span<const std::uint32_t> heldRows) {
   out.platforms.clear();
   out.tiles.clear();
   out.mirrored.clear();
@@ -142,8 +143,8 @@ void menuFloorFrame(const MenuFloorArt& art, const view::LightFacts& reflectionL
   }
   std::uint64_t platforms = 0, tiles = 0;   // drawn so far: the load's bound of the room counts no more than the screen's tiles and the race's cars
   for (const view::MenuSceneRequest& request : frame.scenes) {
-    if (request.kind == view::kindOf(view::MenuSceneKind::CarListCar) && request.words[view::car_list_word::kReflection] != 0 && request.words[view::car_list_word::kPlace] < view::kMaxCars) {
-      out.mirrored.push_back({static_cast<std::uint8_t>(request.words[view::car_list_word::kPlace]), reflectionLight});
+    if (request.kind == view::kindOf(view::MenuSceneKind::CarListCar) && request.words[view::car_list_word::kReflection] != 0 && menuListCarSlot(request, heldRows) < view::kMaxCars) {
+      out.mirrored.push_back({static_cast<std::uint8_t>(menuListCarSlot(request, heldRows)), reflectionLight});
       continue;
     }
     if (request.kind == view::kindOf(view::MenuSceneKind::CarPlatform)) {

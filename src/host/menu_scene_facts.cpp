@@ -137,6 +137,30 @@ std::array<std::array<std::uint8_t, 3>, 4> paintOf(const view::MenuCallFrame& fr
   return colours;
 }
 
+// RR2 project: the career's livery of the tick (`CarLivery`); none without one.
+assets::LiveryPick liveryOf(const view::MenuCallFrame& frame) {
+  namespace word = view::car_livery_word;
+  assets::LiveryPick pick;
+  for (const view::MenuSceneRequest& paint : frame.scenes) {
+    if (paint.kind != view::kindOf(view::MenuSceneKind::CarLivery)) continue;
+    pick.scheme = static_cast<std::int32_t>(paint.words[word::kScheme]);
+    pick.wheels = static_cast<std::int32_t>(paint.words[word::kWheels]);
+    for (std::size_t c = 0; c < pick.colours.size(); ++c) {
+      const std::uint32_t rgb = paint.words[word::kColours + c];
+      pick.colours[c] = {static_cast<std::uint8_t>(rgb), static_cast<std::uint8_t>(rgb >> 8), static_cast<std::uint8_t>(rgb >> 16)};
+    }
+    for (std::size_t c = 0; c < pick.sponsors.size(); ++c) {
+      const std::uint32_t sponsor = (paint.words[word::kSponsors] >> (8 * c)) & 0xFF;
+      pick.sponsors[c] = sponsor == 0xFF ? -1 : static_cast<std::int32_t>(sponsor);
+    }
+    for (std::size_t c = 0; c < pick.small.size(); ++c) {
+      const std::uint32_t sponsor = (paint.words[word::kSmall] >> (6 * c)) & 0x3F;
+      pick.small[c] = sponsor == 0x3F ? -1 : static_cast<std::int32_t>(sponsor);
+    }
+  }
+  return pick;
+}
+
 }  // namespace
 
 std::optional<MenuCarPlan> menuTurntablePlan(const view::MenuCallFrame& frame) {
@@ -147,6 +171,7 @@ std::optional<MenuCarPlan> menuTurntablePlan(const view::MenuCallFrame& frame) {
     plan.rows = {request.words[set::kCarRow]};
     plan.colours = paintOf(frame);
     plan.turntable = MenuTurntablePlan{request.words[set::kModel], request.words[set::kEngine], request.words[set::kGarageDemo] != 0};
+    plan.livery = liveryOf(frame);
     plan.style = styleOf(frame);
     return plan;
   }
@@ -162,6 +187,7 @@ std::optional<MenuCarPlan> vsCarPlan(const view::MenuCallFrame& frame) {
     if (request.kind != view::kindOf(view::MenuSceneKind::VsCarSet)) continue;
     MenuCarPlan plan;
     plan.rows = {request.words[view::vs_car_set_word::kRow]};
+    plan.livery = liveryOf(frame);
     plan.style = styleOf(frame);
     plan.colours = paintOf(frame);
     plan.singleCar = true;   // the old paint's set stands in while a new one is built, as on the factory's page
@@ -179,6 +205,7 @@ std::optional<MenuCarPlan> menuCarPlan(const view::MenuCallFrame& frame) {
     namespace factory = view::factory_car_set_word;
     MenuCarPlan plan;
     plan.rows = {request.words[factory::kRow]};
+    plan.livery = liveryOf(frame);
     plan.style = styleOf(frame);
     plan.colours = paintOf(frame);
     plan.singleCar = true;
@@ -195,6 +222,7 @@ std::optional<MenuCarPlan> menuCarPlan(const view::MenuCallFrame& frame) {
       for (std::size_t i = 0; i < count && plan.rows.size() < view::kMaxCars; ++i) plan.rows.push_back(part.words[set::kFirstRow + i]);
     }
     plan.colours = paintOf(frame);
+    plan.livery = liveryOf(frame);
     plan.style = styleOf(frame);   // D1464: the list's six cars carry the team's number, style and wheel type (`0x2694D0`'s load of each)
     for (const view::MenuSceneRequest& engines : frame.scenes) {
       namespace engine_set = view::car_engine_set_word;
@@ -210,7 +238,21 @@ std::optional<MenuCarPlan> menuCarPlan(const view::MenuCallFrame& frame) {
 }
 
 bool menuSameCars(const MenuCarPlan& a, const MenuCarPlan& b) {
-  return a.rows == b.rows && a.courseGroup == b.courseGroup && a.colours == b.colours && a.turntable == b.turntable && a.style == b.style && a.singleCar == b.singleCar;
+  return a.rows == b.rows && a.courseGroup == b.courseGroup && a.colours == b.colours && a.turntable == b.turntable && a.style == b.style && a.livery == b.livery && a.singleCar == b.singleCar;
+}
+
+std::size_t menuListCarSlot(const view::MenuSceneRequest& request, std::span<const std::uint32_t> heldRows) {
+  if (heldRows.empty()) return request.words[list::kPlace];
+  return static_cast<std::size_t>(std::find(heldRows.begin(), heldRows.end(), request.words[list::kCarRow]) - heldRows.begin());
+}
+
+bool menuHoldsListCar(const MenuCarPlan& have, const MenuCarPlan& want, const view::MenuCallFrame& frame) {
+  MenuCarPlan moved = have;
+  moved.rows = want.rows;
+  if (have.turntable || have.singleCar || !menuSameCars(moved, want)) return false;
+  return std::any_of(frame.scenes.begin(), frame.scenes.end(), [&](const view::MenuSceneRequest& request) {
+    return request.kind == view::kindOf(view::MenuSceneKind::CarListCar) && request.words[list::kSelected] == 0 && menuListCarSlot(request, have.rows) < have.rows.size();
+  });
 }
 
 bool menuSameFactoryCar(const MenuCarPlan& a, const MenuCarPlan& b) { return a.singleCar && b.singleCar && a.rows == b.rows; }
@@ -387,7 +429,7 @@ std::optional<std::uint32_t> menuMissingVsCamera(const view::MenuCallFrame& fram
   return missing;
 }
 
-bool menuViewFacts(const view::MenuCallFrame& frame, const MenuSceneLook& look, std::span<const MenuCarShape> shapes, std::uint32_t cut, view::ViewFacts& facts) {
+bool menuViewFacts(const view::MenuCallFrame& frame, const MenuSceneLook& look, std::span<const MenuCarShape> shapes, std::uint32_t cut, view::ViewFacts& facts, std::span<const std::uint32_t> heldRows) {
   const view::MenuSceneRequest* camera = nullptr;
   const view::MenuSceneRequest* vsCar = nullptr;
   for (const view::MenuSceneRequest& request : frame.scenes) {
@@ -406,7 +448,7 @@ bool menuViewFacts(const view::MenuCallFrame& frame, const MenuSceneLook& look, 
   }
   for (const view::MenuSceneRequest& request : frame.scenes) {
     if (request.kind != view::kindOf(view::MenuSceneKind::CarListCar) || request.words[list::kReflection] != 0) continue;
-    const std::size_t place = request.words[list::kPlace];
+    const std::size_t place = menuListCarSlot(request, heldRows);
     if (place >= facts.carCount) continue;
     facts.cars[place] = carOf(real(request.words[list::kYaw]), real(request.words[list::kBase]), real(request.words[list::kZ]), shapes[place], look, cut);
     // `0x266F40` passes force 0 for the selected car (`0x268464`) and -1 for the others (`0x268478`): the others are drawn by `0x226EB0`, which passes side flag 1 (the facing test).

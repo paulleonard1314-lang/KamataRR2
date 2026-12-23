@@ -109,7 +109,7 @@ class BoundTree final {
   void steering(std::uint32_t car, std::uint32_t player);       // 0x210F08, with the entries of 0x20FFA8 it jumps into
   void padFeedback(std::uint32_t car, std::uint32_t player);    // 0x2115E0, the second entry of 0x211500
   float aimAtNode(std::uint32_t car, std::int32_t nodes);       // 0x211060: the angle to the point `nodes` ahead
-  float groundBelow(const core::Vec4& probe);                   // 0x20ACE8 (with 0x20A270): the height of the ground below a point
+  float groundBelow(const core::Vec4& probe, std::uint32_t car);   // 0x20ACE8 (with 0x20A270): the height of the ground below a point ahead of the car
 
   // Below the player's sound (player_sound_stage.h) and the countdown (countdown_stage.h): the snapshot of the car, the requests of sounds and of the sound
   // ramp, and the store of the pad driver's word.

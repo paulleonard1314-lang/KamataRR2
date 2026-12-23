@@ -8,6 +8,9 @@
 
 namespace kamata::host {
 
+// The first player's directions and Start as a race reads them: the menus' own, or what the player chose for the race (`ControlState::raceBound`).
+RacePresses racePressesOf(const ControlState& controls);
+
 // The first player's pad as `controls` says. The second player's port is empty, unless `twoPlayers` (the two-player race): then a digital pad is plugged in there, with the keys of `controls.second`.
 // The view button (`controls.triangle`) is the pad's Triangle, the game's view (pads.md 4.6).
 sim::PadSamples controllerSamples(const ControlState& controls, bool twoPlayers = false);

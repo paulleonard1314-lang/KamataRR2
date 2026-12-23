@@ -21,12 +21,13 @@ inline std::uint64_t mixVec(std::uint64_t h, const core::Vec4& v) {
 
 inline std::uint64_t hashCameraState(const CameraState& s) {
   using camera_hash_detail::mixVec;
-  const auto& [mode, viewChanged, lookingBack, lookBackPose, focal, nearDistance, farDistance, angles, eye, worldToView, listener, posed, cut, hasOwnNode, ownNode, lampRefresh, depthOfField] = s;
+  const auto& [mode, viewChanged, lookingBack, lookBackPose, lookBackAtCar, focal, nearDistance, farDistance, angles, eye, worldToView, listener, posed, cut, hasOwnNode, ownNode, lampRefresh, depthOfField] = s;
   std::uint64_t h = core::kFnvOffset;
   h = core::mixValue(h, mode);
   h = core::mixValue(h, viewChanged);
   h = core::mixValue(h, lookingBack);
   h = core::mixValue(h, lookBackPose);
+  if (lookBackAtCar) h = core::mixValue(h, lookBackAtCar);   // (ours: a race without it keeps the hash it had)
   h = core::mixValue(h, focal);
   h = core::mixValue(h, nearDistance);
   h = core::mixValue(h, farDistance);

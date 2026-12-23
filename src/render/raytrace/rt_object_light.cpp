@@ -35,7 +35,8 @@ RtObjectLight::RtObjectLight(rhi::Device& device, RayTraceScene& scene, const Rt
       lamps[i * 8 + k] = grid.lamps[i].position[k];
       lamps[i * 8 + 4 + k] = grid.lamps[i].colour[k] * kRtBakeExposure;
     }
-    lamps[i * 8 + 3] = kRtLampRange;
+    lamps[i * 8 + 3] = grid.lamps[i].range;
+    lamps[i * 8 + 7] = grid.lamps[i].panel ? 1.0f : 0.0f;
   }
   upload(m.lampCells, grid.cellStart.data(), grid.cellStart.size() * 4, 4, "rt object lamp cells");
   upload(m.lampIndex, grid.lampOfCell.data(), grid.lampOfCell.size() * 4, 4, "rt object lamp indices");
@@ -58,11 +59,12 @@ RtObjectLight::RtObjectLight(rhi::Device& device, RayTraceScene& scene, const Rt
   for (int k = 0; k < 3; ++k) {
     m.params.sky[k] = bake.skyColour[k] * kRtBakeExposure;
     m.params.ground[k] = kRtGroundAmbient[k] * kRtBakeExposure;
-    m.params.fill[k] = bake.sunOn ? kRtVerticalFill[k] * kRtBakeExposure * kRtProbeFillScale : 0.0f;
+    m.params.fill[k] = bake.sunOn ? bake.fill[k] * kRtBakeExposure * kRtProbeFillScale : 0.0f;
     m.params.gridOrigin[k] = grid.origin[k];
     m.params.gridDim[k] = grid.dim[k];
   }
   m.params.gridCell = grid.cell;
+  m.params.modCourse = bake.paintedLight > 0.0f;
   m.params.lamps = static_cast<std::uint32_t>(grid.lamps.size());
   m.params.rays = static_cast<std::uint32_t>(rays.size());
   m.probePass = std::make_unique<RtProbePass>(device);

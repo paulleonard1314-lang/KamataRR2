@@ -266,7 +266,7 @@ std::optional<std::string> extractAssetSha256(std::string_view json, std::string
 
 std::string assetName(const Version& version) { return "Kamata-" + versionText(version) + "-win64.zip"; }
 
-std::string assetPath(const Version& version) { return "/danisandoval/Kamata/releases/download/v" + versionText(version) + "/" + assetName(version); }
+std::string assetPath(const Version& version) { return "/paulleonard1314-lang/kamatarr2/releases/download/v" + versionText(version) + "/" + assetName(version); }
 
 const std::vector<std::string>& updatedFiles() {
   static const std::vector<std::string> files = {"kamata.exe", "README.txt", "LICENSE", "THIRD_PARTY_NOTICES.txt"};

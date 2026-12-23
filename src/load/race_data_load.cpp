@@ -1,6 +1,7 @@
 #include "assets/mod_course.h"
 #include "load/race_data_load.h"
 
+#include <algorithm>
 #include <vector>
 #include <optional>
 #include <string>
@@ -8,6 +9,7 @@
 #include "assets/course_pack.h"
 #include "load/car_body_load.h"
 #include "load/car_model_load.h"
+#include "load/close_grid.h"
 #include "load/course_load.h"
 #include "load/data_tables_load.h"
 #include "load/game_constants_load.h"
@@ -15,6 +17,7 @@
 #include "load/race_rules_load.h"
 #include "load/race_tables_load.h"
 #include "load/specification_load.h"
+#include "sim/computer_plan.h"
 
 namespace kamata::load {
 namespace {
@@ -44,6 +47,32 @@ core::Status loadExecutableTables(const assets::ExecutableImage& image, const as
   return core::done();
 }
 
+// RR2 project: the record of its table that each EXTRA car of a grid of two classes takes its specification from. A table's cars grow slower from the first to the last, and the slower half of the EXTRA one is no
+// faster than the STANDARD cars it shares the grid with: that half takes the pace of the cars before it, which keeps the class ahead. The cars keep their own looks.
+constexpr std::array<std::size_t, 11> kExtraPace = {0, 1, 2, 3, 3, 4, 4, 4, 5, 5, 5};
+
+// RR2 project: the computer cars of a grid of two classes (`RaceSelection::extraCars`), put into the race's class table: the EXTRA cars, then the STANDARD ones, each from its own table's first record.
+core::Status mixClasses(const assets::ExecutableImage& image, const RaceSelection& selection, const EntryReader& readEntry, Bytes& classTable) {
+  if (selection.extraCars < 0) return core::done();
+  constexpr std::size_t kRecordBytes = 0x114;   // of the class table (load/grid_order.cpp)
+  const std::size_t extras = static_cast<std::size_t>(std::min(selection.extraCars, selection.computerCars)), all = static_cast<std::size_t>(std::max(selection.computerCars, 0));
+  constexpr std::int32_t kOval = 6, kLending = 2;   // the oval's tables are of few cars, or of none for a class that never races there: its grid is of the cars of the course that lends its own to the RR2 courses
+  const std::int32_t group = selection.group == kOval ? kLending : selection.group;
+  if (all > sim::kTableSpecCount || classTable.size() < all * kRecordBytes + 4) classTable.resize(std::min(all, sim::kClassSpecCount) * kRecordBytes + 4);   // a grid of more cars than a table has
+  const auto copy = [&](std::int32_t classWord, std::size_t to, std::size_t count) -> core::Status {
+    const auto number = classTableEntry(image, {selection.mode, selection.difficulty, classWord, group});
+    if (!number.ok()) return named("the second class table's entry", number.error);
+    if (!number.value) return core::failed("the race has no second class table");
+    const auto table = readNamed(readEntry, *number.value, "the second class table");
+    if (!table.ok()) return core::failed(table.error);
+    if (count * kRecordBytes > table.value.size() || (to + count) * kRecordBytes > classTable.size()) return core::failed("the class tables do not hold the cars of the two classes");
+    std::copy_n(table.value.begin(), count * kRecordBytes, classTable.begin() + static_cast<std::ptrdiff_t>(to * kRecordBytes));
+    return core::done();
+  };
+  if (const core::Status status = copy(selection.extraClassWord, 0, extras); !status.ok()) return status;
+  return copy(selection.standardClassWord, extras, all - extras);
+}
+
 // The class table of the mode (its fifteen specifications and class count) and the tables the mode hangs on it (line-up limits, time limit). `classTable`
 // is left empty for a mode that has none.
 core::Status loadClassTables(const assets::ExecutableImage& image, const assets::EntryNumbers& entries, const RaceSelection& selection, const EntryReader& readEntry, Bytes& classTable, sim::SimData& data) {
@@ -53,10 +82,12 @@ core::Status loadClassTables(const assets::ExecutableImage& image, const assets:
     auto table = readNamed(readEntry, *number.value, "the class table");
     if (!table.ok()) return core::failed(table.error);
     classTable = std::move(table.value);
+    if (const core::Status mixed = mixClasses(image, selection, readEntry, classTable); !mixed.ok()) return mixed;
     const auto classes = loadClassSpecifications(classTable);
     // (entry 143, the Grand Prix's MAXIMUM class on course group 4 at difficulty 1, holds malformed records from 11 on, which a computer car of the race reads: refused, register D1981)
     if (!classes.ok()) return named("the class table (archive entry " + std::to_string(*number.value) + ")", classes.error);
-    for (std::size_t c = 0; c < classes.value.size(); ++c) placeSpecification(data, c, classes.value[c]);
+    const std::size_t extras = static_cast<std::size_t>(std::max(selection.extraCars, 0));
+    for (std::size_t c = 0; c < classes.value.size(); ++c) placeSpecification(data, c, classes.value[c < extras ? kExtraPace[std::min(c, kExtraPace.size() - 1)] : c]);
     const auto count = classCountOf(classTable);
     if (!count.ok()) return named("the class table", count.error);
     data.classCount = count.value;
@@ -130,7 +161,14 @@ core::Status loadCourseAndStart(const assets::ExecutableImage& image, const asse
   auto course = loadCourse(pack.value, {group, selection.reverse}, image);
   if (!course.ok()) return named("the course", course.error);
   data.course = std::move(course.value.course);
+  data.course.crossesItself = assets::activeModCourse() != nullptr;
+  if (const assets::ModCourse* mod = assets::activeModCourse(); mod != nullptr && !mod->rough.empty()) {
+    data.course.rough = mod->rough;
+    data.course.rough.resize(data.course.nodes.size());
+  }
   data.startGrid = course.value.startGrid;
+  data.closeRivals = selection.closeRivals;
+  if (selection.gridGap > 0.0f) data.startGrid = closeGrid(data.startGrid, sim::gridSlots(selection.carCount), selection.gridGap);
   auto rules = loadRulesData(pack.value, selection, image);
   if (!rules.ok()) return named("the rules' data", rules.error);
   auto extensions = std::move(data.rules.timeExtensions);   // the time limits' loader made them (the course pack's rules data holds the zones, not the table)

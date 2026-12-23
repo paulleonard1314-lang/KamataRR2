@@ -36,7 +36,7 @@ std::optional<std::string> extractAssetSha256(std::string_view json, std::string
 // The release's package (scripts/package_release.py): "Kamata-1.2.0-win64.zip".
 std::string assetName(const Version& version);
 
-// Where the package is: a fixed pattern from the version, never a URL out of the answer ("/danisandoval/Kamata/releases/download/v1.2.0/Kamata-1.2.0-win64.zip", on github.com).
+// Where the package is: a fixed pattern from the version, never a URL out of the answer ("/paulleonard1314-lang/kamatarr2/releases/download/v1.2.0/Kamata-1.2.0-win64.zip", on github.com).
 std::string assetPath(const Version& version);
 
 // The files an update puts in place, as the package names them inside its versioned folder "Kamata-1.2.0/": kamata.exe first. Never kamata.ini, career.kcar, last_race.krpl, the logs, disc\ or dlss\ (the player's).

@@ -11,6 +11,7 @@
 #include "sim/car_sound_loops.h"
 #include "sim/course_data.h"
 #include "sim/engine_voice_stage.h"
+#include "sim/heard_player.h"
 #include "sim/sim_data.h"
 #include "sim/sim_fault.h"
 #include "sim/voice_services.h"
@@ -23,6 +24,7 @@ struct CarSoundEnvironment {
   const Course& course;
   EngineMix mix;
   bool marksEverywhere = false;
+  std::int32_t heardPlayer = -1;   // OURS, an online race: the player who is the sound's first car (heard_player.h)
 };
 
 // The callees of the loops made of the stage functions: `Services` is a `VoiceServices` (the tables, the random generator, the pan weights and the voice start), `PadAsk` the pad's request
@@ -50,7 +52,7 @@ class CarSoundCalls {
 
   // 0x29AC38 with the record's set, revs, pitch offset, pan, distance, loudness and mark loudness.
   void engine(std::int32_t view, std::int32_t car, const EffectCar& record) {
-    const std::int32_t number = engineNumber(env_.sound.engineSounds, car, record.model, record.carClass);
+    const std::int32_t number = engineNumber(env_.sound.engineSounds, carOfSoundSlot(car, env_.heardPlayer), record.model, record.carClass);
     if (number < 0 || static_cast<std::size_t>(number) >= kEngineNumbers) throw SimFault("car sound: an engine number outside the table");
     const std::int16_t bankIndex = env_.sound.engineBankOf[static_cast<std::size_t>(number)];
     if (bankIndex < 0 || static_cast<std::size_t>(bankIndex) >= env_.sound.engineBanks.size()) throw SimFault("car sound: the engine of a car has no bank loaded");
@@ -71,7 +73,7 @@ class CarSoundCalls {
   }
 
   void body(std::int32_t car, const EffectCar& record, std::int32_t volume) {
-    soundCarBody(services_.tables, voicesOf(car), env_.sound.engineSounds, record.model, record.carClass, car, record.distance, record.bodyPitch, volume, record.pitchOffset, record.pan, k_.effectVolume,
+    soundCarBody(services_.tables, voicesOf(car), env_.sound.engineSounds, record.model, record.carClass, carOfSoundSlot(car, env_.heardPlayer), record.distance, record.bodyPitch, volume, record.pitchOffset, record.pan, k_.effectVolume,
                  k_.volumeCap, splitMode(), services_.random, services_.panTable, start());
   }
 

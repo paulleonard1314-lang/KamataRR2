@@ -6,18 +6,14 @@
 // when the frame's own are all skipped the cars' own constants are searched. No light: no sun, no shadow pass, the game's volumes stay. In a tunnel (the camera car's environment mode 1: `kTunnelEnvironmentMode`) the sun does
 // not reach, the same.
 //
-// **The volume** (the game's shadow: a prism under each car, extruded straight down, black at alpha 0x40, so a shadowed pixel keeps half its colour) is replaced by the ray-traced shadow for a car whose way to the sun is
-// clear of the course, and **kept** for a car the course blocks (under a bridge, an overpass, a tunnel's mouth): there the ray-traced pass darkens nothing (the closest hit is the course, which never darkens itself) and
-// the game's volume is the only shadow. The test is one ray, from a point `kRtCarCentreLift` above the volume's contact plane at the car's place, towards the sun, against the course's triangles on the CPU
-// (`RtCourseOccluder`); the volume's draws of a car whose ray is blocked stay in the stream, the others are removed. Made in the frame builder, so it is in the stream and its hash and the executor draws what it is given.
+// **The volume** (the game's shadow: a prism under each car, extruded straight down, black at alpha 0x40, so a shadowed pixel keeps half its colour) is replaced by the ray-traced shadow whenever the frame has a sun. A car
+// casts it also where the course is between it and the sun: the course's own shade is a light by vertex, far softer than the edge a ray finds, and a car's shadow that ended at that edge was cut in a straight line on a
+// road that looked all lit (a building's or a stand's shade; Paul's playtest).
 #include "core/vec4.h"
 #include "render/frontend/command_stream.h"
 #include "render/frontend/rt_record.h"
 
 namespace kamata::render {
-
-inline constexpr float kRtSunRayLength = 60000.0f;   // how far the course is looked for between a car and the sun, in the game's world units
-inline constexpr float kRtCarCentreLift = 12.0f;     // the car-side ray starts this far above the volume's contact plane (the world's y is down: it is `-y`)
 
 // The frame's sun (unit length, pointing at it); false when the frame has none.
 bool chooseRtSun(const CommandStream& stream, core::Vec4& sun, core::Vec4* sunColour = nullptr);
@@ -34,8 +30,8 @@ bool chooseRtSunOfLight(const view::LightFacts& light, core::Vec4& sun, core::Ve
 bool rtInTunnel(const CommandStream& stream);
 
 // With shadows on (`options.shadows`): **the sun is fixed per race** (`RtSceneState::sun`, chosen by the first frame with a sun outside a tunnel, from the game's own light by `chooseRtSun`, kept), there is none on a
-// lit course (a night variant: its light is the local lights) and none in a tunnel. With a sun: sets `stream.rayTracing.sun` and removes the volume draws of the cars the course does not block; otherwise leaves the
-// stream as it is. Shadows on with no state or no occluder is a contract violation (the load decided them together).
+// lit course (a night variant: its light is the local lights) and none in a tunnel. With a sun: sets `stream.rayTracing.sun` and removes the cars' volume draws; otherwise leaves the stream as it is. Shadows on with
+// no state is a contract violation (the load decided them together).
 void addRaySunShadows(CommandStream& stream, const RtOptions& options, RtSceneState* state);
 
 // RT lighting L3 (docs/status/rt/l3.md): the objects' light is Kamata's, not the game's four directional lights. Every lit constants entry of the stream (cars, scenery parts, the props') gets the one sun of the frame

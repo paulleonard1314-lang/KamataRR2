@@ -34,6 +34,8 @@ struct Material {
   // Anisotropic filtering (`enableAnisotropicFiltering`, texture_filtering.h): the surface is read through the 16x anisotropic sampler at the hardware's gradient level of detail, over every level its texture holds
   // (`maxMipLevel` is then the last level); the game's own filter, level bias and cap are ignored. Set only by the player's "Texture filtering" choice, at the load; never by the game's data.
   bool aniso = false;
+  // RR2 project: the picture's repeats are broken up (`assets::geometry::Untile`: the word, 0 for none, and the patches' size). Only with plain wraps.
+  std::uint32_t untile = 0, untileUnits = 0;
 
   bool operator==(const Material&) const = default;
 };
@@ -77,7 +79,7 @@ Material convertSkyMaterial(const assets::geometry::Material& lifted, const Mate
 // environment pass adds the sky picture, as the body set's does, under the alpha test that never passes. `MenuBase`: the base draw of a menus' model whose host chose
 // `assets::MenuModelBase::Blended` under the menus' own context, ALPHA 0x44 and TEST 0x5140D (prim 0x27C: blended; the GS streams `pt3-w1-cap2` field 2347, the car select's engines; `rs-trialcap-a` field
 // 5701, the awards; `pt4-w7-cap` field 1725, the turntable's engine): the texel over what lies behind by its alpha, the race's test (docs/status/k8/results-scenes.md 6.1); its environment pass is the scenery's.
-enum class ModelPass : std::uint8_t { Ordinary, Colour, AlphaOnly, EnvBody, EnvWheel, SceneryBase, SceneryEnvironment, MenuBase };
+enum class ModelPass : std::uint8_t { Ordinary, Colour, AlphaOnly, EnvBody, EnvWheel, SceneryBase, SceneryEnvironment, MenuBase, SceneryBlended };
 
 // The fixed alpha the added reflection passes (`EnvBody`, `SceneryEnvironment`: ALPHA 0x68) add the map at: the whole map (0x80 is one).
 inline constexpr std::uint8_t kWholeReflection = 0x80;

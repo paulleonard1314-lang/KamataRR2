@@ -60,6 +60,7 @@ RtLampGrid buildLampGrid(std::span<const RtBakeLamp> lamps, float cell) {
   RtLampGrid grid;
   grid.cell = cell;
   grid.lamps.assign(lamps.begin(), lamps.end());
+  grid.shadowing = static_cast<std::size_t>(std::count_if(lamps.begin(), lamps.end(), [](const RtBakeLamp& l) { return !l.panel; }));
   if (lamps.empty()) {
     grid.cellStart = {0, 0};
     return grid;
@@ -131,6 +132,8 @@ std::vector<RtBakeLamp> collectStreetLamps(const Scene& scene, std::size_t* raw)
         l.position[k] = lamp.position[k];
         l.colour[k] = (rgb[k] + (luminance - rgb[k]) * kRtLampDesaturation) * kRtLampStrength;
       }
+      l.panel = lamp.haloAlpha == 0 && lamp.colour[3] == 0;
+      if (lamp.range > 0.0f) l.range = std::min(lamp.range, kRtLampRange);   // (the grid's cells are a street lamp's reach)
       out.push_back(l);
     }
   }
@@ -296,7 +299,7 @@ void addTunnelWeights(const Scene& scene, RtLightingBake& bake, const std::vecto
 
 std::shared_ptr<const RtLightingBake> makeLightingBake(Scene& scene, const view::LightFacts* startLight, RtSceneState& state, const std::vector<MaterialClass>* textureClasses, const std::vector<RtTunnelNode>* tunnelNodes) {
   auto bake = std::make_shared<RtLightingBake>();
-  bake->normals = addCourseNormals(scene, kRtCreaseCosine);
+  bake->normals = addCourseNormals(scene, kRtCreaseCosine, &bake->points);
   // The sun: the game's light of the start line by the per-frame rule; none on a lit course (its light is the lamps').
   if (startLight != nullptr && !state.litCourse) {
     core::Vec4 colour;
@@ -318,6 +321,17 @@ std::shared_ptr<const RtLightingBake> makeLightingBake(Scene& scene, const view:
   for (int k = 0; k < 3; ++k) {
     const float saturated = std::max(skyGrey + (sky[static_cast<std::size_t>(k)] - skyGrey) * kRtSkySaturation, 0.0f);
     bake->skyColour[k] = std::max(saturated * kRtSkyAmbientStrength, kRtSkyAmbientFloor[k]);
+  }
+  std::copy(std::begin(kRtVerticalFill), std::end(kRtVerticalFill), bake->fill);
+  if (bake->sunOn && scene.paintedLight > 0.0f && scene.paintedLight < 1.0f) {   // RR2 project: a mod course by day
+    const float luminance = 0.2126f * bake->sunColour[0] + 0.7152f * bake->sunColour[1] + 0.0722f * bake->sunColour[2];
+    const auto clouded = [&](float clear, float overcast) { return clear + (overcast - clear) * scene.overcast; };
+    for (int k = 0; k < 3; ++k) {
+      if (luminance > 0.0f) bake->sunColour[k] *= clouded(kRtModSunLuminance, kRtModOvercastSunLuminance) / luminance;
+      bake->skyColour[k] *= clouded(kRtModSkyScale, kRtModOvercastSkyScale);
+      bake->fill[k] *= clouded(kRtModFillScale, kRtModOvercastFillScale);
+    }
+    state.sun.w = scene.overcast;   // (the shadow pass's: `RayTracingFrame::sun`)
   }
   bake->lamps = buildLampGrid(collectStreetLamps(scene, &bake->rawLamps), kRtLampGridCell);
   bake->emitters = collectStripEmitters(scene);
@@ -364,6 +378,7 @@ std::shared_ptr<const RtLightingBake> makeLightingBake(Scene& scene, const view:
     }
   }
   if (tunnelNodes != nullptr && bake->sunOn) addTunnelWeights(scene, *bake, *tunnelNodes);   // (a course with a sun: the tunnels' light is the game's)
+  if (bake->sunOn) bake->paintedLight = scene.paintedLight;   // RR2 project: a mod course keeps so much of the light painted into its vertices everywhere, as a tunnel keeps all of it
   return bake;
 }
 

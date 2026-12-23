@@ -53,18 +53,19 @@ DrawSelectInput commonInput(const Course& course, const CameraState& camera, std
 }
 
 // A race's view (0x218968): the viewer is the view's player's car, the cars lit besides it are the other player (the two-player race) and the computer list, and the level of detail is the view's profile.
-ModeInput raceInput(const SimState& state, const Course& course, const CameraState& camera, std::int32_t view) {
+ModeInput raceInput(const SimState& state, const Course& course, const CameraState& camera, std::int32_t view, bool wholeView = false) {
   const Race& race = state.race;
   checkRaceView(race, view);
   const bool two = raceModeOf(race) == core::RaceMode::TwoPlayers;
-  const bool splitting = two && race.gameMode != 0;   // the two views are on from the countdown: in the flyover the first pass is still the one picture's (layout 0)
+  const bool splitting = two && race.gameMode != 0 && !wholeView;   // the two views are on from the countdown: in the flyover the first pass is still the one picture's (layout 0)
   if (race.silence != 0) throw SimFault("draw select: the demo's and a replay's camera is not ported");
   const std::int32_t viewer = viewedIndex(race.playerList[static_cast<std::size_t>(view)], "draw select: the race's view follows no car of the pool");
   ModeInput m;
   m.viewer = viewer;
   m.in = commonInput(course, camera, static_cast<std::int32_t>(state.cars[static_cast<std::size_t>(viewer)].node));
   m.in.particles.gameMode = race.gameMode;
-  m.in.particles.cameraMode = camera.mode;
+  const std::int32_t cameraMode = camera.lookBackAtCar ? kChaseCamera : camera.mode;   // (ours: the look back that shows the car draws what the chase camera does)
+  m.in.particles.cameraMode = cameraMode;
   m.in.particles.lookBackPose = camera.lookBackPose;
   m.in.particles.viewer = viewer;
   if (race.computerCount < 0 || race.computerCount > kMaxRaceCars || static_cast<std::size_t>(race.computerCount) > std::size(race.computerList))
@@ -80,7 +81,7 @@ ModeInput raceInput(const SimState& state, const Course& course, const CameraSta
   m.lit[0] = viewer;   // the viewer first, then the other player and the computer cars
   m.litCount = 1;
   for (std::int32_t i = 0; i < others; ++i) m.lit[static_cast<std::size_t>(m.litCount++)] = m.in.particles.others[static_cast<std::size_t>(i)];
-  m.lodRow.fill(splitting ? kSplitProfile : camera.mode == kDriverCamera ? kDriverProfile : kChaseProfile);
+  m.lodRow.fill(splitting ? kSplitProfile : cameraMode == kDriverCamera ? kDriverProfile : kChaseProfile);
   m.refreshesViewer = true;
   m.split = splitting;
   if (splitting) m.in.detail = view == 0 ? 2 : 3;   // the layout id of the view (`0x220150`): the blocks' counts `0x21AF20` takes by it
@@ -192,8 +193,8 @@ void selectCore(DrawSelection& selection, const SimState& state, const SimData& 
 
 }  // namespace
 
-void stepDrawSelection(DrawSelection& selection, const SimState& state, const SimData& data, const CarDrawFrames& frames, const DrawData& draw, const CameraState& camera, std::int32_t view) {
-  selectCore(selection, state, data, frames, draw, camera, raceInput(state, data.course, camera, view));
+void stepDrawSelection(DrawSelection& selection, const SimState& state, const SimData& data, const CarDrawFrames& frames, const DrawData& draw, const CameraState& camera, std::int32_t view, bool wholeView) {
+  selectCore(selection, state, data, frames, draw, camera, raceInput(state, data.course, camera, view, wholeView));
 }
 
 void stepMirrorDrawSelection(DrawSelection& selection, const SimState& state, const SimData& data, const CarDrawFrames& frames, const DrawData& draw, const CameraState& mirrorCamera) {

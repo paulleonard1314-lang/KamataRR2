@@ -1,5 +1,6 @@
 #include "sim/scenery_sound_stage.h"
 
+#include "sim/mod_scenery_sound.h"
 #include "sim/scenery_sound.h"
 #include "sim/state_sound_tables.h"
 
@@ -36,6 +37,7 @@ class StateScenerySounds final : public ScenerySoundCalls {
 void stepSceneryWithSound(SceneryPool& pool, const SceneryData& scenery, const SceneryInput& input, SimState& state, const SimData& data, const ListenerPose& listener) {
   if (!data.sound.hearsPlaces()) {
     stepScenery(pool, scenery, input);
+    stepModSceneryClock(pool, input);
     return;
   }
   const ScenerySoundWorld world{.cars = data.sound.cars,
@@ -47,6 +49,7 @@ void stepSceneryWithSound(SceneryPool& pool, const SceneryData& scenery, const S
                                 .reverb = static_cast<std::int32_t>(state.sound.carSound.reverb.first)};
   StateScenerySounds sounds(state, data, pool, world);
   stepScenery(pool, scenery, input, sounds);
+  stepModScenerySound(pool, scenery, input, listener.position, sounds);
 }
 
 }  // namespace kamata::sim

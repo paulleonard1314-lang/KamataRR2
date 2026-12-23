@@ -69,7 +69,7 @@ Point Kamata at your disc image once and play. There is no emulator to set up, n
 
 #### Settings Menu
 
-Press **Select** on the controller or **F1** on the keyboard, anywhere in the game, to open the settings page, drawn in the game's own style. The game pauses while it is open. Display, graphics, controls and sound are there, with a line explaining each choice; your changes are saved to `kamata.ini` when you close it. The refresh rate, the full-screen resolution and turning rumble off change at once; the rest apply after a restart, and the menu says which. It opens by itself the first time you start Kamata. Editing `kamata.ini` by hand still works.
+Press **Select** on the controller or **F1** on the keyboard, anywhere in the game, to open the settings page, drawn in the game's own style. The game pauses while it is open. Display, graphics, controls and sound are there, with a line explaining each choice, and a **Buttons** page where you choose the keys and the controller buttons of the race, for each player's keyboard and controller: OK on a cell, then press the new one; your changes are saved to `kamata.ini` when you close it. The refresh rate, the full-screen resolution and turning rumble off change at once; the rest apply after a restart, and the menu says which. It opens by itself the first time you start Kamata. Editing `kamata.ini` by hand still works.
 
 #### The Original Race, Exactly
 

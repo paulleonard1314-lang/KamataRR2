@@ -127,10 +127,11 @@ std::uint64_t mixCourse(std::uint64_t h, const CourseFacts& course) {
   return h;
 }
 
-static_assert(sizeof(FogFacts) == 24);
+static_assert(sizeof(FogFacts) == 28);
 std::uint64_t mixFog(std::uint64_t h, const FogFacts& fog) {
-  const auto& [nearDistance, farDistance, colour, rampStart] = fog;
-  return mixValue(mixColour(mixValue(mixValue(h, nearDistance), farDistance), colour), rampStart);
+  const auto& [nearDistance, farDistance, colour, rampStart, leastSeen] = fog;
+  h = mixValue(mixColour(mixValue(mixValue(h, nearDistance), farDistance), colour), rampStart);
+  return leastSeen == 0.0f ? h : mixValue(h, leastSeen);   // (a race on the game's own courses keeps its hash)
 }
 
 static_assert(sizeof(BillboardFacts) == 4);
@@ -264,13 +265,13 @@ std::uint64_t mixViewport(std::uint64_t h, const ViewportFacts& viewport) {
   return mixValue(mixValue(mixValue(mixValue(h, x), y), width), height);
 }
 
-static_assert(sizeof(ViewFacts) == 10008 + kMaxCars * 12 + 24 + sizeof(ColourGradeFacts) + kMaxCars * (sizeof(TrailFacts) + sizeof(GlowFacts) + sizeof(RiggedFrames) + sizeof(ExtraPieceFacts) + sizeof(ShadowFacts)) + sizeof(ParticleFacts) + sizeof(SparkFacts) + sizeof(SceneryFacts));
+static_assert(sizeof(ViewFacts) == 4752 + kMaxCars * (376 + 12) + 24 + sizeof(ColourGradeFacts) + kMaxCars * (sizeof(TrailFacts) + sizeof(GlowFacts) + sizeof(RiggedFrames) + sizeof(ExtraPieceFacts) + sizeof(ShadowFacts)) + sizeof(ParticleFacts) + sizeof(SparkFacts) + sizeof(SceneryFacts));
 
 }  // namespace
 
 std::uint64_t hashViewFacts(const ViewFacts& facts) {
   assert(withinCapacity(facts));
-  const auto& [camera, carCount, cars, course, light, fog, billboard, props, hud, particles, sparks, scenery, raceTicks, depthOfField, screenFade, grade, sceneCut, index, viewport, listener, mirrored] = facts;
+  const auto& [camera, carCount, cars, course, light, fog, billboard, props, hud, particles, sparks, scenery, courseClock, raceTicks, depthOfField, screenFade, grade, sceneCut, index, viewport, listener, mirrored] = facts;
   std::uint64_t h = mixValue(core::kFnvOffset, kViewFactsVersion);   // every version bump moves every facts hash: re-pin the stored ones (view_unit, host_split_hash)
   h = mixViewport(mixValue(h, index), viewport);
   h = mixValue(h, listener.follows);
@@ -296,7 +297,7 @@ namespace {
 // What every view of a frame shares: the cars' own facts (not what depends on the camera: their level of detail, whether they are drawn, their light, reflection and trails), the props, the particles, the sparks,
 // the scenery, the clock and the flyover's and the cinematic's screen facts.
 std::uint64_t hashScene(const ViewFacts& facts) {
-  const auto& [camera, carCount, cars, course, light, fog, billboard, props, hud, particles, sparks, scenery, raceTicks, depthOfField, screenFade, grade, sceneCut, index, viewport, listener, mirrored] = facts;
+  const auto& [camera, carCount, cars, course, light, fog, billboard, props, hud, particles, sparks, scenery, courseClock, raceTicks, depthOfField, screenFade, grade, sceneCut, index, viewport, listener, mirrored] = facts;
   std::uint64_t h = mixValue(core::kFnvOffset, carCount);
   for (std::size_t i = 0; i < carCount; ++i) h = mixCarScene(h, cars[i]);
   h = mixProps(h, props);

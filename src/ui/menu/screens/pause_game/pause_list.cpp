@@ -168,7 +168,7 @@ void stepListInput(Pause& p, int c) {
           kit.sound(0x25DBBC, SoundFn::Cue, {2, 0xFFFF, 3});
           p.state() = kStateSound;
           kit.word(blockIndex(0x1E30864)) = 0;
-          kit.word(word::kSelH) = p.w[kMusicChoice] == 0xFFFFFFFFu ? 0u : asWord(trackId(kit, 0x25DBF0, asInt(p.w[kMusicChoice]) + 6) + 1);
+          kit.word(word::kSelH) = rowOfMusicWord(p);
           break;
         case 3:
         case 5:

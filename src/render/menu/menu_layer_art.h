@@ -29,6 +29,7 @@ struct MenuSpriteArt {
   // For a sprite drawn a cell at a time down its sheet (`0x24C208`, view::sprite_cell_packet): the column of `columnRows` cells from the sprite's own. Without it such a call draws nothing and is counted.
   TextureId column = kNoTexture;
   std::int16_t columnRows = 0;
+  bool smooth = false;   // RR2 project: the picture is finer than the cell: filtered
 };
 
 // A font of the text routine (`0x250458`): the glyph grid on its picture (the picture is the grid alone: `cellsPerRow` cells across, as many rows as the 0x60 characters need) and the advances.

@@ -254,6 +254,28 @@ std::int32_t scrollGlyph(unsigned char ch) {
   return c - 0x3C;
 }
 
+// RR2 project: the mod tracks' titles have marks the sheet's font has not. Round brackets are its square ones; a hyphen, an apostrophe and an exclamation mark are made of the lit dots of its T (dots of 3 by 3 texels: the bar
+// is the top row's five, the stem the middle column's seven); any other character is a space.
+struct GlyphPiece {
+  std::int32_t u, v, width, height;   // of the T's cell
+  std::int32_t x, y;                  // where in the drawn cell
+};
+struct MadeGlyph {
+  std::int32_t advance;
+  std::array<GlyphPiece, 2> pieces;
+};
+constexpr std::int32_t kGlyphT = 'T' - 0x36;
+const MadeGlyph* madeGlyph(char ch) {
+  static constexpr MadeGlyph kHyphen{15, {{{3, 0, 9, 3, 3, 9}}}}, kApostrophe{9, {{{6, 0, 3, 6, 3, 0}}}}, kExclamation{9, {{{6, 0, 3, 15, 3, 0}, {6, 18, 3, 3, 3, 18}}}};
+  return ch == '-' ? &kHyphen : ch == '\'' ? &kApostrophe : ch == '!' ? &kExclamation : nullptr;
+}
+char sheetCharacter(char ch) {
+  if (ch == '(') return '[';
+  if (ch == ')') return ']';
+  const bool letter = (ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z');
+  return letter || ch == '.' || ch == ',' || ch == '[' || ch == ']' ? ch : ' ';
+}
+
 // `0x25B2F8(string, x)`: the string from x in the sheet's 20 by 28 grid (12 a row) at y 179, each glyph advancing by its table's word plus 3, shown only between x 124 and 516 (a glyph across an edge is cut), the
 // table's 0xE8, depth 0xFFFFFC.
 bool scroll(const view::MenuCall& c, const MenuRaceArt& art, std::uint32_t packet, const std::string& text, RaceDraw& out) {
@@ -263,7 +285,20 @@ bool scroll(const view::MenuCall& c, const MenuRaceArt& art, std::uint32_t packe
   if (!word || text.empty()) return false;
   std::int32_t x = asInt(c.ints[2]);
   for (const char raw : text) {
-    const std::int32_t glyph = scrollGlyph(static_cast<unsigned char>(raw));
+    if (const MadeGlyph* made = madeGlyph(raw); made != nullptr) {
+      if (x > kRight) break;
+      for (const GlyphPiece& piece : made->pieces) {
+        const std::int32_t from = std::max(x + piece.x, kLeft), to = std::min(x + piece.x + piece.width, kRight);
+        if (to <= from) continue;
+        const std::int32_t u = (kGlyphT % kPerRow) * kCell + piece.u + from - (x + piece.x), v = (kGlyphT / kPerRow) * kHigh + piece.v;
+        if (!cellQuad(art.sheet, packet, static_cast<float>(from), static_cast<float>(kY + piece.y), static_cast<float>(to - from), static_cast<float>(piece.height), static_cast<float>(u), static_cast<float>(v),
+                      static_cast<float>(to - from), static_cast<float>(piece.height), *word, out))
+          return false;
+      }
+      x += kGap + made->advance;
+      continue;
+    }
+    const std::int32_t glyph = scrollGlyph(static_cast<unsigned char>(sheetCharacter(raw)));
     if (glyph < 0 || static_cast<std::size_t>(glyph) >= art.glyphAdvances.size()) return false;
     const std::int32_t advance = art.glyphAdvances[static_cast<std::size_t>(glyph)];
     if (x > kRight) break;

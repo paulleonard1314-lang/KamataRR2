@@ -31,6 +31,7 @@ struct TemporalFrame {
   TaaPlan plan;                                      // the hashed plan: the jitter, the history decision and the constants of the own TAA
   float deltaSeconds = 0.0f;                         // the time since this picture's last resolve, by the recorder's clock (0 for the first; in a deterministic run the recorder's fixed interval, the tick's share)
   core::Mat4 unjitteredViewProjection;               // the frame's (`FrameConstants`): what a vendor half derives its camera constants from (near, far and the vertical field of view are not in the stream)
+  core::Mat4 previousUnjitteredViewProjection;       // the last frame's (`FrameConstants`; equal to the current when the camera cut)
   std::optional<float> exposure;                     // the scene's exposure, when it has one (the game has none: empty)
 };
 

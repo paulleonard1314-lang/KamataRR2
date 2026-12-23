@@ -22,6 +22,7 @@ class RacePause {
     std::uint32_t raceMode = 0;
     std::uint32_t port = 0;
     ui::menu::RaceFacts race{};   // the words the retire page (state 3) reads: the laps, the lap times (the race screen names them from the simulation's record)
+    bool online = false;          // OURS: an online race's pause, whose RETIRE ends it at once (the retire's page offers another race on this PC; the room does that)
   };
   enum class Kind : std::uint8_t {
     Stay,        // the pause is up

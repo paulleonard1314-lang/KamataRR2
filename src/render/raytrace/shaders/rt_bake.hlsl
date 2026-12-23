@@ -1,6 +1,7 @@
 // RT lighting L2a: the load-time bake of the course's light (KAMATA'S ADDITION, not the game's: src/render/frontend/rt_lighting_values.h, docs/status/rt/l2a.md). One thread per vertex of the scene's shared vertex buffer
 // (the course's meshes come first in it; a vertex with a zero normal is not a lit course vertex), two sides each: the side the stored normal points to and the opposite one (the course's strips alternate their winding, so
 // neither is "the front"; the course pipeline's vertex shader picks the side facing the camera). For a side with normal n:
+// Every term is taken not at the vertex but at the points of its set (`pointOf`), spread over the faces that meet in it.
 //   sun    the game's own light (direction and colour as the load chose them) times n.L, with one shadow ray against the COURSE (instance mask 0x1: the frame's sun pass already darkens a pixel under a prop, a scenery
 //          object or a car, so those are not traced here: a pixel would be darkened twice);
 //   sky    `samples` cosine-weighted rays against the course; each ray that escapes adds the hemisphere's colour in its direction (the ground colour below the horizon, the sky's average above, a smooth mix between), so
@@ -90,37 +91,55 @@ float3 hemisphere(float3 direction)
     return lerp(groundAndRange.xyz, skyAndLength.xyz, up);
 }
 
-float3 lightOfSide(RaytracingAccelerationStructure tlas, float3 p, float3 n, uint vertex, uint side)
+// The set of points a vertex's light is taken at (CourseSamplePoints: spread over the faces that meet in it, so that what is interpolated between the vertices is the light of the faces and not of the corners alone), or
+// 0xFFFFFFFF, and the point `k` of it.
+uint pointSetOf(uint vertex)
 {
-    const float3 origin = p + n * sunColourAndBias.w;
+    StructuredBuffer<uint> sets = KAMATA_HEAP(StructUint, ids.y + RT_BAKE_SLOT_POINT_SET);
+    const uint set = sets[vertex];
+    return set == 0xFFFFFFFFu ? set : set & ~RT_BAKE_ONE_LIGHT;
+}
+
+// Whether both sides of the surface take the light of the normal's side: a tree of crossed cards (rt_foliage.h).
+bool oneLightOf(uint vertex)
+{
+    StructuredBuffer<uint> sets = KAMATA_HEAP(StructUint, ids.y + RT_BAKE_SLOT_POINT_SET);
+    const uint set = sets[vertex];
+    return set != 0xFFFFFFFFu && (set & RT_BAKE_ONE_LIGHT) != 0u;
+}
+
+float3 pointOf(float3 p, uint set, uint k)
+{
+    if (set == 0xFFFFFFFFu)
+        return p;
+    StructuredBuffer<uint> points = KAMATA_HEAP(StructUint, ids.y + RT_BAKE_SLOT_POINTS);
+    const uint at = (set * RT_BAKE_POINTS + k % RT_BAKE_POINTS) * 2u;
+    const uint xy = points[at];
+    return p + float3(f16tof32(xy & 0xFFFFu), f16tof32(xy >> 16), f16tof32(points[at + 1u] & 0xFFFFu));
+}
+
+// What the rays' directions are drawn from: the set's own seed (the vertices of one place and normal, and those across a seam, draw the same rays), or the vertex.
+uint seedOf(uint set, uint vertex)
+{
+    if (set == 0xFFFFFFFFu)
+        return vertex;
+    StructuredBuffer<uint> points = KAMATA_HEAP(StructUint, ids.y + RT_BAKE_SLOT_POINTS);
+    return points[set * RT_BAKE_POINTS * 2u + 1u] >> 16;
+}
+
+#define RT_BAKE_LAMP_POINTS 8u   // a lamp's light is taken at every second point
+
+// The light of the street lamps of the 27 cells around the vertex on one side of it.
+float3 lampsOfSide(RaytracingAccelerationStructure tlas, float3 p, float3 n, uint vertex)
+{
+    const float3 lift = n * sunColourAndBias.w;
+    const uint set = pointSetOf(vertex);
     float3 sum = float3(0, 0, 0);
-    // The sun.
-    if (ids.w != 0u)
-    {
-        const float ndl = dot(n, sunAndExposure.xyz);
-        if (ndl > 0.0 && !blocked(tlas, origin, sunAndExposure.xyz, skyAndLength.w))
-            sum += sunColourAndBias.xyz * ndl;
-    }
-    // The sky: cosine-weighted rays, each that escapes adds the hemisphere's colour in its direction.
-    float3 t, b;
-    basisOf(n, t, b);
-    float3 ambient = float3(0, 0, 0);
-    for (uint i = 0u; i < samples.x; ++i)
-    {
-        const float2 u = random2(vertex, side, i);
-        const float r = sqrt(u.x);
-        const float phi = 2.0 * kPi * u.y;
-        const float3 d = normalize(t * (r * cos(phi)) + b * (r * sin(phi)) + n * sqrt(max(1.0 - u.x, 0.0)));
-        if (!blocked(tlas, origin, d, skyAndLength.w))
-            ambient += hemisphere(d);
-    }
-    sum += ambient / float(max(samples.x, 1u));
-    // The street lamps of the 27 cells around the vertex.
     if (gridDim.w != 0u)
     {
         StructuredBuffer<uint> cellStart = KAMATA_HEAP(StructUint, ids.y + RT_BAKE_SLOT_CELL_START);
         StructuredBuffer<uint> lampOfCell = KAMATA_HEAP(StructUint, ids.y + RT_BAKE_SLOT_LAMP_OF_CELL);
-        StructuredBuffer<float4> lampData = KAMATA_HEAP(StructFloat4, ids.y + RT_BAKE_SLOT_LAMP_DATA);   // two per lamp: the position, the colour
+        StructuredBuffer<float4> lampData = KAMATA_HEAP(StructFloat4, ids.y + RT_BAKE_SLOT_LAMP_DATA);   // two per lamp: the position and the range, the colour
         const int3 centre = int3(floor((p - gridOriginAndCell.xyz) / gridOriginAndCell.w));
         for (int z = centre.z - 1; z <= centre.z + 1; ++z)
         {
@@ -139,26 +158,68 @@ float3 lightOfSide(RaytracingAccelerationStructure tlas, float3 p, float3 n, uin
                     {
                         const uint lamp = lampOfCell[e];
                         const float3 position = lampData[lamp * 2u].xyz;
+                        const float range = lampData[lamp * 2u].w;
                         const float3 colour = lampData[lamp * 2u + 1u].xyz;
-                        const float3 toLamp = position - p;
-                        const float d = length(toLamp);
-                        if (d >= groundAndRange.w || d < 1e-3)
-                            continue;
-                        const float3 unit = toLamp / d;
-                        const float facing = dot(n, unit);
-                        if (facing <= lampParams.y)
-                            continue;
-                        const float length_ = max(d - lampParams.x, 0.0);
-                        if (length_ > 0.0 && blocked(tlas, origin, unit, length_))
-                            continue;
-                        float reach = saturate(1.0 - d / groundAndRange.w);
-                        reach *= reach;
-                        sum += colour * (reach * facing);
+                        float share = 0.0;
+                        for (uint k = 0u; k < RT_BAKE_LAMP_POINTS; ++k)
+                        {
+                            const float3 from = pointOf(p, set, k * 2u + (lamp & 1u));
+                            const float3 toLamp = position - from;
+                            const float d = length(toLamp);
+                            if (d >= range || d < 1e-3)
+                                continue;
+                            const float3 unit = toLamp / d;
+                            const float facing = dot(n, unit);
+                            if (facing <= lampParams.y)
+                                continue;
+                            const float length_ = max(d - lampParams.x, 0.0);
+                            if (length_ > 0.0 && blocked(tlas, from + lift, unit, length_))
+                                continue;
+                            const float reach = saturate(1.0 - d / range);
+                            share += reach * reach * facing;
+                        }
+                        sum += colour * (share / float(RT_BAKE_LAMP_POINTS));
                     }
                 }
             }
         }
     }
+    return sum;
+}
+
+float3 lightOfSide(RaytracingAccelerationStructure tlas, float3 p, float3 n, uint vertex, uint side)
+{
+    const float3 lift = n * sunColourAndBias.w;
+    const uint set = pointSetOf(vertex);
+    const uint seed = seedOf(set, vertex);
+    float3 sum = float3(0, 0, 0);
+    // The sun.
+    if (ids.w != 0u)
+    {
+        const float ndl = dot(n, sunAndExposure.xyz);
+        if (ndl > 0.0)
+        {
+            uint lit = 0u;
+            for (uint k = 0u; k < RT_BAKE_POINTS; ++k)
+                lit += blocked(tlas, pointOf(p, set, k) + lift, sunAndExposure.xyz, skyAndLength.w) ? 0u : 1u;
+            sum += sunColourAndBias.xyz * (ndl * float(lit) / float(RT_BAKE_POINTS));
+        }
+    }
+    // The sky: cosine-weighted rays, each that escapes adds the hemisphere's colour in its direction.
+    float3 t, b;
+    basisOf(n, t, b);
+    float3 ambient = float3(0, 0, 0);
+    for (uint i = 0u; i < samples.x; ++i)
+    {
+        const float2 u = random2(seed, side, i);
+        const float r = sqrt(u.x);
+        const float phi = 2.0 * kPi * u.y;
+        const float3 d = normalize(t * (r * cos(phi)) + b * (r * sin(phi)) + n * sqrt(max(1.0 - u.x, 0.0)));
+        if (!blocked(tlas, pointOf(p, set, i) + lift, d, skyAndLength.w))
+            ambient += hemisphere(d);
+    }
+    sum += ambient / float(max(samples.x, 1u));
+    sum += lampsOfSide(tlas, p, n, vertex);
     // The tunnels' light strips: each triangle of the 27 cells around the vertex is an emitter, sampled at a point of it that is a hash of (vertex, side, emitter): reach x n.L x its colour, one visibility ray.
     if (emitDim.w != 0u)
     {
@@ -182,10 +243,11 @@ float3 lightOfSide(RaytracingAccelerationStructure tlas, float3 p, float3 n, uin
                     for (uint e = eCellStart[cell]; e < eCellStart[cell + 1u]; ++e)
                     {
                         const uint slot = eOfCell[e];
-                        const float2 u = random2(vertex, side + 4u, slot);
+                        const float2 u = random2(seed, side + 4u, slot);
                         const float su = sqrt(u.x);
                         const float3 q = eData[slot * 4u].xyz * (1.0 - su) + eData[slot * 4u + 1u].xyz * (su * (1.0 - u.y)) + eData[slot * 4u + 2u].xyz * (su * u.y);
-                        const float3 toPoint = q - p;
+                        const float3 from = pointOf(p, set, slot);
+                        const float3 toPoint = q - from;
                         const float d = length(toPoint);
                         if (d >= emitParams.x || d < 1e-3)
                             continue;
@@ -194,7 +256,7 @@ float3 lightOfSide(RaytracingAccelerationStructure tlas, float3 p, float3 n, uin
                         if (facing <= lampParams.y)
                             continue;
                         const float length_ = max(d - emitParams.y, 0.0);
-                        if (length_ > 0.0 && blocked(tlas, origin, unit, length_))
+                        if (length_ > 0.0 && blocked(tlas, from + lift, unit, length_))
                             continue;
                         float reach = saturate(1.0 - d / emitParams.x);
                         reach *= reach;
@@ -231,7 +293,10 @@ float3 withFallback(float3 light, float3 bounce, float3 gameColour, float open)
     {
         const float3 unit = normalize(n);
         front = lightOfSide(tlas, p, unit, vertex, 0u) * sunAndExposure.w;
-        back = lightOfSide(tlas, p, -unit, vertex, 1u) * sunAndExposure.w;
+        if (oneLightOf(vertex))
+            back = front;
+        else
+            back = lightOfSide(tlas, p, -unit, vertex, 1u) * sunAndExposure.w;
     }
     first.Store3(vertex * RT_LIGHT_STREAM_BYTES, asuint(front));
     first.Store3(vertex * RT_LIGHT_STREAM_BYTES + 12u, asuint(back));
@@ -253,18 +318,19 @@ float3 bounceOfSide(RaytracingAccelerationStructure tlas, float3 p, float3 n, ui
     StructuredBuffer<RtRowGpu> rows = KAMATA_HEAP(RtRowGpu, ids.x + RT_SLOT_ROWS);
     RWByteAddressBuffer first = KAMATA_HEAP(RwByteBuffer, ids.y + RT_BAKE_SLOT_FIRST);
     StructuredBuffer<float4> albedo = KAMATA_HEAP(StructFloat4, ids.y + RT_BAKE_SLOT_ALBEDO);
-    const float3 origin = p + n * sunColourAndBias.w;
+    const uint set = pointSetOf(vertex);
+    const uint seed = seedOf(set, vertex);
     float3 t, b;
     basisOf(n, t, b);
     float3 sum = float3(0, 0, 0);
     for (uint i = 0u; i < samples.y; ++i)
     {
-        const float2 u = random2(vertex, side + 2u, i);
+        const float2 u = random2(seed, side + 2u, i);
         const float r = sqrt(u.x);
         const float phi = 2.0 * kPi * u.y;
         const float3 d = normalize(t * (r * cos(phi)) + b * (r * sin(phi)) + n * sqrt(max(1.0 - u.x, 0.0)));
         RayDesc ray;
-        ray.Origin = origin;
+        ray.Origin = pointOf(p, set, i) + n * sunColourAndBias.w;
         ray.Direction = d;
         ray.TMin = 0.0;
         ray.TMax = skyAndLength.w;
@@ -307,22 +373,31 @@ float3 bounceOfSide(RaytracingAccelerationStructure tlas, float3 p, float3 n, ui
     const float3 lightBack = asfloat(first.Load3(vertex * RT_LIGHT_STREAM_BYTES + 12u));
     float3 bounceFront = float3(0, 0, 0), bounceBack = float3(0, 0, 0);
     float openFront = 1.0, openBack = 1.0;
+    float3 lampsFront = float3(0, 0, 0), lampsBack = float3(0, 0, 0);
     if (dot(n, n) > 0.25)
     {
         const float3 unit = normalize(n);
         const float3 fill = ids.w != 0u ? fillColour.xyz * (1.0 - unit.y * unit.y) * sunAndExposure.w : float3(0, 0, 0);   // (L2c: the vertical-face fill: a face turned from the sky and the ground gets it, a floor or a ceiling none)
         bounceFront = bounceOfSide(tlas, p, unit, vertex, 0u);   // (the first pass's light the hit brings back is already exposed)
-        bounceBack = bounceOfSide(tlas, p, -unit, vertex, 1u);
+        if (oneLightOf(vertex))
+            bounceBack = bounceFront;
+        else
+            bounceBack = bounceOfSide(tlas, p, -unit, vertex, 1u);
         if (ids.w != 0u)   // a course with a sun: its tunnels' light is the game's; a lit course's lamps are traced
         {
             StructuredBuffer<float> tunnelOf = KAMATA_HEAP(StructFloat, ids.y + RT_BAKE_SLOT_TUNNEL);
             openFront = openBack = 1.0 - tunnelOf[vertex];   // (the game's tunnel weight of the vertex: the fill and the traced light give way to the game's own colour)
+            if (gridDim.w != 0u && tunnelOf[vertex] > 0.0)   // RR2 project: a mod course by night has a sun (the moon), its painted light and street lamps: the lamps' light is added to the painted
+            {
+                lampsFront = lampsOfSide(tlas, p, unit, vertex) * (RT_BAKE_PAINTED_LAMPS * sunAndExposure.w * tunnelOf[vertex]);
+                lampsBack = oneLightOf(vertex) ? lampsFront : lampsOfSide(tlas, p, -unit, vertex) * (RT_BAKE_PAINTED_LAMPS * sunAndExposure.w * tunnelOf[vertex]);
+            }
         }
         bounceFront += fill * openFront;   // (the fill is a sky's: a side no sky reaches does not get it)
         bounceBack += fill * openBack;
     }
     // The variant (L2c): a share of the game's own colour as an occlusion-like multiplier on courses with a sun (the game's baked shade); 0 is off.
     const float3 keep = ids.w != 0u ? lerp(float3(1, 1, 1), min(gameColour, 1.5), fillColour.w) : float3(1, 1, 1);
-    output.Store3(vertex * RT_LIGHT_STREAM_BYTES, asuint(withFallback(lightFront, bounceFront, gameColour, openFront) * keep));
-    output.Store3(vertex * RT_LIGHT_STREAM_BYTES + 12u, asuint(withFallback(lightBack, bounceBack, gameColour, openBack) * keep));
+    output.Store3(vertex * RT_LIGHT_STREAM_BYTES, asuint(withFallback(lightFront, bounceFront, gameColour, openFront) * keep + lampsFront));
+    output.Store3(vertex * RT_LIGHT_STREAM_BYTES + 12u, asuint(withFallback(lightBack, bounceBack, gameColour, openBack) * keep + lampsBack));
 }

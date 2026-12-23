@@ -10,6 +10,7 @@
 #include <string>
 
 #include "core/status.h"
+#include "host/control_bindings.h"
 #include "host/full_screen_mode.h"
 #include "host/graphics_choice.h"
 #include "host/pad_layout.h"
@@ -31,6 +32,8 @@ class LiveSettings {
   virtual core::Status setWindowSize(std::uint32_t width, std::uint32_t height) = 0;
   // The gamepads' layout (kamata.ini `pad_layout`): from the next tick.
   virtual core::Status setPadLayout(PadLayout layout) = 0;
+  // The race's keys and buttons (kamata.ini `bindings`): from the next tick.
+  virtual core::Status setBindings(const ControlBindings& bindings) = 0;
 
   // The full-screen mode (kamata.ini `fullscreen_resolution`): switched at once when the window is full screen, else kept for the next time. Returns what was asked and what the display gave, for the report.
   virtual std::string setFullScreenMode(FullScreenMode mode) = 0;
@@ -42,6 +45,9 @@ class LiveSettings {
   // The extra chase camera (kamata.ini `[display] extra_chase_camera`, ours): the races the run loads from now on start with it or without it (`RaceStart::extraChaseCamera`); the race in place keeps what it started with. Refused
   // in a run that loads no races of the player's (the loop's own race).
   virtual core::Status setExtraChaseCamera(bool on) = 0;
+
+  // The look back that shows the car (kamata.ini `[display] look_back_car`, ours): as the extra chase camera, for the races loaded from now on (`RaceStart::lookBackCar`).
+  virtual core::Status setLookBackCar(bool on) = 0;
 
   // A graphics choice of the races (`GraphicsChoice`): the races the run loads from now on are made with it (the scene's load decides it: mip levels, ray tracing with its fallback where the device has no ray queries); the race in place keeps
   // what it was loaded with. Refused in a run that loads no races of the player's (the loop's own race).

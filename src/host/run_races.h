@@ -56,6 +56,13 @@ class RunRaces {
     return true;
   }
 
+  // The look back that shows the car (`PlayerStage::useLookBackCar`), as the extra chase camera.
+  bool useLookBackCar(bool on) {
+    if (!players_) return false;
+    players_->useLookBackCar(on);
+    return true;
+  }
+
   // The settings menu's graphics choice for the races the player stage loads from now on; false before `handToPlayers`.
   bool useGraphicsChoice(GraphicsChoice which, bool on) {
     if (!players_) return false;

@@ -11,8 +11,11 @@
 #include "host/menu_live_pads.h"
 #include "host/menu_pad_words.h"
 #include "host/menu_sound.h"
+#include "host/online_match.h"
+#include "host/online_race.h"
 #include "host/record_sound_steps.h"
 #include "host/record_team_name.h"
+#include "online/room.h"
 #include "ui/loading/loading_look.h"
 #include "ui/menu/kit/menu_pads.h"
 #include "ui/menu/screens/vs_entry/vs_entry.h"
@@ -191,6 +194,7 @@ flow::ScreenStatus MenuFlowScreen::step(const flow::ScreenInput& input, flow::Sc
     const bool firstTick = state_->block[ui::menu::word::kGroup] == kMenusFirstTickGroup;
     std::optional<career::Record> held;   // the career before the first tick's rebuild: `--save`'s at the run's start, the session's (a race's odometer, a sound page's levels, a save) on a later first tick
     if (firstTick && parts_.recordLoaded) held = record_;
+    if (online::room().state() == online::RoomState::Connected) showOnlineCard(record_, parts_.tables.exe().carRows, livePads_, parts_.races != nullptr && parts_.races->lookBackCar());
     const ui::menu::MenuResult result = ui::menu::stepMenu(*state_, pads, menu);
     if (held) putLoadedRecord(*held);
     if (parts_.demos != nullptr) parts_.demos->useSoundSteps(soundStepsOf(record_));   // (the game's volume bytes are global: the demos that follow play at what the page and the loaded career left)
@@ -237,11 +241,30 @@ void MenuFlowScreen::showLoading() {
   }
 }
 
+flow::ScreenStatus MenuFlowScreen::startOnlineRace() {
+  auto race = onlineRaceStart();
+  if (!race.ok() || parts_.races == nullptr) {
+    note("the online race cannot be started: " + (race.ok() ? std::string("this run has no races to load") : race.error));
+    leaveOnlineRace();
+    return flow::ScreenStatus::Running;   // the room's page is the menus' already
+  }
+  chosenRace_ = race.value.start;
+  chosenChoice_.reset();
+  note("online race: player " + std::to_string(race.value.start.selection.onlinePlayer + 1) + ", course group " + std::to_string(race.value.start.selection.group) + ", " + std::to_string(race.value.start.config.lapThreshold) + " laps");
+  parts_.races->usePadSetups(race.value.pads);
+  parts_.races->useSoundSteps(soundStepsOf(record_));
+  parts_.races->useTeamName(teamNameOf(record_));
+  parts_.races->load(race.value.start);
+  exit_ = flow::ScreenExit::RaceChosen;
+  return flow::ScreenStatus::Done;
+}
+
 flow::ScreenStatus MenuFlowScreen::finish(const ui::menu::MenuResult& result) {
   using ui::menu::MenuResultKind;
   switch (result.kind) {
     case MenuResultKind::Stay: return flow::ScreenStatus::Running;
     case MenuResultKind::RaceStart: {
+      if (result.payload[ui::menu::race_start::kMode] == ui::menu::race_start::kOnlineRace) return startOnlineRace();
       if (afterRace_) {   // the runner's state still says "start the race": the menus come back from a race on the tick the game would show the standings (not ported), so they start again at the main menu
         afterRace_ = false;
         note("the race is over; the Grand Prix's standings and next round are not ported: back to the main menu");

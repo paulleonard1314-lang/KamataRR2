@@ -1,6 +1,10 @@
 #include "load/disc_game.h"
 
+#include "assets/team_career.h"
 #include "assets/mod_car.h"
+#include "assets/hud/kmh_label.h"
+#include "assets/hud/rr2_gauge.h"
+#include "assets/speed_unit.h"
 #include "assets/mod_course.h"
 #include "sim/car_build.h"
 #include "assets/course_pack.h"
@@ -8,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 #include "core/race_mode.h"
 
 #include "assets/hud/hud_art_build.h"
@@ -23,6 +28,7 @@
 #include "load/fog_data_load.h"
 #include "load/intro_path_load.h"
 #include "load/light_data_load.h"
+#include "load/mod_handling_load.h"
 #include "load/pad_data_load.h"
 #include "load/race_tables_load.h"
 #include "load/reflection_data_load.h"
@@ -47,8 +53,10 @@ core::Outcome<LoadedRace> DiscGame::raceData(const RaceSelection& selection) {
   using Result = core::Outcome<LoadedRace>;
   auto race = loadRaceData(release(), image_, selection, archiveEntryReader(*files_));
   if (!race.ok()) return race;
+  // Before the mod cars' measures, so the bodies are made on the same car models as the loader's.
+  if (const auto status = placeModHandlings(image_, selection, race.value.entries, archiveEntryReader(*files_), *race.value.data); !status.ok()) return Result::failure(status.error);
   // The mod test car (assets/mod_car.h) draws the first player's car: its wheels' anchors and its body's sides and reaches replace the menu car's, so the wheels turn in its
-  // arches (the rest of the physics stays the menu car's).
+  // arches (the rest of the physics is the menu car's, or the pack's own `handling`: load/mod_handling_load.h).
   for (std::size_t p = 0; p < static_cast<std::size_t>(selection.carCount) && p < race.value.entries.size(); ++p) {   // the players' and (M3) the computer cars drawn as mod cars
     const assets::ModCarPack* mod = assets::modCar(drawnModCarOf(selection, race.value.entries, p));
     if (mod == nullptr) continue;
@@ -127,7 +135,7 @@ core::Outcome<sim::SoundData> DiscGame::soundData(const SoundLoadRequest& reques
 namespace {
 
 // RR2 project: the view's data of a mod course (assets/mod_course.h), made over the chosen course's: the visibility lists from the mod's blocks (every list of a section the
-// nearest blocks to the section's middle node, up to the 255 a list holds, the same for the eight headings: choice), the light tables cut to the mod's node count (the
+// blocks RR2 draws from there, seen.txt, or else the nearest to the section's middle node; nearest first, up to the 255 a list holds, the same for the eight headings: choice), the light tables cut to the mod's node count (the
 // first record for every node, no stations), the fog's first keyframe for the whole lap, and no scenery events (the course's are placed on its own nodes).
 core::Status applyModCourseView(const assets::ModCourse& mod, std::uint32_t group, sim::ViewData& view) {
   const auto pack = assets::parseCoursePack(assets::modCoursePackFor(mod, group == 2 ? 0 : group), group == 2 ? 0 : group);
@@ -140,9 +148,16 @@ core::Status applyModCourseView(const assets::ModCourse& mod, std::uint32_t grou
   std::vector<std::pair<float, std::uint16_t>> near(mod.blocks.size());
   for (std::size_t sec = 0; sec < sections; ++sec) {
     const auto& p = pack.value.nodes[std::min(n - 1, sec * static_cast<std::size_t>(sim::kNodesPerSection) + static_cast<std::size_t>(sim::kNodesPerSection) / 2)].point;
+    near.resize(mod.blocks.size());
     for (std::size_t b = 0; b < mod.blocks.size(); ++b) {
       const float dx = mod.blocks[b].centre[0] - p[0], dy = mod.blocks[b].centre[1] - p[1], dz = mod.blocks[b].centre[2] - p[2];
       near[b] = {std::sqrt(dx * dx + dy * dy + dz * dz), static_cast<std::uint16_t>(b)};
+    }
+    // a course with RR2's own lists (seen.txt) draws the section's; without them (or a section RR2 has no square for) the nearest blocks
+    if (mod.seen.size() == sections && !mod.seen[sec].empty()) {
+      std::vector<std::pair<float, std::uint16_t>> seen;
+      for (const std::uint16_t block : mod.seen[sec]) seen.push_back(near[block]);
+      near = std::move(seen);
     }
     std::sort(near.begin(), near.end());
     sim::VisibilityList list;
@@ -156,6 +171,7 @@ core::Status applyModCourseView(const assets::ModCourse& mod, std::uint32_t grou
     for (std::size_t o = 0; o < sim::kVisibilityOctants; ++o) draw.visibility[sec * sim::kVisibilityOctants + o] = list;
   }
   sim::LightData& light = draw.light;
+  std::optional<std::uint8_t> openRecord;
   if (light.nodeCount != 0 && !light.runsA.empty() && !light.runsB.empty()) {
     const auto runsOf = [&](std::uint8_t record) {
       std::vector<std::uint8_t> runs;
@@ -192,9 +208,18 @@ core::Status applyModCourseView(const assets::ModCourse& mod, std::uint32_t grou
         if (sum >= 0.6f * strongest && uses[r] > mostUses) { mostUses = uses[r]; open = static_cast<std::uint8_t>(r); }
       }
     }
+    openRecord = open;
+    if (mod.light && covered == open && light.directions.size() < 255) {   // (one record for both: the tunnels get a copy)
+      covered = static_cast<std::uint8_t>(light.directions.size());
+      light.directions.push_back(light.directions[open]);
+      light.colours.push_back(light.colours[open]);
+    }
     std::vector<bool> tunnel(n, false);
     for (const auto& [a, b] : mod.tunnels)
-      for (std::uint32_t k = a; k != b && k < n; k = (k + 1) % static_cast<std::uint32_t>(n)) tunnel[k] = true;
+      for (std::uint32_t k = a; k != b && k < n;) {
+        tunnel[k] = true;
+        if (++k == n && b < n) k = 0;   // over the start line; an end at the node count or past it is the last node
+      }
     const auto runsByTunnel = [&]() {
       std::vector<std::uint8_t> runs;
       for (std::size_t k = 0; k < n;) {
@@ -246,7 +271,51 @@ core::Status applyModCourseView(const assets::ModCourse& mod, std::uint32_t grou
     draw.fog.keys.resize(1);
     draw.fog.keys.push_back(only);
   }
+  // RR2 project: the course's own light and fog (light.txt): the open road's record is made anew, the tunnels keep theirs
+  if (mod.light) {
+    if (openRecord) {
+      core::Mat4& directions = light.directions[*openRecord];
+      core::Mat4& colours = light.colours[*openRecord];
+      const auto lane = [&](std::size_t axis) { return core::Vec4{mod.light->lamps[0].direction[axis], mod.light->lamps[1].direction[axis], mod.light->lamps[2].direction[axis], 0.0f}; };
+      for (std::size_t axis = 0; axis < 3; ++axis) directions.row[axis] = lane(axis);
+      for (std::size_t k = 0; k < mod.light->lamps.size(); ++k) {
+        const std::array<float, 3>& c = mod.light->lamps[k].colour;
+        colours.row[k] = {c[0], c[1], c[2], colours.row[k].w};
+      }
+      colours.row[3] = {mod.light->ambient[0], mod.light->ambient[1], mod.light->ambient[2], colours.row[3].w};
+    }
+    if (mod.light->fog.size() > 1) {
+      constexpr float kUnits = 16.0f;   // to the metre
+      draw.fog.keys.clear();
+      for (const assets::ModFogKey& key : mod.light->fog) {
+        const core::Vec4 colour{key.colour[0], key.colour[1], key.colour[2], 0.0f};
+        draw.fog.keys.push_back({static_cast<std::int32_t>(key.node), colour, colour, key.start * kUnits, key.end * kUnits});
+      }
+      draw.fog.keys.front().key = std::max(draw.fog.keys.front().key, static_cast<std::int32_t>(n));
+      draw.fog.keys.back().key = 0;
+    }
+  }
+  // the objects the course has of its own are heard with the game's sounds of its helicopter, aeroplanes and monorail (sounds.txt)
+  const sim::ScenerySoundFactors factors = view.scenery.sound;
   view.scenery = {};
+  view.scenery.sound = factors;
+  for (const assets::ModMovingObject& o : mod.movers) {
+    if (o.sound < 0) continue;
+    for (const assets::ModMotion& motion : mod.motions) {
+      if (motion.id != o.motion) continue;
+      sim::ModSoundingObject heard;
+      heard.word = o.sound;
+      for (const std::array<float, 12>& f : motion.frames) heard.path.push_back({f[0], f[1], f[2], 1.0f});
+      heard.ticksPerFrame = o.ticksPerFrame > 0.0f ? o.ticksPerFrame : motion.ticksPerFrame;
+      heard.firstFrame = o.firstFrame;
+      heard.once = o.once;
+      heard.firstNode = o.firstNode;
+      heard.lastNode = o.lastNode;
+      heard.lap = o.lap;
+      view.scenery.modSounding.push_back(std::move(heard));
+      break;
+    }
+  }
   return core::done();
 }
 
@@ -343,6 +412,8 @@ core::Outcome<assets::RenderAssets> DiscGame::renderAssets(const RaceSelection& 
         }
       }
     }
+    if (n < selection.playerCount) request.livery = assets::team::liveryOf(selection.players[static_cast<std::size_t>(n)].livery);
+    if (isMate(selection, static_cast<std::size_t>(n))) request.livery = assets::team::liveryOf(selection.mate.livery);
     cars.push_back(request);
   }
   // The same table of events `viewData` loads (a viewed run is never a demo or a replay).
@@ -366,7 +437,12 @@ core::Outcome<assets::HudArt> DiscGame::hudArt(const RaceSelection& selection, s
   // The HUD's map is the race's group's, not the course key's (the original hands the hub's group word to the HUD's loader, `0x251710`, which keeps it for the map markers' row and the
   // map file; observed against Fukami's frame of the owner's race, group 2: docs/behaviour/hud.md 9.4).
   if (selection.group < 0) return core::Outcome<assets::HudArt>::failure("the race's group is " + std::to_string(selection.group));
-  return assets::buildHudArt(*files_, image_, kind, static_cast<std::uint32_t>(selection.group), static_cast<std::uint32_t>(rankTableEntry(selection)));
+  auto art=assets::buildHudArt(*files_, image_, kind, static_cast<std::uint32_t>(selection.group), static_cast<std::uint32_t>(rankTableEntry(selection)));
+  if (art.ok() && selection.finishPlace > 0) art.value.rankLimit = selection.finishPlace;
+  if (art.ok() && assets::speedInKmh()) assets::showKmh(art.value);   // RR2 project: the speed's unit
+  if(art.ok() && (selection.mode!=core::RaceMode::TwoPlayers || selection.onlinePlayer>=0))
+    assets::loadRr2Gauge(art.value,assets::modCar(drawnModCarOf(selection,selection.onlinePlayer==1 ? 1 : 0)));
+  return art;
 }
 
 core::Outcome<LogoData> DiscGame::logoData() {

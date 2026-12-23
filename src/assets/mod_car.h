@@ -11,9 +11,12 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
+#include "assets/car_number.h"
 #include "assets/geometry/mesh.h"
+#include "assets/mod_handling.h"
 #include "assets/sound/sound_sample.h"
 #include "core/outcome.h"
 
@@ -24,6 +27,8 @@ inline constexpr std::int32_t kFirstModCarModel = 40;
 inline constexpr std::uint16_t kModTextureBase = 0xF000;   // the texture keys of a pack's pictures: this plus the picture's number
 inline constexpr std::uint16_t kModGlassKey = 0xFFFF;      // the palette field of a glass range's key (kind 3): the glass's own texture, hidden in the underbody's first call apart from the picture's other users
 
+inline constexpr std::uint32_t kModBrakeGlowKind = 9;
+
 struct ModCarPart {
   bool wheelSet = false;      // false: the body set
   std::uint8_t kind = 0;      // the part's: 0 body, 1 wheel, 2 fixed piece at a wheel, 3 glass
@@ -33,6 +38,7 @@ struct ModCarPart {
   // A range's kind picks the base model's material it draws with: 0 paint (block type 6), 1 wheel, 2 fixed piece, 3 glass (type 8, the glass pass, source over by the picture's alpha), 4 head lamp (type 10)
   // and 5 tail and brake lamp (type 11): the lamps take their colour from the car's table, which the race lights.
   // RR2 project: 8, a lamp's lens (RR2's translucent cover over the lamps' glow): the paint, which writes no depth, so the glow behind it is not cut where its alpha is above the car pass's 0x40.
+  // 9 (`kModBrakeGlowKind`), the brake disc's glow (type 15), which no pack holds: the reader makes it (mod_car.cpp, `addBrakeGlow`).
   struct Range { std::uint32_t first = 0, count = 0; std::int32_t texture = -1; std::uint32_t kind = 0; };
   std::vector<Range> ranges;
 };
@@ -44,6 +50,7 @@ struct ModCarPicture {
 };
 
 struct ModCarPack {
+  std::filesystem::path folder;  // mods/cars/<pack>, for its optional HUD
   std::string name;        // the pack's folder
   // The menu's facts (car.txt beside car.kmc, `key = value` lines): the name the menus show, its team, and the car table row of the game the car borrows its class, variant,
   // engine and sounds from (its physics: milestone M2).
@@ -64,10 +71,17 @@ struct ModCarPack {
   std::int32_t engineCc = 0;
   float redline = 0.0f;
   float power = 1.0f;
+  // How much faster than the game's car its handling names (`modSheetRow`) the car is on a long straight, by column (Standard, Extra, Oval): the loader works it out (load/mod_top_speed.h).
+  std::array<float, 3> topSpeedShare = {1.0f, 1.0f, 1.0f};
   // `engine_sound = fiera_0`: the car's own engine sound (mods/engines/fiera_0.kme, `ModEngineSound`), its index in `modEngineSounds`; -1: the base car's.
   std::int32_t engineSound = -1;
   // `engine_sound_ai = fiera_0_com`: the sound when a computer drives the car (RR2's lighter sounds of its computer cars); -1: `engineSound`.
   std::int32_t engineSoundAi = -1;
+  // `engine_model = fiera_0`: the engine the menus show for the car (mods/engine_models/fiera_0.kem, assets/mod_engine_model.h), its index there; -1: the base car's.
+  std::int32_t engineModel = -1;
+  // `handling = fortune mass=0.90 ...`: how the car drives when a player has it (assets/mod_handling.h); none: as its base row's car.
+  std::optional<ModHandling> handling;
+  bool onlyHere = false;        // `only_here` in cars.txt (`ModFamily`): this PC's own car
   std::int32_t baseModel = 0;   // the game's model whose level tables and part layout the pack follows
   // The car's own measures for the sim, in metres in the body's frame (as the body file's record, sim/car_model_record.h): the wheels' anchors (0 and 1 the front pair,
   // -x first) and the body's sides and reaches. They replace the menu car's for the car the pack draws, so the wheels turn where the pack's arches are.
@@ -84,6 +98,8 @@ struct ModCarPack {
   std::vector<Hinge> hinges;
   std::vector<ModCarPicture> pictures;
   std::vector<ModCarPart> parts;
+  // Where its liveries show a number (mods/number_plates.txt, assets/car_number.h): repainted with the number of the car it is drawn as. None: the painted number stays.
+  std::vector<CarNumberPlate> numberPlates;
 };
 
 // A maker's logo a mod adds (mods/logos/<NAME>.klg: 'KLG1', width, height, the offset it is drawn at, RGBA): `maker = NAME` in a car.txt names it. The host appends each to the menus'
@@ -96,6 +112,7 @@ struct ModLogo {
 inline constexpr std::int32_t kModMakerFirst = 0x40;
 const std::vector<ModLogo>& modLogos();
 void setModMakerSpriteBase(std::int32_t firstSprite);
+std::int32_t readModLogo(const std::filesystem::path& modsFolder, const std::string& name);   // the maker number of mods/logos/<name>.klg, read once; -1: no such file
 std::int32_t modMakerSprite(std::int32_t maker);   // the menus' sprite of a mod maker (kModMakerFirst + k), or -1
 
 // A mod car's own engine sound (mods/engines/<name>.kme: 'KME1'): its samples (PCM at the mixer's rate, looped) and the layers RR5's engine sound plays them by (sim/engine_bank.h): for each,
@@ -117,9 +134,10 @@ const ModEngineSound* modEngineSound(std::int32_t index);
 inline constexpr std::uint32_t kModSoundBankFirst = 0xF000;
 
 // Extra music (mods/music.txt, a line each: `file.kms = TITLE`; the files in mods/music): streams in the game's format (two channels of the sample blocks interleaved in runs of 0x100 bytes,
-// 48000 a second), offered by the course card after the game's tracks. Track m is the stream id kModStreamIdFirst + m (archive entry kModStreamIdFirst - 1 + m: past the disc's).
+// 48000 a second), offered by the course card and by the pause's sound page after the game's tracks; `file.artist = NAME` (optional) is what the sound page says under ARTIST. Track m is the stream id kModStreamIdFirst + m (archive entry kModStreamIdFirst - 1 + m: past the disc's).
 struct ModTrack {
   std::string title;
+  std::string artist;   // empty: none said
   std::filesystem::path file;
   std::uint64_t bytes = 0;
 };
@@ -132,6 +150,14 @@ std::vector<std::uint8_t> readModTrack(const ModTrack& track);
 
 // M3: the computer cars drawn as mod cars (mods/options.txt `rivals = mix | all | off`; mix when unsaid): 0 off, 1 mix (about half), 2 all.
 std::int32_t modRivals();
+// Whether the mod cars drive by their own `handling` (mods/options.txt `rr2_handling = on | off`; on when unsaid); off: as their base row's car.
+bool modHandlingOn();
+// The row of the game's table of car data (top speed, gears, bars; six cars for each of Standard, Extra and Oval) that says what the car `pack` drives as: its handling's class, in the
+// column of `row`, its base row's. `row` itself for a car without a handling, for the game's own (null), and with the handlings off.
+std::int32_t modSheetRow(const ModCarPack* pack, std::int32_t row);
+void setModTopSpeedShare(std::size_t pack, std::size_t column, float share);
+// How strongly the controller lets one feel a mod course's rough ground (host/road_rumble.h), in percent (mods/options.txt `road_rumble = off | on | 0..200`; 100 when unsaid).
+std::int32_t modRoadRumble();
 
 // The information line's text ids of the mod cars' descriptions: this plus the car's index (ui/menu/kit/info_line.cpp expands them from `modCarText`).
 inline constexpr std::uint32_t kModCarTextFirst = 0x7000;
@@ -148,24 +174,28 @@ void configureModCars(const std::filesystem::path& modsFolder);
 const std::vector<ModCarPack>& modCars();
 const ModCarPack* modCar(std::int32_t k);
 
-// The menus' families (mods/cars.txt, a line each: `standard extra oval [after = N]`, three packs; one name: the same pack for the three): as the game's cars, three rows each, the
+// The menus' families (mods/cars.txt, a line each: `standard extra oval [after = N] [class = N] [opened_by = CAR]`, three packs; one name: the same pack for the three): as the game's cars, three rows each, the
 // Standard, Extra and Oval classes. Family f stands in the menus as the rows kFirstModCarRow + 3f + column; a row races as the standard pack's base row plus its column (the game's
 // Standard, Extra and Oval engines) and is drawn as its column's pack. `after = N`: the family opens once the game's Grand Prix class N (1 to 6) has been won (record.gp_wins).
 struct ModFamily {
   std::int32_t packs[3] = {-1, -1, -1};
   std::int32_t after = 0;
   std::int32_t rr2Class = 1;   // `class = N`: the family's RR2 class (1 to 3): a Grand Prix won with a class N car opens the class N + 1 family in its place (mods/progress.txt)
+  std::string openedBy;        // `opened_by = CAR`: locked until a Grand Prix is won with that car, in place of the class rule: a car of the game's (`gameCarName`) or a mod car's Standard pack, its paint left out
 };
+// A line's last word `only_here`: a car the released game does not have. The online rooms neither compare it nor race it (host/online_match.cpp, load/grid_order.cpp), so a PC with it still
+// plays with one without. Such lines come last, so that the other cars have the same numbers on both, and their packs are in no other line.
 
 // The mod families' own progression (mods/progress.txt beside the cars, written when it changes), as the game's cars': 0 locked, 1 available (it can be raced in the Grand Prix to win it), 2 won.
-// Unsaid: the RR2 class 1 families' Standard rows won, the rest locked.
+// Unsaid: the RR2 class 1 families' Standard rows won (but the `opened_by` ones), the rest locked. A car's paints share it: what one has, all have.
 std::int32_t modRowState(std::int32_t row);
-// A Grand Prix class won with the mod row `row`: the row won (if it was not), its next class (Standard to Extra, Extra to Oval) available, and the Standard of the family of the next RR2
-// class in the same place available. Saved. Returns `row` when it is newly won (a new car to show), else -1.
+// A Grand Prix class won with the mod row `row`: the row won (if it was not), its next class (Standard to Extra, Extra to Oval) available, and the Standard of what the car opens
+// available: the cars whose `opened_by` names it, and the family of the next RR2 class in the same place (when that one has no `opened_by`). Saved. Returns the row to show as the new car, or -1.
 std::int32_t claimModWin(std::int32_t row);
-// The mod row the status report's new car turntable shows (the car claimModWin opened), or -1; cleared when the turntable is done.
-void setNewCarModRow(std::int32_t row);
-std::int32_t newCarModRow();
+// A Grand Prix class won with the game's car `row` (0 to 17, any column): the mod cars whose `opened_by` names it are available. Saved when one opened. Returns the row to show as the new car, or -1.
+std::int32_t claimGameWin(std::int32_t row);
+// The game's car of a row as `opened_by` names it: fiaro, toreador, solare, fortune, mercurio or eo; empty for any other row.
+std::string_view gameCarName(std::int32_t row);
 // The maker's name of a mod car (its logo's, or the game's nameplate's maker), for the turntable's heading.
 std::string modMakerName(const ModCarPack& pack);
 inline constexpr std::int32_t kFirstModCarRow = 0x40;
@@ -176,6 +206,14 @@ inline std::int32_t modColumnOfRow(std::int32_t row) { return isModCarRow(row) ?
 inline std::int32_t modRowOf(std::int32_t family, std::int32_t column) { return kFirstModCarRow + 3 * family + column; }
 std::int32_t modPackOfRow(std::int32_t row);           // the pack a row is drawn as, or -1
 const ModCarPack* modCarOfRow(std::int32_t row);
+
+// The paints: families whose Standard packs are named alike but for a last `_s`, `_r` or `_z` are one car in three paints. The menus list the car once and change its paint in place; the paints share their
+// progression (`modRowState`) and their engine's power. A row still names a family, so it says the paint too.
+std::int32_t modModelRow(std::int32_t row);                 // the row of the car's first paint in the same column, which stands for the car whatever its paint; any other row is itself
+std::vector<std::int32_t> modPaintRows(std::int32_t row);   // the car's rows in the same column, a paint each, in the order of mods/cars.txt; any other row alone
+std::int32_t modPaintRow(std::int32_t row);                 // the car in the paint last picked; any other row is itself
+void pickModPaint(std::int32_t row);                        // the car of `row` wears `row`'s paint from now on
+void saveModPaints();                                       // keeps the picks in mods/progress.txt, when one has changed
 std::int32_t modBaseRowOfRow(std::int32_t row);        // the game's row it races as, or -1
 
 // The row the menus' car select chose for the first player (a mod row), or -1. Kept beside the record, not in it: the record's `selected_car` holds the row's base row, so every

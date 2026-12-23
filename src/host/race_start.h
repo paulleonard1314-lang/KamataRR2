@@ -24,16 +24,18 @@ struct RaceStart {
   std::uint32_t frameWordStart = 0;  // the main loop's frame word at the replay's first record; it counts one a record
   core::LiveSoundSteps soundSteps = core::kDefaultSoundSteps;   // the options' volume settings the race starts with (the bytes at 0x334380, effects, voice, music): the sound's tables are raised to them. Version 4's word 71
   bool extraChaseCamera = false;     // OURS: the view button has the extra chase camera (the player's `extra_chase_camera`, `sim::ViewRun::extraChaseCycle`): it changes the race, so the start holds it. Version 5's word 72
+  std::array<bool, 2> lookBackCar{};  // OURS: the look back of each player shows their car (the player's `look_back_car`, `sim::ViewRun::lookBackCar`; an online race has each PC's own). It changes the race too; the same word 72
 };
 
 inline constexpr std::uint32_t kRaceStartWords = 70;
 // A block with the volume steps (REPLAY.md 2.1): the 70 words and a 71st that packs the three steps, one byte each (effects lowest). The encoder writes it only when the steps are not the defaults, so a race at the defaults
 // is the block it always was (70 words), and the decoder reads both: a block of 70 has the default steps.
 inline constexpr std::uint32_t kRaceStartWordsWithSteps = 71;
-// A block with the race's camera options (REPLAY.md 2.6, version 5): the 71 words (the steps' word too, the defaults' when they are) and a 72nd whose bit 0 is the extra chase camera; no other bit is set. Written only when an
+// A block with the race's camera options (REPLAY.md 2.6, version 5): the 71 words (the steps' word too, the defaults' when they are) and a 72nd whose bit 0 is the extra chase camera and whose bits 1 and 2 are the two players' look back at their car; no other bit is set. Written only when an
 // option is on, so a race with none is one of the blocks above.
 inline constexpr std::uint32_t kRaceStartWordsWithCamera = 72;
-inline constexpr std::uint32_t kExtraChaseCameraBit = 1;
+inline constexpr std::uint32_t kExtraChaseCameraBit = 1, kLookBackCarBit = 2;   // (the second player's: shifted by one)
+inline bool hasCameraOptions(const RaceStart& s) { return s.extraChaseCamera || s.lookBackCar[0] || s.lookBackCar[1]; }
 
 std::vector<std::uint8_t> encodeRaceStart(const RaceStart& s);
 

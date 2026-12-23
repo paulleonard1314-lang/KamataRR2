@@ -5,6 +5,9 @@
 #include <optional>
 
 #include "assets/mod_car.h"
+#include "assets/rr2_tours.h"
+#include "assets/speed_unit.h"
+#include "assets/team_career.h"
 #include "career/codec.h"
 #include "ui/menu/kit/menu_kit.h"
 
@@ -240,7 +243,9 @@ void MenuKit::infoLine(Site site, std::uint32_t textId) {
   InfoLine& s = state_.kit.info;
   std::uint16_t id = asHalf(textId);
   std::optional<ModTextBank> modBank;
-  if (const std::string* text = assets::modCarText(id); text != nullptr && bank != nullptr) {
+  const std::string* tourText = assets::rr2TourText(id);   // RR2 project: a tour's description (assets/rr2_tours.h)
+  const std::string* careerText = assets::team::textOf(id);   // and the team career's own lines (assets/team_career.h)
+  if (const std::string* text = tourText != nullptr ? tourText : careerText != nullptr ? careerText : id == assets::kSpeedUnitText ? &assets::speedUnitText() : assets::modCarText(id); text != nullptr && bank != nullptr) {
     modBank.emplace(*this, *bank, id, *text);
     bank = &*modBank;
   }

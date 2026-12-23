@@ -44,6 +44,8 @@ std::int32_t drawnModelOf(const RaceSelection& selection, const GridEntries& ent
 // The mod car (its number in `assets::modCars`) car `n` is drawn as, or -1: a player's choice; a computer car (M3) one of the mod cars whose base model is the entry's,
 // as `assets::modRivals` says, picked from the race's choice alone (the same race draws the same cars, replays included) and each mod car once while others are left.
 std::int32_t drawnModCarOf(const RaceSelection& selection, const GridEntries& entries, std::size_t n);
+// Whether car `n` is the team career's second car (`RaceSelection::mateCar`).
+bool isMate(const RaceSelection& selection, std::size_t n);
 // A player's mod car only (no computer car), or -1.
 std::int32_t drawnModCarOf(const RaceSelection& selection, std::size_t n);
 

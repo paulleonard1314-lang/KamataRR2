@@ -1,8 +1,12 @@
 #include "ui/menu/screens/results_time_attack/results_time_attack.h"
 
 #include <array>
+#include <cstdio>
 #include <cstring>
+#include <string>
 
+#include "assets/rr2_tours.h"
+#include "career/rr2_times.h"
 #include "career/rules/password.h"
 #include "career/rules/rival_courses.h"
 #include "career/rules/time_attack_rank.h"
@@ -66,6 +70,7 @@ void makePassword(MenuKit& kit, const Run& run) {
   for (std::size_t i = 0; i < tables.alphabet.size(); ++i) tables.alphabet[i] = static_cast<std::uint8_t>(kit.exeByte(kPasswordAlphabet + static_cast<std::uint32_t>(i)));
   for (std::size_t i = 0; i < tables.key.size(); ++i) tables.key[i] = static_cast<std::uint8_t>(kit.exeByte(kPasswordKey + static_cast<std::uint32_t>(i)));
   passwordResult(kit) = 1;
+  if (run.rr2Course >= 0) return;   // RR2 project: the code names a course of the game
   if (!career::password_fields_in_range(fields)) return;   // out of range: the game makes no code and draws nothing
   const auto made = career::encode_password(fields, tables, kit.context().services.random(kPasswordDraw));
   std::uint32_t* words = &kit.state().outside[outside_word::kResultsPassword];
@@ -105,10 +110,17 @@ void drawPasswordPanel(MenuKit& kit) {
 }
 
 // ---- State 0xB: the list ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+// RR2 project: writes an RR2 course's times to their file.
+void keepRr2(const Run& run) {
+  if (run.rr2Course < 0) return;
+  const std::string& folder = assets::rr2TourCourses()[static_cast<std::size_t>(run.rr2Course)].folder;
+  if (!career::keepRr2Times(folder)) std::fprintf(stderr, "menus: the times of %s could not be written to mods/rr2_times.txt\n", folder.c_str());
+}
+
 // The decision on NEXT (item 3, or item 2 of an unfinished run, which has no REPLAY): the history entry, the places in the two tables and the sector times kept in the record; a place sends the screen to the name entry.
 void decideList(MenuKit& kit, const Run& run) {
   const RaceFacts& racef = kit.state().race;
-  career::Record& record = kit.record();
+  career::Record& record = timesOf(kit, run);
   std::uint32_t& state = kit.word(word::kState);
   std::uint32_t& sub = kit.word(word::kSubMode);
   std::uint32_t& totalPlace = kit.word(blockIndex(kPlaceWordTotal));
@@ -131,6 +143,7 @@ void decideList(MenuKit& kit, const Run& run) {
       lapPlace = static_cast<std::uint32_t>(lap);
     }
     record.time_attack[static_cast<std::size_t>(run.timeClass)].lap_sectors[run.kind] = racef.sectorsRun;   // the race's best-lap sections (seeded from the record, replaced by a lap at or under the best lap)
+    keepRr2(run);
   } else {
     race::pushHistory(kit, 0x26FE14, race::kHistoryKindTimeAttack, classWord, career::kTimeAttackPlaces, 0);
   }
@@ -183,6 +196,15 @@ void takeRecord(MenuKit& kit, const Run& run) {
   const std::size_t timeClass = static_cast<std::size_t>(run.timeClass);
   const int kind = static_cast<int>(run.kind);
   const std::int32_t total = asInt(racef.raceTime);
+  if (run.rr2Course >= 0) {   // RR2 project: the two tables alone: the rivals, the points and the news are of the game's courses
+    career::Record& times = timesOf(kit, run);
+    times.name_short = record.name_short;
+    const std::int32_t lap = race::bestLapCall(kit, 0x2702B0);
+    career::insertTimeAttackRun(times, run.timeClass, kind, career::TimeAttackTable::BestTotal, career::timeAttackPlaceOf(times, run.timeClass, kind, career::TimeAttackTable::BestTotal, total), total);
+    career::insertTimeAttackRun(times, run.timeClass, kind, career::TimeAttackTable::BestLap, career::timeAttackPlaceOf(times, run.timeClass, kind, career::TimeAttackTable::BestLap, lap), lap);
+    keepRr2(run);
+    return;
+  }
   if (total < asInt(record.time_attack[timeClass].best_total[run.kind][0].value)) {
     record.ta_total_beaten[timeClass][run.kind] = 1;
     if (run.timeClass < 2 && racef.direction == 0) {   // a rival's course beaten: its state rises, and at "available" the count and the mode list's second mode follow

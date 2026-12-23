@@ -2,7 +2,9 @@
 // its own.
 #include <array>
 #include <bit>
+#include <string>
 
+#include "assets/speed_unit.h"
 #include "ui/menu/kit/ext/draw_primitives.h"
 #include "ui/menu/kit/ext/u1b_primitives.h"
 #include "ui/menu/kit/ext/vs_panel.h"
@@ -104,7 +106,9 @@ std::optional<Handler> choose(MenuKit& kit, Pool& pool, std::uint32_t player) {
 
 // "MAX %dmph" of the car table's speed at `index`.
 std::uint32_t speedText(MenuKit& kit, std::int32_t index) {
-  return u1b::bufferText(kit.context().frame, kSpeedFormat, {u1b::FormatArg::number(static_cast<std::int32_t>(kit.exeHalf(kSpeeds + 2u * static_cast<std::uint32_t>(index))))});
+  const auto mph = static_cast<std::int32_t>(kit.exeHalf(kSpeeds + 2u * static_cast<std::uint32_t>(index)));
+  if (assets::speedInKmh()) return runtimeText(kit.context().frame, "MAX " + std::to_string((mph * 1609 + 500) / 1000) + "km/h");   // RR2 project (assets/speed_unit.h)
+  return u1b::bufferText(kit.context().frame, kSpeedFormat, {u1b::FormatArg::number(mph)});
 }
 
 // The page of one engine (the standard or the special): the panel, the bars, the engine's name, ENGINE and the top speed.

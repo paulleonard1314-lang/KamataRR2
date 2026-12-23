@@ -27,6 +27,7 @@ class RaceLoadHooks final : public PlayerRaces {
   void usePadSetups(const core::LivePadSetups& setups) override { races_.usePadSetups(setups); }
   void useSoundSteps(const core::LiveSoundSteps& steps) override { races_.useSoundSteps(steps); }
   void useTeamName(const std::string& name) override { races_.useTeamName(name); }
+  bool lookBackCar() const override { return races_.lookBackCar(); }
   void load(const RaceStart& start) override;
   core::Status reload() override;
   bool poll() override;

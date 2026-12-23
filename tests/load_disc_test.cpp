@@ -120,6 +120,8 @@ int main() {
     const auto race = load::loadRaceData(game.value->release(), image.value, selection, readEntry);
     CHECK(race.ok() && race.value.data->rules.finishRankLimit == limit);
   }
+  const auto target = load::loadRaceData(game.value->release(), image.value, {.carCount = 14, .playerCount = 1, .computerCars = 13, .finishPlace = 9}, readEntry);
+  CHECK(target.ok() && target.value.data->rules.finishRankLimit == 9);   // RR2 project: a race's own place, over the table's
   CHECK(!load::loadRaceData(game.value->release(), image.value, {.carCount = 14, .playerCount = 1, .computerCars = 13, .menuClass = 6}, readEntry).ok());
   if (g_failures == 0) std::printf("load disc tests passed: %zu courses (7 groups, both directions)\n", loaded);
   return g_failures == 0 ? 0 : 1;

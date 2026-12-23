@@ -56,6 +56,7 @@ host::FlowTrack sample() {
   track.version = "1.2.0";
   track.endTick = 2000;
   track.extraChaseCamera = true;
+  track.lookBackCar = true;
   track.hasStore = true;
   track.hasCareer = true;
   track.career = {1, 2, 3, 0, 255};
@@ -143,7 +144,7 @@ void theFileRefusesWhatIsNotAnIntactTrack() {
   bad.push_back(0);   // too long
   CHECK(!host::decodeFlowTrack(bad).ok());
   // Undefined flag bits would not come back out of `encode`.
-  CHECK(!host::decodeFlowTrack(crafted(100, {{5}}, 1u << 22)).ok());
+  CHECK(!host::decodeFlowTrack(crafted(100, {{5}}, 1u << 26)).ok());
   CHECK(!host::decodeFlowTrack(crafted(100, {{5}}, 0x80000000u)).ok());
   CHECK(host::decodeFlowTrack(crafted(100, {{5}}, (1u << 22) - 1)).ok());
   // A tick past the end tick, in the controls and in the checkpoints.

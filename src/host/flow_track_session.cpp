@@ -35,6 +35,7 @@ core::Outcome<std::unique_ptr<FlowTrackSession>> FlowTrackSession::open(const Ra
   std::unique_ptr<FlowTrackSession> session(new FlowTrackSession());
   session->careerPath_ = options.careerFile;
   session->extraChaseCamera_ = options.extraChaseCamera;
+  session->lookBackCar_ = options.lookBackCar;
   if (!options.recordFlow.empty()) {
     if (const core::Status writable = checkWritable(options.recordFlow); !writable.ok()) return Result::failure("--record-flow: " + writable.error);
     session->recording_ = true;
@@ -42,6 +43,7 @@ core::Outcome<std::unique_ptr<FlowTrackSession>> FlowTrackSession::open(const Ra
     FlowTrack& track = session->writer_.track();
     track.version = KAMATA_VERSION_STRING;
     track.extraChaseCamera = options.extraChaseCamera;
+    track.lookBackCar = options.lookBackCar;
     track.hasStore = !options.careerFile.empty();
     if (track.hasStore && std::filesystem::exists(std::filesystem::path(options.careerFile))) {
       auto bytes = readFileBytes(options.careerFile);
@@ -61,6 +63,7 @@ core::Outcome<std::unique_ptr<FlowTrackSession>> FlowTrackSession::open(const Ra
   const FlowTrack& track = session->track_;
   if (!track.refusal.empty()) return Result::failure("--play-flow " + options.playFlow + ": the run it recorded cannot be reproduced: " + track.refusal);
   session->extraChaseCamera_ = track.extraChaseCamera;
+  session->lookBackCar_ = track.lookBackCar;
   session->careerPath_.clear();   // (a recording of a run with no store has none: a hidden run's)
   if (!track.hasStore) return Result::success(std::move(session));
   std::error_code error;

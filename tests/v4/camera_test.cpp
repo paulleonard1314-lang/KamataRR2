@@ -437,6 +437,42 @@ void testTheExtraChaseCamera() {
   }
 }
 
+// The look back that shows the car (ours): from both of the player's views the eye stands in front of the car, at the chase camera's height and distance, and looks back at it; the car is then the car pass's.
+void testTheLookBackAtTheCar() {
+  const Ring ring = makeRing();
+  const sim::CameraConstants k = modeConstants();
+  const sim::RaceCameraGround ground = ringGround(ring);
+  sim::CameraInput in = chaseRace(ring);
+  in.car.angles = {0.0f, 0.5f, 0.0f, 1.0f};
+  const auto along = [&](const sim::CameraState& c) { return ((c.eye.x - in.car.bodyPosition.x) * std::sin(0.5f) + (c.eye.z - in.car.bodyPosition.z) * std::cos(0.5f)) / in.positionScale; };   // how far ahead of the car
+  const auto forward = [](const sim::CameraState& c) { return core::Vec4{c.worldToView.row[0].z, c.worldToView.row[1].z, c.worldToView.row[2].z, 0.0f}; };   // where the camera looks
+  for (const std::int32_t mode : {sim::kDriverCamera, sim::kChaseCamera}) {
+    sim::RaceCameraModeState modes = sim::makeRaceCameraModeState(k.modes);
+    sim::CameraState camera;
+    camera.mode = mode;
+    sim::startChaseFilter(modes.chase, in.car.angles);
+    stage(camera, in, k, modes, ground);
+    const core::Vec4 ahead = forward(camera);
+    sim::CameraInput back = in;
+    back.lookBackCar = true;
+    stage(camera, back, k, modes, ground);   // the option alone, with the button up, changes nothing
+    CHECK(!camera.lookBackAtCar && near(forward(camera).z, ahead.z, 1e-5f));
+    back.pad.lookBack = true;
+    const std::uint32_t cuts = camera.cut;
+    stage(camera, back, k, modes, ground);
+    CHECK(camera.lookBackAtCar && !camera.lookBackPose && camera.mode == mode && camera.cut == cuts + 1 && camera.focal == 530.0f);
+    CHECK(along(camera) > in.car.footprintFront && along(camera) <= in.car.footprintFront + k.modes.chaseBehind + 1e-3f);
+    CHECK(near(camera.eye.y, in.car.bodyPosition.y - 1.2f * 16.0f, 1e-3f));
+    const core::Vec4 look = forward(camera);
+    CHECK(near(look.x, -ahead.x, 1e-3f) && near(look.z, -ahead.z, 1e-3f));
+    stage(camera, back, k, modes, ground);   // held: no other cut
+    CHECK(camera.lookBackAtCar && camera.cut == cuts + 1);
+    back.pad.lookBack = false;
+    stage(camera, back, k, modes, ground);
+    CHECK(!camera.lookBackAtCar && camera.cut == cuts + 2 && near(forward(camera).z, ahead.z, 1e-3f));
+  }
+}
+
 void testTheIntroAndTheFirstPose() {
   sim::CameraState camera;
   sim::CameraInput intro = race();
@@ -553,6 +589,7 @@ int main() {
   testTheMirrorView();
   testTheDebugCycleOfTheViewButton();
   testTheExtraChaseCamera();
+  testTheLookBackAtTheCar();
   testTheIntroAndTheFirstPose();
   testListener();
   testTheHashCoversEveryWord();

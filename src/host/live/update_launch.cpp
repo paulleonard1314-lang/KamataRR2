@@ -39,7 +39,7 @@ namespace kamata::host::live {
 namespace {
 
 // The page the Yes opens: fixed here, never a URL out of the answer.
-constexpr wchar_t kDownloadPage[] = L"https://github.com/danisandoval/Kamata/releases/latest";
+constexpr wchar_t kDownloadPage[] = L"https://github.com/paulleonard1314-lang/kamatarr2/releases/latest";
 
 // The most the start waits for the answer after `start` (the request's own limit is three seconds; this is the join's margin).
 constexpr std::chrono::milliseconds kJoinWait{3200};

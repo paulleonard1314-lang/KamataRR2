@@ -55,6 +55,9 @@ class RaceSource {
   // and replays with it. A source that runs from a replay file keeps its file's.
   RaceSource withExtraChaseCamera(bool on) const;
 
+  // The player's look back that shows the car (ours; kamata.ini `look_back_car`), of both players of this PC: a part of the race's start as the extra chase camera is.
+  RaceSource withLookBackCar(bool on) const;
+
   // The view button pressed at the race ticks `ticks` (ours, `--race-press view@T` of `--race`: the host's input path, nothing in the simulation): `input` holds the pad's Triangle down for a few ticks (`kPressTicks`, control_script.h) from each, over the live controls
   // or over the pads of a replay file, so that the game's toggle takes the race camera from the view from the car to the chase camera and back. A source with no presses gives what it always gave.
   RaceSource withViewPresses(std::span<const std::uint64_t> ticks) const;

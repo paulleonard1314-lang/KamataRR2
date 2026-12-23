@@ -43,6 +43,9 @@ struct CameraState {
                                       // the stage completes (it is the original's word, kept so that the lockstep compares it)
   bool lookingBack = false;           // 0x1DC0B24 (the game keeps 0.0 or 1.0): the pad's look-back button is held
   bool lookBackPose = false;          // 0x1DC0B2C: this tick's pose is the look-back one (0x200338 sets it, 0x200518 clears it first)
+  // OURS (the player's setting `look_back_car`): this tick's pose is the look back from in front of the car, which is in the picture (camera_modes.h `lookBackAtCarPose`). `lookBackPose` is then false: the draw hands the
+  // viewed car to the car pass as in the chase camera (draw_select_step.cpp).
+  bool lookBackAtCar = false;
   float focal = 0;                    // 0x1DE0CB0, the projection's first word: the look-back camera does not write it, so it is state
   float nearDistance = 0;             // 0x1DE0CCC
   float farDistance = 0;              // 0x1DE0CD0

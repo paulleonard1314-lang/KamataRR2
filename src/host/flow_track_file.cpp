@@ -14,8 +14,8 @@ constexpr std::uint8_t kMagic[4] = {'K', 'F', 'L', 'W'};
 constexpr std::size_t kPrefix = 4 + 4 + 8;   // magic, version, sum
 
 // The bits of the controls' flags: the first word holds the player's, the second the second pad's and the browser's.
-constexpr std::uint16_t kSecondBits = 13;
-constexpr std::uint32_t kFlagBits = 22;
+constexpr std::uint16_t kSecondBits = 16;
+constexpr std::uint32_t kFlagBits = 26;
 
 void varint(core::ByteWriter& out, std::uint64_t value) {
   while (value >= 0x80) {
@@ -40,7 +40,7 @@ bool readVarint(core::ByteReader& in, std::uint64_t& value) {
 // The booleans of a `ControlState` as bits, in a fixed order (the file's: append only, with a new version).
 std::uint32_t flagsOf(const ControlState& c) {
   const bool bits[] = {c.left, c.right, c.up, c.down, c.start, c.confirm, c.back, c.escape, c.l1, c.r1, c.triangle, c.square, c.circle, c.lookBack, c.select, c.devWin, c.gamepad,
-                       c.browser.previous, c.browser.next, c.browser.pause, c.browser.step, c.browser.restart};
+                       c.browser.previous, c.browser.next, c.browser.pause, c.browser.step, c.browser.restart, c.raceBound, c.race.left, c.race.right, c.race.start};
   std::uint32_t flags = 0;
   for (std::size_t n = 0; n < std::size(bits); ++n) flags |= (bits[n] ? 1u : 0u) << n;
   return flags;
@@ -48,19 +48,19 @@ std::uint32_t flagsOf(const ControlState& c) {
 
 void setFlags(ControlState& c, std::uint32_t flags) {
   bool* const bits[] = {&c.left, &c.right, &c.up, &c.down, &c.start, &c.confirm, &c.back, &c.escape, &c.l1, &c.r1, &c.triangle, &c.square, &c.circle, &c.lookBack, &c.select, &c.devWin, &c.gamepad,
-                        &c.browser.previous, &c.browser.next, &c.browser.pause, &c.browser.step, &c.browser.restart};
+                        &c.browser.previous, &c.browser.next, &c.browser.pause, &c.browser.step, &c.browser.restart, &c.raceBound, &c.race.left, &c.race.right, &c.race.start};
   for (std::size_t n = 0; n < std::size(bits); ++n) *bits[n] = (flags >> n & 1u) != 0;
 }
 
 std::uint16_t secondFlagsOf(const SecondPad& s) {
-  const bool bits[] = {s.left, s.right, s.up, s.down, s.accelerate, s.brake, s.start, s.confirm, s.back, s.l1, s.r1, s.lookBack, s.connected};
+  const bool bits[] = {s.left, s.right, s.up, s.down, s.accelerate, s.brake, s.start, s.confirm, s.back, s.l1, s.r1, s.lookBack, s.connected, s.race.left, s.race.right, s.race.start};
   std::uint16_t flags = 0;
   for (std::size_t n = 0; n < std::size(bits); ++n) flags = static_cast<std::uint16_t>(flags | (bits[n] ? 1u : 0u) << n);
   return flags;
 }
 
 void setSecondFlags(SecondPad& s, std::uint16_t flags) {
-  bool* const bits[] = {&s.left, &s.right, &s.up, &s.down, &s.accelerate, &s.brake, &s.start, &s.confirm, &s.back, &s.l1, &s.r1, &s.lookBack, &s.connected};
+  bool* const bits[] = {&s.left, &s.right, &s.up, &s.down, &s.accelerate, &s.brake, &s.start, &s.confirm, &s.back, &s.l1, &s.r1, &s.lookBack, &s.connected, &s.race.left, &s.race.right, &s.race.start};
   for (std::size_t n = 0; n < std::size(bits); ++n) *bits[n] = (flags >> n & 1u) != 0;
 }
 
@@ -94,7 +94,7 @@ std::vector<std::uint8_t> encodeFlowTrack(const FlowTrack& track) {
   core::ByteWriter body;
   body.string16(track.version);
   body.u64(track.endTick);
-  body.u8(track.extraChaseCamera ? 1 : 0);
+  body.u8(static_cast<std::uint8_t>((track.extraChaseCamera ? 1 : 0) | (track.lookBackCar ? 2 : 0)));
   body.u8(static_cast<std::uint8_t>((track.hasCareer ? 1 : 0) | (track.hasStore ? 2 : 0)));
   body.u32(static_cast<std::uint32_t>(track.career.size()));
   body.raw(track.career);
@@ -139,8 +139,9 @@ core::Outcome<FlowTrack> decodeFlowTrack(const std::vector<std::uint8_t>& bytes)
   track.version = in.string16();
   track.endTick = in.u64();
   const std::uint8_t camera = in.u8(), career = in.u8();
-  if (camera > 1 || career > 3 || (career == 1)) return Result::failure("the flow track has a bad flag");   // (a career file without a store is none)
-  track.extraChaseCamera = camera != 0;
+  if (camera > 3 || career > 3 || (career == 1)) return Result::failure("the flow track has a bad flag");   // (a career file without a store is none)
+  track.extraChaseCamera = (camera & 1) != 0;
+  track.lookBackCar = (camera & 2) != 0;
   track.hasCareer = (career & 1) != 0;
   track.hasStore = (career & 2) != 0;
   const std::uint32_t careerSize = in.u32();

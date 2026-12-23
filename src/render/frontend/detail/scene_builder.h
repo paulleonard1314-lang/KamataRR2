@@ -11,7 +11,7 @@ namespace kamata::render::detail {
 
 // Adds `item` to the draws of a mesh, joining it to the last one when they use one material and the indices run on (a window's redraw is never joined: its shift is its own).
 inline void appendMerged(MeshDraws& draws, const MeshItem& item) {
-  if (!draws.items.empty() && !item.glass && !draws.items.back().glass && draws.items.back().material == item.material && draws.items.back().tableType == item.tableType && draws.items.back().firstIndex + draws.items.back().indexCount == item.firstIndex) {
+  if (!draws.items.empty() && !item.shifts() && !draws.items.back().shifts() && draws.items.back().material == item.material && draws.items.back().tableType == item.tableType && draws.items.back().firstIndex + draws.items.back().indexCount == item.firstIndex) {
     draws.items.back().indexCount += item.indexCount;
   } else {
     draws.items.push_back(item);

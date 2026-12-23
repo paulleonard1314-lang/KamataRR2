@@ -1,5 +1,9 @@
 #include "ui/menu/screens/select_class_round/select_class_round.h"
 
+#include "assets/rr2_tours.h"
+#include "assets/team_career.h"
+#include "ui/menu/screens/team_career/team_career.h"
+
 #include "ui/menu/screens/select_class_round/select_class_round_parts.h"
 
 namespace kamata::ui::menu {
@@ -7,6 +11,7 @@ namespace kamata::ui::menu {
 using namespace class_round;
 
 void enterSelectClassRound(MenuKit& kit, std::size_t row) {
+  assets::chooseRr2Tour(-1);   // RR2 project: until the round list chooses one
   ClassRound s;
   s.cursorBack = kit.exeWord(0x333EB0);   // the two globals keep what the executable's data holds until the round list first writes them (the EXTRA row reads the first before it moves)
   s.pending = kit.exeWord(0x333EB4);
@@ -37,8 +42,8 @@ bool stepFades(MenuKit& kit, ClassRound& s, int classRow) {
   }
   if (subMode == 2 || kit.word(word::kTimer20) == 0x3C) {
     if (kit.fadeOutStep(kFadeOut)) {
-      s.timeOfDay = runner::tableWord(kit, kTimeByRound + asWord(classRow) * 0x10);
-      s.course = runner::tableWord(kit, kCourseByRound + asWord(classRow) * 0x10);
+      s.timeOfDay = runner::roundTimeOfDay(kit, asWord(classRow), 0);
+      s.course = runner::roundCourse(kit, asWord(classRow), 0);
       s.reverse = runner::prefixHalf(kit, kClassAddress) == 3 ? 1u : 0u;
       runner::setPrefixHalf(kit, kRoundAddress, 0);
       if (runner::prefixHalf(kit, kClassAddress) == 4) {
@@ -67,10 +72,21 @@ MenuResult stepByFlag(MenuKit& kit, ClassRound& s, int classRow) {
   const career::Record& record = kit.record();
   std::uint32_t& flag = kit.word(word::kFlag);
   MenuResult result;
+  if (assets::team::racing() && flag < 4) {   // RR2 project: a championship of the team career has its page and no lists before it; the page's cancel (flag 2) goes back to the team
+    if (flag == 2) {
+      kit.enterScreen(kEnterModeList, kTeamCareerScreen, kTeamCareerGroup, 1);
+      return result;
+    }
+    constexpr std::uint32_t kPageStart = 400;   // the counter the round list hands over at
+    kit.word(word::kCounter) = kPageStart;
+    kit.word(word::kPrelude) = kPreludeProfileAndHelp;
+    flag = 4;
+  }
   switch (flag) {
     case 0:
     case 1:
       if (record.gp_milestones < 1) {
+        if (!assets::rr2ToursFor(false).empty()) kit.word(word::kTimer18) = s.pending = 0;   // RR2 project: STANDARD's list from its first row
         kit.word(word::kTextId) = asWord(record.difficulty + 6);
         kit.word(word::kPrelude) = kPreludeProfile;
         kit.word(word::kTimer24) = 0x12;
@@ -86,7 +102,7 @@ MenuResult stepByFlag(MenuKit& kit, ClassRound& s, int classRow) {
       break;
     case 4:
     case 5:
-      result = courseRoll(kit, s, classRow);
+      result = assets::activeRr2Tour() != nullptr ? tourPage(kit, s) : courseRoll(kit, s, classRow);
       break;
     default:
       break;

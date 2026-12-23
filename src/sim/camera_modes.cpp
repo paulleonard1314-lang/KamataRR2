@@ -1,7 +1,9 @@
 #include "sim/camera_modes.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 #include "core/angle.h"
 #include "core/rotation.h"
@@ -25,8 +27,8 @@ void requireGround(const RaceCameraGround& ground) {
   if (CourseView(*ground.course).count() <= 0) throw SimFault("camera mode 1: the course has no nodes");
 }
 
-// 0x20B4F8 on the probe point: the frame record with the point, the segment and the key put in and the frame made.
-SegmentFrameRecord probeFrame(const RaceCameraGround& ground, const SegmentFrameRecord& leftover, const core::Vec4& position, std::uint32_t node, float lateral) {
+// 0x20B4F8 on the probe point: the frame record with the point, the segment and the key put in and the frame made. None: the point is in no segment.
+std::optional<SegmentFrameRecord> probeFrame(const RaceCameraGround& ground, const SegmentFrameRecord& leftover, const core::Vec4& position, std::uint32_t node, float lateral) {
   const CourseView course(*ground.course);
   const std::int32_t count = course.count();
   SegmentFrameRecord frame = leftover;
@@ -38,8 +40,19 @@ SegmentFrameRecord probeFrame(const RaceCameraGround& ground, const SegmentFrame
   const std::vector<float>& atan = *ground.atanTable;
   const auto table = [&atan](std::int32_t index) { return bound::entry(atan, static_cast<std::size_t>(index), "camera mode 1", "an index outside the arctangent table"); };
   const auto runSearch = [&] { return searchCourseSegment(search, ground.search, course); };   // as `BoundTree::segmentSearch` does
-  if (!stepSegmentFrame(frame, search, world, course, runSearch, table)) throw SimFault("camera mode 1: the probe point is in no segment");
+  if (!stepSegmentFrame(frame, search, world, course, runSearch, table)) return std::nullopt;
   return frame;
+}
+
+// The distance `distance` of the eye from the car's corner, pulled in by the ground's depths at the probe point.
+float pulledIn(const SegmentFrameRecord& frame, float distance, float depthPull) {
+  float depth = frame.depthForward;
+  bool pulled = depth < 0.0f;
+  if (!pulled) {
+    depth = frame.depthBackward;
+    pulled = depth < 0.0f;
+  }
+  return pulled ? depth * depthPull + distance : distance;
 }
 
 // The matrix the chase camera turns its offsets by: the identity turned about z, x and y by the camera's angles themselves (0x2CA5E0, 0x2CA680, 0x2CA720; not negated, and in the order z, x, y).
@@ -71,20 +84,41 @@ ChaseResult chasePose(ChaseFilter& filter, const core::Vec4& anglesBefore, const
   const float chaseBehind = k.chaseBehind;
   const core::Vec4 probeOffset{0.0f, k.chaseProbeDrop, (in.car.footprintRear - chaseBehind) - k.chaseProbeExtra, 1.0f};
   const core::Vec4 probe = core::add(in.car.carPosition, core::transform(turn, probeOffset));
-  out.frame = probeFrame(in.ground, in.untraced.frameLeftover, probe, in.car.node, in.car.lateral);
-  float depth = out.frame.depthForward;
-  bool pulled = depth < 0.0f;
-  if (!pulled) {
-    depth = out.frame.depthBackward;
-    pulled = depth < 0.0f;
-  }
-  float behind = chaseBehind;
-  if (pulled) behind = depth * k.chaseDepthPull + behind;
+  const std::optional<SegmentFrameRecord> frame = probeFrame(in.ground, in.untraced.frameLeftover, probe, in.car.node, in.car.lateral);
+  if (!frame) throw SimFault("camera mode 1: the probe point is in no segment");
+  out.frame = *frame;
+  const float behind = pulledIn(out.frame, chaseBehind, k.chaseDepthPull);
   // 0x200974's sub.s; the extra chase camera is the patched game's mul.s there (camera_modes.h, the far chase framing).
   const float eyeAlong = in.farChase ? in.car.footprintRear * behind : in.car.footprintRear - behind;
   const core::Vec4 eyeOffset{0.0f, k.chaseEyeDrop, eyeAlong, 1.0f};
   out.pose.eye = core::add(in.car.bodyPosition, core::scale(core::transform(turn, eyeOffset), in.positionScale));
   return out;
+}
+
+CameraPose lookBackAtCarPose(ChaseFilter& filter, const core::Vec4& anglesBefore, const ChaseInput& in, const CameraConstants& constants) {
+  requireGround(in.ground);
+  const RaceCameraConstants& k = constants.modes;
+  const WrapBounds& halfTurn = constants.lookBackWrap;
+  // The heading the chase camera would look along: a frozen tick keeps it, read back from the camera's angles.
+  core::Vec4 ahead = anglesBefore;
+  if (in.frozen) {
+    ahead.x = -anglesBefore.x;
+    ahead.y = wrapBy(anglesBefore.y + halfTurn.high, halfTurn);
+    ahead.z = -anglesBefore.z;
+  } else {
+    ahead = stepChaseFilter(filter, in.car.angles, k, in.untraced.chaseStackWord);
+  }
+  const core::Mat4 turn = turnByAngles(ahead);
+  const float front = in.car.footprintFront;
+  const core::Vec4 probeOffset{0.0f, k.chaseProbeDrop, front + k.chaseBehind + k.chaseProbeExtra, 1.0f};
+  const core::Vec4 probe = core::add(in.car.carPosition, core::transform(turn, probeOffset));
+  const std::optional<SegmentFrameRecord> frame = probeFrame(in.ground, in.untraced.frameLeftover, probe, in.car.node, in.car.lateral);
+  const float distance = std::max(frame ? pulledIn(*frame, k.chaseBehind, k.chaseDepthPull) : k.chaseBehind, 0.0f);
+  const core::Vec4 eyeOffset{0.0f, k.chaseEyeDrop, in.farChase ? std::max(front * distance, front) : front + distance, 1.0f};
+  CameraPose pose;
+  pose.eye = core::add(in.car.bodyPosition, core::scale(core::transform(turn, eyeOffset), in.positionScale));
+  pose.angles = {-ahead.x, wrapBy(ahead.y + halfTurn.high, halfTurn), -ahead.z, ahead.w};
+  return pose;
 }
 
 CameraPose abovePose(const core::Vec4& bodyPosition, const core::Vec4& carAngles, const core::Vec4& anglesBefore, float height, const RaceCameraConstants& k) {

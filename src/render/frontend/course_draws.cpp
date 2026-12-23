@@ -17,7 +17,7 @@ constexpr std::uint32_t kIdentity = 0;  // the stream's first transform
 
 // The game draws pass 0 of every listed block and then pass 1 of every one, each from the farthest block to the nearest (docs/behaviour/course-draw-passes.md 3.1). The facts list the blocks nearest
 // first, so each pass walks the list backwards. Every surface is drawn once, with the state of its material (a translucent one under the game's alpha test and blend, `convertCourseMaterial`).
-core::Status addCourseDraws(CommandStream& stream, const Scene& scene, const view::CourseFacts& course, const view::PropFacts& props) {
+core::Status addCourseDraws(CommandStream& stream, const Scene& scene, const view::CourseFacts& course, const view::PropFacts& props, std::uint32_t clock) {
   for (std::uint16_t i = 0; i < course.blockCount; ++i) {
     const std::uint16_t block = course.blocks[i].block;
     if (block >= scene.courseBlocks.size()) {
@@ -31,7 +31,8 @@ core::Status addCourseDraws(CommandStream& stream, const Scene& scene, const vie
       for (const MeshItem& item : draws.items) {
         // A window's redraw: its picture slides with where the camera is (the shift is one pair for the batch).
         const GlassShift shift = item.glass ? glassShift(stream.frame.cameraPosition, item.glassPoint) : GlassShift{};
-        appendDraw(stream, kPasses[p], draws, animatedItem(scene, props, item), kIdentity, kWhite, 0, shift.s, shift.t);
+        const SlideShift slide = slideAt(item, clock);
+        appendDraw(stream, kPasses[p], draws, animatedItem(scene, props, item), kIdentity, kWhite, 0, shift.s + slide.s, shift.t + slide.t);
       }
     }
   }

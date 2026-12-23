@@ -40,12 +40,22 @@ struct CourseLane {
   float angle, base, factor, center, left, right;
 };
 
+// RR2 project: the ground a mod course's wheels feel (rough.txt, assets/mod_course.h): read by the host's rumble alone (host/road_rumble.h), never by a stage.
+enum class RoughGround : std::uint8_t { Smooth, Cobbles, Earth, Slabs };
+// A node's ground in columns a metre wide: `kinds[k]` lies from `first + k` to `first + k + 1` metres across the road (`Car::lateral`'s measure). What is outside them is smooth.
+struct RoughRow {
+  std::int32_t first = 0;
+  std::vector<RoughGround> kinds;
+};
+
 struct Course {
   std::int32_t ring = 0;  // the sum of the segments' length words: the ring the keys lap in
   std::vector<CourseNode> nodes;
   std::vector<CourseSegment> segments;
   std::vector<CourseLane> lanes;
   std::vector<std::uint32_t> flags;
+  bool crossesItself = false;   // RR2 project: a mod course, whose road may pass over or under itself (BoundTree::groundBelow); the game's own courses never do where it matters
+  std::vector<RoughRow> rough;  // RR2 project: a row for each node of a mod course that has rough ground; empty: none
 
   [[nodiscard]] std::int32_t count() const { return static_cast<std::int32_t>(nodes.size()); }
 };

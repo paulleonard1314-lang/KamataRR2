@@ -35,6 +35,8 @@ void scrollGlyphs(MenuKit& kit, std::uint32_t text, int x) {
   }
 }
 
+constexpr int kArtistWidth = 0x138;   // RR2 project: the widest name the ARTIST box (x 0xC6 to 0x206) takes with a margin
+
 // The record's sound bytes (0x1E2F3F8 and after): the output mode and the three volumes in the game's order of rows (BGM, SE, VOICE).
 std::uint8_t& volumeByte(career::Record& record, int row) { return row == 0 ? record.volume_2 : row == 1 ? record.volume_0 : record.volume_1; }
 
@@ -69,7 +71,13 @@ std::uint32_t drawTrackPageTop(Pause& p, std::uint32_t frameColour) {
   gradientLine(kit, 0x25BD54, 0xC4, 0xCF, 0xC4, 0xF5, frameColour, frameColour, 0xFFFFFF);
   gradientLine(kit, 0x25BD78, 0xC5, 0xCF, 0xC5, 0xF5, frameColour, frameColour, 0xFFFFFF);
   const std::uint32_t colourB = kit.colour(0x25BD80, 0xEB);
-  if (asInt(selH) > 1) {
+  if (const assets::ModTrack* mod = modTrackAt(p, selH); mod != nullptr) {
+    const std::uint32_t text = runtimeText(kit.context().frame, mod->artist);
+    const int large = kit.textWidth(0x25BE0C, 0x12, text);
+    const int font = large > kArtistWidth ? 0x11 : 0x12;   // a long name in the smaller font, as the game's own long one
+    const int width = font == 0x12 ? large : kit.textWidth(0x25BDD4, font, text);
+    kit.text(0x25BE34, font, -width / 2 + 0x168, 0xE3, text, colourB);
+  } else if (asInt(selH) > 1) {
     const std::uint32_t title = trackText(kit, 0x25BDA8, kHelperTrackTitle, kTrackTitleBase, asInt(selH) - 1);
     const std::uint32_t text = u1b::bufferText(kit.context().frame, kFormatString, {u1b::FormatArg::text(exeText(title))});
     if (selH == 3) {
@@ -110,13 +118,17 @@ void drawTrackPageScroll(Pause& p, std::uint32_t colourB) {
   std::uint32_t& scrollCount = kit.word(blockIndex(0x1E30864));
   career::Record& record = kit.record();
   std::uint32_t lineAddress = 0;
-  if (asInt(selH) < 2) {
+  const assets::ModTrack* const mod = modTrackAt(p, selH);
+  if (mod != nullptr) {
+    // (its title is no text of the executable: `line` below)
+  } else if (asInt(selH) < 2) {
     lineAddress = selH == 0 ? kTextBgmMute : kTextRandomPlay;
   } else {
     lineAddress = trackText(kit, 0x25BFBC, kHelperTrackArtist, kTrackArtistBase, asInt(selH) - 1);
   }
-  const std::uint32_t line = asInt(selH) < 2 ? u1b::bufferText(kit.context().frame, lineAddress) : u1b::bufferText(kit.context().frame, kFormatString, {u1b::FormatArg::text(exeText(lineAddress))});
-  const int length = exeLength(kit, lineAddress);
+  const std::uint32_t line = mod != nullptr ? runtimeText(kit.context().frame, mod->title)
+                             : asInt(selH) < 2 ? u1b::bufferText(kit.context().frame, lineAddress) : u1b::bufferText(kit.context().frame, kFormatString, {u1b::FormatArg::text(exeText(lineAddress))});
+  const int length = mod != nullptr ? static_cast<int>(mod->title.size()) : exeLength(kit, lineAddress);
   std::uint32_t& scroll = p.w[kScroll];
   const auto restart = [&]() {
     scroll = asWord(length * -10 + 0x14A);
@@ -127,7 +139,7 @@ void drawTrackPageScroll(Pause& p, std::uint32_t colourB) {
   if ((scrollCount & 3) == 0 && 0x3C < scrollCount) scroll = asWord(asInt(scroll) - 3);
   if (asInt(scroll) < length * -0x13 + 0x8C) scroll = 0x230;
   race::helper(kit, 0x25C0B8, kHelperScroll, {0x1E2F550, scroll}).extra[0] = line;   // the buffer's string, for the builder (K8 R6)
-  scrollGlyphs(kit, lineAddress, asInt(scroll));
+  if (mod == nullptr) scrollGlyphs(kit, lineAddress, asInt(scroll));   // (the colours the game fetches a glyph: the builder draws from `line`)
   if (asInt(selH) > 1) {
     race::helper(kit, 0x25C0D0, kHelperDigits, {asWord(asInt(selH) - 1)});
     kit.colour(0x25B660, 0xEB);
@@ -137,19 +149,16 @@ void drawTrackPageScroll(Pause& p, std::uint32_t colourB) {
   const std::uint16_t pressed = p.pad().pressed;
   if ((pressed & 0x1000) != 0 && selH != 1) {
     kit.sound(0x25C110, SoundFn::Cue, {0, 0xFFFF, 3});
-    scroll = asWord(exeLength(kit, lineAddress) * -10 + 0x14A);
-    if (asInt(scroll) < 0x8C) scroll = 0x8C;
+    restart();
     selH = 1;
     scrollCount = 0;
   } else if ((pressed & 0x4000) != 0 && selH != 0) {
     kit.sound(0x25C188, SoundFn::Cue, {0, 0xFFFF, 3});
-    scroll = asWord(exeLength(kit, lineAddress) * -10 + 0x14A);
-    if (asInt(scroll) < 0x8C) scroll = 0x8C;
+    restart();
     selH = 0;
     scrollCount = 0;
-  } else if (kit.listNav(0x25C1E0, asInt(record.list_unlock_level) + 2, 1, p.port, 0)) {
-    scroll = asWord(exeLength(kit, lineAddress) * -10 + 0x14A);
-    if (asInt(scroll) < 0x8C) scroll = 0x8C;
+  } else if (kit.listNav(0x25C1E0, gameTrackCount(p) + modTrackCount() + 2, 1, p.port, 0)) {
+    restart();
     scrollCount = 0;
   }
   race::helper(kit, 0x25C238, kHelperPanel, {2, colourB}, {1.0f});
@@ -249,12 +258,21 @@ void soundBrowse(Pause& p) {
         p.w[kMusicChoice] = 0xFFFFFFFFu;
       } else {
         std::int32_t index;
-        if (selH == 1) {
+        std::uint32_t row = selH;
+        if (selH == 1 && modTrackCount() > 0) {   // RR2 project: RANDOM PLAY draws among the mod tracks too
+          const std::uint32_t unlocked = record.list_unlock_level;
+          const std::uint32_t moment = p.w[kCounter];   // (the pause draws from a generator of its own that starts over with each run: the moment of the press tells one run from the next)
+          const std::uint32_t draw = (kit::ext::runner::gameRandom(kit, 0x25F4CC) + moment) % (unlocked + asWord(modTrackCount()));
+          row = draw < unlocked ? draw + 2 : asWord(gameTrackCount(p) + 2) + draw - unlocked;
+        }
+        if (const assets::ModTrack* mod = modTrackAt(p, row); mod != nullptr) {
+          index = assets::kModStreamIdFirst + static_cast<std::int32_t>(mod - assets::modTracks().data());
+        } else if (row == 1) {
           const std::uint32_t draw = kit::ext::runner::gameRandom(kit, 0x25F4CC);
           race::helper(kit, 0x25F4CC, kHelperRandom, {});
           index = trackIndex(kit, 0x25F4EC, asInt((draw % std::max<std::uint32_t>(record.list_unlock_level, 1)) + 1));
         } else {
-          index = trackIndex(kit, 0x25F4FC, asInt(selH) - 1);
+          index = trackIndex(kit, 0x25F4FC, asInt(row) - 1);
         }
         p.w[kMusicChoice] = asWord(index - 6);
       }

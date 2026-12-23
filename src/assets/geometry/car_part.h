@@ -23,6 +23,7 @@ inline constexpr bool takesTableColour(std::uint8_t type) { return type >= 10; }
 struct CarRange {
   DrawRange draw;
   std::uint8_t blockType = 0;
+  bool translucent = false;   // RR2 project: a mod course's moving part blended over what is behind it, by its own blend (a rotor's disc, a camera flash); the game draws its scenery objects solid
 };
 
 // One range per block, in the order the part draws them.

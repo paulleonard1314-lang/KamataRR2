@@ -37,7 +37,7 @@ struct FrameInputs {
   // Whether this frame carries the ray-tracing record (K9): the one decision of the scene's load (`chooseRayTracing`, rt_frame.h), the same options the scene's `StagedScene` / `Executor::enableRayTracing` was given. Off (the default,
   // and every menu, title and cinematic frame) means no record; `Settings::rayShadows` and `rayReflections` are not read here.
   RtOptions rayTracing;
-  // The scene's ray-tracing state (RT2, `RtSceneState`): the load's occluder and course kind, and the race's fixed sun, which the first frame that has one writes. Null with ray tracing off; with shadows on it is required.
+  // The scene's ray-tracing state (RT2, `RtSceneState`): the load's course kind, and the race's fixed sun, which the first frame that has one writes. Null with ray tracing off; with shadows on it is required.
   RtSceneState* rayTracingState = nullptr;
   // The storage of an earlier stream the frame is built into (null: a stream that allocates what it needs). Only the capacity of its vectors is taken, each one emptied: the frame holds no byte of the old stream, so the
   // result is the one a fresh stream gives (`hashCommandStream` equal), without the allocation and the page faults of a stream's vectors (the menus' floor alone was 1.3 MB a picture before K10 made it static meshes). It is left as an empty stream; a

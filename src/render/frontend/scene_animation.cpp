@@ -73,6 +73,7 @@ TexelBox texelsOf(const Material& m, const SceneVertex* const (&corners)[3], std
     v0 = std::min(v0, double{v->uv[1]});
     v1 = std::max(v1, double{v->uv[1]});
   }
+  if (m.untile != 0) return {0.0, static_cast<double>(width), 0.0, static_cast<double>(height)};   // (read moved: any of it)
   const auto u = axisTexels(m.wrapU, u0, u1, width, m.regionMinU, m.regionMaxU), v = axisTexels(m.wrapV, v0, v1, height, m.regionMinV, m.regionMaxV);
   if (!u || !v) return {0.0, static_cast<double>(width), 0.0, static_cast<double>(height)};   // a read that cannot be bounded takes the whole texture
   return {u->first, u->second, v->first, v->second};
@@ -146,7 +147,7 @@ class Animator {
     using Result = core::Outcome<std::vector<Run>>;
     const Material& material = scene_.materials[static_cast<std::size_t>(item.material)];
     const TextureInfo* info = infoOf(material);
-    if (info != nullptr && item.glass) return Result::failure("a window glass's redraw item reads the course texture " + std::to_string(static_cast<std::size_t>(material.texture)) + ", which a patch changes (its coordinates move at run time: it cannot be split)");
+    if (info != nullptr && item.shifts()) return Result::failure("a window glass's redraw item reads the course texture " + std::to_string(static_cast<std::size_t>(material.texture)) + ", which a patch changes (its coordinates move at run time: it cannot be split)");
     if (info == nullptr) return Result::success({Run{item.firstIndex, item.indexCount, kNone}});
     const auto texture = static_cast<std::size_t>(material.texture);
     const assets::CourseTexture& base = textures_.textures()[texture];

@@ -98,6 +98,24 @@ int main() {
   shapes[1].lift = 0.2f;
   shapes[1].centreOffset = {0.0f, -0.3f, 1.3f, 1.0f};
 
+  {   // RR2 project: another window of a long list stands in while the tick's is made: a car is found by its row, and one the window lacks is not drawn.
+    const std::vector<std::uint32_t> held = {3, 9};
+    CHECK(host::menuListCarSlot(frame.scenes[3], held) == 0 && host::menuListCarSlot(frame.scenes[5], held) == 2 && host::menuListCarSlot(frame.scenes[3], {}) == 1);
+    auto moved = std::make_unique<view::ViewFacts>();
+    CHECK(host::menuViewFacts(frame, look, shapes, 7, *moved, held));
+    CHECK(moved->cars[0].visible && !moved->cars[1].visible);
+    if (plan) {
+      host::MenuCarPlan have = *plan;
+      have.rows = held;
+      CHECK(host::menuHoldsListCar(have, *plan, frame));
+      have.rows = {0, 9};   // without the car the cursor stands on
+      CHECK(!host::menuHoldsListCar(have, *plan, frame));
+      have.rows = held;
+      have.colours[0][0] ^= 1;   // in another paint
+      CHECK(!host::menuHoldsListCar(have, *plan, frame));
+    }
+  }
+
   auto facts = std::make_unique<view::ViewFacts>();
   CHECK(host::menuViewFacts(frame, look, shapes, 7, *facts));
   CHECK(facts->carCount == 2 && facts->camera.cut == 7 && facts->sceneCut == 7);

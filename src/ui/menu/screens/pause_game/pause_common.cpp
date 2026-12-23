@@ -46,4 +46,26 @@ int exeLength(MenuKit& kit, std::uint32_t address) {   // the length of a text o
   return n;
 }
 
+int modTrackCount() { return static_cast<int>(assets::modTracks().size()); }
+
+int gameTrackCount(Pause& p) {
+  const int unlocked = asInt(p.kit.record().list_unlock_level);
+  const std::int32_t index = asInt(p.w[kMusicChoice]) + kRaceTrackFirstId;
+  if (modTrackCount() == 0 || index < 1 || index > kTrackCount) return unlocked;
+  return std::max(unlocked, asInt(p.kit.exeWord(kTrackTable + static_cast<std::uint32_t>(index - 1) * kTrackStride)));
+}
+
+const assets::ModTrack* modTrackAt(Pause& p, std::uint32_t row) {
+  if (modTrackCount() == 0) return nullptr;
+  const int track = asInt(row) - gameTrackCount(p) - 2;
+  return track >= 0 && track < modTrackCount() ? &assets::modTracks()[static_cast<std::size_t>(track)] : nullptr;
+}
+
+std::uint32_t rowOfMusicWord(Pause& p) {
+  if (p.w[kMusicChoice] == 0xFFFFFFFFu) return 0;
+  const std::int32_t id = asInt(p.w[kMusicChoice]) + kRaceTrackFirstId;
+  if (const int track = id - assets::kModStreamIdFirst; track >= 0) return track < modTrackCount() ? asWord(gameTrackCount(p) + 2 + track) : 0u;
+  return asWord(trackId(p.kit, 0x25DBF0, id) + 1);
+}
+
 }  // namespace kamata::ui::menu::pause_game

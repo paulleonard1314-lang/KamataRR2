@@ -11,6 +11,7 @@
 
 #include "assets/geometry/car_draw_parts.h"
 #include "assets/geometry/car_lod_tables.h"
+#include "assets/mod_car.h"
 #include "assets/texture/car_chain_bundle.h"
 #include "assets/texture/car_lod_chains.h"
 #include "assets/texture/car_lod_rule.h"
@@ -241,6 +242,9 @@ void testSweepParts() {
   using Pairs = std::vector<std::pair<unsigned, unsigned>>;
   CHECK(extras(4) == (Pairs{{0xF, 0}, {0x10, 1}}) && extras(5) == extras(4) && extras(8) == (Pairs{{0xF, 0}}) && extras(16) == (Pairs{{0xE, 0}}) && extras(17) == (Pairs{{0xE, 0}, {0xF, 1}}));
   CHECK(tables.id(geometry::CarLodRow::ExtraClass4, 0) == 0xF && tables.id(geometry::CarLodRow::ExtraClass8, 0) == 0xF && tables.id(geometry::CarLodRow::ExtraClass16, 0) == 0xE && tables.id(geometry::CarLodRow::ExtraClass17, 0) == 0xE);
+  // A mod car's list is its base model's (model 0 for a number no pack has).
+  const std::vector<CarDrawnPart> mod = turntableSweepParts(static_cast<unsigned>(kFirstModCarModel));
+  CHECK(mod.size() == plain.size() && extras(static_cast<unsigned>(kFirstModCarModel)).empty());
 }
 
 }  // namespace

@@ -12,8 +12,8 @@ class StartMask {
   void arm() { mask_.arm(); }
   bool armed() const { return mask_.armed(); }
   ControlState apply(ControlState controls) {
-    if (mask_.apply(controls.start || controls.confirm)) return controls;
-    controls.start = controls.confirm = false;
+    if (mask_.apply(controls.start || controls.confirm || controls.race.start)) return controls;
+    controls.start = controls.confirm = controls.race.start = false;
     return controls;
   }
 

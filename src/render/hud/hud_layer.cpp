@@ -14,6 +14,7 @@
 #include "render/hud/hud_posed_mesh.h"
 #include "render/hud/hud_shapes.h"
 #include "render/hud/needle_angle.h"
+#include "render/hud/rr2_gauge_layer.h"
 
 namespace kamata::render::hud {
 namespace {
@@ -426,7 +427,7 @@ core::Outcome<Layer2d> buildHudLayer(const view::HudFacts& hud, std::int32_t car
   const std::int32_t digit = speedDigitSprite(hud.kind);
   if (digit < 0 || static_cast<std::size_t>(digit) >= art.sprites.size()) return Result::failure("the art has no speed digit (sprite " + std::to_string(digit) + ") for the HUD kind " + std::to_string(hud.kind));
   if (std::none_of(art.fonts.begin(), art.fonts.end(), [](const assets::HudFont& f) { return f.id == assets::kNameFont; })) return Result::failure("the art has no name font for the lap and gain signs");
-  const auto layout = layoutHudAnchored(hud, carCount, LayoutArt{.speedDigitWidth = art.sprites[static_cast<std::size_t>(digit)].width, .rankLimit = art.rankLimit, .signs = art.signTexts, .messageText = art.message.text, .timeUpText = art.message.timeUp, .rivalWidth = textWidth(art, assets::kNameFont, art.signTexts.rival), .fade = art.fade, .countdown = art.countdown, .revBands = art.revBands});
+  const auto layout = layoutHudAnchored(hud, carCount, LayoutArt{.speedDigitWidth = art.sprites[static_cast<std::size_t>(digit)].width, .rankLimit = art.rankLimit, .signs = art.signTexts, .messageText = art.message.text, .timeUpText = art.message.timeUp, .rivalWidth = textWidth(art, assets::kNameFont, art.signTexts.rival), .fade = art.fade, .countdown = art.countdown, .revBands = art.revBands, .externalGauge = art.rr2.present() && hud.raceMode!=core::RaceMode::TwoPlayers, .kmh = art.kmh});
   if (!layout.ok()) return Result::failure(layout.error);
   // The layer is as wide as the screen the HUD is for, never narrower than the original's 640 (a narrower screen crops it, as before): an element keeps its size and its margin to its edge.
   if (!(aspect > 0.0f) || !std::isfinite(aspect)) return Result::failure("the output's aspect " + std::to_string(aspect) + " is not a positive number");
@@ -434,6 +435,7 @@ core::Outcome<Layer2d> buildHudLayer(const view::HudFacts& hud, std::int32_t car
   const float width = std::max(kLayer2dWidth, kLayer2dShownRows * (half ? aspect * 0.5f : aspect));
   auto layer = toLayer2d(layout.value.draws, layout.value.anchors, art, hud, width);
   if (!layer.ok()) return Result::failure(layer.error);
+  if (!half) appendRr2Gauge(layer.value.layer, art, hud, width);
   if (half) takeHalf(layer.value.layer, hud.player);
   return Result::success(std::move(layer.value.layer));
 }

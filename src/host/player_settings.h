@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 
+#include "host/control_bindings.h"
 #include "host/frame_latency_choice.h"
 #include "host/full_screen_mode.h"
 #include "host/pad_layout.h"
@@ -55,6 +56,7 @@ struct PlayerSettings {
   FrameLatencySetting frameLatency = FrameLatencySetting::Auto;   // auto: 2 under Wine or Proton and on the Mac (Metal), else 1 (host/frame_latency_choice.h)
   ViewChoices view;                    // what the race's picture shows beyond the game's: cars at their best detail, a longer draw distance (host/view_choices.h)
   bool extraChaseCamera = false;       // the view button's extra chase camera (ours): a chase camera farther back after the game's; part of the race (its recording keeps it), so not a `ViewChoices`
+  bool lookBackCar = false;            // the look back shows the player's car, from in front of it (ours); part of the race as the extra chase camera is
   // [graphics] (K9: ray tracing and the anti-aliasing; a run nobody plays has them off whatever they say: host/apply_settings.h)
   bool rayShadows = false;
   bool rayReflections = false;
@@ -67,6 +69,7 @@ struct PlayerSettings {
   bool sound = kDefaultSound;
   bool rumble = kDefaultRumble;
   PadLayout padLayout = kDefaultPadLayout;   // the gamepads' layout: the game's, or analog pedals on the triggers
+  ControlBindings bindings;            // RR2 project: which key or button does what in a race, as the settings menu's Buttons page left it
   unsigned threads = kAutomaticThreads;   // kAutomaticThreads: `automaticThreads` of this computer's processor (`applyPlayerSettings`)
   bool logFile = true;                 // a run with no terminal writes kamata.log
   // [kamata]

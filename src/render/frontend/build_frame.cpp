@@ -57,7 +57,7 @@ void fillLight(FrameConstants& frame, const view::LightFacts& light) {
 
 void fillFog(FrameConstants& frame, const view::FogFacts& fog) {
   const bool on = fog.farDistance > fog.rampStart;   // unfilled fog (0 and 0) is off
-  frame.fog = {fog.rampStart, fog.farDistance, on ? 1.0f : 0.0f, 0.0f};   // x: where the fog starts (it is 0 at y, linear between), the game's, not the near word
+  frame.fog = {fog.rampStart, fog.farDistance, on ? 1.0f : 0.0f, fog.leastSeen};   // x: where the fog starts (it is 0 at y, linear between, w the least it falls to), the game's, not the near word
   frame.fogColour = {fog.colour.red, fog.colour.green, fog.colour.blue, 1.0f};
 }
 
@@ -272,7 +272,7 @@ core::Status addRaceDraws(CommandStream& stream, const DrawContext& c) {
   if (!scene.animation.empty() && !SceneAnimation::inRange(drawn.props.smallFrame, drawn.props.bigPicture)) {
     return core::failed("the props' animated pictures name chain " + std::to_string(drawn.props.smallFrame) + " of the small patch and " + std::to_string(drawn.props.bigPicture) + " of the big, which the game has no such chain of");
   }
-  if (auto s = detail::addCourseDraws(stream, scene, drawn.course, drawn.props); !s.ok()) return s;
+  if (auto s = detail::addCourseDraws(stream, scene, drawn.course, drawn.props, drawn.courseClock); !s.ok()) return s;
   detail::addSkyDraws(stream, scene, drawn.props);
   if (auto s = detail::addLampDraws(stream, scene, drawn); !s.ok()) return s;
   detail::addPropDraws(stream, scene, drawn.props);

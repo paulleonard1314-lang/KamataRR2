@@ -44,6 +44,7 @@
 #include "host/live/flow_shot_pacer.h"
 #include "host/live/problem_dialog.h"
 #include "host/live/launch_splash.h"
+#include "host/live/net_link.h"
 #include "host/live/precise_clock.h"
 #include "host/live/recorder_sink.h"
 #include "host/live/sound_device.h"
@@ -291,6 +292,10 @@ class WindowHost final : public LoopHost, public RumbleSink, public LiveSettings
     window_.setPadLayout(layout);
     return core::done();
   }
+  core::Status setBindings(const ControlBindings& bindings) override {
+    window_.setBindings(bindings);
+    return core::done();
+  }
   std::string setFullScreenMode(FullScreenMode mode) override { return window_.setFullScreenMode(mode); }
   core::Status setRumble(bool on) override {
     if (on && !rumbleWired_) return core::failed("the race's pad setup was made with the vibration off (the game's switch is set when the race is made): it takes a restart");
@@ -302,6 +307,10 @@ class WindowHost final : public LoopHost, public RumbleSink, public LiveSettings
     if (!extraChaseCamera_ || !extraChaseCamera_(on)) return core::failed("this run loads no races of the player's: it takes a restart");
     return core::done();
   }
+  core::Status setLookBackCar(bool on) override {
+    if (!lookBackCar_ || !lookBackCar_(on)) return core::failed("this run loads no races of the player's: it takes a restart");
+    return core::done();
+  }
   core::Status setGraphicsChoice(GraphicsChoice which, bool on) override {
     if (!graphicsChoice_ || !graphicsChoice_(which, on)) return core::failed("this run loads no races of the player's: it takes a restart");
     return core::done();
@@ -310,6 +319,7 @@ class WindowHost final : public LoopHost, public RumbleSink, public LiveSettings
   // Where `setExtraChaseCamera` goes: the player's races, once the run has them (`LiveRun::makeStages`; the callback reaches the run's `RunRaces`, which the
   // `LiveRun` that owns this host keeps for as long as the host pumps). It answers false when there are no player's races.
   void onExtraChaseCamera(std::function<bool(bool)> use) { extraChaseCamera_ = std::move(use); }
+  void onLookBackCar(std::function<bool(bool)> use) { lookBackCar_ = std::move(use); }   // (the same)
 
  private:
   void feedOverlay() {
@@ -326,7 +336,9 @@ class WindowHost final : public LoopHost, public RumbleSink, public LiveSettings
         overlay_->openNow();
       }
     }
+    if (const std::optional<InputCode> input = window_.takeCaptured()) overlay_->captured(*input);   // the Buttons page's, before the menu's keys: those came after it
     for (const OverlayKey key : keys) overlay_->press(key);
+    window_.captureInput(overlay_->capturing());
     if (overlay_->takeClosed()) swallow_.arm(window_.controls());   // the mask is taken now, with the buttons as they are at the close, not at the next tick's sample; the presses the menu's buttons left
                                                                      // in the window's latch (no tick runs while it is open) are taken with it and masked, so none reaches the game
   }
@@ -352,6 +364,7 @@ class WindowHost final : public LoopHost, public RumbleSink, public LiveSettings
   std::function<void()> holders_;                   // called at the end of every pump (`setHolders`)
   std::function<bool(GraphicsChoice, bool)> graphicsChoice_;   // the player's races' graphics choices (`onGraphicsChoice`; empty: the run has none)
   std::function<bool(bool)> extraChaseCamera_;      // the player's races' extra chase camera (`onExtraChaseCamera`; empty: the run has none)
+  std::function<bool(bool)> lookBackCar_;           // and their look back that shows the car (`onLookBackCar`)
   DisplayChangeWatch display_;
   std::uint64_t pictures_ = 0;   // the picture the last `pump` was for
   bool everFocused_ = false;   // the window has had the input focus once (`suspendedForFocus`)
@@ -505,6 +518,7 @@ class LiveRun {
       std::printf("--play-flow: recorded by version %s, this is %s (the checkpoints say whether the flow still goes the same)\n", played->version.c_str(), KAMATA_VERSION_STRING);
     }
     sized_.extraChaseCamera = flowTrack_->extraChaseCamera();
+    sized_.lookBackCar = flowTrack_->lookBackCar();
     return core::done();
   }
 
@@ -556,6 +570,7 @@ class LiveRun {
     window_ = std::move(window.value);
     if (!window_->fullScreenModeReport().empty()) std::printf("display: %s\n", window_->fullScreenModeReport().c_str());
     window_->setPadLayout(options_.padLayout);
+    window_->setBindings(options_.bindings);
     window_->setBrowserOwnsF1(options_.browse);   // the screen browser's F1 stays its own; the menu is opened by the pad's Select there
     if (options_.textureFiltering || options_.textureCompression || options_.rayShadows || options_.rayReflections || options_.lighting == render::Lighting::Rt || options_.antiAliasing != render::AntiAliasing::Taa) {
       std::printf("graphics: texture_filtering %s, texture_compression %s, ray_shadows %s, ray_reflections %s, lighting %s, anti_aliasing %s\n", options_.textureFiltering ? "on" : "off", options_.textureCompression ? "on" : "off", options_.rayShadows ? "on" : "off", options_.rayReflections ? "on" : "off", lightingName(options_.lighting), antiAliasingName(options_.antiAliasing));
@@ -678,7 +693,7 @@ class LiveRun {
       if (rayTracing.enabled) recorder_->enableRayTracing(frames.scene(), rayTracing, frames.rayTracingTable());   // K9: only with --ray-shadows or --ray-reflections
       recorder_->setSceneParts(sceneParts(), options_.sceneMinWeight);
       std::array<render::PictureRect, view::kMaxViews> views{};   // a split race's pictures and the vendor contexts' warm-up, before the first picture (the flow's races get the same from `RaceSwap::finish`)
-      const std::size_t viewCount = splitViewRects(sim::raceModeOf(races_->inPlace()->session().state().race), chain_->width(), chain_->height(), views);
+      const std::size_t viewCount = splitViewRects(sim::raceModeOf(races_->inPlace()->session().state().race), races_->inPlace()->session().setup().onlinePlayer >= 0, chain_->width(), chain_->height(), views);
       recorder_->prepareViews(std::span<const render::PictureRect>(views.data(), viewCount));   // (none for one view: only the vendor context of the whole picture is made now)
       checkSceneMipsUploaded(*recorder_, frames, rayTracing);
       frames.releaseTexels();   // the recorder has uploaded them (docs/status/k8/memory.md)
@@ -785,6 +800,7 @@ class LiveRun {
     init.menu.supplied = {window_->fullScreenSizes(), rhi::Device::adapters(), vendorUpscalersBuilt(), tearingRowsOffered(rhi::builtBackend(), chain_->tearingAvailable())};   // the Resolution and graphics card rows' values (without them each offered only Desktop / Automatic). The last: the tearing rows (VRR On, Uncapped) are offered where the backend can tear; D3D12 makes the chain with the flag only for --vrr or uncapped, so tearingAvailable() alone would hide them in a default Windows run
     init.menu.written = setup.written.empty() ? defaultWrittenValues() : setup.written;
     init.menu.byCommandLine = setup.byCommandLine;
+    init.menu.keyLabel = [this](InputCode key) { return window_->keyLabel(key); };
     init.hold = &hold_;
     init.live = &host_->liveSettings();
     init.iniFile = setup.iniFile;
@@ -846,6 +862,11 @@ class LiveRun {
       if (flowTrack_) flowTrack_->refuse("the settings menu changed the extra chase camera at flow tick " + std::to_string(lead_ ? lead_->lead.ticks() : 0) + ": the races it loads are not those of the recording's start");
       return races_->useExtraChaseCamera(on);
     });   // the settings menu's change: the races loaded from now on
+    if (host_) host_->onLookBackCar([this](bool on) {
+      if (flowTrack_) flowTrack_->refuse("the settings menu changed the look back at flow tick " + std::to_string(lead_ ? lead_->lead.ticks() : 0) + ": the races it loads are not those of the recording's start");
+      return races_->useLookBackCar(on);
+    });
+    net_ = std::make_unique<NetLink>(online::room());
     const FlowParts parts{.logoData = flowRun_->screens.logo,
                           .titleWords = flowRun_->screens.title.words,
                           .libraryRandom = libraryRandom,
@@ -979,6 +1000,7 @@ class LiveRun {
   RunHold hold_;                           // the run's hold (host/run_hold.h): what the settings overlay will switch; the developer's `--settings-hold` does it by its script now
   std::optional<HoldScript> holdScript_;   // `--settings-hold`
   std::optional<MenuScript> menuScript_;   // `--settings-menu-at`
+  std::unique_ptr<NetLink> net_;    // the online room's sockets (a flow run's)
   std::optional<RunRaces> races_;   // last: released first (see the comment of the class)
   std::optional<RaceLoadHooks> raceHooks_;   // the player's races of `races_` with the menus' sets dropped at each wait and the screens' pictures at each race's start (after it: released before them)
 };

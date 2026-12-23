@@ -70,6 +70,18 @@ struct ScenerySoundFactors {
   float secondStartScale = 0, secondFollowScale = 0;        // gp - 0x6CB4 (the start), gp - 0x6CB0 (each field after)
 };
 
+// RR2 project: an object of a mod course that is heard (its helicopters, aeroplanes and trains: assets/mod_course.h, `sounds.txt`): its sound word, the path it rides and when it is there, as the view
+// shows it (host/view_adapter.cpp, `appendModMovers`; both go by mod_mover_path.h). mod_scenery_sound.h steps them.
+struct ModSoundingObject {
+  std::int32_t word = 0;                         // of the positional sound (`kSceneryRotorsWord`, 1 the aeroplanes', `kSceneryTwoVoicesWord`)
+  std::vector<core::Vec4> path;                  // its places, in the objects' units, a frame each
+  float ticksPerFrame = 1.0f;
+  std::int32_t firstFrame = 0;                   // of the path
+  bool once = false;                             // it runs its path once, from when the car comes to its stretch of road, and stops; else the path is a loop
+  std::int32_t firstNode = 0, lastNode = 0;      // the stretch of road it is there for (the same: everywhere)
+  std::int32_t lap = 0;                          // the lap it is there on; negative: on every lap but that one; 0: always
+};
+
 struct SceneryData {
   std::vector<SceneryEvent> events;                    // at most 64; empty: the course has none and the step does nothing
   std::array<ScenerySkeleton, kScenerySkeletonCount> skeletons;   // by `SceneryType::skeleton`; only those the events' types name are filled (a pack's other skeleton entries may be something else)
@@ -83,6 +95,7 @@ struct SceneryData {
   SceneryLampTable lamps;                              // the lamps of each type (4.1), made from the executable's words
   SceneryBeacon beacon;                                // the night beacon of the course, `present` false for a course without one (4.4)
   ScenerySoundFactors sound;                           // the positional sound's factors (7)
+  std::vector<ModSoundingObject> modSounding;          // RR2 project: what is heard of a mod course's own objects (its races have no `events`)
   [[nodiscard]] bool empty() const { return events.empty(); }
 };
 

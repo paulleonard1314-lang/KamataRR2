@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 #include "core/library_random.h"
 #include "core/race_mode.h"
@@ -59,6 +60,14 @@ struct ScenerySoundMemory {
   std::int32_t slide = 0;
 };
 
+// RR2 project: the clock of a mod course's moving objects, which the view shows them by too (a tick a field that is not paused), and what their sound remembers (mod_scenery_sound.h).
+struct ModSceneryMemory {
+  static constexpr std::uint32_t kNotSeen = ~std::uint32_t{0};
+  std::uint32_t clock = 0;
+  std::vector<std::uint32_t> seenAt;                        // for each object heard, the clock when the car came to its stretch of road, or `kNotSeen`
+  std::array<bool, kScenerySoundWordCount> sounding{};      // the words asked for in the last field
+};
+
 struct SceneryPool {
   std::array<SceneryObject, kSceneryPool> objects;
   std::array<bool, kSceneryPool> active{};                  // the game's flag of each event (`0x1D68F60`): started and not stopped
@@ -68,6 +77,7 @@ struct SceneryPool {
   core::LibraryRandomStream random{0};
   SceneryBeaconState beacon;
   ScenerySoundMemory sound;
+  ModSceneryMemory mod;
 };
 
 // What the step reads of the race: car 0's node and lap (`0x1DB2C6C`, `0x1DB2CB4`), the lap threshold (`0x1DBFD0C`), the race mode (`0x1DBFCE0`), the course's sub (the hub's +0x1C, `Race::courseSub`),
@@ -81,6 +91,8 @@ struct SceneryInput {
   bool reset = false;
   bool paused = false;
   std::uint32_t randomState = 0;
+  std::int32_t heardNode = 0, heardLap = 0;   // RR2 project: the node and lap of the car a mod course's objects are shown to (car 0's, or in an online race this PC's player's)
+  core::Vec4 heardPlace{}, heardForward{};    // and where it is, in metres, and the way it faces
 };
 
 // The sound calls of the step (scenery-objects.md 7.1): `0x23A290` hands every live object's sound word (`SceneryType::soundWord`, and word 3 after word 2) and its bone 0's world translation to `emit`

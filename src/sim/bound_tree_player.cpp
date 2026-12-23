@@ -1,6 +1,7 @@
 // The player's step and what it calls: the pad source and the autopilot, the engine, the gearbox, the pedals, the force limit, the steering with the two entries
 // of 0x20FFA8, the pad feedback and the rumble (docs/behaviour/simstate.md 8.9).
 #include <cstddef>
+#include <algorithm>
 #include <cstdint>
 
 #include "sim/aim_stage.h"
@@ -119,7 +120,7 @@ void BoundTree::autopilot(std::uint32_t player) {
   Car& own = carAt(car);  // a player with no car is a refusal before the slot is touched
   state_.race.padPointers[player] = encodePadSlot({PadTarget::Car, car});
   const AutopilotGlobals world{static_cast<std::uint16_t>(state_.race.reverse), course_.count(), data_.constants.playerStep.autopilotWidthScale};
-  const bool done = stepCarAutopilot(own, world, bound::AimCourseView(course_), table(), [this](const core::Vec4& probe) { return groundBelow(probe); });
+  const bool done = stepCarAutopilot(own, world, bound::AimCourseView(course_), table(), [this, car](const core::Vec4& probe) { return groundBelow(probe, car); });
   if (!done) fail("autopilot", "the course has no nodes");
 }
 
@@ -193,12 +194,34 @@ void BoundTree::rumble(std::uint32_t car, std::uint32_t player) {
 
 float BoundTree::aimAtNode(std::uint32_t car, std::int32_t nodes) {
   const std::optional<float> angle = aimAtCarNode(carAt(car), nodes, course_.count(), bound::AimCourseView(course_), table(),
-                                                  [this](const core::Vec4& probe) { return groundBelow(probe); });
+                                                  [this, car](const core::Vec4& probe) { return groundBelow(probe, car); });
   if (!angle) fail("aimAtNode", "the course has no nodes");
   return *angle;
 }
 
-float BoundTree::groundBelow(const core::Vec4& probe) {
+namespace {
+
+// RR2 project: the node nearest a point in the plan, of the ones near the car's own. The original takes the nearest of the whole course (locateSegment), which looks at x and z alone: where
+// a mod course's road passes over or under itself that is a node of the other level, the point's height is wrong by the levels' distance, and the angle to it, seen from a sloping car, turns
+// a drifting car round.
+constexpr std::int32_t kNodesNearCar = 24;
+
+std::int32_t nodeNearCar(const CourseView& course, const core::Vec4& probe, std::int32_t carNode) {
+  const std::int32_t count = course.count(), reach = std::min(kNodesNearCar, (count - 1) / 2);
+  std::int32_t best = carNode;
+  float least = -1.0f;
+  for (std::int32_t step = -reach; step <= reach; ++step) {
+    const std::int32_t node = (carNode + step + count) % count;
+    const core::Vec4 at = course.start(node);
+    const float dx = at.x - probe.x, dz = at.z - probe.z, distance = dx * dx + dz * dz;
+    if (least < 0.0f || distance < least) best = node, least = distance;
+  }
+  return best;
+}
+
+}  // namespace
+
+float BoundTree::groundBelow(const core::Vec4& probe, std::uint32_t car) {
   const std::int32_t count = course_.count();
   if (count <= 0) fail("groundBelow", "the course has no nodes");
   const PlayerStepConstants& constants = data_.constants.playerStep;
@@ -206,12 +229,15 @@ float BoundTree::groundBelow(const core::Vec4& probe) {
   RoadRecord road{};
   SearchRecord search{};
   core::Vec4 direction{0.0f, 1.0f, 0.0f, 1.0f};  // the vector the original sets beside the point: straight up
-  return stepLocateCell(
+  const std::int32_t near = data_.course.crossesItself ? nodeNearCar(course_, probe, static_cast<std::int32_t>(carAt(car).node)) : -1;
+  const float height = stepLocateCell(
       road, direction, probe, world, table(), [this](std::int32_t at) { return course_.searchNode(at); },
       [&] {
+        if (near >= 0) road.segmentIn = near;
         return stepCellSearch(road, search, constants.cell, count, [this](std::int32_t at) { return course_.roadNode(at); },
                               [](std::int32_t at) { return static_cast<std::uint32_t>(at) + 1; });
       });
+  return near >= 0 && height == kNoHeight ? course_.start(near).y : height;
 }
 
 }  // namespace kamata::sim

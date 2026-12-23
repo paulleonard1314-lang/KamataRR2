@@ -15,6 +15,7 @@ class ControlSwallow {
   ControlState filter(const ControlState& raw) {
     const Buttons down = buttonsOf(raw);
     masked_.start = masked_.start && down.start;   // a button seen up is the game's again
+    masked_.raceStart = masked_.raceStart && down.raceStart;
     masked_.confirm = masked_.confirm && down.confirm;
     masked_.back = masked_.back && down.back;
     masked_.escape = masked_.escape && down.escape;
@@ -26,9 +27,11 @@ class ControlSwallow {
     masked_.select = masked_.select && down.select;
     masked_.lookBack = masked_.lookBack && down.lookBack;
     masked_.second = {masked_.second.start && down.second.start, masked_.second.confirm && down.second.confirm, masked_.second.back && down.second.back,
-                      masked_.second.l1 && down.second.l1,       masked_.second.r1 && down.second.r1,           masked_.second.lookBack && down.second.lookBack};
+                      masked_.second.l1 && down.second.l1,       masked_.second.r1 && down.second.r1,           masked_.second.lookBack && down.second.lookBack,
+                      masked_.second.raceStart && down.second.raceStart};
     ControlState state = raw;
     state.start = raw.start && !masked_.start;
+    state.race.start = raw.race.start && !masked_.raceStart;
     state.confirm = raw.confirm && !masked_.confirm;
     state.back = raw.back && !masked_.back;
     state.escape = raw.escape && !masked_.escape;
@@ -45,19 +48,20 @@ class ControlSwallow {
     state.second.l1 = raw.second.l1 && !masked_.second.l1;
     state.second.r1 = raw.second.r1 && !masked_.second.r1;
     state.second.lookBack = raw.second.lookBack && !masked_.second.lookBack;
+    state.second.race.start = raw.second.race.start && !masked_.second.raceStart;
     return state;
   }
 
  private:
   struct SecondButtons {
-    bool start = false, confirm = false, back = false, l1 = false, r1 = false, lookBack = false;
+    bool start = false, confirm = false, back = false, l1 = false, r1 = false, lookBack = false, raceStart = false;
   };
   struct Buttons {
-    bool start = false, confirm = false, back = false, escape = false, l1 = false, r1 = false, triangle = false, square = false, select = false, lookBack = false, circle = false;
+    bool start = false, confirm = false, back = false, escape = false, l1 = false, r1 = false, triangle = false, square = false, select = false, lookBack = false, circle = false, raceStart = false;
     SecondButtons second;
   };
   static Buttons buttonsOf(const ControlState& s) {
-    return {s.start, s.confirm, s.back, s.escape, s.l1, s.r1, s.triangle, s.square, s.select, s.lookBack, s.circle, {s.second.start, s.second.confirm, s.second.back, s.second.l1, s.second.r1, s.second.lookBack}};
+    return {s.start, s.confirm, s.back, s.escape, s.l1, s.r1, s.triangle, s.square, s.select, s.lookBack, s.circle, s.race.start, {s.second.start, s.second.confirm, s.second.back, s.second.l1, s.second.r1, s.second.lookBack, s.second.race.start}};
   }
 
   Buttons masked_;

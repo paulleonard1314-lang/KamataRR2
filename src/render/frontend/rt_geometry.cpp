@@ -105,7 +105,7 @@ void addScenery(Maker& maker, const Scene& scene) {
   for (std::size_t t = 0; t < scene.scenery.types.size(); ++t) {
     const SceneSceneryType& type = scene.scenery.types[t];
     if (!type.present) continue;
-    for (std::size_t p = 0; p < type.parts.size(); ++p) maker.add(keyOf(RtKind::Scenery, static_cast<std::uint16_t>(t), static_cast<std::uint16_t>(p), 0), {&type.parts[p].draws}, true);
+    for (std::size_t p = 0; p < type.parts.size(); ++p) maker.add(keyOf(RtKind::Scenery, static_cast<std::uint16_t>(t), static_cast<std::uint16_t>(p), 0), {&type.parts[p].draws}, false);   // (the game's are all solid; a mod course's translucent ones, a flash or a rotor's disc, stop no ray)
   }
 }
 
@@ -119,7 +119,7 @@ std::optional<std::uint32_t> RtGeometryTable::variantOf(RtKind kind, std::uint16
 
 bool rtModelHasGeometry(const Scene& scene, const MeshDraws& draws) {
   if (static_cast<std::size_t>(draws.mesh) >= scene.meshes.size()) return false;
-  return std::any_of(draws.items.begin(), draws.items.end(), [&](const MeshItem& item) { return useOf(scene, item, true) != Use::Skip; });
+  return std::any_of(draws.items.begin(), draws.items.end(), [&](const MeshItem& item) { return useOf(scene, item, false) != Use::Skip; });
 }
 
 RtGeometryTable buildRtGeometry(const Scene& scene, unsigned carLevels) {

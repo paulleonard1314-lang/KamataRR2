@@ -48,6 +48,7 @@ struct GlowBatch {
   std::uint8_t colour[4] = {};
   std::uint8_t haloAlpha = 0;
   std::vector<std::array<float, 3>> positions;
+  float range = 0.0f;   // RR2 project: how far the light of a mod course's panel reaches with RT lighting (0: as a street lamp's)
 };
 
 // A flare sprite (pass 3): a rectangle given by two corner offsets from an anchor, a rectangle of the texture, and a parameter pair

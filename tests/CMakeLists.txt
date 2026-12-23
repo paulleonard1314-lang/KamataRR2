@@ -45,6 +45,7 @@ kamata_add_test(unit_avx2_fma kamata_tests_avx2 SOURCES test_main.cpp LIBS kamat
 # The replay file: layout, refusals and compatibility (docs/formats/REPLAY.md).
 kamata_add_test(replay_unit kamata_replay_tests SOURCES replay_test.cpp LIBS kamata_core)
 kamata_add_test(core_lookup_hash_unit kamata_core_lookup_hash_tests SOURCES core_lookup_hash_test.cpp LIBS kamata_core)
+kamata_add_test(online_room_unit kamata_online_room_tests SOURCES online_room_test.cpp LIBS kamata_online kamata_core)
 
 # The PC settings menu's drawing layer (S0, docs/status/settings/s0.md): the calls it appends over made-up fonts, and, over the user's disc, which characters the game's fonts draw and the pixel hash of a mock page drawn
 # through the menus' picture path (skipped, exit 77, without the disc or an adapter). Named menu_* for the menus' test area.
@@ -72,6 +73,7 @@ kamata_add_test(assets_course_assets_unit kamata_assets_course_assets_tests SOUR
 
 # The loader: the executable's image (an ELF file made here, with its refusals) and the tables read from it, each word at its own address (src/load, docs/formats/EXECUTABLE.md).
 kamata_add_test(load_unit kamata_load_tests SOURCES load_test.cpp LIBS kamata_core kamata_assets kamata_load)
+kamata_add_test(load_only_here_unit kamata_load_only_here_tests SOURCES load_only_here_test.cpp LIBS kamata_core kamata_assets kamata_load)
 # The course loader over a pack and an executable made here: the direction choice, the ring, group 2's shift and the refusals (src/load/course_load.h).
 kamata_add_test(load_course_unit kamata_load_course_tests SOURCES load_course_test.cpp LIBS kamata_core kamata_assets kamata_load)
 # The loader over the user's disc: every course group in both directions, and the tables of the modes the recordings do not run (KAMATA_DISC_FOLDER or
@@ -225,6 +227,20 @@ set_tests_properties(assets_menu_intro_disc PROPERTIES SKIP_RETURN_CODE 77 TIMEO
 kamata_add_test(assets_menu_engine_unit kamata_assets_menu_engine_tests SOURCES assets_menu_engine_test.cpp LIBS kamata_core kamata_assets)
 kamata_add_test(assets_menu_engine_disc kamata_assets_menu_engine_disc_tests SOURCES assets_menu_engine_disc_test.cpp LIBS kamata_core kamata_assets)
 set_tests_properties(assets_menu_engine_disc PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 LABELS disc)
+# RR2 project: a mod car's own menu engine (mods/engine_models): the KEM1 read and its refusals over made-up bytes.
+kamata_add_test(assets_mod_engine_model_unit kamata_assets_mod_engine_model_tests SOURCES assets_mod_engine_model_test.cpp LIBS kamata_core kamata_assets)
+# RR2 project: the team career's rules and its file.
+kamata_add_test(assets_mod_paint_unit kamata_assets_mod_paint_tests SOURCES assets_mod_paint_test.cpp LIBS kamata_core kamata_assets)
+kamata_add_test(assets_mod_unlock_unit kamata_assets_mod_unlock_tests SOURCES assets_mod_unlock_test.cpp LIBS kamata_core kamata_assets)
+kamata_add_test(assets_team_career_unit kamata_assets_team_career_tests SOURCES assets_team_career_test.cpp LIBS kamata_core kamata_assets)
+# RR2 project: the start grid with the cars closer together
+kamata_add_test(load_close_grid_unit kamata_load_close_grid_tests SOURCES load_close_grid_test.cpp LIBS kamata_core kamata_assets kamata_load)
+kamata_add_test(sim_close_rival_unit kamata_sim_close_rival_tests SOURCES sim_close_rival_test.cpp LIBS kamata_core)
+# RR2 project: a mod car's own handling (car.txt `handling`): the line's read and what it does to a specification.
+kamata_add_test(load_mod_handling_unit kamata_load_mod_handling_tests SOURCES load_mod_handling_test.cpp LIBS kamata_core kamata_assets kamata_load)
+# RR2 project: the team's number on a mod car's plates (mods/number_plates.txt).
+kamata_add_test(assets_car_number_unit kamata_assets_car_number_tests SOURCES assets_car_number_test.cpp LIBS kamata_core kamata_assets)
+kamata_add_test(assets_mod_brake_glow_unit kamata_assets_mod_brake_glow_tests SOURCES assets_mod_brake_glow_test.cpp LIBS kamata_core kamata_assets)
 kamata_add_test(assets_car_wheel_type_disc kamata_assets_car_wheel_type_disc_tests SOURCES assets_car_wheel_type_disc_test.cpp LIBS kamata_core kamata_assets)   # issue #29: the wheel type's bundle
 set_tests_properties(assets_car_wheel_type_disc PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 LABELS disc)
 kamata_add_test(assets_turntable_path_unit kamata_assets_turntable_path_tests SOURCES assets_turntable_path_test.cpp LIBS kamata_core kamata_assets)
@@ -352,6 +368,10 @@ kamata_large_stack(kamata_host_race_tests)
 kamata_add_test(host_pacing_choice_unit kamata_host_pacing_choice_tests SOURCES host_pacing_choice_test.cpp LIBS kamata_core kamata_host_race)
 # The controller's motors off the tick (K10 deck pacing): only a change is sent, the newest pair wins, a zero pair stops them; a fake device, no SDL.
 kamata_add_test(host_rumble_sender_unit kamata_host_rumble_sender_tests SOURCES host_rumble_sender_test.cpp LIBS kamata_core kamata_host_race)
+# RR2 project: the mod courses' pictures whose repeats are broken up (untile.txt).
+kamata_add_test(assets_untile_unit kamata_assets_untile_tests SOURCES assets_untile_test.cpp LIBS kamata_core kamata_assets)
+# RR2 project: a mod course's rough ground on the controller (rough.txt, host/road_rumble.h): the file's lines, the ground under a car's wheels and the levels.
+kamata_add_test(host_road_rumble_unit kamata_host_road_rumble_tests SOURCES host_road_rumble_test.cpp LIBS kamata_core kamata_sim kamata_assets kamata_host_race)
 # The tick's tail off the tick (K10 deck pacing): the worker thread's join and exception rules, and a race stepped through the stage (tail on the worker) against one stepped whole (replay and audio hashes equal; needs the disc).
 kamata_add_test(host_tail_worker_unit kamata_host_tail_worker_tests SOURCES host_tail_worker_test.cpp LIBS kamata_core kamata_host_race)
 kamata_add_test(host_race_stage_tail kamata_host_race_stage_tail_tests SOURCES host_race_stage_tail_test.cpp LIBS kamata_host_race)
@@ -1008,3 +1028,7 @@ if(TARGET kamata_menu_trace)   # playtest 4: the status report's turntable as fa
   add_test(NAME host_turntable_frames_disc COMMAND kamata_host_turntable_pose_tests --frames)   # `readTurntableFrames` over the disc
   set_tests_properties(host_turntable_frames_disc PROPERTIES SKIP_RETURN_CODE 77 LABELS disc TIMEOUT 120)
 endif()
+# RR2 project: a mod course's lamps (lamps.txt, assets/mod_course.h): the file's lines.
+kamata_add_test(mod_lamps_unit kamata_mod_lamps_tests SOURCES mod_lamps_test.cpp LIBS kamata_core kamata_sim kamata_assets)
+# RR2 project: the sound of a mod course's moving objects (sounds.txt, sim/mod_scenery_sound.h).
+kamata_add_test(mod_scenery_sound_unit kamata_mod_scenery_sound_tests SOURCES mod_scenery_sound_test.cpp LIBS kamata_core kamata_sim)

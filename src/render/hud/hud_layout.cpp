@@ -95,7 +95,7 @@ void tachometer(DrawList& out, const view::HudFacts& hud, const LayoutArt& art) 
   sprite(out, base + hud.manual + 3, 0, y, 0, 0, kWhite);
   if (hud.kind == kReelKind) sprite(out, base + 5, 0, y - (hud.gear + 1) * kReelStep, hud.gear + 1, 0, kWhite);
   else sprite(out, base + 5, 0, y, hud.gear, 0, kWhite);
-  const std::int32_t speed = static_cast<std::int32_t>(static_cast<std::uint32_t>(hud.shownSpeed) * 0x3Eu);   // wraps as the original's 32-bit multiply
+  const std::int32_t speed = static_cast<std::int32_t>(static_cast<std::uint32_t>(hud.shownSpeed) * (art.kmh ? 100u : 0x3Eu));   // wraps as the original's 32-bit multiply
   const std::int32_t hundreds = speed / 10000, tens = (speed / 1000) % 10, units = (speed / 100) % 10;
   const std::int32_t digit = speedDigitSprite(hud.kind);
   const bool alwaysShown = hud.kind == 0 || hud.kind == 1 || hud.kind == 2 || hud.kind == kReelKind;   // these kinds show a zero in front, the others blank it
@@ -279,9 +279,11 @@ core::Outcome<HudLayout> layoutHudAnchored(const view::HudFacts& hud, std::int32
   layoutCountdown(out, hud, art);   // the frame handler draws it before the driver (`0x216900` before `0x218060`), so it ends on top
   layoutMessage(out, hud, art);   // (sets its own anchors: the text centred, the two lines stretched)
   out.anchor(Anchor::Right);   // the tachometer, its needle, the position block and the lap rows are the right side's elements (hud.md 9.12)
-  if (hud.kind == kRevDigitsKind) beforeTheRevDigitsPointer(out, hud);
-  out.push_back(draw::Pointer{hud.player});
-  tachometer(out, hud, art);
+  if (!art.externalGauge) {
+    if (hud.kind == kRevDigitsKind) beforeTheRevDigitsPointer(out, hud);
+    out.push_back(draw::Pointer{hud.player});
+    tachometer(out, hud, art);
+  }
   if (hud.raceMode == core::RaceMode::FreeRun) return Result::success(HudLayout{out.takeCalls(), out.takeAnchors()});
 
   out.anchor(Anchor::Left);   // the course map and its markers, the lap record and total time panels

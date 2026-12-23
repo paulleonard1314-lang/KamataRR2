@@ -531,7 +531,7 @@ class Builder {
     }
     q.colour = colourOf(c.ints[5]);
     q.blend = c.ints[4] == 0 ? Blend2d::Opaque : Blend2d::Alpha;
-    q.filter = Filter2d::Point;
+    q.filter = art.smooth ? Filter2d::Linear : Filter2d::Point;
     out_.layer.quads.push_back(q);
     finish(s, c, c.ints[3]);
   }

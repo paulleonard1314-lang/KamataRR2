@@ -1,6 +1,7 @@
 #include "assets/mod_course.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -8,6 +9,7 @@
 #include <iterator>
 #include <optional>
 #include <map>
+#include <set>
 
 namespace kamata::assets {
 namespace {
@@ -56,6 +58,16 @@ bool readScene(const std::filesystem::path& file, ModCourse& out, std::string& e
     CpuTexture t;
     t.width = r.get<std::uint16_t>();
     t.height = r.get<std::uint16_t>();
+    if ((t.width & 0x8000u) != 0) {   // a picture of plain colours (a sky's, whose ramps 256 colours would band): RGBA texels, no palette
+      t.width &= 0x7FFFu;
+      const std::size_t texels = static_cast<std::size_t>(t.width) * t.height;
+      if (texels == 0 || r.at + texels * 4 > bytes.size()) { error = "picture " + std::to_string(p) + " is cut short"; return false; }
+      t.colours.resize(texels);
+      r.raw(t.colours.data(), texels * 4);
+      for (std::uint32_t& c : t.colours) c = (c & 0x00FFFFFFu) | ((((c >> 24) * 0x80 + 127) / 255) << 24);
+      out.pictures.push_back(std::move(t));
+      continue;
+    }
     t.indexed = true;
     for (std::uint32_t& c : t.palette) {
       std::uint8_t rgba[4];
@@ -112,6 +124,68 @@ bool g_testCourse = false;
 bool g_rr2GrandPrix = false;   // options.txt `rr2_grand_prix = on`
 std::string g_forced;          // the course a race start named (the RR2 Grand Prix's round), over the mapping
 
+// The RR5's colours for RR2's (light.txt `colours`; measured over both games' courses): RR2 paints its towns brighter, its glass bluer and its signs and lamps' light purer than the RR5 does.
+// `colour` (red, green, blue, of any scale) brought towards its grey: all that is purer than the RR5's usual, and `blue` of it where blue leads.
+void calmColour(float* colour, float blue) {
+  constexpr float kUsual = 0.35f, kBeyond = 0.5f;   // how pure a colour may be as it is, and how much of what is over that stays
+  const float most = std::max({colour[0], colour[1], colour[2]}), least = std::min({colour[0], colour[1], colour[2]});
+  if (most <= 0.0f || most == least) return;
+  const float pure = (most - least) / most;
+  float keep = pure > kUsual ? (kUsual + (pure - kUsual) * kBeyond) / pure : 1.0f;
+  // by how far the blue leads the red, so that no two near colours part
+  keep *= 1.0f - (1.0f - blue) * std::clamp((colour[2] - colour[0]) / most * 4.0f, 0.0f, 1.0f);
+  const float grey = 0.299f * colour[0] + 0.587f * colour[1] + 0.114f * colour[2];
+  for (int c = 0; c < 3; ++c) colour[c] = grey + (colour[c] - grey) * keep;
+}
+
+void calmPicture(CpuTexture& picture, float level, float blue) {
+  const auto calm = [&](std::uint32_t& word) {
+    float c[3] = {static_cast<float>(word & 0xFFu), static_cast<float>((word >> 8) & 0xFFu), static_cast<float>((word >> 16) & 0xFFu)};
+    calmColour(c, blue);
+    word &= 0xFF000000u;
+    for (int k = 0; k < 3; ++k) word |= static_cast<std::uint32_t>(std::clamp(c[k] * level + 0.5f, 0.0f, 255.0f)) << (8 * k);
+  };
+  if (picture.indexed) std::for_each(picture.palette.begin(), picture.palette.end(), calm);
+  else std::for_each(picture.colours.begin(), picture.colours.end(), calm);
+}
+
+void calmBlocks(std::vector<ModCourseBlock>& blocks, float level, float blue) {
+  for (ModCourseBlock& block : blocks) {
+    std::vector<bool> light(block.vertices.size(), false);   // a light's own colour stays (KCS 32 and 64)
+    for (const ModCourseRange& range : block.ranges) {
+      if ((range.flags & 96u) == 0) continue;
+      for (std::uint32_t i = range.first; i < range.first + range.count; ++i) light[block.indices[i]] = true;
+    }
+    for (std::size_t v = 0; v < block.vertices.size(); ++v) {
+      if (light[v]) continue;
+      calmColour(block.vertices[v].colour, blue);
+      for (int c = 0; c < 3; ++c) block.vertices[v].colour[c] *= level;
+    }
+  }
+}
+
+void takeRr5Colours(ModCourse& course) {
+  constexpr float kGlassBlue = 0.3f, kBlue = 0.75f, kPaintBlue = 0.5f;   // how much of a blue stays in the panes, in the other pictures, in the painted light; the sky keeps its own
+  enum : std::uint8_t { kGlass = 1, kLight = 2 };
+  const auto usesOf = [](const std::vector<ModCourseBlock>& blocks, std::size_t pictures) {
+    std::vector<std::uint8_t> uses(pictures, 0);
+    for (const ModCourseBlock& block : blocks)
+      for (const ModCourseRange& range : block.ranges)
+        if (range.picture >= 0 && static_cast<std::size_t>(range.picture) < pictures) uses[static_cast<std::size_t>(range.picture)] |= ((range.flags & 16u) ? kGlass : 0) | ((range.flags & 96u) ? kLight : 0);
+    return uses;
+  };
+  const auto calmPictures = [](std::vector<CpuTexture>& pictures, const std::vector<std::uint8_t>& uses, float level) {
+    for (std::size_t p = 0; p < pictures.size(); ++p)
+      if ((uses[p] & kLight) == 0) calmPicture(pictures[p], level, (uses[p] & kGlass) ? kGlassBlue : kBlue);
+  };
+  calmPictures(course.pictures, usesOf(course.blocks, course.pictures.size()), course.light->pictures);
+  calmBlocks(course.blocks, course.light->paint, kPaintBlue);
+  calmPictures(course.propPictures, usesOf(course.propParts, course.propPictures.size()), course.light->pictures);
+  calmBlocks(course.propParts, 1.0f, kPaintBlue);   // (lit by the race's light, not by their paint)
+  for (CpuTexture& picture : course.skyPictures) calmPicture(picture, 1.0f, 1.0f);
+  for (ModFogKey& key : course.light->fog) calmColour(key.colour.data(), 1.0f);
+}
+
 std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, const std::string& folder) {
   ModCourse course;
   course.folder = folder;
@@ -147,6 +221,41 @@ std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, 
       course.intro.push_back(shot);
     }
   }
+  if (std::ifstream replay{dir / "replay.txt"}) {
+    // view <section> <high node> <low node> <eye kind> <target kind>, 8 numbers (eye x y z focal, target x y z roll), then perhaps: auto <focal per distance> <least> <most>
+    std::string line;
+    std::array<std::int32_t, 3> next{-1, -1, -1};   // the node each section goes on from
+    bool whole = true;
+    while (std::getline(replay, line)) {
+      std::istringstream in{line};
+      std::string word;
+      if (!(in >> word) || word != "view") continue;
+      ModReplayShot shot;
+      int eyeKind = 0, targetKind = 0;
+      in >> shot.section >> shot.highNode >> shot.lowNode >> eyeKind >> targetKind;
+      for (float& v : shot.pose) in >> v;
+      const bool read = static_cast<bool>(in);
+      if (in >> word) {
+        shot.autoFocal = word == "auto" && static_cast<bool>(in >> shot.focalPerDistance >> shot.focalMin >> shot.focalMax);
+        if (!shot.autoFocal) whole = false;
+      }
+      if (!read || shot.section < 1 || shot.section > 3 || eyeKind < 0 || eyeKind > 4 || targetKind < 0 || targetKind > 4 || shot.lowNode < 0 || shot.highNode < shot.lowNode || shot.highNode > 0xFFFF) {
+        whole = false;
+        continue;
+      }
+      std::int32_t& at = next[static_cast<std::size_t>(shot.section - 1)];
+      if (at != -1 && shot.highNode != at) whole = false;
+      at = shot.lowNode - 1;
+      if (at == -1) at = -2;   // the section is at the road's end
+      shot.eyeKind = static_cast<std::uint8_t>(eyeKind);
+      shot.targetKind = static_cast<std::uint8_t>(targetKind);
+      course.replay.push_back(shot);
+    }
+    if (!whole || next != std::array<std::int32_t, 3>{-2, -2, -2}) {
+      std::fprintf(stderr, "kamata: mod course %s: replay.txt: its cameras do not read or do not cover the road; left out\n", folder.c_str());
+      course.replay.clear();
+    }
+  }
   if (std::ifstream tunnels{dir / "tunnels.txt"}) {
     std::string line;
     while (std::getline(tunnels, line)) {
@@ -154,6 +263,73 @@ std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, 
       std::uint32_t a = 0, b = 0;
       if (line.empty() || line[0] == ';') continue;
       if (in >> a >> b) course.tunnels.emplace_back(a, b);
+    }
+  }
+  if (std::ifstream rough{dir / "rough.txt"}) {
+    std::string line;
+    while (std::getline(rough, line)) {
+      line = trimmed(line);
+      if (line.empty() || line[0] == ';') continue;
+      if (!readRoughLine(line, course.rough)) std::fprintf(stderr, "kamata: mod course %s: rough.txt: a line that does not read: %s\n", folder.c_str(), line.c_str());
+    }
+  }
+  {
+    std::ifstream untile{dir / "untile.txt"};
+    if (!untile && folder.ends_with("_r")) untile.open(dir.parent_path() / folder.substr(0, folder.size() - 2) / "untile.txt");   // (its pictures are the same, in the same order)
+    std::string line;
+    while (std::getline(untile, line)) {
+      if (!line.empty() && line.back() == '\r') line.pop_back();
+      if (line.empty() || line[0] == ';') continue;
+      if (!readUntileLine(line, course.untile)) std::fprintf(stderr, "kamata: mod course %s: untile.txt: a line that does not read: %s\n", folder.c_str(), line.c_str());
+    }
+  }
+  if (std::ifstream seen{dir / "seen.txt"}) {
+    std::string line;
+    while (std::getline(seen, line)) {
+      std::istringstream in{line};
+      std::string word;
+      std::size_t section = 0, block = 0;
+      if (!(in >> word) || word != "seen") continue;
+      bool reads = static_cast<bool>(in >> section) && section == course.seen.size();
+      std::vector<std::uint16_t> blocks;
+      while (reads && in >> block) {
+        reads = block < course.blocks.size() && block <= 0xFFFF;
+        blocks.push_back(static_cast<std::uint16_t>(block));
+      }
+      if (!reads) {
+        std::fprintf(stderr, "kamata: mod course %s: seen.txt does not fit the scene; the nearest blocks are drawn\n", folder.c_str());
+        course.seen.clear();
+        break;
+      }
+      course.seen.push_back(std::move(blocks));
+    }
+  }
+  if (std::ifstream glass{dir / "glass.txt"}) {
+    std::string line;
+    while (std::getline(glass, line)) {
+      std::istringstream in{line};
+      std::string word;
+      std::size_t block = 0, range = 0;
+      std::array<float, 3> point{};
+      if (!(in >> word) || word != "glass") continue;
+      if (!(in >> block >> range >> point[0] >> point[1] >> point[2]) || block >= course.blocks.size() || range >= course.blocks[block].ranges.size()) {
+        std::fprintf(stderr, "kamata: mod course %s: glass.txt: a line that does not read: %s\n", folder.c_str(), line.c_str());
+        continue;
+      }
+      course.blocks[block].ranges[range].glassPoint = point;
+      course.blocks[block].ranges[range].hasGlassPoint = true;
+    }
+  }
+  // The scenery's pictures again, sharper (tools/rr2_tracks/sharpen.py): textures.kcs, the same ones in the same order. A reversed course (X_r) with none of its own takes X's.
+  {
+    std::filesystem::path sharper = dir / "textures.kcs";
+    if (!std::filesystem::exists(sharper) && folder.ends_with("_r")) sharper = dir.parent_path() / folder.substr(0, folder.size() - 2) / "textures.kcs";
+    ModCourse textures;
+    std::string textureError;
+    if (std::filesystem::exists(sharper)) {
+      if (!readScene(sharper, textures, textureError)) std::fprintf(stderr, "kamata: mod course %s: textures.kcs: %s; the scene's own pictures stay\n", folder.c_str(), textureError.c_str());
+      else if (textures.pictures.size() != course.pictures.size()) std::fprintf(stderr, "kamata: mod course %s: textures.kcs has %zu pictures, the scene %zu; the scene's own stay\n", folder.c_str(), textures.pictures.size(), course.pictures.size());
+      else course.pictures = std::move(textures.pictures);
     }
   }
   {
@@ -164,9 +340,82 @@ std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, 
       course.propParts = std::move(props.blocks);
     }
   }
+  {
+    ModCourse sky;
+    std::string skyError;
+    if (std::filesystem::exists(dir / "sky.kcs")) {
+      if (readScene(dir / "sky.kcs", sky, skyError)) {
+        course.skyPictures = std::move(sky.pictures);
+        course.sky = std::move(sky.blocks);
+      } else {
+        std::fprintf(stderr, "kamata: mod course %s: sky.kcs: %s; the RR5 course's sky stays\n", folder.c_str(), skyError.c_str());
+      }
+    }
+  }
+  if (std::ifstream lights{dir / "light.txt"}) {
+    ModCourseLight light;
+    std::string line;
+    bool reads = true;
+    std::size_t lamps = 0;
+    const auto read3 = [](std::istringstream& in, std::array<float, 3>& out) { for (float& v : out) in >> v; };
+    while (reads && std::getline(lights, line)) {
+      std::istringstream in{line};
+      std::string word;
+      if (!(in >> word) || word[0] == ';') continue;
+      if (word == "lamp") {
+        if (lamps == light.lamps.size()) { reads = false; break; }
+        read3(in, light.lamps[lamps].direction);
+        read3(in, light.lamps[lamps].colour);
+        ++lamps;
+      } else if (word == "ambient") {
+        read3(in, light.ambient);
+      } else if (word == "painted") {
+        in >> light.painted;
+      } else if (word == "overcast") {
+        in >> light.overcast;
+        reads = light.overcast >= 0.0f && light.overcast <= 1.0f;
+      } else if (word == "colours") {
+        in >> light.pictures >> light.paint;
+      } else if (word == "fog") {
+        ModFogKey key;
+        in >> key.node >> key.start >> key.end;
+        read3(in, key.colour);
+        reads = light.fog.empty() || key.node < light.fog.back().node;
+        light.fog.push_back(key);
+      }
+      reads = reads && static_cast<bool>(in);
+    }
+    if (reads && light.fog.size() != 1) course.light = std::move(light);
+    else std::fprintf(stderr, "kamata: mod course %s: light.txt: a line that does not read: %s; the RR5 course's light stays\n", folder.c_str(), line.c_str());
+  }
+  if (std::ifstream lamps{dir / "lamps.txt"}) {
+    std::string line;
+    while (std::getline(lamps, line)) {
+      if (line.empty() || line[0] == ';') continue;
+      if (!readLampLine(line, course.lamps, course.propParts)) std::fprintf(stderr, "kamata: mod course %s: lamps.txt: a line that does not read: %s\n", folder.c_str(), line.c_str());
+    }
+  }
+  if (std::ifstream slides{dir / "slide.txt"}) {
+    std::string line;
+    while (std::getline(slides, line)) {
+      std::istringstream in{line};
+      std::string word;
+      std::size_t block = 0, range = 0;
+      std::array<float, 4> slide{};
+      if (!(in >> word) || (word != "scene" && word != "prop")) continue;
+      std::vector<ModCourseBlock>& blocks = word == "scene" ? course.blocks : course.propParts;
+      if (!(in >> block >> range >> slide[0] >> slide[1] >> slide[2] >> slide[3]) || block >= blocks.size() || range >= blocks[block].ranges.size()) {
+        std::fprintf(stderr, "kamata: mod course %s: slide.txt: a line that does not read: %s\n", folder.c_str(), line.c_str());
+        continue;
+      }
+      blocks[block].ranges[range].slide = slide;
+    }
+  }
   if (std::ifstream anim{dir / "anim.txt"}) {
     std::string line;
     ModMotion* current = nullptr;
+    constexpr float kFarthestPlace = 1.0e6f;   // (a course is some tens of thousands of units wide; NaN fails the test as well)
+    std::set<std::int32_t> spoilt;   // the motions with a frame that does not read
     while (std::getline(anim, line)) {
       if (line.empty() || line[0] == ';') continue;
       std::istringstream in{line};
@@ -182,11 +431,33 @@ std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, 
         ModMovingObject o;
         in >> o.motion >> o.part >> o.second >> o.spinAxis >> o.pivot[0] >> o.pivot[1] >> o.pivot[2];
         if (in && o.part >= 0 && static_cast<std::size_t>(o.part) < course.propParts.size()) course.movers.push_back(o);
+      } else if (word == "mover") {   // an object on a path, along a stretch of the road
+        ModMovingObject o;
+        std::int32_t once = 0;
+        in >> o.motion >> o.part >> o.second >> o.spinAxis >> o.pivot[0] >> o.pivot[1] >> o.pivot[2] >> o.firstNode >> o.lastNode >> o.lap >> once >> o.firstFrame;
+        o.once = once != 0;
+        const bool read = static_cast<bool>(in);
+        if (float ticks = 0.0f; in >> ticks && ticks > 0.0f) o.ticksPerFrame = ticks;   // (a file of before the objects had their own speeds ends here)
+        if (read && o.part >= 0 && static_cast<std::size_t>(o.part) < course.propParts.size()) course.movers.push_back(o);
+        current = nullptr;
+      } else if (word == "still") {   // an object that stands and shows its parts in turn (flags, screens, signs), or turns (a windmill)
+        ModMovingObject o;
+        o.motion = -1;
+        o.placed = true;
+        in >> o.firstNode >> o.lastNode >> o.lap >> o.interval >> o.phase >> o.turnTicks >> o.spinAxis;
+        for (float& v : o.place) in >> v;
+        const bool ok = static_cast<bool>(in);
+        std::int32_t part = 0;
+        while (in >> part) if (part >= 0 && static_cast<std::size_t>(part) < course.propParts.size()) o.cycle.push_back(part);
+        if (ok && !o.cycle.empty() && o.interval > 0) { o.part = o.cycle[0]; course.movers.push_back(o); }
+        current = nullptr;
       } else if (word == "flash") {   // a camera flash of the stands: motion -2, its place in `pivot`
         ModMovingObject o;
         o.motion = -2;
         in >> o.part >> o.pivot[0] >> o.pivot[1] >> o.pivot[2];
-        if (in && o.part >= 0 && static_cast<std::size_t>(o.part) < course.propParts.size()) course.movers.push_back(o);
+        const bool ok = static_cast<bool>(in);
+        if (!(in >> o.firstNode >> o.lastNode)) o.firstNode = o.lastNode = 0;
+        if (ok && o.part >= 0 && static_cast<std::size_t>(o.part) < course.propParts.size()) course.movers.push_back(o);
         current = nullptr;
       } else if (word == "screen") {
         ModMovingObject o;
@@ -200,11 +471,45 @@ std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, 
         std::istringstream all{line};
         std::array<float, 12> f{};
         bool ok = true;
-        for (float& v : f) ok = ok && static_cast<bool>(all >> v);
-        if (ok) current->frames.push_back(f);
+        for (float& v : f) ok = ok && static_cast<bool>(all >> v) && std::abs(v) < kFarthestPlace;
+        if (ok) {
+          current->frames.push_back(f);
+        } else {   // one frame that is no place spoils the path: its objects are left out (a place like 1e36 in the ray-traced world hangs the graphics card)
+          spoilt.insert(current->id);
+        }
+      }
+    }
+    for (ModMotion& m : course.motions) {
+      if (!spoilt.contains(m.id)) continue;
+      m.frames.clear();
+      std::fprintf(stderr, "kamata: mod course %s: anim.txt: motion %d has a frame that is no place on a course: its objects are left out\n", folder.c_str(), static_cast<int>(m.id));
+    }
+  }
+  // sounds.txt (tools/rr2_tracks/sounds.py): which of the paths' objects are heard, and with which of the game's sounds: a kind and the number of a path a line
+  if (std::ifstream sounds{dir / "sounds.txt"}) {
+    std::string line;
+    while (std::getline(sounds, line)) {
+      line = trimmed(line);
+      if (line.empty() || line[0] == ';') continue;
+      std::istringstream in{line};
+      std::string kind;
+      std::int32_t motion = -1;
+      in >> kind >> motion;
+      const std::int32_t word = kind == "helicopter" ? 0 : kind == "aeroplane" ? 1 : kind == "train" ? 2 : -1;
+      if (!in || word < 0 || motion < 0) {
+        std::fprintf(stderr, "kamata: mod course %s: sounds.txt: a line that does not read: %s\n", folder.c_str(), line.c_str());
+        continue;
+      }
+      bool found = false;
+      for (ModMovingObject& o : course.movers) {
+        if (o.motion != motion || !o.cycle.empty()) continue;
+        o.fliesOn = word == 1;
+        if (!found) o.sound = word;   // the other parts of the same object ride the same path
+        found = true;
       }
     }
   }
+  if (course.light && course.light->pictures > 0 && course.light->paint > 0) takeRr5Colours(course);
   std::printf("mods: course %s (%zu pictures, %zu blocks, %zu flyover shots)\n", folder.c_str(), course.pictures.size(), course.blocks.size(), course.intro.size());
   return course;
 }
@@ -252,7 +557,7 @@ std::vector<std::pair<std::int32_t, std::int32_t>> modMoverKinds(const ModCourse
   std::vector<std::pair<std::int32_t, std::int32_t>> kinds;
   const auto add = [&](std::int32_t part, std::int32_t second) {
     const std::pair<std::int32_t, std::int32_t> kind{part, second};
-    if (kinds.size() < 0x14 && std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) kinds.push_back(kind);
+    if (kinds.size() < kMostModKinds && std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) kinds.push_back(kind);
   };
   for (const ModMovingObject& o : course.movers) {
     if (o.cycle.empty()) add(o.part, (o.second >= 0 && static_cast<std::size_t>(o.second) < course.propParts.size()) ? o.second : -1);
@@ -279,6 +584,86 @@ std::optional<ModGrandPrixRound> rr2GrandPrixRound(std::uint32_t classId, std::u
   const auto& [folder, sub] = kCourses[(classId * 4 + round) % 8];
   if (!std::filesystem::exists(g_modsFolder / "courses" / folder / "course.pack")) return std::nullopt;
   return ModGrandPrixRound{folder, sub};
+}
+
+bool readLampLine(const std::string& line, std::vector<ModLamp>& lamps, std::vector<ModCourseBlock>& parts) {
+  constexpr std::size_t kMostLamps = 4096;
+  std::istringstream in{line};
+  std::string word;
+  in >> word;
+  if (word == "lit") {
+    std::size_t part = 0;
+    while (in >> part) {
+      if (part >= parts.size()) return false;
+      for (ModCourseRange& range : parts[part].ranges) range.flags |= 32u;
+    }
+    return in.eof();
+  }
+  if ((word != "lamp" && word != "panel") || lamps.size() >= kMostLamps) return false;
+  ModLamp lamp;
+  lamp.halo = word == "lamp";
+  for (float& v : lamp.position) in >> v;
+  for (std::uint8_t& c : lamp.colour) {
+    int value = -1;
+    in >> value;
+    if (value < 0 || value > 255) return false;
+    c = static_cast<std::uint8_t>(value);
+  }
+  if (!in || !std::isfinite(lamp.position[0] + lamp.position[1] + lamp.position[2])) return false;
+  if (!lamp.halo && !(in >> std::ws).eof() && (!(in >> lamp.range) || !(lamp.range > 0.0f) || !std::isfinite(lamp.range))) return false;
+  lamps.push_back(lamp);
+  return true;
+}
+
+bool readRoughLine(const std::string& line, std::vector<sim::RoughRow>& rows) {
+  constexpr std::int32_t kMostNodes = 0x10000, kMostAcross = 200;   // more than any course has
+  std::istringstream in{line};
+  std::int32_t node = 0;
+  sim::RoughRow row;
+  std::string letters;
+  if (!(in >> node >> row.first >> letters) || node < 0 || node >= kMostNodes || row.first < -kMostAcross || row.first > kMostAcross) return false;
+  for (const char letter : letters) {
+    switch (letter) {
+      case '.': row.kinds.push_back(sim::RoughGround::Smooth); break;
+      case 'c': row.kinds.push_back(sim::RoughGround::Cobbles); break;
+      case 'e': row.kinds.push_back(sim::RoughGround::Earth); break;
+      case 's': row.kinds.push_back(sim::RoughGround::Slabs); break;
+      default: return false;
+    }
+  }
+  if (rows.size() <= static_cast<std::size_t>(node)) rows.resize(static_cast<std::size_t>(node) + 1);
+  rows[static_cast<std::size_t>(node)] = std::move(row);
+  return true;
+}
+
+bool readUntileLine(const std::string& line, std::vector<geometry::Untile>& untile) {
+  using geometry::Untile;
+  constexpr std::int64_t kMostPictures = 0x800, kMostSteps = Untile::kMostSteps, kMostMetres = 1000, kMostShade = 50;
+  std::istringstream in{line};
+  std::string word, axes;
+  std::int64_t picture = 0, stepsU = 0, stepsV = 0, shade = 0;
+  double metres = 0;
+  if (!(in >> word >> picture >> axes >> stepsU >> stepsV >> metres >> shade) || word != "untile") return false;
+  if (picture < 0 || picture >= kMostPictures || stepsU < 0 || stepsU > kMostSteps || stepsV < 0 || stepsV > kMostSteps || !(metres >= 1.0 && metres <= kMostMetres) || shade < 0 || shade > kMostShade) return false;
+  std::uint32_t moved = 0;
+  if (axes == "u" || axes == "uv") moved |= Untile::kAxisU;
+  if (axes == "v" || axes == "uv") moved |= Untile::kAxisV;
+  if (moved == 0 && axes != "-") return false;
+  if (untile.size() <= static_cast<std::size_t>(picture)) untile.resize(static_cast<std::size_t>(picture) + 1);
+  untile[static_cast<std::size_t>(picture)] = {moved | static_cast<std::uint32_t>(stepsU) << Untile::kStepsUShift | static_cast<std::uint32_t>(stepsV) << Untile::kStepsVShift | static_cast<std::uint32_t>(shade) << Untile::kShadeShift,
+                                               static_cast<std::uint32_t>(metres * 16.0)};
+  return true;
+}
+
+geometry::Untile untileOf(const ModCourse& course, const ModCourseRange& range) {
+  constexpr std::uint32_t kNotGround = 1 | 2 | 16 | 64, kHeldU = 4, kHeldV = 8;
+  if (range.picture < 0 || static_cast<std::size_t>(range.picture) >= course.untile.size() || (range.flags & kNotGround) != 0) return {};
+  geometry::Untile untile = course.untile[static_cast<std::size_t>(range.picture)];
+  if ((range.flags & kHeldU) != 0) untile.word &= ~geometry::Untile::kAxisU;
+  if ((range.flags & kHeldV) != 0) untile.word &= ~geometry::Untile::kAxisV;
+  constexpr std::uint32_t kMoves = geometry::Untile::kAxisU | geometry::Untile::kAxisV;
+  if ((untile.word & kMoves) == 0 && untile.word >> geometry::Untile::kShadeShift == 0) return {};
+  return untile;
 }
 
 const ModCourse* activeModCourse() { return g_course ? &*g_course : nullptr; }

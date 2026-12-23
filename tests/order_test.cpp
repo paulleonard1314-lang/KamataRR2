@@ -32,11 +32,11 @@ void testCarOrder() {
   CHECK(o.widestGapAt == 3);
   // one car and none
   CHECK(orderCars(keys, 1, 40).widestGapAt == 0 && orderCars(keys, 0, 40).widestGapAt == 0);
-  // fourteen cars fit
+  // the most cars fit
   std::array<std::int32_t, kMaxRaceCars> many{};
   for (std::int32_t i = 0; i < kMaxRaceCars; ++i) many[static_cast<std::size_t>(i)] = (i * 7) % 5;
   const CarOrder big = orderCars(many, kMaxRaceCars, 40);
-  CHECK(many[static_cast<std::size_t>(big.order[0])] == 0 && many[static_cast<std::size_t>(big.order[13])] == 4);
+  CHECK(many[static_cast<std::size_t>(big.order[0])] == 0 && many[static_cast<std::size_t>(big.order[static_cast<std::size_t>(kMaxRaceCars) - 1])] == 4);
 }
 
 void testPadChannel() {
