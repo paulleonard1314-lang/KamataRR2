@@ -6,6 +6,8 @@
 #include <cfloat>
 #include <string>
 
+#include "assets/menu/rr2_course_art.h"
+#include "assets/rr2_tours.h"
 #include "core/convert.h"
 #include "ui/menu/kit/ext/draw_primitives.h"
 #include "ui/menu/kit/ext/race_helpers.h"
@@ -252,9 +254,10 @@ int drawResultsRound(MenuKit& kit) {
   drawPlaceAndRound(kit, info);
   drawLapTable(kit, info);
   drawQuitText(kit);
-  if (const auto* course = assets::activeRr2Course(info.round); course != nullptr) {   // RR2 project: a tour's course has no picture: its road, and the backdrop without one
+  if (const auto* race = assets::activeRr2Race(info.round); race != nullptr && race->gameCourse < 0) {   // RR2 project: a tour's course: its road at the game's place, over the backdrop without a picture
     constexpr std::uint32_t kFaint = 0x33808080u;   // the course pictures' own tint
-    kit::ext::courseOutline(kit, 0x277978, *course, {.x = 412.0f, .y = 204.0f, .half = 120.0f}, course->outline.size(), kFaint);
+    constexpr int kRoadShift = 0x30;                // to the middle of the oval, as on the tour's page
+    if (const auto road = assets::rr2CourseRoadSprite(race->course)) kit.sprite(0x277978, static_cast<int>(*road), kRoadShift, 0, 0xFFFFFF, 1, kFaint);
     results::resultsBackdrop(kit, -1);
   } else {
     results::resultsBackdrop(kit, static_cast<std::int32_t>(kit.state().race.course));

@@ -23,8 +23,8 @@
 
 namespace kamata::sim {
 
-// The cars of the sound call: the two players' and the 18 others'.
-inline constexpr std::size_t kSoundPlayers = 2, kSoundOthers = 18;
+// The cars of the sound call: the two players' and the 21 others' (the game's 18).
+inline constexpr std::size_t kSoundPlayers = 2, kSoundOthers = 21;
 static_assert(kSoundPlayers + kSoundOthers == kEngineCars);
 
 // What the loops ask of the callees, one member for each function of the original that makes a car's sound with the record as it is now (the arguments are those the original

@@ -1,5 +1,7 @@
 #include "ui/menu/screens/runner_grand_prix/runner_grand_prix.h"
 
+#include "assets/mod_car.h"
+#include "assets/team_career.h"
 #include "ui/menu/kit/ext/runner_support.h"
 #include "ui/menu/kit/ext/runner_tables.h"
 #include "ui/menu/kit/ext/runner_flow.h"
@@ -7,6 +9,7 @@
 #include "ui/menu/screens/select_class_round/select_class_round.h"
 #include "ui/menu/screens/select_car/select_car.h"
 #include "ui/menu/screens/select_course/select_course.h"
+#include "ui/menu/screens/team_career/team_career.h"
 #include "ui/menu/kit/ext/prelude.h"
 
 namespace kamata::ui::menu {
@@ -19,7 +22,7 @@ constexpr Site kLayoutBlockCarDone = 0x2825EC;   // (disassembly)
 constexpr Site kSelectCue = 0x282550;   // the cue's return address in the trace (k8-w1-v5)
 constexpr Site kLayoutBlockEntry = 0x282594;   // 0x250848 in state 0 (the trace's `ra`)
 
-constexpr std::uint32_t kClassAddress = 0x1E2D14A, kRoundAddress = 0x1E2D14E;
+constexpr std::uint32_t kClassAddress = 0x1E2D14A, kRoundAddress = 0x1E2D14E, kClassSideAddress = 0x1E2D14C, kChancesAddress = 0x1E2D140;
 
 // The runner's own words: the loading block's `0x1DBFCE0..` that its states write and the sub-screens and the flow read. Padding free.
 struct RunnerState {
@@ -81,6 +84,10 @@ bool stepAfterResults(MenuKit& kit, RunnerState& s, std::uint32_t& state, MenuRe
   kit.loaderResets();
   runner::restoreMenuMusic(kit, kMusicQuery, kMusicStart);
   s.resultOfClass2 = 0;
+  if (assets::team::racing()) {   // RR2 project: the season of the team career was given up
+    leaveCareerSeason(kit);
+    return true;
+  }
   const std::uint32_t to = kit.word(kLeaveTo);
   if (to == 1) {
     kit.enterScreen(kEnterMainMenu, 4, 2, 1);
@@ -108,6 +115,10 @@ MenuResult stepClassState(MenuKit& kit, std::size_t row, RunnerState& s) {
     s.timeOfDay = chosen.timeOfDay;
     s.reverse = chosen.reverse;
     state = 2;
+    if (assets::team::racing()) {   // RR2 project: the season's round, with the team's own cars
+      runner::setPrefixHalf(kit, kRoundAddress, static_cast<std::uint32_t>(assets::team::team().season.round));
+      assets::team::openShowroom(assets::team::raceRows(), false);
+    }
   }
   writePool(kit.state(), row, s);
   return MenuResult{};
@@ -119,6 +130,10 @@ MenuResult stepCarState(MenuKit& kit) {
   const int carRow = findScreenByName("select_car");
   const MenuResult stepped = screenRegistry()[static_cast<std::size_t>(carRow)].step(kit, static_cast<std::size_t>(carRow));
   if (stepped.kind != MenuResultKind::Stay) return stepped;
+  if (assets::team::racing() && kit.word(word::kState) != 2) {   // RR2 project: the car of the race, or back to the championship's page
+    assets::team::closeShowroom();
+    if (kit.word(word::kState) == 3) assets::team::setRaceCar(assets::chosenModRow() >= 0 ? assets::chosenModRow() : kit.record().selected_car);
+  }
   // The car select hands over with the flag word 0xB: the runner draws the layout call again (site `0x2825EC`, from the disassembly: not proved) and clears the flag; state 3 runs on the next tick.
   if (kit.word(word::kFlag) == 0xB) {
     kit.layoutBlock(kLayoutBlockCarDone, kit.state().outside[outside_word::kLayoutRunner]);
@@ -136,6 +151,7 @@ void enterCourseState(MenuKit& kit, RunnerState& s, int classRow, int tableRow) 
   s.resultOfClass2 = classRow == 2 ? 1u : 0u;
   s.laps = runner::roundLaps(kit, static_cast<std::uint32_t>(classRow), round);
   s.reverse = classRow == 3 ? 1u : 0u;
+  if (const auto* race = assets::activeRr2Race(static_cast<std::int32_t>(round)); race != nullptr && race->gameCourse >= 0) s.reverse = race->reversed ? 1u : 0u;   // RR2 project: a round on a course of the game
   s.loadingWordD14 = 0xE;
   ++kit.word(word::kState);
   SelectCourseArgs args;
@@ -171,6 +187,11 @@ MenuResult stepRunnerGrandPrix(MenuKit& kit, std::size_t row) {
     state = 1;
     runner::setPrefixHalf(kit, 0x1E2D142, 0);
     s.mode = 0;
+    if (assets::team::racing()) {   // RR2 project: a championship of the team career, as an RR2 tour; no chances, every place passes
+      runner::setPrefixHalf(kit, kClassAddress, assets::kRr2TourMenuClass);
+      runner::setPrefixHalf(kit, kClassSideAddress, 0);
+      runner::setPrefixHalf(kit, kChancesAddress, 0);
+    }
     enterSelectClassRound(kit, static_cast<std::size_t>(findScreenByName("select_class_round")));
   }
   if (state == 1) return stepClassState(kit, row, s);

@@ -22,6 +22,7 @@
 
 #include "assets/mod_course.h"
 #include "sim/draw_select_fog.h"
+#include "sim/mod_scenery_sound.h"
 #include "sim/cars_by_ref.h"
 #include "sim/hud_driver.h"
 #include "sim/intro_fade.h"
@@ -403,8 +404,14 @@ constexpr view::ViewportFacts kTopHalf{0.0f, 0.0f, 1.0f, 0.5f}, kBottomHalf{0.0f
 core::Status applyViewPart(view::ViewFacts& facts, const sim::SimState& state, const sim::CarDrawFrames& frames, const sim::CameraState& camera, const sim::DrawSelection& selection, const sim::LightTrails& trails, std::size_t bank,
                            float halfLines, const sim::BillboardTint& billboard, const CameraScales& scales, const ViewChoices& choices, const sim::DrawData* draw) {
   facts.camera = cameraFacts(camera, scales, halfLines);
-  facts.course = choices.drawDistance != 0 && draw != nullptr ? reachedCourseFacts(reachedBlocks(*draw, selection, choices.drawDistance)) : courseFacts(selection.blocks);
+  // A mod course's own lists (seen.txt) already hold all that is to be seen from a section, and leave out scenery made to be seen from elsewhere only, which stands across the road (RR2 has a hill in a
+  // tunnel's way): the player's longer draw distance adds nothing to them.
+  const assets::ModCourse* mod = assets::activeModCourse();
+  const bool ownLists = mod != nullptr && !mod->seen.empty();
+  facts.course = choices.drawDistance != 0 && !ownLists && draw != nullptr ? reachedCourseFacts(reachedBlocks(*draw, selection, choices.drawDistance)) : courseFacts(selection.blocks);
   facts.fog = fogFacts(selection.fog, camera.focal);
+  constexpr float kModLeastSeen = 0.25f;   // [choice]
+  if (mod != nullptr) facts.fog.leastSeen = kModLeastSeen;
   facts.billboard.weight = sim::billboardWeight(billboard, camera.angles.y);
   facts.light = {};
   for (std::size_t i = 0; i < static_cast<std::size_t>(facts.carCount); ++i) {
@@ -472,7 +479,7 @@ core::Status makeMirrorView(view::FrameFacts& out, const sim::SimState& state, c
 }  // namespace
 
 ViewAdapter::ViewAdapter(const ViewAdapterSetup& setup)
-    : appearance_(setup.appearance), sceneCut_(setup.sceneCut), scales_(setup.scales), billboard_(setup.billboard), glow_(setup.glow), sceneryLamps_(setup.scenery.lamps), beacon_(setup.scenery.beacon), choices_(setup.choices), draw_(setup.draw),
+    : appearance_(setup.appearance), sceneCut_(setup.sceneCut), scales_(setup.scales), billboard_(setup.billboard), glow_(setup.glow), sceneryLamps_(setup.scenery.lamps), beacon_(setup.scenery.beacon), choices_(setup.choices), draw_(setup.draw), onlinePlayer_(setup.onlinePlayer),
       classWord_(setup.classWord), playerCars_(setup.playerCars), hud_{.kind = setup.hudKind} {
   hud_.carClass = playerCars_[0].carClass;
   hud_.carVariant = playerCars_[0].variant;
@@ -481,12 +488,6 @@ ViewAdapter::ViewAdapter(const ViewAdapterSetup& setup)
 // The scenery objects alive, in the order the game draws them (by type, then by slot; `0x23A290`), each with its parts' matrices (part `i` is drawn with bone `i`, or with bone 0 when the skeleton has one bone),
 // its light and its generation: the slot's counter, which goes up whenever the slot holds a new object or an object whose animation did not step on from the last tick (it started over, or the pool was cleared), so that the
 // interpolation never blends two objects or a loop's last pose with its first.
-// The nodes from `first` up to `last` (past the course's end: round to its start) hold `node`; the same node twice: the whole course.
-static bool onStretch(std::int32_t node, std::int32_t first, std::int32_t last) {
-  if (first == last) return true;
-  return first < last ? node >= first && node < last : node >= first || node < last;
-}
-
 // A frame of a path or a place (`assets::ModMotion`) as a pose by rows: row r the image of the frame's axis r (the rotation's column r), row 3 the place.
 static core::Mat4 poseOf(const std::array<float, 12>& f) {
   core::Mat4 pose{};
@@ -520,15 +521,14 @@ static core::Mat4 spunPose(const core::Mat4& pose, std::int32_t axis, float angl
 
 // RR2 project: a mod course's moving objects (assets/mod_course.h) that the player's car sees from its `node` on its `lap`: each on its path (the frames a `ticksPerFrame` apart, blended; looping, a new
 // loop a cut, or once from when the car came), its second part spun about its axis two turns a second [choice], or standing in its place; drawn as the scenery type of its kind (`assets::modKindType`).
-void ViewAdapter::appendModMovers(std::int32_t node, std::int32_t lap, view::SceneryFacts& out) {
+void ViewAdapter::appendModMovers(std::uint32_t ticks, std::int32_t node, std::int32_t lap, view::SceneryFacts& out) {
   const assets::ModCourse* mod = assets::activeModCourse();
   if (mod == nullptr) return;
-  const std::uint32_t ticks = moverTicks_;
   constexpr float kTurn = 2.0f * 3.14159265f;
   moverSeenAt_.resize(mod->movers.size(), kNotSeen);
   for (std::size_t i = 0; i < mod->movers.size(); ++i) {
     const assets::ModMovingObject& o = mod->movers[i];
-    const bool there = onStretch(node, o.firstNode, o.lastNode) && (o.lap == 0 || (o.lap > 0 ? lap == o.lap : lap != -o.lap));
+    const bool there = sim::onModStretch(node, o.firstNode, o.lastNode) && (o.lap == 0 || (o.lap > 0 ? lap == o.lap : lap != -o.lap));
     if (!there) {
       moverSeenAt_[i] = kNotSeen;
       continue;
@@ -631,6 +631,25 @@ core::Status ViewAdapter::sceneryFacts(const sim::SceneryPool& pool, view::Scene
   return core::done();
 }
 
+core::Status ViewAdapter::showOnlinePlayer(const sim::SimState& state, const sim::ViewRun& view, view::ViewFacts& facts) {
+  const bool second = onlinePlayer_ == 1;
+  if (second) {
+    if (const core::Status part = applyViewPart(facts, state, view.carFrames, view.second.camera, view.second.selection, view.second.trails, 1, kHalfFieldLines, billboard_, scales_, choices_, draw_); !part.ok()) return part;
+    const bool shown = facts.hud.shown;
+    facts.hud = secondHud_;
+    facts.hud.shown = shown;
+    facts.depthOfField = depthOfFieldFacts(view.second.camera.depthOfField);
+  }
+  // The HUD of a race against the other player: the duel's, with its one rival's marker on their car (the two-player race's own panels are made for half a picture).
+  facts.hud.player = 0;
+  facts.hud.raceMode = core::RaceMode::Duel;
+  facts.hud.opponent = 0;
+  facts.hud.rivals = 1;
+  const std::uint32_t other = state.race.playerList[second ? 0 : 1];
+  if (other != 0 && sim::poolIndexOfRef(other) < state.cars.size()) facts.hud.markers[static_cast<std::size_t>(view::kRivalMarker)] = markerOf(state.cars[sim::poolIndexOfRef(other)]);
+  return core::done();
+}
+
 core::Status ViewAdapter::update(const sim::SimState& state, const sim::ViewRun& view, const sim::Events& events, view::FrameFacts& out, bool replayTick) {
   const sim::CameraState& camera = view.camera;
   const sim::DrawSelection& selection = view.selection;
@@ -686,7 +705,8 @@ core::Status ViewAdapter::update(const sim::SimState& state, const sim::ViewRun&
   if (const core::Status scenery = sceneryFacts(view.scenery, facts.scenery); !scenery.ok()) return scenery;
   // RR2 project: a mod course's helicopters, planes, vehicles and signs
   facts.courseClock = moverTicks_;
-  appendModMovers(static_cast<std::int32_t>(state.cars[0].node), static_cast<std::int32_t>(state.cars[0].lap), facts.scenery);
+  const sim::Car& seen = state.cars[onlinePlayer_ == 1 ? 1 : 0];   // (the players' cars are the pool's first)
+  appendModMovers(view.scenery.mod.clock, static_cast<std::int32_t>(seen.node), static_cast<std::int32_t>(seen.lap), facts.scenery);
   ++moverTicks_;
   started_ = true;
   if (sim::hasSecondView(state)) {
@@ -695,10 +715,13 @@ core::Status ViewAdapter::update(const sim::SimState& state, const sim::ViewRun&
       secondHud_ = hud_;   // the records start alike (the same kind; everything else is overwritten by the driver's calls)
       secondHud_.carClass = playerCars_[1].carClass;   // the second player's own car, not the first's
       secondHud_.carVariant = playerCars_[1].variant;
-      secondHud_.countdown = 0;   // the second record's slot 2 is the loader's 0, nothing writes the -1 the first player's set-up does (the oracle's record of k6-two, every tick: hud.md 10); no mode-6 row shows it
+      // The second record's slot 2 is the loader's 0, nothing writes the -1 the first player's set-up does (the oracle's record of k6-two, every tick: hud.md 10); no mode-6 row shows it. An online
+      // race shows the duel's rows, which do: it takes the first player's -1.
+      secondHud_.countdown = onlinePlayer_ >= 0 ? -1 : 0;
       secondHudStarted_ = true;
     }
     secondHud_ = foldHud(secondHud_, state, events, 1, classWord_);
+    if (onlinePlayer_ >= 0) return showOnlinePlayer(state, view, facts);
     if (const core::Status views = makeTwoViews(out, state, view, billboard_, scales_, choices_, draw_); !views.ok()) return views;
     out.views[1].hud = secondHud_;
     out.views[1].hud.shown = out.views[0].hud.shown;
@@ -708,8 +731,8 @@ core::Status ViewAdapter::update(const sim::SimState& state, const sim::ViewRun&
   return core::done();
 }
 
-std::size_t splitViewRects(core::RaceMode mode, std::uint32_t width, std::uint32_t height, std::array<render::PictureRect, view::kMaxViews>& out) {
-  if (mode != core::RaceMode::TwoPlayers) return 0;   // the one-player race is one view (the rear mirror, ours and off, is another view that is made at its first frame)
+std::size_t splitViewRects(core::RaceMode mode, bool online, std::uint32_t width, std::uint32_t height, std::array<render::PictureRect, view::kMaxViews>& out) {
+  if (mode != core::RaceMode::TwoPlayers || online) return 0;   // the one-player race is one view (the rear mirror, ours and off, is another view that is made at its first frame)
   out[0] = render::pixelRectOf(kTopHalf, width, height);
   out[1] = render::pixelRectOf(kBottomHalf, width, height);
   return 2;

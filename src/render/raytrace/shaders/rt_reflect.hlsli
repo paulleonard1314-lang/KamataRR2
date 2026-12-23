@@ -14,6 +14,7 @@
 // no mips of its own got them at load when reflections are on (`render::extendTextureMips`).
 #include "rhi/shaders/rhi_heap.hlsli"
 #include "render/raytrace/rt_layout.h"
+#include "render/raytrace/shaders/rt_finite.hlsli"
 
 #define RT_REFLECT_BIAS 1.5            // the ray starts this far along the surface's normal (the world's units)
 #define RT_REFLECT_LENGTH 60000.0      // and goes this far
@@ -230,7 +231,7 @@ float rtFogAmount(float3 world, MaterialGpu m)
     if (fog.z <= 0.5 || (m.flags & MAT_FOGGED) == 0)
         return 1.0;
     const float depth = abs(mul(float4(world, 1.0), loadMatrix(fc, FC_VIEW_PROJECTION)).w);   // (a hit behind the camera is as far as it is in front of it)
-    return saturate((fog.y - depth) / max(fog.y - fog.x, 1e-3));
+    return max(saturate((fog.y - depth) / max(fog.y - fog.x, 1e-3)), fog.w);
 }
 
 // One mirror ray from `origin` along `direction`, from a surface owned by `owner` (`rtOwnerOf`: its own car, or scenery part, is not a hit). The beam's width at distance t from the surface is `width0 + spread * t`. true on a hit: the colour (unfaded) and the fog's amount at the hit.
@@ -247,6 +248,10 @@ bool rtMirror(uint rtBase, float3 origin, float3 direction, uint owner, float wi
     ray.Direction = direction;
     ray.TMin = 0.0;
     ray.TMax = RT_REFLECT_LENGTH;
+    colour = float3(0, 0, 0);
+    fogAmount = 1.0;
+    if (!rtFinite(origin, direction, ray.TMax))
+        return false;
     // The course's opaque triangles are committed by the hardware; a car's instances are flagged non-opaque by the builder (so that its own can be skipped here) and so are the alpha-tested geometries (the alpha test is here).
     RayQuery<RAY_FLAG_NONE> q;
     q.TraceRayInline(tlas, 0, 0xFF, ray);
@@ -271,8 +276,6 @@ bool rtMirror(uint rtBase, float3 origin, float3 direction, uint owner, float wi
         }
         q.CommitNonOpaqueTriangleHit();
     }
-    colour = float3(0, 0, 0);
-    fogAmount = 1.0;
     if (q.CommittedStatus() != COMMITTED_TRIANGLE_HIT)
         return false;
     const uint instance = q.CommittedInstanceIndex();

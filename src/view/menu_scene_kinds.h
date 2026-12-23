@@ -56,6 +56,7 @@ enum class MenuSceneKind : std::uint16_t {
   GaragePlatform = 0x0901,    // the platform under a car (`0x2669F0(11.0)` with the pose record at x, z): see `garage_platform_word`
   GarageModel = 0x0902,       // an engine, a trophy or a medal of the views (`0x266E00(model, position, angles, index)`): see `garage_model_word`
   FactoryCar = 0x0903,        // K8 U5: the factory's car page's car (`0x28D288`: `0x201540` on the car object `0x1DB2AB0 + slot * 0xEE0`, painted by `0x22BE78`): see `factory_car_word`; its camera is a `CarCamera`
+  CarLivery = 0x0905,         // RR2 project: the team career's paint of the tick's cars (assets/car_livery.h): see `car_livery_word`
   FactoryCarSet = 0x0904,     // K8 U5: the car the factory's car page shows, named from the page's loads on (with a `CarPaint`): see `factory_car_set_word`
 
   // 0x0Axx: what the menus draw as packets of their own (K8 U5: the factory's number editor and car page), drawn by the front end's layers.
@@ -98,6 +99,8 @@ inline constexpr std::size_t kX = 0, kWhich = 1, kTurn = 2, kColour = 3, kText =
 // The course card's scene of a course and direction (docs/formats/COURSE_CARD.md 1): the row `course + 7 * reverse` of the executable's table, the one rule the card (its camera's ring), the host (the
 // scenes it reads) and the builder (the scene it draws) share. 14 scenes.
 inline constexpr std::uint32_t kCourseCardCourses = 7, kCourseCardScenes = 2 * kCourseCardCourses;
+// RR2 project: the scenes of the RR2 courses (`assets::rr2TourCourses`, by index) follow the disc's: such a course's number is its slot, and its camera goes direction 1 (a reversed course has a scene of its own).
+inline constexpr std::uint32_t kFirstModCourseCard = kCourseCardScenes;
 constexpr std::uint32_t courseCardSlot(std::uint32_t course, bool reverse) { return course + (reverse ? kCourseCardCourses : 0); }
 // The visibility row of a camera point (`0x27E0B8`: the point divided by the points a row covers, C division); 0 for a scene with no rows' width.
 constexpr std::uint32_t courseCardRow(std::uint32_t point, std::uint32_t pointsPerRow) { return pointsPerRow != 0 ? point / pointsPerRow : 0; }
@@ -172,6 +175,10 @@ inline constexpr std::size_t kRow = 0, kYaw = 1;
 namespace car_paint_word {
 inline constexpr std::size_t kNumber = 4, kBodyVariant = 5, kPartSet = 6;
 }  // namespace car_paint_word
+// The career's livery (`CarLivery`): [0] the paint scheme, [1..4] its colours, each red | green << 8 | blue << 16, [5] the three sponsors, a byte each (0xFF none), [6] the wheel type (0xFFFFFFFF: the profile's).
+namespace car_livery_word {
+inline constexpr std::size_t kScheme = 0, kColours = 1, kSponsors = 5, kWheels = 6;
+}  // namespace car_livery_word
 // The factory's car set (`FactoryCarSet`): [0] the car table's row. The paint is the tick's `CarPaint` (the record's colour set, number, style and wheel type).
 namespace factory_car_set_word {
 inline constexpr std::size_t kRow = 0;

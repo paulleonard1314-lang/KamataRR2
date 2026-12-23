@@ -53,6 +53,8 @@ inline constexpr std::array<std::uint32_t, 4> kMenuBanks = {0x3D9, 0x3D5, 0x3DB,
 inline constexpr std::uint32_t kTitleBank = 0x38D;
 // The Namco logo's bank (`0x2B65D0` loads it at the logo's install step, `0x2B6618` releases it at its state 2; docs/behaviour/logo-screen.md): the sounds 97 to 99, the jingle's pair 0x62 and 0x63 among them.
 inline constexpr std::uint32_t kLogoBank = 0x3A3;
+// The results' bank (`0x29A0E0` loads it before a page with an award, `0x29A230` and the page's leave release it: ui/menu/kit/ext/results_bank.h): the cue of an award won, 0x2C1, among its sounds.
+inline constexpr std::uint32_t kResultsBank = 0x3D7;
 // The status report's car voice banks (`0x299F50(team * 2 + 0x3A5)`): 24 of them, three tones each (the sounds 750 to 752), which the loader brings in while the screen runs.
 inline constexpr std::uint32_t kFirstTeamVoiceBank = 0x3A5, kTeamVoiceBankCount = 24;
 

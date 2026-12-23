@@ -16,9 +16,13 @@ struct Run {
   int timeClass = 0;
   std::size_t kind = 0;
   bool finished = false;
+  std::int32_t rr2Course = -1;   // RR2 project: the RR2 course the run was on (its times are kept apart: `timesOf`), -1 for one of the game's
 };
 
 Run runOf(MenuKit& kit);
+
+// The record that holds the tables of the run's course: the career's, or the RR2 course's own times (career/rr2_times.h).
+career::Record& timesOf(MenuKit& kit, const Run& run);
 
 void drawPage(MenuKit& kit);
 

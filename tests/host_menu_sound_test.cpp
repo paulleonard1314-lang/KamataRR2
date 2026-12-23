@@ -375,6 +375,39 @@ int resultsMusicRun() {
   return g_failures == 0 ? 0 : 1;
 }
 
+// The cue of an award won (0x2C1, the Grand Prix standings' fade in) is heard with the results' bank in, once, and not after the bank is out.
+int awardCueRun() {
+  Disc disc;
+  std::string why;
+  if (!open(disc, why)) return 77;
+  auto made = host::makeMenuSound(*disc.game, disc.image);
+  if (!made.ok()) return 1;
+  host::MenuSound& sound = *made.value;
+  constexpr auto kBank = static_cast<std::int32_t>(load::kResultsBank);
+  constexpr std::int32_t kAwardCue = 0x2C1;
+  const auto loud = [&] {
+    std::vector<std::int16_t> heard;
+    sound.captureInto(&heard);
+    sound.beginTick();
+    sound.soundStart(kAwardCue, 0xFFFF, 3);
+    sound.endTick();
+    for (int i = 0; i < 600; ++i) {
+      sound.beginTick();
+      sound.endTick();
+    }
+    sound.captureInto(nullptr);
+    return loudBlocksOf(heard, 0, 601);
+  };
+  sound.restart();
+  CHECK(sound.bankLoaded(kBank));
+  const std::size_t with = loud();
+  sound.bankOut(kBank);
+  const std::size_t without = loud();
+  std::printf("host_menu_sound award: %zu loud blocks with the results' bank, %zu after it is out, mixer ignored %llu\n", with, without, static_cast<unsigned long long>(sound.ignoredByMixer()));
+  CHECK(sound.failure().empty() && with > 0 && without == 0);
+  return g_failures == 0 ? 0 : 1;
+}
+
 // The menus never fail for sound: a block that fails on the worker (injected: `failNextBlock`) is kept as the sound's failure when the next touch waits for it, throws nothing out of the leave's wait (`finishBlock`,
 // so `bind(nullptr)` after it always runs), silences the mixer, and every later tick is a silent block that makes no sound whatever the calls ask.
 int failedBlockRun() {
@@ -571,9 +604,10 @@ int main() {
   const int title = titleRun();
   const int logo = logoRun();
   const int results = resultsMusicRun();
+  const int award = awardCueRun();
   const int failed = failedBlockRun();
   const int dj = djRun();
   const int refused = refusedPlayerRun();
   const int order = previewOrderRun();
-  return path != 0 ? path : title != 0 ? title : logo != 0 ? logo : results != 0 ? results : failed != 0 ? failed : dj != 0 ? dj : refused != 0 ? refused : order;
+  return path != 0 ? path : title != 0 ? title : logo != 0 ? logo : results != 0 ? results : award != 0 ? award : failed != 0 ? failed : dj != 0 ? dj : refused != 0 ? refused : order;
 }

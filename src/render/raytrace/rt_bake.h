@@ -5,6 +5,7 @@
 // Made only with RT lighting on; waits for the GPU (the load's). Submit thread.
 #include <cstdint>
 #include <memory>
+#include <span>
 
 #include "render/frontend/rt_lighting.h"
 #include "render/raytrace/ray_trace_scene.h"
@@ -25,7 +26,9 @@ struct RtBakeStats {
 
 // Bakes the light of the first `vertices` vertices of the scene's shared vertex buffer (the caller passes the end of the course's meshes, `max(baseVertex + count)`: where they sit in the buffer is not assumed, only the stream's size follows) (`scene.vertices()`; the caller says how many: the course's meshes' end) into a new buffer of `vertices * kRtLightStreamStride`
 // bytes, in the vertex-buffer state. `scene` has finished building (its structures); its unit 0's top-level structure is rebuilt here, as the course alone (the next frame that uses the unit rebuilds it again).
+// `pointSets`: each vertex's set of sample points (`CourseSamplePoints`; `vertices` of them).
 // `tunnel`: one float a vertex (`vertices` of them: the game's tunnel weight), read by the bake and kept by the caller for the objects' probes.
-std::shared_ptr<rhi::Buffer> bakeCourseLight(rhi::Device& device, RayTraceScene& scene, const RtLightingBake& input, std::uint32_t vertices, rhi::Buffer& tunnel, RtBakeStats& stats);
+std::shared_ptr<rhi::Buffer> bakeCourseLight(rhi::Device& device, RayTraceScene& scene, const RtLightingBake& input, std::uint32_t vertices, rhi::Buffer& tunnel,
+                                             std::span<const std::uint32_t> pointSets, RtBakeStats& stats);
 
 }  // namespace kamata::render

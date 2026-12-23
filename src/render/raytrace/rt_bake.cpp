@@ -36,6 +36,7 @@ struct RootWords {
   float emitParams[4];
 };
 static_assert(sizeof(RootWords) == kRootWords * 4);
+static_assert(RT_BAKE_POINTS == CourseSamplePoints::kPoints);
 
 // The bake's own descriptor set: the lamp grid's cells, its lamp indices and the lamps' data, and the stream the dispatch writes.
 constexpr std::uint32_t kSlotCellStart = RT_BAKE_SLOT_CELL_START, kSlotLampOfCell = RT_BAKE_SLOT_LAMP_OF_CELL, kSlotLampData = RT_BAKE_SLOT_LAMP_DATA, kSlotOutput = RT_BAKE_SLOT_OUTPUT, kSlotFirst = RT_BAKE_SLOT_FIRST, kSlotAlbedo = RT_BAKE_SLOT_ALBEDO,
@@ -53,20 +54,21 @@ std::shared_ptr<rhi::Buffer> uploadOf(rhi::Device& device, const void* data, std
 
 // Every buffer the bake reads and writes; they outlive the dispatch.
 struct BakeBuffers {
-  std::shared_ptr<rhi::Buffer> cellStart, lampOfCell, lamps, emitCells, emitOfCell, emitData, albedo, stream, first;
+  std::shared_ptr<rhi::Buffer> cellStart, lampOfCell, lamps, emitCells, emitOfCell, emitData, albedo, pointSets, points, stream, first;
   std::uint64_t streamBytes = 0;
 };
 
 // The lamps', emitters' and materials' uploads, then the stream the dispatch writes and the first pass's light.
-BakeBuffers createBakeBuffers(rhi::Device& device, const RtLightingBake& input, std::uint32_t vertices, RtBakeStats& stats) {
+BakeBuffers createBakeBuffers(rhi::Device& device, const RtLightingBake& input, std::uint32_t vertices, std::span<const std::uint32_t> pointSets, RtBakeStats& stats) {
   const RtLampGrid& grid = input.lamps;
-  // The lamps' data: two float4 each (the position, the colour).
+  // The lamps' data: two float4 each (the position and the range, the colour).
   std::vector<float> lampData(grid.lamps.size() * 8, 0.0f);
   for (std::size_t i = 0; i < grid.lamps.size(); ++i) {
     for (int k = 0; k < 3; ++k) {
       lampData[i * 8 + static_cast<std::size_t>(k)] = grid.lamps[i].position[k];
       lampData[i * 8 + 4 + static_cast<std::size_t>(k)] = grid.lamps[i].colour[k];
     }
+    lampData[i * 8 + 3] = grid.lamps[i].range;
   }
   BakeBuffers b;
   std::uint64_t inputBytes = 0;
@@ -91,6 +93,8 @@ BakeBuffers createBakeBuffers(rhi::Device& device, const RtLightingBake& input, 
   firstDesc.name = "rt course light, first pass";
   b.first = device.createBuffer(firstDesc);
   b.albedo = uploadOf(device, input.bounceAlbedo.data(), input.bounceAlbedo.size() * 4, 16, "rt bake material albedo", inputBytes);
+  b.pointSets = uploadOf(device, pointSets.data(), pointSets.size() * 4, 4, "rt bake point sets", inputBytes);
+  b.points = uploadOf(device, input.points.offsets.data(), input.points.offsets.size() * 4, 4, "rt bake points", inputBytes);
   stats.inputBytes = inputBytes;
   return b;
 }
@@ -109,6 +113,8 @@ std::shared_ptr<rhi::DescriptorSet> createBakeSet(rhi::Device& device, const Bak
   set->setBuffer(kSlotEmitOfCell, b.emitOfCell.get(), static_cast<std::uint32_t>(std::max<std::size_t>(emit.lampOfCell.size(), 1)), 4);
   set->setBuffer(RT_BAKE_SLOT_TUNNEL, &tunnel, std::max(vertices, 1u), 4);
   set->setBuffer(kSlotEmitData, b.emitData.get(), static_cast<std::uint32_t>(std::max<std::size_t>(input.emitters.triangles.size() / 4, 1)), 16);
+  set->setBuffer(RT_BAKE_SLOT_POINT_SET, b.pointSets.get(), std::max(vertices, 1u), 4);
+  set->setBuffer(RT_BAKE_SLOT_POINTS, b.points.get(), static_cast<std::uint32_t>(std::max<std::size_t>(input.points.offsets.size(), 1)), 4);
   return set;
 }
 
@@ -148,7 +154,7 @@ RootWords makeRootWords(RayTraceScene& scene, rhi::DescriptorSet& set, const RtL
   for (int k = 0; k < 3; ++k) {
     words.emitOriginAndCell[k] = emit.origin[k];
     words.emitDim[k] = emit.dim[k];
-    words.fillColour[k] = kRtVerticalFill[k];
+    words.fillColour[k] = input.fill[k];
   }
   words.fillColour[3] = kRtGameColourShare;
   words.emitOriginAndCell[3] = emit.cell;
@@ -160,11 +166,12 @@ RootWords makeRootWords(RayTraceScene& scene, rhi::DescriptorSet& set, const RtL
 
 }  // namespace
 
-std::shared_ptr<rhi::Buffer> bakeCourseLight(rhi::Device& device, RayTraceScene& scene, const RtLightingBake& input, std::uint32_t vertices, rhi::Buffer& tunnel, RtBakeStats& stats) {
+std::shared_ptr<rhi::Buffer> bakeCourseLight(rhi::Device& device, RayTraceScene& scene, const RtLightingBake& input, std::uint32_t vertices, rhi::Buffer& tunnel,
+                                             std::span<const std::uint32_t> pointSets, RtBakeStats& stats) {
   const auto begun = std::chrono::steady_clock::now();
   stats = {};
   stats.vertices = vertices;
-  const BakeBuffers buffers = createBakeBuffers(device, input, vertices, stats);
+  const BakeBuffers buffers = createBakeBuffers(device, input, vertices, pointSets, stats);
   const std::shared_ptr<rhi::DescriptorSet> set = createBakeSet(device, buffers, input, vertices, tunnel);
   const rhi::ShaderRef cs{"rt-bake-cs", rhi::ShaderStage::Compute, g_rt_bake_cs, sizeof g_rt_bake_cs};
   const std::shared_ptr<rhi::Pipeline> pipeline = device.computePipeline(kLayout, cs);

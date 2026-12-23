@@ -114,7 +114,7 @@ void refusesWhatTheOriginalWouldNeverFinish() {
   FakeCallees callees;
   CHECK(!placeCar(car, aBody(), 0, aGrid(), {0, false, 0}, kGamePlacementConstants, pointAt, lengthAt, callees));  // break 7
   CHECK(car.carPosition.x == 0.0f && callees.frames == 0);
-  CHECK(!placeCar(car, aBody(), 14, aGrid(), {4, false, 0}, kGamePlacementConstants, pointAt, lengthAt, callees));
+  CHECK(!placeCar(car, aBody(), kMaxRaceCars, aGrid(), {4, false, 0}, kGamePlacementConstants, pointAt, lengthAt, callees));
   callees.segment = 9;
   CHECK(!placeKey(car, {4, false, 1}, kGamePlacementConstants, lengthAt, callees));  // a segment outside the course
   callees.segment = 2;
@@ -162,12 +162,12 @@ void theLineUpChoosesTheListsByMode() {
 
 void theLineUpRefusesACountBeyondTheLists() {
   Race race = raceWith(0);
-  CHECK(!lineUp(race, {kamata::core::RaceMode::Demo, 0, 15}));
+  CHECK(!lineUp(race, {kamata::core::RaceMode::Demo, 0, kMaxRaceCars + 1}));
   CHECK(race.carCount == 0 && race.allCars[0] == 0);  // the race is as it was
   race = raceWith(0);
   CHECK(!lineUp(race, {kamata::core::RaceMode::Demo, 0, -1}));
-  race = raceWith(120);
-  CHECK(!lineUp(race, {kamata::core::RaceMode::GrandPrix, 0, 0}));  // 120 - 100 = 20 cars
+  race = raceWith(130);
+  CHECK(!lineUp(race, {kamata::core::RaceMode::GrandPrix, 0, 0}));  // 130 - 100 = 30 cars
 }
 
 // The contract that makes the pool slot the car's number (simstate.md 7.14): in every mode the players take the first slots and the computer cars the slots after

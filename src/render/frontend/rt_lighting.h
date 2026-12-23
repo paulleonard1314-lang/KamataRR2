@@ -15,6 +15,7 @@
 #include "core/vec4.h"
 #include "render/frontend/material_signals.h"
 #include "render/frontend/rt_course_normals.h"
+#include "render/frontend/rt_lighting_values.h"
 #include "render/frontend/scene.h"
 #include "view/view_facts.h"
 
@@ -31,6 +32,8 @@ struct RtTunnelNode {
 struct RtBakeLamp {
   float position[3] = {};
   float colour[3] = {};   // the lamp's own colour over 255 times `kRtLampStrength`
+  float range = kRtLampRange;
+  bool panel = false;     // RR2 project: a mod course's panel or tunnel lamp: it lights the course and the objects, and costs no shadow ray
 };
 
 // A uniform grid of cubic cells (`cell` wide) over the lamps' bounding box: `cellStart` (cells + 1 entries, x fastest then y then z) indexes `lampOfCell`, the lamps' indices (into `lamps`) cell by cell, each cell's in the
@@ -42,6 +45,7 @@ struct RtLampGrid {
   std::vector<std::uint32_t> cellStart;
   std::vector<std::uint32_t> lampOfCell;
   std::vector<RtBakeLamp> lamps;
+  std::size_t shadowing = 0;   // the lamps whose light the objects cast shadows in (all but the panels)
 };
 
 RtLampGrid buildLampGrid(std::span<const RtBakeLamp> lamps, float cell);
@@ -76,6 +80,7 @@ struct RtLightingBake {
   bool sunOn = false;
   core::Vec4 sun;                 // unit, towards the sun, in the world
   float sunColour[3] = {};        // the game's light colour (1.0 is its byte 0x80) times `kRtSunStrength`
+  float fill[3] = {};             // the vertical-face fill (`kRtVerticalFill`), on a course with a sun
   float skyColour[3] = {};        // the hemisphere ambient's sky colour: the picture's average times `kRtSkyAmbientStrength`
   RtLampGrid lamps;
   RtEmitterSet emitters;
@@ -86,6 +91,7 @@ struct RtLightingBake {
   std::vector<MeshId> meshes;     // the course's meshes, each once, in the blocks' order: the vertices the bake lights
   std::vector<std::uint32_t> meshVertices;   // each one's vertex count (parallel to `meshes`)
   CourseNormalStats normals;
+  CourseSamplePoints points;      // where the bake looks for each vertex's light
   std::size_t rawLamps = 0;
   // What the course holds that could be an area emitter in the bake (L2b; the tunnel finding of docs/status/rt/l2a.md): the blinking strips' triangles (the tunnels' light strips: additive textured geometry the frame builder
   // draws, not in the scene's meshes or the ray-traced world) and the glares (a lit course's additive sprites). Counted, not used.

@@ -1,0 +1,68 @@
+#pragma once
+// What the two players of a room show each other: each has a card, and the one who made the room has the race's too. A card is sent until the other PC says it has it, and again whenever it changes (`Room`), so both always have the
+// other's last one, whatever is lost on the way.
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+#include "core/live_pad_setups.h"
+
+namespace kamata::online {
+
+inline constexpr std::size_t kMostCardBytes = 900;      // a card and the packet's head fit one datagram
+
+struct PlayerCard {
+  std::string name;            // the team's, of the save
+  std::string car;             // a mod car's name as the menus write it
+  std::int32_t row = 0;        // the car's in the menus' car table
+  std::uint32_t game = 0;      // what the two PCs must have alike: the program and the mods (host/online_match.h)
+  bool ready = false;
+  std::uint16_t loaded = 0;    // the last race this PC has loaded
+  std::uint16_t left = 0;      // the last race this player is through with: its results are closed, or it was left
+  std::vector<std::uint8_t> entry;   // for the race `entryRace`: the player's car as the race takes it (`host::encodeEntry`)
+  std::uint16_t entryRace = 0;
+  std::array<std::uint8_t, core::kPadSetupRecordBytes> pads{};   // the player's own controls
+
+  bool operator==(const PlayerCard&) const = default;
+};
+
+enum class MatchKind : std::uint8_t { Versus, Coop };
+
+// The race of the room, which the one who made it chooses.
+struct RaceCard {
+  MatchKind kind = MatchKind::Versus;
+  std::int32_t course = 0;       // the game's courses: course + 7 * reversed; an RR2 course: `kRr2Course` plus its place in the list
+  std::int32_t timeOfDay = 0;
+  std::int32_t laps = 3;
+  std::int32_t rivals = 0;       // 0: none; 1 to 3: which of the VS menu's three groups of four computer cars
+  std::int32_t music = 0;
+  bool extraChaseCamera = false;
+  std::uint16_t race = 0;        // the last race started; 0: none
+  std::uint16_t seed = 0;
+  std::uint8_t delay = 0;        // the ticks between a controller and its tick (`Lockstep`)
+
+  bool operator==(const RaceCard&) const = default;
+};
+inline constexpr std::int32_t kRr2Course = 14;
+
+// How the room's last race ended, as this PC ran it (the same on both).
+struct MatchResult {
+  std::uint16_t race = 0;            // 0: none
+  bool finished = false;             // false: it was left
+  std::vector<std::int32_t> order;   // the cars as they stood: 0 the maker's, 1 the guest's, 2 + k the k-th of the computer's
+};
+
+struct Cards {
+  PlayerCard player;
+  std::optional<RaceCard> race;   // the maker's only
+
+  bool operator==(const Cards&) const = default;
+};
+
+std::vector<std::uint8_t> encodeCards(const Cards& cards);
+std::optional<Cards> decodeCards(std::span<const std::uint8_t> bytes);   // none: not cards
+
+}  // namespace kamata::online

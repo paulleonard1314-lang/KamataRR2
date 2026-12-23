@@ -5,6 +5,7 @@
 #include <string>
 
 #include "host/menu_sound.h"
+#include "load/sound_load.h"
 #include "ui/menu/scene_load_gates.h"
 
 namespace kamata::host {
@@ -55,7 +56,9 @@ std::int32_t HostMenuServices::soundOn(MenuSound& target, Site site, std::uint32
     case static_cast<std::uint32_t>(SoundFn::MusicPair): target.musicPair(arg(args, 0)); break;
     case kRampFade: target.fadeRamp(arg(args, 0), arg(args, 1)); break;
     case kRampRaise: target.raiseRamp(arg(args, 0), arg(args, 1)); break;
-    case static_cast<std::uint32_t>(SoundFn::BankRelease): break;   // the groups stay (the next load overwrites them): register row D1490
+    case static_cast<std::uint32_t>(SoundFn::BankRelease):   // the groups stay (the next load overwrites them: register row D1490), but for the results' bank, whose sound numbers the menus' own banks may make too
+      if (arg(args, 0) == static_cast<std::int32_t>(load::kResultsBank)) target.bankOut(arg(args, 0));
+      break;
     // The music player's (docs/status/k8/music-player.md).
     case static_cast<std::uint32_t>(SoundFn::RampTo): target.rampTo(arg(args, 0), arg(args, 1), arg(args, 2)); break;
     case static_cast<std::uint32_t>(SoundFn::RampSet): target.rampSet(arg(args, 0), arg(args, 1)); break;

@@ -19,7 +19,7 @@ namespace kamata::host::live {
 
 namespace {
 
-constexpr const char* kGithubApi = "https://api.github.com/repos/danisandoval/Kamata/releases/latest";
+constexpr const char* kGithubApi = "https://api.github.com/repos/paulleonard1314-lang/kamatarr2/releases/latest";
 constexpr const char* kGithub = "https://github.com";
 
 // The environment variable KAMATA_UPDATE_BASE, empty when it is not set.
@@ -46,7 +46,7 @@ UpdateEndpoints updateEndpoints() {
   if (const std::string base = testBaseText(); !base.empty()) {
     if (const std::optional<Url> test = parseTestBase(base)) {
       endpoints.api = *test;
-      endpoints.api.path = "/repos/danisandoval/Kamata/releases/latest";
+      endpoints.api.path = "/repos/paulleonard1314-lang/kamatarr2/releases/latest";
       endpoints.download = *test;
       endpoints.testBase = *test;
     }

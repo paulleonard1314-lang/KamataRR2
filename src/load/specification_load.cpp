@@ -14,7 +14,7 @@ namespace {
 constexpr std::uint32_t kEntryTable = 0x2F2828, kEntryTableLength = 19, kFirstPlayerIndex = 4;
 
 // A record of the class table is 0x114 bytes and its data starts 4 bytes in (the record's first word is not read); a player's entry is one record, 0x10C bytes.
-constexpr std::size_t kClassRecordBytes = 0x114, kDataOffset = 4, kClassTableBytes = kClassRecordBytes * sim::kClassSpecCount + 4, kPlayerEntryBytes = 0x10C;
+constexpr std::size_t kClassRecordBytes = 0x114, kDataOffset = 4, kPlayerEntryBytes = 0x10C;
 // What the game reads of a specification: the data (0x118 bytes with the two words after it) and, in it, the engine data and the handling record.
 constexpr std::size_t kReadBytes = kClassRecordBytes + 4;
 constexpr std::size_t kEngineInData = 0x1C, kHandlingInData = 0xD0;
@@ -161,11 +161,13 @@ core::Outcome<std::uint32_t> playerSpecEntry(const assets::ExecutableImage& imag
   return Result::success(static_cast<std::uint32_t>(entry));
 }
 
-core::Outcome<std::array<Specification, sim::kClassSpecCount>> loadClassSpecifications(std::span<const std::uint8_t> entry) {
-  using Result = core::Outcome<std::array<Specification, sim::kClassSpecCount>>;
-  if (entry.size() != kClassTableBytes) return Result::failure("the class table is " + std::to_string(entry.size()) + " bytes, not " + std::to_string(kClassTableBytes));
+core::Outcome<std::vector<Specification>> loadClassSpecifications(std::span<const std::uint8_t> entry) {
+  using Result = core::Outcome<std::vector<Specification>>;
+  const std::size_t records = entry.size() / kClassRecordBytes;
+  if (records < sim::kTableSpecCount || records > sim::kClassSpecCount || entry.size() != records * kClassRecordBytes + 4)
+    return Result::failure("the class table is " + std::to_string(entry.size()) + " bytes, not " + std::to_string(sim::kTableSpecCount) + " to " + std::to_string(sim::kClassSpecCount) + " records and a word");
   EntryBytes bytes(entry, entry.size());
-  std::array<Specification, sim::kClassSpecCount> classes;
+  std::vector<Specification> classes(records);
   for (std::size_t c = 0; c < classes.size(); ++c) {
     const std::size_t record = c * kClassRecordBytes;
     auto made = readSpecification(bytes, record + kDataOffset);

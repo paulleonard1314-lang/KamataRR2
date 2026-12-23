@@ -57,7 +57,7 @@ void fillLight(FrameConstants& frame, const view::LightFacts& light) {
 
 void fillFog(FrameConstants& frame, const view::FogFacts& fog) {
   const bool on = fog.farDistance > fog.rampStart;   // unfilled fog (0 and 0) is off
-  frame.fog = {fog.rampStart, fog.farDistance, on ? 1.0f : 0.0f, 0.0f};   // x: where the fog starts (it is 0 at y, linear between), the game's, not the near word
+  frame.fog = {fog.rampStart, fog.farDistance, on ? 1.0f : 0.0f, fog.leastSeen};   // x: where the fog starts (it is 0 at y, linear between, w the least it falls to), the game's, not the near word
   frame.fogColour = {fog.colour.red, fog.colour.green, fog.colour.blue, 1.0f};
 }
 

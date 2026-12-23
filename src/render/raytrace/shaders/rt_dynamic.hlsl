@@ -1,11 +1,12 @@
-// RT LIGHTING L4 (docs/status/rt/l4.md): the light that changes every frame, added to the baked or probed light AFTER the scene's pass, from the light the scene's pass stored (KAMATA'S, not the game's:
-// src/render/frontend/rt_lighting_values.h, "the cars' lights"). The scene's pixel shaders multiply the albedo by a light L and store L in the scene pass's fourth target (the course's baked light, an object's probe, sun and
-// lamps, before the class factor). This full-screen pass finds, for each such pixel, D = the cars' lights (rtCarLights: the strongest few, one shadow ray each) minus the street lamps that an object shades (rtLampShadowLoss),
-// and multiplies the picture by max(L + D, 0) / L: the pixel is albedo x (L + D), whatever the albedo and its class factor were (they cancel). A pixel whose L is zero (the sky, a decal, a billboard, a glow's own
-// colour where nothing stored) is untouched. The ratio scales the fog's part of a pixel too: the cars' lights reach 2800 units at most, well inside the fog.
+// RT LIGHTING L4 (docs/status/rt/l4.md): the light that changes every frame, added to the baked or probed light AFTER the scene's pass (KAMATA'S, not the game's: src/render/frontend/rt_lighting_values.h, "the cars' lights").
+// The scene's pixel shaders store in the scene pass's fourth target the albedo A of what each pixel shows (its texture, paint and class factor, less what the fog hides; a blended surface by what it covers). This full-screen
+// pass finds, for each such pixel, D = the cars' lights (rtCarLights: the strongest few, one shadow ray each) and K = the share of its light the street lamps' shadows from objects leave it (rtLampShadowKeep), and the picture
+// becomes picture x K + A x D. (It was picture x (L + D) / L, from a stored light L: exact on a plain surface, but where L was small in one channel, or the pixel was fog or the back of a leaf's clear part, the ratio multiplied
+// what was not the surface's.) A pixel whose A is zero (the sky, a decal of the course, a glow) is untouched.
 #include "rhi/shaders/rhi_heap.hlsli"
 #include "render/raytrace/rt_layout.h"
 #include "render/raytrace/shaders/rt_dynamic_light.hlsli"
+#include "render/raytrace/shaders/rt_depth_normal.hlsli"
 
 cbuffer Root : register(b0)
 {
@@ -18,8 +19,8 @@ cbuffer Root : register(b0)
     float4 inverse2;
     float4 inverse3;
     float4 cameraAndBias; // xyz: the camera; w: unused
-    float4 limits;      // x: the planarity tolerance (relative second difference of an axis's three pixels), y: the largest factor
-    uint4 counts;       // x: the cars' lights in the list, y: the lamps of the grid, z: the light target's heap index
+    float4 limits;      // x: the planarity tolerance (relative second difference of an axis's three pixels), y: the light a course pixel has beside the lamps' (rtLampShadowKeep)
+    uint4 counts;       // x: the cars' lights in the list, y: the lamps of the grid, z: the albedo target's heap index
     float4 gridOriginCell;
     uint4 gridDim;
 };
@@ -45,21 +46,22 @@ float3 worldAt(Texture2D<float> depth, int2 pixel, out float d)
 
 struct Out
 {
-    float4 colour : SV_Target0;     // multiplied into the scene's colour
+    float4 colour : SV_Target0;     // rgb: added to the scene's colour; a: what is there is multiplied by it first
     float reactive : SV_Target1;    // added to the reactive mask
 };
 
 Out main_ps(float4 position : SV_Position)
 {
     Out untouched;
-    untouched.colour = float4(1.0, 1.0, 1.0, 1.0);
+    untouched.colour = float4(0.0, 0.0, 0.0, 1.0);
     untouched.reactive = 0.0;
     const int2 pixel = int2(position.xy);
-    Texture2D<float4> lightTarget = KAMATA_HEAP(Tex2DFloat4, counts.z);
-    const float3 stored = lightTarget.Load(int3(pixel, 0)).rgb;
-    const float lightMax = max(stored.r, max(stored.g, stored.b));
-    if (lightMax <= 1e-4)
-        return untouched;   // the sky, a decal, anything that stored no light
+    Texture2D<float4> albedoTarget = KAMATA_HEAP(Tex2DFloat4, counts.z);
+    const float4 stored = albedoTarget.Load(int3(pixel, 0));
+    const float3 albedo = stored.rgb;
+    const bool tree = stored.a > 0.25;   // (a tree of crossed cards: the pipelines of its materials alone leave an alpha)
+    if (max(albedo.r, max(albedo.g, albedo.b)) <= 0.0)
+        return untouched;   // the sky, a decal, anything that stored nothing
     Texture2D<float> depth = KAMATA_HEAP(Tex2DFloat, depthIndex);
     float d0, dx0, dx1, dy0, dy1;
     const float3 p = worldAt(depth, pixel, d0);
@@ -67,31 +69,30 @@ Out main_ps(float4 position : SV_Position)
         return untouched;
     if (pixel.x < 1 || pixel.y < 1 || pixel.x >= int(width) - 1 || pixel.y >= int(height) - 1)
         return untouched;
-    // As the sun pass: central differences, and only where each axis's three pixels lie on one plane.
     const float3 px0 = worldAt(depth, pixel + int2(-1, 0), dx0), px1 = worldAt(depth, pixel + int2(1, 0), dx1);
     const float3 py0 = worldAt(depth, pixel + int2(0, -1), dy0), py1 = worldAt(depth, pixel + int2(0, 1), dy1);
-    const float3 ax0 = p - px0, ax1 = px1 - p, ay0 = p - py0, ay1 = py1 - p;
-    if (length(ax1 - ax0) > limits.x * max(length(ax0), length(ax1)) || length(ay1 - ay0) > limits.x * max(length(ay0), length(ay1)))
-        return untouched;
     const float3 toCamera = cameraAndBias.xyz - p;
     const float distanceToCamera = length(toCamera);
-    float3 n = cross(px1 - px0, py1 - py0);
+    float3 n = rtDepthNormal(p, px0, px1, py0, py1, limits.x);
     const float nLength = length(n);
-    if (nLength < 1e-12)
+    if (nLength < 1e-12 || !isfinite(nLength))
         return untouched;
     n /= nLength;
     if (dot(n, toCamera) < 0.0)
         n = -n;
-    float3 delta = float3(0.0, 0.0, 0.0);
-    if (counts.y != 0u)
-        delta -= rtLampShadowLoss(heapBase, gridOriginCell, gridDim, p, n, n, distanceToCamera);
-    if (counts.x != 0u)
-        delta += rtCarLights(heapBase, counts.x, p, n, n, distanceToCamera);
-    if (dot(delta, delta) == 0.0)
-        return untouched;
-    const float3 factor = min(max(stored + delta, 0.0) / max(stored, 1e-4), limits.y);
+    if (tree)
+        n = toCamera / max(distanceToCamera, 1e-3);   // one round body: no card is turned to the light more than the one it crosses
+    const float keep = counts.y != 0u ? rtLampShadowKeep(heapBase, limits.y, gridOriginCell, gridDim, p, n, n, distanceToCamera) : 1.0;
+    float3 added = counts.x != 0u ? albedo * (tree ? RT_TREE_FACING : 1.0) * rtCarLights(heapBase, counts.x, p, n, n, distanceToCamera, tree ? RT_TREE_SHADOW_SKIP : 0.0) : float3(0.0, 0.0, 0.0);
+    // A soft shoulder on the brightest channel: a white car a length ahead of the headlights stays a lit white, not a flat one.
+    const float brightest = max(added.r, max(added.g, added.b));
+    if (brightest > RT_DYNAMIC_KNEE)
+    {
+        const float room = RT_DYNAMIC_CEILING - RT_DYNAMIC_KNEE;
+        added *= (RT_DYNAMIC_KNEE + room * (1.0 - exp(-(brightest - RT_DYNAMIC_KNEE) / room))) / brightest;
+    }
     Out o;
-    o.colour = float4(factor, 1.0);
-    o.reactive = 1.0;
+    o.colour = float4(added, keep);
+    o.reactive = saturate(max((1.0 - keep) * 4.0, brightest * 8.0));   // (the light moves with its car: the temporal resolve must not smear it; where it is too faint to see, the history stays)
     return o;
 }

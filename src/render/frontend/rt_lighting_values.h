@@ -20,7 +20,7 @@ inline constexpr float kRtCreaseCosine = 0.76604444f;   // cos 40 degrees
 inline constexpr unsigned kRtBakeSkySamples = 128;      // cosine-weighted rays per vertex and side against the course, for the sky's visibility
 inline constexpr float kRtBakeExposure = 1.15f;          // the baked light times this is what the picture is multiplied by (the albedo is the texture times its class factor)
 inline constexpr float kRtBakeRayBias = 2.0f;           // a bake ray starts this far (world units) off the vertex along the side's normal
-inline constexpr float kRtBakeRayLength = 60000.0f;     // how far the sun's and the sky's rays look (the sun's is `kRtSunRayLength`)
+inline constexpr float kRtBakeRayLength = 60000.0f;     // how far the sun's and the sky's rays look
 
 // The sun: the game's own light colour (its sum over the three of `LitConstants::lightColour`, 1.0 is the game's byte 0x80) times this.
 // The game's lights are small (the course's sun is 0.27 of the byte 0x80 on g0s0: the game's course carries its light in vertex colours and its cars add an ambient of 0.45 to them), so the sun is scaled up.
@@ -40,6 +40,15 @@ inline constexpr float kRtSkyAmbientStrength = 5.0f;
 inline constexpr float kRtHemisphereHorizonBias = 0.2f;
 // L2c: the vertical-face fill, on courses with a sun: a light every side gets times (1 - n.y^2), so a wall (n.y 0) gets all of it and a floor none. The game's facades are bright whichever way they face; ambient, sun and bounce leave them at a third.
 inline constexpr float kRtVerticalFill[3] = {0.56f, 0.54f, 0.50f};
+// RR2 project: a mod course by day (it keeps a part of the light painted into it: `Scene::paintedLight` between 0 and 1). RR2's own numbers for the sun are far under the RR5's while the sky here is the RR5 course's picture, so
+// the sky's even light was three times the sun's and nothing told where the sun stood. The sun is brought to this luminance, its colour kept, and the even lights are taken down so that a sunlit road stays as bright as it was.
+inline constexpr float kRtModSunLuminance = 2.2f;
+inline constexpr float kRtModSkyScale = 0.7f;
+inline constexpr float kRtModFillScale = 0.8f;
+// The same three under a sky all of cloud (`Scene::overcast` 1), between the two by how much of it there is.
+inline constexpr float kRtModOvercastSunLuminance = 0.6f;
+inline constexpr float kRtModOvercastSkyScale = 1.1f;
+inline constexpr float kRtModOvercastFillScale = 1.0f;
 // L2c, a variant and not the default (0): the share of the game's own vertex colour kept as a multiplier on the light, on courses with a sun (its baked shade where something really occludes). 0.25 darkens a road the game bakes dark.
 inline constexpr float kRtGameColourShare = 0.0f;
 // L2b: the picture's average is pushed away from its own grey by this factor before the strength (the game's sky is a saturated blue; an average washes it out).
@@ -128,7 +137,6 @@ inline constexpr float kRtCarLightBias = 1.5f;            // a shadow ray starts
 inline constexpr float kRtCarLightBiasPerDistance = 0.0005f;   // ... and this much more per unit of distance from the camera
 // Street lamps' shadows from objects (L4): the course's baked lamp light has the course's occlusion only. At a course pixel the strongest `kRtLampShadowLamps` lamps (reach x n.L x colour) get one ray against the
 // objects alone (cars, props, scenery: the small structure); where an object blocks a lamp that the course did not, that lamp's analytic light is taken off the baked light, never below zero.
-inline constexpr float kRtDynamicLargestFactor = 64.0f;   // the dynamic light's pass multiplies the picture by (L + D) / L, held to this: a pixel the scene lit at under 1/64 of what a car's light gives is a near-black one and gets 64 times
 inline constexpr unsigned kRtLampShadowLamps = 2;
 inline constexpr float kRtLampShadowMinWeight = 0.06f;    // a lamp weaker than this at a pixel is not worth a ray
 
@@ -143,6 +151,7 @@ inline constexpr unsigned kRtTunnelBlurNodes = 6;
 inline constexpr float kRtTunnelProbeLow = 0.05f;
 inline constexpr float kRtTunnelProbeHigh = 0.30f;
 inline constexpr float kRtTunnelProbeGain = 5.5f;
+inline constexpr float kRtTunnelProbeReturn = 0.7f;   // RR2 project: on a mod course the gain gives back at most this much of the light that falls on the wall a ray hits (the walls' pictures of the game's tunnels are dark, a mod course's concrete is not)
 
 // ---- the albedo ----
 // The class factor: the texture times this is the albedo (the textures are authored high-key, 1.7 to 3 times as bright as the game's finished picture, docs/status/rt/l2-spikes.md). Near 0.55 for the high-key classes.

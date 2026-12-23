@@ -13,6 +13,7 @@
 #include "assets/hud/hud_sign_panel.h"
 #include "assets/hud/map_marker_row.h"
 #include "assets/hud/needle_file.h"
+#include "assets/hud/rr2_gauge.h"
 
 namespace kamata::assets {
 
@@ -45,9 +46,6 @@ struct HudSignPanel {
 };
 
 struct HudArt {
-  std::int32_t rr2Normal=-1, rr2Lit=-1, rr2Digits=-1, rr2Needle=-1, rr2Shift=-1;
-  std::string rr2Body;
-  bool rr2Mph=false;
   std::int32_t kind = 0;   // the art belongs to this kind and to the one map it holds (the race's group's: the picture and the markers' row)
   std::vector<HudArtSprite> sprites;   // by the original's sprite index
   std::vector<HudSheet> sheets;        // the distinct pictures the kind's sprites are cut from
@@ -63,6 +61,8 @@ struct HudArt {
   std::array<std::int32_t, kRevBandWords> revBands{};   // the two-player tachometer's red zones (read for every kind; only the kind 0x1B uses them)
   HudSignPanel signPanel;       // the panel behind a sign
   HudMapMarkerRow mapMarkers;   // where the map's car markers go (the map of the course this art was built for)
+  Rr2Gauge rr2;                 // RR2 project: the gauge of an RR2 car, in place of the kind's
+  bool kmh = false;             // RR2 project: the speed in km/h (assets/speed_unit.h); the original's is in mph
   std::vector<std::uint32_t> colours;   // the colour table's words by the id the HUD's calls name (`0x258048`: byte 0 red, then green, blue, alpha with 0x80 opaque); `kHudColourWords` of them
 };
 

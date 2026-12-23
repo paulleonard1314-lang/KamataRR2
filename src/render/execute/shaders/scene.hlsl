@@ -90,9 +90,7 @@ struct VSOut {
     float3 carLight : TEXCOORD4;     // a car's draws: the brightness and the reflected direction of the vertex, which the game computes per vertex and the chip interpolates
     float3 carReflection : TEXCOORD5;
     float carFarSide : TEXCOORD6;     // an environment surface of types 6 and 7: 1 at a vertex whose reflected direction does not face the map (e.z not below zero), 0 elsewhere
-#if defined(KAMATA_RT_REFLECT) || defined(KAMATA_RT_OBJECTS)
-    float3 worldPosition : TEXCOORD7; // (the look checkpoint's ray-traced reflection variant and RT lighting's object variant only: the surface's place in the world)
-#endif
+    float3 worldPosition : TEXCOORD7; // the surface's place in the world (the ray-traced variants, and the untiled surfaces: `sampleSurface`)
 #ifdef KAMATA_RT_OBJECTS
     float3 sunLight : TEXCOORD8;      // (RT lighting L3: a car-shaded draw's sun term, n.L times the sun's colour, per vertex: the pixel shader multiplies it by the shadow ray's answer)
 #endif
@@ -127,9 +125,6 @@ VSOut main_vs(VSIn v)
     }
     float4 p = float4(v.position, 1.0);
     float4 pBefore = p;   // the same vertex in the last frame (a billboard's corners turn with the camera)
-#ifdef KAMATA_RT_LIGHTING
-    float3 bakedLight = float3(1.0, 1.0, 1.0);   // (the course's light of the side that faces the camera, chosen below)
-#endif
     VSOut o;
     o.colour = v.colour;
     if (gMode == MODE_MENU_FLOOR && v.colourB.x != 0.0) o.colour.a = max(v.colourB.y - gTint.w, 0.0) / 128.0;   // the floor tile's fade (`0x257F00`): the colour entry's alpha byte less the tile's step (the draw's tint alpha), held at 0
@@ -145,9 +140,7 @@ VSOut main_vs(VSIn v)
         o.colour.rgb = lerp(v.colour.rgb, v.colourB, weight);
     }
     if (gMode == MODE_SKY) {
-#if defined(KAMATA_RT_REFLECT) || defined(KAMATA_RT_OBJECTS)
         o.worldPosition = float3(0, 0, 0);
-#endif
         o.pos = mul(p, loadMatrix(fc, FC_SKY));
         o.pos.z = 0.0;   // the far plane (reversed-Z): the sky is behind everything, and the finite far plane never clips it
         o.clipNow = mul(p, loadMatrix(fc, FC_UNJITTERED_SKY));
@@ -156,19 +149,11 @@ VSOut main_vs(VSIn v)
     } else {
         const TransformGpu t = transforms[gTransform];
         const float4 world = mul(p, t.world);
-#if defined(KAMATA_RT_REFLECT) || defined(KAMATA_RT_OBJECTS)
         o.worldPosition = world.xyz;
-#endif
         o.pos = mul(world, loadMatrix(fc, FC_VIEW_PROJECTION));
         o.clipNow = mul(world, loadMatrix(fc, FC_UNJITTERED));
         o.clipBefore = mul(mul(pBefore, t.previousWorld), loadMatrix(fc, FC_PREVIOUS_UNJITTERED));
         o.normal = (materials[gMaterial].flags & MAT_BILLBOARD) != 0 ? float3(0, 0, 0) : mul(float4(v.normal, 0.0), t.world).xyz;
-#ifdef KAMATA_RT_LIGHTING
-        // Each vertex takes the baked light of the side that faces the camera, by its own normal and place (so the choice does not depend on the sign of the stored normal, which a strip's alternating winding leaves arbitrary);
-        // the chip then interpolates the chosen values.
-        const float3 toEye = asfloat(fc.Load4(FC_CAMERA)).xyz - world.xyz;
-        bakedLight = dot(o.normal, toEye) >= 0.0 ? v.lightFront : v.lightBack;
-#endif
         if (gMode == MODE_SWEEP) {
             // The turntable sweep (VU0 program 0x60, docs/behaviour/menus/status_report.md, "The turntable sweep"): S = clamp((world (M / scalar)).x + 0.5, -10000, 10000), T from y; the program hands the chip (S, T, 1) times Q, so the chip
             // interpolates them with perspective, as here. Rows 0 and 1 of the draw's constants are the matrix's first two columns. The material clamps the read to the picture's edge.
@@ -182,9 +167,13 @@ VSOut main_vs(VSIn v)
     o.sunLight = float3(0.0, 0.0, 0.0);
 #endif
 #ifdef KAMATA_RT_LIGHTING
-    if (gMode == MODE_WORLD) o.carLight = bakedLight;   // (this variant draws the course's world surfaces only)
-#endif
+    // Both sides' baked light goes to the pixel, which knows the side it shows (this variant draws the course's world surfaces only: the reflection's place is free). Chosen here, by the vertex's smooth normal, a road's
+    // vertex just past a crest took the light of its underside, and a dark band with a straight edge crossed the road before it.
+    o.carLight = v.lightFront;
+    o.carReflection = v.lightBack;
+#else
     o.carReflection = float3(0.0, 0.0, -1.0);
+#endif
     o.carFarSide = 0.0;
     if (gMode == MODE_CAR || gMode == MODE_ENV) {
         // The original's VU0 program lights and reflects each vertex of a car's part (the light as its normal against the car's lights, the direction as the normal as a row times the environment matrix, docs/formats/ENV_MAP.md 6)
@@ -234,7 +223,8 @@ float4 tapLevel(Texture2D<float4> colour, Texture2D<float4> alpha, SamplerState 
     return colour.SampleLevel(s, coord, lod) * float4(1.0, 1.0, 1.0, alpha.SampleLevel(s, coord, lod).r);
 }
 
-float4 sampleTexture(MaterialGpu m, float2 uv)
+// `shift` moves the read alone: the level of detail and the gradients stay `uv`'s, so a shift that jumps from a pixel to the next leaves no line (`sampleSurface`).
+float4 sampleTexture(MaterialGpu m, float2 uv, float2 shift)
 {
     Texture2D<float4> t = KAMATA_HEAP(Tex2DFloat4, gHeapBase + SCENE_TEXTURE_COLOUR(m.texture));
     Texture2D<float4> a = KAMATA_HEAP(Tex2DFloat4, gHeapBase + SCENE_TEXTURE_ALPHA(m.texture));
@@ -242,7 +232,7 @@ float4 sampleTexture(MaterialGpu m, float2 uv)
     // The build for the materials whose two axes both repeat or both clamp (`simpleWraps`, pipelines.cpp): what the code below does for them, with nothing else in the program.
     // Neither wrap is done by hand and no region is read, so the coordinate is the declared one, moved to the rectangle of a cut texture by the same expressions, and the sampler wraps or clamps both axes.
     {
-        float2 lodUv = uv, coord = uv;
+        float2 lodUv = uv, coord = uv + shift;
         if (m.fullSize != 0u) {
             uint width, height, levels;
             t.GetDimensions(0, width, height, levels);
@@ -250,7 +240,7 @@ float4 sampleTexture(MaterialGpu m, float2 uv)
             const float2 size = float2(m.fullSize & 0xFFFFu, m.fullSize >> 16);
             const float2 corner = float2(m.cropOrigin & 0xFFFFu, m.cropOrigin >> 16);
             lodUv = uv * (size / stored);
-            coord = (uv * size - corner) / stored;
+            coord = ((uv + shift) * size - corner) / stored;
         }
         float lod = 0.0;
         if (m.flags & MAT_MIPMAPPED) lod = clamp(t.CalculateLevelOfDetail(gLinearClamp, lodUv) + m.lodBias, 0.0, float(m.maxMip));
@@ -278,7 +268,7 @@ float4 sampleTexture(MaterialGpu m, float2 uv)
     const float2 lodUv = cropped ? uv * (size / stored) : uv;
     if (m.flags & MAT_MIPMAPPED) lod = clamp(t.CalculateLevelOfDetail(gLinearClamp, lodUv) + m.lodBias, 0.0, float(m.maxMip));
     const float2 gradX = ddx(lodUv), gradY = ddy(lodUv);   // (`MAT_ANISO`, as above: taken before the wraps, in uniform control flow)
-    float2 coord = uv;
+    float2 coord = uv + shift;
     for (uint axis = 0; axis < 2; ++axis) {
         const uint wrapMode = wraps[axis];
         const float texel = coord[axis] * size[axis];
@@ -301,6 +291,55 @@ float4 sampleTexture(MaterialGpu m, float2 uv)
     }
     return allRepeat ? tapLevel(t, a, gPointWrap, coord, lod) : tapLevel(t, a, gPointClamp, coord, lod);
 #endif
+}
+
+// RR2 project: the surfaces whose small picture shows its repeats (`MAT_UNTILE`: the RR2 courses' grass, rock and walls, mods/courses/<name>/untile.txt). The ground is parted into patches by a slow noise
+// of the place in the world, each patch reads the picture moved by a shift of its own, and a narrow band joins two patches: the picture keeps its sharpness, and only its places repeat no more. The
+// noise is the world's and not the picture's, so it goes on over the seams of the meshes, whose coordinates start anew at each. A picture with courses or joints is moved by whole ones (`steps`).
+uint untileHash(uint3 cell)
+{
+    uint h = cell.x * 0x8DA6B343u ^ cell.y * 0xD8163841u ^ cell.z * 0xCB1AB31Fu;
+    h = (h ^ (h >> 15)) * 0x2C1B3C6Du;
+    h = (h ^ (h >> 12)) * 0x297A2D39u;
+    return h ^ (h >> 15);
+}
+float untileCorner(int3 cell) { return float(untileHash(asuint(cell)) >> 8) / 16777215.0; }
+float untileNoise(float3 p)   // 0 to 1, one hill a unit
+{
+    const int3 c = int3(floor(p));
+    const float3 f = p - floor(p);
+    const float3 w = f * f * (3.0 - 2.0 * f);
+    const float4 low = float4(untileCorner(c), untileCorner(c + int3(1, 0, 0)), untileCorner(c + int3(0, 1, 0)), untileCorner(c + int3(1, 1, 0)));
+    const float4 high = float4(untileCorner(c + int3(0, 0, 1)), untileCorner(c + int3(1, 0, 1)), untileCorner(c + int3(0, 1, 1)), untileCorner(c + int3(1, 1, 1)));
+    const float4 level = lerp(low, high, w.z);
+    const float2 row = lerp(level.xz, level.yw, w.x);
+    return lerp(row.x, row.y, w.y);
+}
+float2 untileShift(float place, uint word)
+{
+    const uint h = untileHash(uint3(asuint(int(place)), 17u, 91u));
+    float2 shift = float2(h & 0xFFFFu, h >> 16) / 65536.0;
+    const float2 steps = float2((word >> UNTILE_STEPS_U_SHIFT) & UNTILE_STEPS_MASK, (word >> UNTILE_STEPS_V_SHIFT) & UNTILE_STEPS_MASK);
+    if (steps.x > 0.0) shift.x = floor(shift.x * steps.x) / steps.x;
+    if (steps.y > 0.0) shift.y = floor(shift.y * steps.y) / steps.y;
+    return shift * float2((word & UNTILE_AXIS_U) != 0u ? 1.0 : 0.0, (word & UNTILE_AXIS_V) != 0u ? 1.0 : 0.0);
+}
+float4 sampleSurface(MaterialGpu m, float2 uv, float3 worldPosition)
+{
+    if ((m.flags & MAT_UNTILE) == 0u) return sampleTexture(m, uv, float2(0.0, 0.0));
+    const uint word = m.regionV;
+    const float3 p = worldPosition / asfloat(m.regionU);
+    const float slow = untileNoise(p);
+    const float at = slow * UNTILE_PATCHES;
+    const float4 a = sampleTexture(m, uv, untileShift(floor(at), word));
+    const float4 b = sampleTexture(m, uv, untileShift(floor(at) + 1.0, word));
+    // the band between two patches bends round what is light and dark in them, so that it is not seen as a fade
+    const float light = dot(a.rgb - b.rgb, float3(1.0, 1.0, 1.0));
+    float4 texel = lerp(a, b, smoothstep(0.38, 0.62, frac(at) - 0.25 * clamp(light, -0.8, 0.8)));
+    // and a slow light and shade over many repeats
+    const float shade = 0.5 * slow + 0.5 * untileNoise(p * 2.7 + 31.4);
+    texel.rgb *= 1.0 + (shade - 0.5) * 2.0 * float(word >> UNTILE_SHADE_SHIFT) / 100.0;
+    return texel;
 }
 
 // The cars' reflection map read at the map pixel of a reflected direction (docs/formats/ENV_MAP.md; docs/status/k3b-cars.md 8). The game draws the map into a 256 x 256 picture: mode 2
@@ -344,7 +383,7 @@ struct PSOut {
     float2 motion : SV_Target1;
     float reactive : SV_Target2;
 #if defined(KAMATA_RT_LIGHTING) || defined(KAMATA_RT_OBJECTS)
-    float4 light : SV_Target3;   // RT lighting L4: the light the albedo was multiplied by (rgb) and whether it counts (a: 1 stores, 0 keeps what is there); the dynamic light's pass reads it (rt_dynamic.hlsl)
+    float4 albedo : SV_Target3;   // RT lighting L4: what a light added to this pixel is multiplied by (rgb: the albedo, less what the fog hides) and how much of the pixel this draw covers (a); the dynamic light's pass reads it (rt_dynamic.hlsl)
 #endif
 #ifdef KAMATA_STENCIL_REF
     uint stencil : SV_StencilRef;   // the stencil mark of the pixel (K10 draw steps): the bit the picture's alpha carries, which the pipeline's Replace writes
@@ -395,7 +434,7 @@ PSOut overlayOut(float3 rgb)
     o.motion = float2(0.0, 0.0);
     o.reactive = 0.0;
 #if defined(KAMATA_RT_LIGHTING) || defined(KAMATA_RT_OBJECTS)
-    o.light = float4(0.0, 0.0, 0.0, 0.0);
+    o.albedo = float4(0.0, 0.0, 0.0, 0.0);
 #endif
 #ifdef KAMATA_STENCIL_REF
     o.stencil = 0;   // (no pipeline with this shader draws a halo or a glare)
@@ -435,7 +474,7 @@ PSOut glarePixel(VSOut i)
 {
     Texture2D<float> depth = KAMATA_HEAP(Tex2DFloat, gHeapBase + SCENE_SLOT_DEPTH);
     StructuredBuffer<MaterialGpu> materials = KAMATA_HEAP(MaterialGpu, gHeapBase + SCENE_SLOT_MATERIALS);
-    const float4 texel = sampleTexture(materials[gMaterial], i.uv);
+    const float4 texel = sampleTexture(materials[gMaterial], i.uv, float2(0.0, 0.0));
     if (i.pos.z < depth.Load(int3(int2(i.pos.xy), 0))) discard;
     // Modulated by a vertex colour of 255 (the texel twice, held at one), its alpha the texel's times the glare's blink alpha, added to the picture.
     return overlayOut(saturate(texel.rgb * (255.0 / 128.0)) * saturate(texel.a * i.colour.a));
@@ -488,8 +527,22 @@ PSOut main_ps(VSOut i)
 
     const bool isCar = PS_IS_CAR;
 #if defined(KAMATA_RT_LIGHTING) || defined(KAMATA_RT_OBJECTS)
-    // (RT lighting L4: what the light target takes from this pixel: an opaque pixel the variant does not light stores zero, so the dynamic light's pass leaves it alone; a blended draw and the environment passes keep what is there)
-    float4 rtLight = float4(0.0, 0.0, 0.0, ((materials[gMaterial].flags & MAT_BLENDED) != 0 || gMode == MODE_ENV) ? 0.0 : 1.0);
+    // (RT lighting L4: what the albedo target takes from this pixel: an opaque pixel the variant does not light stores zero, so the dynamic light's pass leaves it alone; the environment passes keep what is there, and so does a
+    // blended draw the variant does not light)
+    const bool rtBlended = (m.flags & MAT_BLENDED) != 0;
+    float4 rtAlbedo = float4(0.0, 0.0, 0.0, (rtBlended || gMode == MODE_ENV) ? 0.0 : 1.0);
+#endif
+#ifdef KAMATA_RT_LIGHTING
+    // A course surface with no baked light (a decal, a billboard, an untextured one) keeps the game's colour and takes no added light, but it still hides what is behind it: left alone, the albedo of a wall behind a row of
+    // painted trees stayed in the target, and the headlights showed the wall through the leaves.
+    rtAlbedo.a = 1.0;
+    // The side of the triangle this pixel shows: the one the camera is on, by the triangle's own plane. The normals of its vertices agree on their signs (rt_course_normals.cpp).
+    const float3 plane = cross(ddx(i.worldPosition), ddy(i.worldPosition));
+    const float3 toEye = asfloat(fc.Load4(FC_CAMERA)).xyz - i.worldPosition;
+    const float3 bakedLight = dot(plane, toEye) * dot(plane, i.normal) >= 0.0 ? i.carLight : i.carReflection;
+#endif
+#ifdef KAMATA_RT_OBJECTS
+    float3 rtPaint = float3(0.0, 0.0, 0.0);   // (a lit surface's colour before its light and its texture)
 #endif
     StructuredBuffer<LitGpu> lits = KAMATA_HEAP(LitGpu, gHeapBase + SCENE_SLOT_LIT);
     const LitGpu lit = lits[isCar ? gLit : 0];
@@ -528,8 +581,9 @@ PSOut main_ps(VSOut i)
             }
             StructuredBuffer<float> factors = KAMATA_HEAP(StructFloat, rtBase + RT_SLOT_FACTORS);
             const float classFactor = factors[gMaterial];
-            rtLight = float4(i.carLight + i.sunLight * visible, gMode == MODE_CAR ? 1.0 : 0.0);   // (the light before the class factor: the dynamic light's pass scales the colour by (L + D) / L, so the factor cancels)
-            base.rgb *= (i.carLight + i.sunLight * visible) * (classFactor > 0.0 ? classFactor : 1.0);
+            base.rgb *= classFactor > 0.0 ? classFactor : 1.0;
+            rtPaint = base.rgb;
+            base.rgb *= i.carLight + i.sunLight * visible;
         }
 #else
         base.rgb *= i.carLight;
@@ -562,7 +616,7 @@ PSOut main_ps(VSOut i)
         const float3 toEyeEnv = asfloat(fc.Load4(FC_CAMERA)).xyz - i.worldPosition;
         const float facingEnv = saturate(abs(dot(normalize(i.normal), normalize(toEyeEnv))));
         StructuredBuffer<RtProbeGpu> probesEnv = KAMATA_HEAP(RtProbeGpu, (lit.rtSet - 1u) + RT_SLOT_PROBES);
-        const float tunnelness = probesEnv[gTransform].cube[0].w;   // (the probe's own: 1 inside a tunnel, 0 in the open)
+        const float tunnelness = probesEnv[gTransform].cube[1].w;   // (the probe's own: 1 inside a tunnel, 0 in the open, between them by a tunnel's pale walls)
         const float headOn = lerp(lit.ambient.w, 1.0, tunnelness);
         const bool carOwner = rtCarOwner(lit.rtOwner);   // (a scenery object's environment pass keeps the weight the CPU gave it and the full Fresnel rise)
         const float grazing = lerp(carOwner ? RT_CAR_FRESNEL_CEILING : 1.0, 1.0, tunnelness);   // (>= headOn: the values assert it)
@@ -578,26 +632,36 @@ PSOut main_ps(VSOut i)
         // The texture function and the alpha the pixel carries (As): decal takes the texel's colour, modulate multiplies it by the vertex's (the chip's modulate: 0x80 is one and the result is held at one);
         // the texel's alpha counts where the texture has one. The same for a car's part, the course and the sky.
         if (textured) {
-            const float4 texel = sampleTexture(m, i.uv);
+            const float4 texel = sampleSurface(m, i.uv, i.worldPosition);
             const bool decal = (m.passShade & PASS_DECAL) != 0;
             const bool hasTextureAlpha = (m.passShade & PASS_TEXTURE_ALPHA) != 0;
 #ifdef KAMATA_RT_LIGHTING
             // RT lighting (L2a): the albedo is the texel times the draw's tint (the class factor, `gTint`), the light the vertex shader chose from the baked stream; the alpha test, the fog and the decal rule are the game's (below).
-            rgb = decal ? texel.rgb : saturate(texel.rgb * gTint.rgb * i.carLight);
-            if (!decal) rtLight = float4(i.carLight, 1.0);
+            const bool baked = !decal && (m.flags & MAT_BILLBOARD) == 0u;   // (`rtLitMaterial`)
+            rgb = decal ? texel.rgb : saturate(texel.rgb * (baked ? gTint.rgb * bakedLight : base.rgb));
+            if (baked) rtAlbedo = float4(texel.rgb * gTint.rgb, 1.0);
 #else
             rgb = decal ? texel.rgb : saturate(texel.rgb * base.rgb);
 #ifdef KAMATA_RT_OBJECTS
             // RT lighting (owner, 2026-12-01, "car sheen is a bit too high"): a car's lit paint is held under a ceiling by a soft shoulder instead of the hard clip (props and scenery keep the clip).
             if (!decal && gMode == MODE_CAR && rtCarOwner(lit.rtOwner) && (m.flags & MAT_LIT) != 0) rgb = rtShoulder(texel.rgb * base.rgb, RT_CAR_PAINT_KNEE, RT_CAR_PAINT_CEILING);
+            if (dot(rtPaint, rtPaint) > 0.0) rtAlbedo = float4(texel.rgb * (decal ? RT_DECAL_ALBEDO : rtPaint), 1.0);
 #endif
 #endif
             alpha = hasTextureAlpha ? (decal ? texel.a : saturate(texel.a * base.a)) : saturate(base.a);
         } else {
             rgb = saturate(base.rgb);
             alpha = saturate(base.a);
+#ifdef KAMATA_RT_OBJECTS
+            if (dot(rtPaint, rtPaint) > 0.0) rtAlbedo = float4(rtPaint, 1.0);
+#endif
         }
     }
+
+#ifdef KAMATA_RT_OBJECTS
+    // A car's surface drawn as its own colour (a tyre at a distance, a decal): a light added to it is multiplied by that colour, and not by what was drawn there before it.
+    if (gMode == MODE_CAR && dot(rtPaint, rtPaint) <= 0.0) rtAlbedo = float4(rtCarOwner(lit.rtOwner) ? rgb * RT_DECAL_ALBEDO : float3(0.0, 0.0, 0.0), 1.0);
+#endif
 
     // The alpha test and what a failing pixel still writes: the pipelines of the two variants say which writes; the shader takes the pixels that pass or the ones that fail.
     const bool passes = alphaTestPasses(m.passTest, alpha);
@@ -623,13 +687,18 @@ PSOut main_ps(VSOut i)
 
     const float4 fog = asfloat(fc.Load4(FC_FOG));
     if (fog.z > 0.5 && (m.flags & MAT_FOGGED) != 0) {
-        const float amount = saturate((fog.y - i.pos.w) / max(fog.y - fog.x, 1e-3));
+        const float amount = max(saturate((fog.y - i.pos.w) / max(fog.y - fog.x, 1e-3)), fog.w);
         rgb = lerp(asfloat(fc.Load3(FC_FOG_COLOUR)), rgb, amount);
+#if defined(KAMATA_RT_LIGHTING) || defined(KAMATA_RT_OBJECTS)
+        rtAlbedo.rgb *= amount;
+#endif
     }
 
     PSOut o;
 #if defined(KAMATA_RT_LIGHTING) || defined(KAMATA_RT_OBJECTS)
-    o.light = rtLight;
+    // A blended pixel counts for as much as it covers: the clear part of a leaf's card must not give the sky or the wall behind it the leaf's place (a blend that only adds, by a fixed factor, covers nothing).
+    if (rtBlended && rtAlbedo.a > 0.0) rtAlbedo.a = (m.passShade & PASS_FACTOR_FIXED) != 0 ? 0.0 : saturate(alpha);
+    o.albedo = saturate(rtAlbedo);
 #endif
     o.colour = float4(rgb, alpha);
     // The motion vector in texture units (x right, y down), from the surface now to where it was in the last frame (the temporal upscalers' convention).

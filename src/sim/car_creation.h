@@ -19,6 +19,7 @@
 #include "sim/car_model_record.h"
 #include "sim/car_physics.h"
 #include "sim/car_record.h"
+#include "sim/computer_plan.h"
 #include "sim/creation_constants.h"
 #include "sim/node_state.h"
 #include "sim/race.h"
@@ -73,7 +74,7 @@ template <class Place, class NodeBits>
 [[nodiscard]] bool createComputerCar(Car& car, const CarOrder& order, const CarBody& body, const CarModel& model, const SimData& data, const Race& race,
                                      const CreationConstants& constants, RandomStream& streamB, Place&& place, NodeBits&& nodeBits) {
   constexpr float kPulseSpread = 3.0f, kPulseBase = 5.0f;        // the cooldown of the first pulse: a draw times 3, plus 5
-  constexpr float kSlotSpread = 10.0f, kSlotDivisor = 14.0f;      // and slot * 10 / 14 more on a late slot of mode 0
+  constexpr float kSlotSpread = 10.0f;                            // and slot * 10 / 14 (the slots of the grid) more on a late slot of mode 0
   constexpr std::int32_t kFirstSpreadSlot = 6;
   car_creation_detail::buildCarRecord(car, order, model, streamB);
   startLaunch(car, specOf(data, body.launchTuning));
@@ -85,7 +86,7 @@ template <class Place, class NodeBits>
   car.nodeBits = nodeBits(static_cast<std::int32_t>(car.node));
   RandomStream own{car.randomState, streamB.divisor};  // the car's own stream draws with the game's stream divisor, as the stream it was seeded from
   float cooldown = own.fraction() * kPulseSpread + kPulseBase;
-  if (raceModeOf(race) == core::RaceMode::GrandPrix && order.slot >= kFirstSpreadSlot) cooldown = cooldown + static_cast<float>(order.slot) * kSlotSpread / kSlotDivisor;
+  if (raceModeOf(race) == core::RaceMode::GrandPrix && order.slot >= kFirstSpreadSlot) cooldown = cooldown + static_cast<float>(order.slot) * kSlotSpread / static_cast<float>(gridSlots(race.carCount));
   car.pulseCooldown = cooldown;
   car.revThreshold = engineOf(data, body.engineData).idle + own.fraction() * constants.revSpread;
   car.randomState = own.state;

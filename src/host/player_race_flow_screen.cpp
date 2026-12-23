@@ -14,13 +14,14 @@ namespace kamata::host {
 RacePicture PlayerRaceFlowScreen::race() const {
   RaceStage& stage = races_.stage();
   RacePicture picture{.previous = &stage.observed().previous(), .current = &stage.observed().current(), .frames = &stage.frames(), .scene = SceneId::Race};
+  if (online_.active() && online_.waiting()) picture.previous = picture.current;   // no tick was run: nothing moves
   if (paused_) picture.gameOverlay = pause_.picture();
   return picture;
 }
 
 // The game's pause for this tick: the pause menu's code as the handler `0x212748` reads it (0 resume, 2 retire, 4 quit; the codes while it is up are none). The state the screen has not been ported to (the RETRY / QUIT GP page
 // after the retire's fade) is the retire, the page's first choice, said once (register D1623).
-static sim::PauseInput gamePauseChoice(RacePause& pause, const RaceSession& session, bool& unportedNoted_, RaceFailure& failure) {
+static sim::PauseInput gamePauseChoice(RacePause& pause, const RaceSession& session, bool& unportedNoted_, RaceFailure& failure, bool online = false) {
   // The race words the retire page reads come from the session (`RaceSession::pauseFacts`, register D1630).
   const RaceSession::PauseFacts words = session.pauseFacts();
   ui::menu::RaceFacts facts;
@@ -28,7 +29,7 @@ static sim::PauseInput gamePauseChoice(RacePause& pause, const RaceSession& sess
   facts.direction = words.direction;
   facts.lapRecordCount = words.lapRecordCount;
   facts.lapTimes = words.lapTimes;
-  const RacePause::Answer answer = pause.step({.raceMode = words.raceMode, .port = words.port, .race = facts});
+  const RacePause::Answer answer = pause.step({.raceMode = words.raceMode, .port = words.port, .race = facts, .online = online});
   switch (answer.kind) {
     case RacePause::Kind::Stay: return sim::PauseChoice::None;
     case RacePause::Kind::SoundPage: return sim::PauseChoice::SoundPage;
@@ -60,7 +61,8 @@ bool PlayerRaceFlowScreen::enter(flow::ScreenContext& context) {
   RaceStage& stage = races_.stage();
   if (pause_.soundLane() != nullptr && stage.mixSoundLane(pause_.soundLane())) pause_.startSound();   // K8 F1 (D1886): the pause's cues, added to the race's block
                                                                                                                                                // (only the ring hears them); a race with no sound has none
-  if (stage.ticks() == 0) {
+  online_.begin(stage);
+  if (stage.ticks() == 0 && !online_.active()) {   // (an online race begins with its own words on both PCs, never with what this one's screens left)
     if (context.shake != nullptr) stage.session().carryShake(*context.shake);
     const core::Status handed = stage.session().handOverLibraryRandom(context.random.state);
     if (!handed.ok()) {
@@ -79,6 +81,7 @@ flow::ScreenStatus PlayerRaceFlowScreen::leave(flow::ScreenExit exit) {
     const RaceSession& session = races_.stage().session();
     if (const std::optional<std::int32_t> distance = session.playerDistance()) career::add_race_distance(*record_, *distance, session.raceMode());
   }
+  if (online_.active()) online_.end(races_.stage());
   paused_ = false;
   entered_ = false;
   races_.stage().mixSoundLane(nullptr);
@@ -95,10 +98,55 @@ flow::ScreenStatus PlayerRaceFlowScreen::leave(flow::ScreenExit exit) {
   return flow::ScreenStatus::Done;
 }
 
+flow::ScreenStatus PlayerRaceFlowScreen::stepOnline(flow::ScreenContext& context) {
+  RaceStage& stage = races_.stage();
+  ControlState live = mask_.apply(controls_.controls().value_or(ControlState{}));
+  const bool escapePressed = live.escape && !escapeHeld_;
+  escapeHeld_ = live.escape;
+  std::optional<core::LiveSoundSteps> heard;
+  bool leaving = false;
+  pause_.beginSoundTick();
+  pause_.feedPads(live, paused_);
+  if (paused_) {
+    switch (gamePauseChoice(pause_, stage.session(), unportedNoted_, failure_, true).choice()) {
+      case sim::PauseChoice::None:
+      case sim::PauseChoice::SoundPage: break;
+      case sim::PauseChoice::Resume:
+        paused_ = false;
+        if (record_ != nullptr) heard = soundStepsOf(*record_);
+        mask_.arm();   // the press that closed the menu is not the race's
+        break;
+      case sim::PauseChoice::Retire:
+      case sim::PauseChoice::Quit: leaving = true; break;
+    }
+    const bool gamepad = live.gamepad;
+    live = ControlState{};   // the race goes on with this player's controller let go
+    live.gamepad = gamepad;
+  } else if (!online_.flyover()) {
+    if (live.start || escapePressed) {
+      pause_.open();
+      paused_ = true;
+    }
+    live.start = false;
+  }
+  pause_.endSoundTick();
+  if (leaving || failure_.any()) return leave(flow::ScreenExit::Left);
+  const std::optional<TickResult> result = online_.step(stage, live, heard);
+  if (online_.over()) return leave(flow::ScreenExit::Left);
+  if (!result) return flow::ScreenStatus::Running;
+  context.random.state = stage.observed().libraryRandom();
+  if (result->kind == TickKind::BadInput || result->kind == TickKind::Refused) {
+    failure_.set("the race ended: " + result->message);
+    return leave(flow::ScreenExit::Left);
+  }
+  return stage.observed().outcome() == sim::RaceOutcome::Running ? flow::ScreenStatus::Running : leave(flow::ScreenExit::Left);   // however it ended, the room is next
+}
+
 flow::ScreenStatus PlayerRaceFlowScreen::step(const flow::ScreenInput&, flow::ScreenContext& context) {
   if (!entered_ && !enter(context)) return leave(flow::ScreenExit::Left);   // a race that cannot start ends as one left
   RaceStage& stage = races_.stage();
   stage.joinTail();   // the last tick's tail reads the sound's lane, which the pause's sound writes below, and the state the pause menu reads (the tick would join it as well, a few microseconds later)
+  if (online_.active()) return stepOnline(context);
   std::optional<ControlState> live = controls_.controls();
   std::optional<sim::PauseInput> choice;
   pause_.beginSoundTick();   // K8 F1: the menus' sound's tick wraps the pause's step, every race tick (a cue's tail plays out after the pause)

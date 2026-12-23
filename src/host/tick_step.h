@@ -16,6 +16,13 @@
 
 namespace kamata::host {
 
+// Where the player's car was at the last tick any race stepped: what the report of a lost graphics device says, so that a loss that comes back at one place of a course can be looked for there.
+struct RacePlace {
+  std::uint64_t tick = 0;
+  std::int32_t node = 0, lap = 0;   // `sim::Car`'s
+};
+std::optional<RacePlace> lastRacePlace();   // none: no race has run
+
 enum class TickKind : std::uint8_t {
   Stepped,    // the tick ran and its hashes are in the chain
   Refused,    // the simulation or the adapter refused it: the race is over (`message` says why)
@@ -61,7 +68,8 @@ TickResult stepTick(RaceSession& session, const RaceSource& source, std::uint64_
 // The part of `stepTick` the next picture depends on: the input, the volumes, the simulation's step and the view facts, the intro check and the result (the pads, the rumble levels, the pause state). It never touches
 // `sound` beyond reading its read-back (`const`), and adds nothing to the chain.
 TickResult stepTickCritical(RaceSession& session, const RaceSource& source, std::uint64_t tick, std::optional<ControlState> live, const RaceSound* sound = nullptr,
-                            std::optional<sim::PauseInput> pause = std::nullopt, std::optional<core::LiveSoundSteps> steps = std::nullopt);
+                            std::optional<sim::PauseInput> pause = std::nullopt, std::optional<core::LiveSoundSteps> steps = std::nullopt,
+                            const sim::PadSamples* given = nullptr);   // `given`: the pads' samples as they are, in place of `live`'s and the source's (an online race)
 
 // What a tick that ran leaves for later (it reads the session's state and events and changes nothing in it, so it may run beside the picture's work; the next tick, and anything else that touches the session's
 // state, `sound` or `replay`, must wait for it): `sound` renders the tick's block (its hash and the ring are its own), then the state hash and the events hash of the tick join `replay`, in that order, as before.

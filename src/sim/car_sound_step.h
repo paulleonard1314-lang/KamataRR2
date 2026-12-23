@@ -17,6 +17,7 @@ struct CarSoundInput {
   ListenerPose listener;
   bool chaseCamera = false;
   float focalLength = 0;
+  std::int32_t heardPlayer = -1;   // OURS: `ViewRun::heardPlayer`, an online race's player at this PC; -1 in every other race
 };
 
 CarSoundInput carSoundInputOf(const CameraState& camera);

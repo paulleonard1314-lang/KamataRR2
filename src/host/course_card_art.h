@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 #include "assets/executable_image.h"
 #include "assets/game_files.h"
@@ -19,8 +20,8 @@ render::menu::MenuCourseCardSceneArt courseCardArtOf(const assets::CourseCardSce
 
 struct CourseCardArt {
   std::unique_ptr<render::menu::MenuCourseCardArt> art;           // null when the menus' projection or the executable's constants did not read
-  std::array<std::uint32_t, view::kCourseCardScenes> points{};       // each scene's camera path length; 0 for a scene that did not read
-  std::array<ui::menu::KitTables::CourseCardRows, view::kCourseCardScenes> rows{};   // each scene's visibility rows' near cut and fade, for the kit's easing; empty for a scene that did not read
+  std::vector<std::uint32_t> points;       // each scene's camera path length; 0 for a scene that did not read
+  std::vector<ui::menu::KitTables::CourseCardRows> rows;   // each scene's visibility rows' near cut and fade, for the kit's easing; empty for a scene that did not read
 };
 
 // Reads the 14 scenes and the view's constants. `projection` and `mirrored` are the menus' projection block (the lattice's words; null when they did not read): the card draws with it at the menus'

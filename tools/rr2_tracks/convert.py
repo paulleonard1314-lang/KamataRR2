@@ -6,6 +6,7 @@ import argparse
 import os
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 import kcs
 import road
@@ -26,21 +27,23 @@ def main():
         pictures = {**rr2.pictures(files["TexMem"]), **pictures}
     parts, meshes = rr2.parts(files["MapClip"]), rr2.meshes(files["Model"])
 
-    made, blocks, about = scene.make(parts, meshes, pictures)
-    os.makedirs(a.out, exist_ok=True)
-    kcs.write(os.path.join(a.out, "scene.kcs"), made, blocks)
-
     def world(wanted):
         some = [m.vertices["p"][m.triangles] for m in meshes if parts[m.part].stands and wanted(m)]
         return np.concatenate(some).astype(float) * [0.001, -0.001, -0.001]
 
     solid = world(lambda m: not m.state.get(0x21) and m.state.get(0xDB, 0) & 0xFF != 6)
     line = road.Road(files, solid, world(lambda m: parts[m.part].sub == 1 or "road" in parts[m.part].name.lower()))
+    made, blocks, about = scene.make(parts, meshes, pictures, line.points)
+    os.makedirs(a.out, exist_ok=True)
+    kcs.write(os.path.join(a.out, "scene.kcs"), made, blocks)
     with open(a.base, "rb") as f:
         pack = line.pack(f.read())
+    some = [m for m in meshes if parts[m.part].stands]
+    light = np.concatenate([m.vertices["c"][m.triangles][:, :, :3].mean((1, 2)) for m in some])
+    near = cKDTree(world(lambda m: True).mean(1)).query_ball_point(line.points, 6.0)
+    tunnels = line.tunnels(solid, np.array([light[i].mean() if len(i) else light.mean() for i in near]))
     with open(os.path.join(a.out, "course.pack"), "wb") as f:
-        f.write(pack)
-    tunnels = line.tunnels(solid)
+        f.write(road.light_lamps(pack, tunnels))
     with open(os.path.join(a.out, "tunnels.txt"), "w", newline="\n") as f:
         f.write("; tunnels: node ranges [start, end) of course.pack\n" + "".join("%d %d\n" % t for t in tunnels))
     with open(os.path.join(a.out, "intro.txt"), "w", newline="\n") as f:

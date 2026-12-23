@@ -11,6 +11,7 @@
 #endif
 #include "host/live/failure_report.h"
 #include "host/race_command.h"
+#include "host/tick_step.h"
 #include "rhi/error.h"
 
 namespace kamata::host::live {
@@ -75,6 +76,10 @@ int ended(const std::exception& e, const char* prefix, FailureSlot& failures) {
   FailureReport report = describeFailure(e);
   const int code = reportError(std::string(prefix) + report.message);
   if (!report.deviceReport.empty()) std::fprintf(stderr, "%s", report.deviceReport.c_str());
+  if (report.kind == FailureKind::DeviceLost) {
+    if (const std::optional<RacePlace> place = lastRacePlace())
+      std::fprintf(stderr, "the last race tick: %llu (%.1f s), the player's car at node %d, lap %d\n", static_cast<unsigned long long>(place->tick), static_cast<double>(place->tick) / 60.0, place->node, place->lap);
+  }
   failures.report = std::move(report);
   return code;
 }

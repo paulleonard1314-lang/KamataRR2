@@ -146,7 +146,8 @@ class MenuFlowScreen final : public flow::Screen, public ScreenPictureSource {
   void enterBrowsed(int row);
   flow::ScreenStatus finish(const ui::menu::MenuResult& result);
   void makeOverlay();
-  void showLoading();   // the tick's loading draw, if its screen made one, as `loadingFrame_`
+  void showLoading();
+  flow::ScreenStatus startOnlineRace();   // the room's race (online_match.h)   // the tick's loading draw, if its screen made one, as `loadingFrame_`
   void writeInputs();
   std::uint32_t turntableFrames();   // playtest 4: the status report's turntable count (`writeInputs`)
   void refuseRace(const std::string& why);   // a chosen race the host cannot make: the overlay's line, the log once, the main menu

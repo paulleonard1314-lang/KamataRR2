@@ -21,7 +21,7 @@ inline constexpr std::int32_t kStatusPulseMask = 8;
 inline constexpr float kStatusAmountShare = 0.0625f;
 
 // The table of slots has up to 16, ended by the first whose index byte is negative (the voice fading, 0x229168, walks the same list).
-inline constexpr std::int32_t kStatusSlotsMax = 16;
+inline constexpr std::int32_t kStatusSlotsMax = 24;
 
 inline std::int32_t statusSlotsListed(const std::array<std::int8_t, kStatusSlotsMax>& index) {
   std::int32_t count = 0;

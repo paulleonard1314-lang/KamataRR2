@@ -79,6 +79,7 @@ void addHalos(CommandStream& stream, const Scene& scene, const view::CourseFacts
   std::size_t lamps = 0;
   for (std::uint16_t b = 0; b < course.blockCount && lamps < kMaxLamps; ++b) {
     for (const SceneLamp& lamp : scene.courseLamps[course.blocks[b].block].lamps) {
+      if (lamp.colour[3] == 0 && lamp.haloAlpha == 0) continue;   // (a mod course's panel: it gives light, and has no halo)
       const Seen at = seen(eye, lamp.position);
       if (!(at.depth > 0.0f)) continue;
       const float scale = eye.focal / at.depth - kLampScaleBias;   // 1 / w, w the depth over the focal length

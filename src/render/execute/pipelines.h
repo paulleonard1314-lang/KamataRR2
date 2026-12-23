@@ -96,8 +96,9 @@ struct ScenePipelines {
 // `lightHits` (RT lighting, L2b): the pixel shader whose hits on the course read the baked light (the course's baked light and factors are in the ray-tracing set).
 void makeRtReflectionSteps(rhi::Device& device, std::span<const Material> materials, ScenePipelines& pipelines, bool lightHits = false);
 
-// Fills `pipelines.rtLightingSteps` (and `owned`): the steps of the materials whose `factors` entry (by MaterialId) is above 0. Throws rhi::Error for a state the driver refuses.
-void makeRtLightingSteps(rhi::Device& device, std::span<const Material> materials, std::span<const float> factors, ScenePipelines& pipelines);
+// Fills `pipelines.rtLightingSteps` (and `owned`): the steps of every material but the ones only a car draws (a material whose `factors` entry, by MaterialId, is 0 has no baked light: it keeps the game's colour and writes no albedo of its own). Throws rhi::Error for a state the driver refuses.
+// `trees` (by MaterialId, may be shorter): 1 for a material that shows trees of crossed cards, whose pixels are marked in the albedo target's alpha.
+void makeRtLightingSteps(rhi::Device& device, std::span<const Material> materials, std::span<const float> factors, std::span<const std::uint8_t> trees, ScenePipelines& pipelines);
 
 // Fills `pipelines.rtObjectSteps` (and, with `withReflections`, `rtObjectReflectSteps`), each only if it is empty. Throws rhi::Error for a state the driver refuses.
 void makeRtObjectSteps(rhi::Device& device, std::span<const Material> materials, bool withReflections, ScenePipelines& pipelines);

@@ -1,7 +1,10 @@
 #include "load/disc_game.h"
 
+#include "assets/team_career.h"
 #include "assets/mod_car.h"
-#include "assets/hud/rr2_hud_assets.h"
+#include "assets/hud/kmh_label.h"
+#include "assets/hud/rr2_gauge.h"
+#include "assets/speed_unit.h"
 #include "assets/mod_course.h"
 #include "sim/car_build.h"
 #include "assets/course_pack.h"
@@ -25,6 +28,7 @@
 #include "load/fog_data_load.h"
 #include "load/intro_path_load.h"
 #include "load/light_data_load.h"
+#include "load/mod_handling_load.h"
 #include "load/pad_data_load.h"
 #include "load/race_tables_load.h"
 #include "load/reflection_data_load.h"
@@ -49,8 +53,10 @@ core::Outcome<LoadedRace> DiscGame::raceData(const RaceSelection& selection) {
   using Result = core::Outcome<LoadedRace>;
   auto race = loadRaceData(release(), image_, selection, archiveEntryReader(*files_));
   if (!race.ok()) return race;
+  // Before the mod cars' measures, so the bodies are made on the same car models as the loader's.
+  if (const auto status = placeModHandlings(image_, selection, race.value.entries, archiveEntryReader(*files_), *race.value.data); !status.ok()) return Result::failure(status.error);
   // The mod test car (assets/mod_car.h) draws the first player's car: its wheels' anchors and its body's sides and reaches replace the menu car's, so the wheels turn in its
-  // arches (the rest of the physics stays the menu car's).
+  // arches (the rest of the physics is the menu car's, or the pack's own `handling`: load/mod_handling_load.h).
   for (std::size_t p = 0; p < static_cast<std::size_t>(selection.carCount) && p < race.value.entries.size(); ++p) {   // the players' and (M3) the computer cars drawn as mod cars
     const assets::ModCarPack* mod = assets::modCar(drawnModCarOf(selection, race.value.entries, p));
     if (mod == nullptr) continue;
@@ -210,7 +216,10 @@ core::Status applyModCourseView(const assets::ModCourse& mod, std::uint32_t grou
     }
     std::vector<bool> tunnel(n, false);
     for (const auto& [a, b] : mod.tunnels)
-      for (std::uint32_t k = a; k != b && k < n; k = (k + 1) % static_cast<std::uint32_t>(n)) tunnel[k] = true;
+      for (std::uint32_t k = a; k != b && k < n;) {
+        tunnel[k] = true;
+        if (++k == n && b < n) k = 0;   // over the start line; an end at the node count or past it is the last node
+      }
     const auto runsByTunnel = [&]() {
       std::vector<std::uint8_t> runs;
       for (std::size_t k = 0; k < n;) {
@@ -286,7 +295,27 @@ core::Status applyModCourseView(const assets::ModCourse& mod, std::uint32_t grou
       draw.fog.keys.back().key = 0;
     }
   }
+  // the objects the course has of its own are heard with the game's sounds of its helicopter, aeroplanes and monorail (sounds.txt)
+  const sim::ScenerySoundFactors factors = view.scenery.sound;
   view.scenery = {};
+  view.scenery.sound = factors;
+  for (const assets::ModMovingObject& o : mod.movers) {
+    if (o.sound < 0) continue;
+    for (const assets::ModMotion& motion : mod.motions) {
+      if (motion.id != o.motion) continue;
+      sim::ModSoundingObject heard;
+      heard.word = o.sound;
+      for (const std::array<float, 12>& f : motion.frames) heard.path.push_back({f[0], f[1], f[2], 1.0f});
+      heard.ticksPerFrame = motion.ticksPerFrame;
+      heard.firstFrame = o.firstFrame;
+      heard.once = o.once;
+      heard.firstNode = o.firstNode;
+      heard.lastNode = o.lastNode;
+      heard.lap = o.lap;
+      view.scenery.modSounding.push_back(std::move(heard));
+      break;
+    }
+  }
   return core::done();
 }
 
@@ -383,6 +412,8 @@ core::Outcome<assets::RenderAssets> DiscGame::renderAssets(const RaceSelection& 
         }
       }
     }
+    if (n < selection.playerCount) request.livery = assets::team::liveryOf(selection.players[static_cast<std::size_t>(n)].livery);
+    if (isMate(selection, static_cast<std::size_t>(n))) request.livery = assets::team::liveryOf(selection.mate.livery);
     cars.push_back(request);
   }
   // The same table of events `viewData` loads (a viewed run is never a demo or a replay).
@@ -407,8 +438,10 @@ core::Outcome<assets::HudArt> DiscGame::hudArt(const RaceSelection& selection, s
   // map file; observed against Fukami's frame of the owner's race, group 2: docs/behaviour/hud.md 9.4).
   if (selection.group < 0) return core::Outcome<assets::HudArt>::failure("the race's group is " + std::to_string(selection.group));
   auto art=assets::buildHudArt(*files_, image_, kind, static_cast<std::uint32_t>(selection.group), static_cast<std::uint32_t>(rankTableEntry(selection)));
-  if(art.ok() && selection.mode!=core::RaceMode::TwoPlayers)
-    assets::loadRr2Hud(art.value,assets::modCar(drawnModCarOf(selection,0)));
+  if (art.ok() && selection.finishPlace > 0) art.value.rankLimit = selection.finishPlace;
+  if (art.ok() && assets::speedInKmh()) assets::showKmh(art.value);   // RR2 project: the speed's unit
+  if(art.ok() && (selection.mode!=core::RaceMode::TwoPlayers || selection.onlinePlayer>=0))
+    assets::loadRr2Gauge(art.value,assets::modCar(drawnModCarOf(selection,selection.onlinePlayer==1 ? 1 : 0)));
   return art;
 }
 

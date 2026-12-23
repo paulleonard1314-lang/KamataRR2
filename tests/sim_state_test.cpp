@@ -72,7 +72,7 @@ void aStateBuiltByValueInitialisationHasZeroPadding() {
 }
 
 // The pool is the game's 14 cars and the hub's list of them has one place for each.
-static_assert(static_cast<std::size_t>(kamata::sim::kMaxRaceCars) == 14);
+static_assert(static_cast<std::size_t>(kamata::sim::kMaxRaceCars) == 22);
 static_assert(sizeof(kamata::sim::Race::allCars) / sizeof(std::uint32_t) == static_cast<std::size_t>(kamata::sim::kMaxRaceCars));
 
 }  // namespace

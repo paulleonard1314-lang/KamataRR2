@@ -116,7 +116,7 @@ core::Outcome<std::unique_ptr<PreparedRace>> RaceSwap::finish(std::uint32_t widt
   try {
     gpu_.commit(*loaded.value.gpu);   // the scene on the GPU first (its copies are submitted by now when the wait polled): a failure leaves the race in place whole
     std::array<render::PictureRect, view::kMaxViews> views{};   // a split race's pictures, made here in the wait, with their contexts (a one-view race: none)
-    if (const std::size_t count = loaded.value.race->session ? splitViewRects(sim::raceModeOf(loaded.value.race->session->state().race), width, height, views) : 0; count != 0) gpu_.prepareViews(std::span<const render::PictureRect>(views.data(), count));
+    if (const std::size_t count = loaded.value.race->session ? splitViewRects(sim::raceModeOf(loaded.value.race->session->state().race), loaded.value.race->session->setup().onlinePlayer >= 0, width, height, views) : 0; count != 0) gpu_.prepareViews(std::span<const render::PictureRect>(views.data(), count));
   } catch (const std::exception& e) {
     load_.freeLater(std::move(loaded.value));   // (not freed on the drawing thread)
     rethrowDeviceLoss(e);

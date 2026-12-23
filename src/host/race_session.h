@@ -13,6 +13,7 @@
 #include "core/outcome.h"
 #include "core/status.h"
 #include "core/live_sound_steps.h"
+#include "host/contact_count.h"
 #include "host/sound_steps.h"
 #include "host/view_adapter.h"
 #include "host/view_choices.h"
@@ -41,6 +42,7 @@ struct SessionSetup {
   ViewChoices view;                   // ours: what the picture shows beyond the game's (the player's kamata.ini choices, host/view_choices.h); no part of the race
   bool debugCameraCycle = false;      // OURS (the host's KAMATA_DEBUG_CAMERA_CYCLE for a race the player plays, `RaceSource::cameraCycle`): the view button cycles the race camera's modes (`sim::ViewRun::cycleCameraModes`), for this race and its restarts
   bool extraChaseCamera = false;      // OURS (the race start's, `RaceStart::extraChaseCamera`): the view button has the extra chase camera (`sim::ViewRun::extraChaseCycle`), for this race and its restarts
+  std::int32_t onlinePlayer = -1;     // OURS (`load::RaceSelection::onlinePlayer`): the player of an online race who sits at this PC; -1 in every other race
 };
 
 struct TickHashes {
@@ -148,6 +150,9 @@ class RaceSession {
     // player's lap word (`finishLap[1]`, 0x1DC0A00), the two-player winner (0x1DC0B6C, 0 outside race mode 6), the best lap's three sector times (0x1DC0998) and the three sector words the page shows (0x1DC04B4).
     std::uint32_t distance = 0, secondFinishLap = 0, winner = 0;
     std::array<std::uint32_t, 3> sectorsRun{}, sectorsShown{};
+    // RR2 project (the team career's points): the cars in the order they stand in, 0 the first player's and 1 + k the k-th of the others in the car list; empty without a first player.
+    std::vector<std::int32_t> order;
+    std::vector<std::int32_t> hits;   // by the same numbers: how often the first player's car and that one touched
   };
   ResultsFacts resultsFacts() const;
   // The same words of any state (a test sets them by hand: the two-player winner, the sections), with the race's set-up for the course and class words.
@@ -189,6 +194,7 @@ class RaceSession {
   // The tick `step` and `stepDemo` share: the refusal bookkeeping, then the adapter's facts (`replayTick`: a tick of the game's Replay, `ViewAdapter::update`) and the hashes.
   core::Status runTick(const std::function<void()>& stepSimulation, bool replayTick = false);
   core::Outcome<TickHashes> hashed(const core::Status& made) const;   // `made`'s failure, or a success with `hashes()`
+  void countHits();   // RR2 project: the tick's contacts of the first player's car, for `ResultsFacts::hits`; the race does not read them
   ViewAdapter makeAdapter() const;
 
   std::unique_ptr<sim::SimState> state_;
@@ -198,6 +204,7 @@ class RaceSession {
   sim::Events events_;
   bool finished_ = false;     // a race tick ended in a finish (`RaceOutcome::Finished`): latched, as the replay's own end changes the exit word
   bool devWon_ = false;       // the developer's win key ended the race (`devWin`): no Replay is offered for it
+  ContactCount hits_;
   sim::ReplayRun replay_;     // the tape of the race and the Replay's phase: records beside the state (replay_step.h)
   sim::Events setUpEvents_;   // what `sim::setup` made, held until the first tick hands it out with that tick's events
   SessionSetup setup_;

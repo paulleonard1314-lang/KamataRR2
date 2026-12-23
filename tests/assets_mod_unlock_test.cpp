@@ -1,0 +1,87 @@
+// RR2 project: the cars a win opens by name (mods/cars.txt `opened_by`, assets/mod_car.h) over a mods folder made here: from no progress at all, a car of the game's opens its mod car, a mod car the next one
+// and its own Extra; the class rule stays for the lines that name no car.
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+#include "assets/mod_car.h"
+#include "check.h"
+
+int g_failures = 0;
+
+namespace {
+
+namespace assets = kamata::assets;
+namespace fs = std::filesystem;
+
+// The families, in the order of the list below.
+constexpr std::int32_t kNearS = 0, kNearR = 1, kFar = 2, kHimmel = 3, kOldFirst = 4, kOldNext = 5, kNamedNext = 6;
+constexpr std::int32_t kFiaro = 0, kToreador = 3, kEo = 15;   // the game's Standard rows
+
+// The smallest pack the reader takes: no hinge, picture or part.
+void writePack(const fs::path& mods, const std::string& name) {
+  fs::create_directories(mods / "cars" / name);
+  std::ofstream(mods / "cars" / name / "car.kmc", std::ios::binary) << "KMC7" << std::string(512, '\0');
+  std::ofstream(mods / "cars" / name / "car.txt") << "name = " << name << "\nbase_row = 3\n";
+}
+
+fs::path modsFolder() {
+  const fs::path mods = fs::temp_directory_path() / ("kamata_mod_unlock_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  for (const char* const name : {"near_0_s", "near_0_r", "far_0_r", "eo_0_s", "old_x", "old_y", "named_y"}) writePack(mods, name);
+  std::ofstream(mods / "cars.txt") << "near_0_s class = 1 opened_by = fiaro\nnear_0_r class = 1 opened_by = fiaro\nfar_0_r class = 1 opened_by = near_0\neo_0_s opened_by = eo\n"
+                                      "old_x class = 5\nold_y class = 6\nnamed_y class = 6 opened_by = toreador\n";
+  return mods;
+}
+
+std::int32_t rowOf(std::int32_t family, std::int32_t column = 0) { return assets::modRowOf(family, column); }
+
+void gameCarNames() {
+  CHECK(assets::gameCarName(kFiaro) == "fiaro" && assets::gameCarName(kToreador + 2) == "toreador" && assets::gameCarName(kEo + 1) == "eo");
+  CHECK(assets::gameCarName(-1).empty() && assets::gameCarName(18).empty() && assets::gameCarName(rowOf(kNearS)).empty());
+}
+
+void nothingOpenAtFirst() {
+  CHECK(assets::modFamilies().size() == 7);
+  for (const std::int32_t family : {kNearS, kNearR, kFar, kHimmel, kNamedNext}) CHECK(assets::modRowState(rowOf(family)) == 0);
+}
+
+void aCarOfTheGamesOpensItsModCar() {
+  CHECK(assets::claimGameWin(rowOf(kNearS)) == -1);   // no car of the game's
+  CHECK(assets::claimGameWin(kEo + 1) == rowOf(kHimmel));   // its Extra opens it as well
+  CHECK(assets::claimGameWin(kFiaro) == rowOf(kNearS));
+  CHECK(assets::modRowState(rowOf(kNearR)) == 1 && assets::modRowState(rowOf(kFar)) == 0 && assets::modRowState(rowOf(kNearS, 1)) == 0);
+  CHECK(assets::claimGameWin(kFiaro) == -1);   // open already
+}
+
+void aModCarOpensTheNextAndItsExtra(const fs::path& mods) {
+  CHECK(assets::claimModWin(rowOf(kNearR)) == rowOf(kFar));   // a paint wins for the car; the car it opens is shown before its own Extra
+  CHECK(assets::modRowState(rowOf(kNearS)) == 2 && assets::modRowState(rowOf(kNearS, 1)) == 1 && assets::modRowState(rowOf(kFar)) == 1);
+  CHECK(assets::claimModWin(rowOf(kFar)) == rowOf(kFar, 1));
+  CHECK(assets::claimModWin(rowOf(kNearR, 1)) == rowOf(kNearR, 2));
+  assets::configureModCars(mods);   // from the file
+  CHECK(assets::modRowState(rowOf(kNearS, 1)) == 2 && assets::modRowState(rowOf(kFar)) == 2 && assets::modRowState(rowOf(kHimmel)) == 1 && assets::modRowState(rowOf(kNamedNext)) == 0);
+}
+
+void theClassRuleStaysForTheRest() {
+  CHECK(assets::claimModWin(rowOf(kOldFirst)) == rowOf(kOldNext));
+  CHECK(assets::modRowState(rowOf(kNamedNext)) == 0);
+  CHECK(assets::claimGameWin(kToreador) == rowOf(kNamedNext));
+}
+
+}  // namespace
+
+int main() {
+  const fs::path mods = modsFolder();
+  assets::configureModCars(mods);
+  gameCarNames();
+  nothingOpenAtFirst();
+  aCarOfTheGamesOpensItsModCar();
+  aModCarOpensTheNextAndItsExtra(mods);
+  theClassRuleStaysForTheRest();
+  std::error_code ignored;
+  fs::remove_all(mods, ignored);
+  if (g_failures != 0) return 1;
+  std::printf("mod cars opened by name: all checks passed\n");
+  return 0;
+}

@@ -191,6 +191,7 @@ core::Status addGlowLamps(const geo::PassGeometry& glowPass, SceneBlockLamps& ou
       std::copy(position.begin(), position.end(), lamp.position);
       std::copy(glow.colour, glow.colour + 4, lamp.colour);
       lamp.haloAlpha = glow.haloAlpha;
+      lamp.range = glow.range;
       out.lamps.push_back(lamp);
     }
   }
@@ -298,6 +299,7 @@ core::Status addCourse(SceneBuilder& builder, const assets::RenderCourse& course
     scene.courseLamps.push_back(std::move(lamps.value));
   }
   scene.paintedLight = course.geometry.paintedLight;
+  scene.overcast = course.geometry.overcast;
   // The game draws three sky records (docs/behaviour/course-draw-passes.md 1.1, `addSkyDraws`); a record beyond them would never be drawn.
   if (course.geometry.sky.size() > behaviour::kSkyRecordCount) {
     return core::failed("the course has " + std::to_string(course.geometry.sky.size()) + " sky records, and the game draws " + std::to_string(behaviour::kSkyRecordCount) + " (docs/behaviour/course-draw-passes.md 1.1)");

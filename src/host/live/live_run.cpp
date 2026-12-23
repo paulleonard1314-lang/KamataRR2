@@ -44,6 +44,7 @@
 #include "host/live/flow_shot_pacer.h"
 #include "host/live/problem_dialog.h"
 #include "host/live/launch_splash.h"
+#include "host/live/net_link.h"
 #include "host/live/precise_clock.h"
 #include "host/live/recorder_sink.h"
 #include "host/live/sound_device.h"
@@ -678,7 +679,7 @@ class LiveRun {
       if (rayTracing.enabled) recorder_->enableRayTracing(frames.scene(), rayTracing, frames.rayTracingTable());   // K9: only with --ray-shadows or --ray-reflections
       recorder_->setSceneParts(sceneParts(), options_.sceneMinWeight);
       std::array<render::PictureRect, view::kMaxViews> views{};   // a split race's pictures and the vendor contexts' warm-up, before the first picture (the flow's races get the same from `RaceSwap::finish`)
-      const std::size_t viewCount = splitViewRects(sim::raceModeOf(races_->inPlace()->session().state().race), chain_->width(), chain_->height(), views);
+      const std::size_t viewCount = splitViewRects(sim::raceModeOf(races_->inPlace()->session().state().race), races_->inPlace()->session().setup().onlinePlayer >= 0, chain_->width(), chain_->height(), views);
       recorder_->prepareViews(std::span<const render::PictureRect>(views.data(), viewCount));   // (none for one view: only the vendor context of the whole picture is made now)
       checkSceneMipsUploaded(*recorder_, frames, rayTracing);
       frames.releaseTexels();   // the recorder has uploaded them (docs/status/k8/memory.md)
@@ -846,6 +847,7 @@ class LiveRun {
       if (flowTrack_) flowTrack_->refuse("the settings menu changed the extra chase camera at flow tick " + std::to_string(lead_ ? lead_->lead.ticks() : 0) + ": the races it loads are not those of the recording's start");
       return races_->useExtraChaseCamera(on);
     });   // the settings menu's change: the races loaded from now on
+    net_ = std::make_unique<NetLink>(online::room());
     const FlowParts parts{.logoData = flowRun_->screens.logo,
                           .titleWords = flowRun_->screens.title.words,
                           .libraryRandom = libraryRandom,
@@ -979,6 +981,7 @@ class LiveRun {
   RunHold hold_;                           // the run's hold (host/run_hold.h): what the settings overlay will switch; the developer's `--settings-hold` does it by its script now
   std::optional<HoldScript> holdScript_;   // `--settings-hold`
   std::optional<MenuScript> menuScript_;   // `--settings-menu-at`
+  std::unique_ptr<NetLink> net_;    // the online room's sockets (a flow run's)
   std::optional<RunRaces> races_;   // last: released first (see the comment of the class)
   std::optional<RaceLoadHooks> raceHooks_;   // the player's races of `races_` with the menus' sets dropped at each wait and the screens' pictures at each race's start (after it: released before them)
 };

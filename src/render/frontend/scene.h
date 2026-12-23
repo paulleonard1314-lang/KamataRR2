@@ -168,6 +168,7 @@ struct SceneLamp {
   float position[3] = {};
   std::uint8_t colour[4] = {};   // the disc's colour over 255 and its alpha over 128
   std::uint8_t haloAlpha = 0;    // over 128
+  float range = 0.0f;            // RR2 project: the reach of a mod course's panel (0: a street lamp's)
 };
 
 // A lit course's glare (pass 3, docs/behaviour/course-lamps.md 3): a small additive sprite at an anchor in the world, its two corners as offsets in the camera's frame, the rectangle of the picture it
@@ -309,6 +310,7 @@ struct Scene {
   std::vector<std::array<MeshDraws, 2>> courseBlocks;  // per block, passes 0 and 1
   std::vector<SceneBlockLamps> courseLamps;            // per block: the lamps of pass 2 and the glares of pass 3 (empty for a course that is not lit)
   float paintedLight = 0;                              // RR2 project: `CourseGeometry::paintedLight`, a mod course's
+  float overcast = 0;                                  // RR2 project: `CourseGeometry::overcast`, a mod course's
   std::vector<MeshDraws> sky;                          // one per sky record (at most `behaviour::kSkyRecordCount`, pass_behaviour.h: the gradient, the clouds, the added piece)
   std::vector<SceneCar> cars;                          // in the race's order
   SceneProps props;

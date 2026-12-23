@@ -32,8 +32,9 @@ struct LayoutArt {
   std::int32_t rivalWidth = 0;  // the rival's name's width in the name font (the sum of its advances: the lap and gain signs centre it)
   FadeTable fade{};             // the fade's curve (the executable's table)
   assets::HudCountdown countdown;   // the start countdown's floats and string
-  std::array<std::int32_t, assets::kRevBandWords> revBands{};
-  bool externalGauge=false;   // the two-player tachometer's red zones by the car's class and variant (the executable's table at `0x32B6B8` and its two last words)
+  std::array<std::int32_t, assets::kRevBandWords> revBands{};   // the two-player tachometer's red zones by the car's class and variant (the executable's table at `0x32B6B8` and its two last words)
+  bool externalGauge = false;   // RR2 project: the tachometer is an RR2 car's, drawn apart (rr2_gauge_layer.h)
+  bool kmh = false;             // RR2 project: the speed's digits in km/h, not the original's mph
 };
 
 // The calls that draw the first player's HUD for the tick. `carCount` is the field's size (`ViewFacts::carCount`), `art` what the layout takes of the art.

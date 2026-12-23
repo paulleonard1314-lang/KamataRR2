@@ -12,11 +12,13 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "host/gamepad_mapping.h"
 #include "host/pad_press_latch.h"
 #include "host/rumble_sender.h"
+#include "online/typing.h"
 
 namespace kamata::host::live {
 
@@ -37,8 +39,8 @@ class FirstGamepadMotors final : public RumbleDevice {
   }
   void send(const RumbleLevels& levels) override {
     const std::lock_guard<std::mutex> lock(mutex_);
-    // The large motor is the low-frequency one. The small motor of the original's is on or off; the platform's is a level: on is its full.
-    if (pad_ != nullptr) SDL_RumbleGamepad(pad_, static_cast<Uint16>(levels.large * 257u), levels.small != 0 ? 0xFFFF : 0, kRumbleDurationMs);   // false when the controller cannot: the race plays on
+    // The large motor is the low-frequency one. The small motor of the original's is on or off; the platform's is a level: on is its full, and a rough road's (`road`) is less.
+    if (pad_ != nullptr) SDL_RumbleGamepad(pad_, static_cast<Uint16>(levels.large * 257u), levels.small != 0 ? 0xFFFF : static_cast<Uint16>(levels.road * 257u), kRumbleDurationMs);   // false when the controller cannot: the race plays on
   }
 
  private:
@@ -429,10 +431,38 @@ void noteStick(const SDL_Event& event, std::array<int, 2>& stick, std::vector<Ov
 
 }  // namespace
 
+namespace {
+
+// A key of a code being typed (online/typing.h): a letter or a digit is a character, Ctrl+V the clipboard's.
+void typeCode(const SDL_Event& event) {
+  if (event.type != SDL_EVENT_KEY_DOWN || !online::typing().wanted()) return;
+  const SDL_Keycode key = event.key.key;
+  if ((event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0) {
+    if (key != SDLK_V || event.key.repeat) return;
+    if (char* text = SDL_GetClipboardText()) {
+      online::typing().typed(text);
+      SDL_free(text);
+    }
+    return;
+  }
+  if (key == SDLK_BACKSPACE) {
+    online::typing().typed(std::string_view(&online::Typing::kErase, 1));
+    return;
+  }
+  char letter = 0;
+  if ((key >= SDLK_A && key <= SDLK_Z) || (key >= SDLK_0 && key <= SDLK_9)) letter = static_cast<char>(key);
+  else if (key >= SDLK_KP_1 && key <= SDLK_KP_9) letter = static_cast<char>('1' + (key - SDLK_KP_1));
+  else if (key == SDLK_KP_0) letter = '0';
+  if (letter != 0 && !event.key.repeat) online::typing().typed(std::string_view(&letter, 1));
+}
+
+}  // namespace
+
 bool Window::pump(bool escapeQuits) {
   bool running = true;
   SDL_Event event;
   while (SDL_PollEvent(&event)) {
+    typeCode(event);
     if (const auto key = overlayKeyOfKeyboard(event, impl_->browserOwnsF1)) impl_->overlayKeys.push_back(*key);
     // The settings menu is the first player's: only the first place's gamepad works it. A remapper (DS4Windows, Steam) shows one controller as two gamepads, and a press read from both would count twice
     // (Select opening and closing the menu at once, a direction moving two rows).
@@ -511,7 +541,15 @@ void Window::setPadLayout(PadLayout layout) { impl_->padLayout = layout; }
 
 ControlState Window::controls() {
   ControlState state;
+  online::typing().tick();
+  if (const std::string copy = online::typing().takeCopy(); !copy.empty()) SDL_SetClipboardText(copy.c_str());
+  // While a code is typed its keys are not the controls': only the arrows, Enter and Escape are. (The state's array has a place for every scancode.)
+  std::array<bool, SDL_SCANCODE_COUNT> plain{};
   const bool* keys = SDL_GetKeyboardState(nullptr);
+  if (online::typing().wanted()) {
+    for (const SDL_Scancode key : {SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_LALT, SDL_SCANCODE_RALT}) plain[key] = keys[key];
+    keys = plain.data();
+  }
   state.left = keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_A];
   state.right = keys[SDL_SCANCODE_RIGHT] || keys[SDL_SCANCODE_D];
   state.up = keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_W];

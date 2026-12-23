@@ -5,6 +5,7 @@
 #include <fstream>
 #include <iterator>
 #include <sstream>
+#include <string_view>
 
 #include "assets/course_pack.h"
 
@@ -12,15 +13,18 @@ namespace kamata::assets {
 
 namespace {
 
+constexpr std::string_view kReversedFolder = "_r", kReversedName = " R";
 constexpr std::size_t kOutlinePoints = 128;
 constexpr std::size_t kOpenAhead = 3;   // the tours of a grade that may be open past those not won
 
 std::vector<Rr2Tour> g_tours;
 std::vector<Rr2TourCourse> g_courses;
 std::vector<bool> g_won;
-std::filesystem::path g_wonFile;
+std::filesystem::path g_wonFile, g_coursesFolder;
 bool g_allOpen = false;
-std::int32_t g_active = -1;
+const Rr2Tour* g_career = nullptr;
+std::int32_t g_active = -1, g_free = -1;
+std::vector<std::string> g_courseTexts;
 
 std::string trimmed(const std::string& text) {
   const auto from = text.find_first_not_of(" \t\r\n");
@@ -122,12 +126,14 @@ void configureRr2Tours(const std::filesystem::path& modsFolder) {
   g_tours.clear();
   g_courses.clear();
   g_won.clear();
-  g_active = -1;
+  g_active = g_free = -1;
+  g_courseTexts.clear();
   const std::string option = optionOf(modsFolder);
   g_allOpen = option == "open";
   std::ifstream in(modsFolder / "rr2_tours.txt");
   if (option == "off" || !in) return;
-  Reader reader{modsFolder / "courses", {}};
+  g_coursesFolder = modsFolder / "courses";
+  Reader reader{g_coursesFolder, {}};
   std::string text;
   while (std::getline(in, text))
     if (text = trimmed(text); !text.empty() && text[0] != ';') reader.line(text);
@@ -144,11 +150,23 @@ void configureRr2Tours(const std::filesystem::path& modsFolder) {
     for (std::size_t t = 0; t < g_tours.size(); ++t)
       if (g_tours[t].name == text) g_won[t] = true;
   }
+  for (std::size_t c = 0; c < g_courses.size(); ++c) {
+    static constexpr std::array<const char*, 3> kTime = {"by day", "in the evening", "at night"};
+    g_courseTexts.push_back(rr2CourseTitle(c) + ", a course of Ridge Racers 2, " + kTime[static_cast<std::size_t>(g_courses[c].timeOfDay)] + (rr2CourseReversed(c) ? " and in reverse." : "."));
+  }
   std::printf("mods: %zu RR2 tours on %zu courses\n", g_tours.size(), g_courses.size());
 }
 
 const std::vector<Rr2Tour>& rr2Tours() { return g_tours; }
 const std::vector<Rr2TourCourse>& rr2TourCourses() { return g_courses; }
+std::filesystem::path rr2CourseFile(std::size_t course, const char* file, bool ofBase) {
+  if (course >= g_courses.size()) return {};
+  const std::string& folder = g_courses[course].folder;
+  const std::filesystem::path own = g_coursesFolder / folder / file;
+  std::error_code none;
+  if (ofBase && folder.ends_with("_r") && !std::filesystem::exists(own, none)) return g_coursesFolder / folder.substr(0, folder.size() - 2) / file;
+  return own;
+}
 bool rr2TourWon(std::size_t tour) { return tour < g_won.size() && g_won[tour]; }
 
 bool rr2TourOpen(std::size_t tour) {
@@ -164,8 +182,12 @@ bool rr2TourOpen(std::size_t tour) {
 }
 
 void chooseRr2Tour(std::int32_t tour) { g_active = tour >= 0 && static_cast<std::size_t>(tour) < g_tours.size() ? tour : -1; }
-std::int32_t activeRr2TourIndex() { return g_active; }
-const Rr2Tour* activeRr2Tour() { return g_active >= 0 ? &g_tours[static_cast<std::size_t>(g_active)] : nullptr; }
+void setCareerTour(const Rr2Tour* tour) { g_career = tour; }
+std::int32_t activeRr2TourIndex() { return g_career != nullptr ? static_cast<std::int32_t>(kCareerTourIndex) : g_active; }
+const Rr2Tour* activeRr2Tour() {
+  if (g_career != nullptr) return g_career;
+  return g_active >= 0 ? &g_tours[static_cast<std::size_t>(g_active)] : nullptr;
+}
 
 const Rr2TourRace* activeRr2Race(std::int32_t round) {
   const Rr2Tour* tour = activeRr2Tour();
@@ -174,11 +196,40 @@ const Rr2TourRace* activeRr2Race(std::int32_t round) {
 
 const Rr2TourCourse* activeRr2Course(std::int32_t round) {
   const Rr2TourRace* race = activeRr2Race(round);
-  return race != nullptr ? &g_courses[race->course] : nullptr;
+  return race != nullptr && race->gameCourse < 0 ? &g_courses[race->course] : nullptr;
+}
+
+RaceRoad roadOf(const Rr2TourRace& race) {
+  if (race.gameCourse >= 0) {
+    const GameCourse& game = kGameCourses[static_cast<std::size_t>(race.gameCourse) % kGameCourses.size()];
+    return {std::string(game.name) + (race.reversed ? std::string(kReversedName) : std::string()), game.feet, race.timeOfDay};
+  }
+  const Rr2TourCourse& own = g_courses[race.course];
+  return {own.name, own.feet, own.timeOfDay};
+}
+
+void chooseRr2FreeCourse(std::int32_t course) { g_free = course >= 0 && static_cast<std::size_t>(course) < g_courses.size() ? course : -1; }
+std::int32_t freeRr2CourseIndex() { return g_free; }
+const Rr2TourCourse* freeRr2Course() { return g_free >= 0 ? &g_courses[static_cast<std::size_t>(g_free)] : nullptr; }
+
+bool rr2CourseReversed(std::size_t course) { return course < g_courses.size() && g_courses[course].folder.ends_with(kReversedFolder); }
+
+std::string rr2CourseTitle(std::size_t course) {
+  if (course >= g_courses.size()) return {};
+  const std::string& name = g_courses[course].name;
+  return rr2CourseReversed(course) && name.ends_with(kReversedName) ? name.substr(0, name.size() - kReversedName.size()) : name;
+}
+
+std::vector<std::size_t> rr2CourseListOrder() {
+  std::vector<std::size_t> order;
+  for (const bool reversed : {false, true})
+    for (std::size_t c = 0; c < g_courses.size(); ++c)
+      if (rr2CourseReversed(c) == reversed) order.push_back(c);
+  return order;
 }
 
 void winActiveRr2Tour() {
-  if (g_active < 0) return;
+  if (g_career != nullptr || g_active < 0) return;   // the career keeps its own titles
   g_won[static_cast<std::size_t>(g_active)] = true;
   std::ofstream out(g_wonFile);
   out << "; RR2 mod: the World Tours won, a name a line\n";
@@ -194,6 +245,8 @@ std::int32_t rr2TourRivalClass(const Rr2Tour& tour, std::int32_t variant) {
 }
 
 const std::string* rr2TourText(std::uint32_t id) {
+  if (id == kRr2TourTextFirst + kCareerTourIndex) return g_career != nullptr ? &g_career->text : nullptr;
+  if (const std::size_t course = id - kRr2CourseTextFirst; id >= kRr2CourseTextFirst) return course < g_courseTexts.size() ? &g_courseTexts[course] : nullptr;
   const std::size_t tour = id - kRr2TourTextFirst;
   return id >= kRr2TourTextFirst && tour < g_tours.size() ? &g_tours[tour].text : nullptr;
 }

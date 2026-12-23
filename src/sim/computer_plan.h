@@ -22,7 +22,7 @@ struct ComputerPlace {
 };
 
 // The room of the hub's list of computer-driven cars.
-inline constexpr std::size_t kMaxComputers = 13;
+inline constexpr std::size_t kMaxComputers = static_cast<std::size_t>(kMaxRaceCars) - 1;
 static_assert(sizeof(Race::computerList) == kMaxComputers * sizeof(std::uint32_t));
 
 struct ComputerPlan {
@@ -30,7 +30,9 @@ struct ComputerPlan {
   std::int32_t count = 0;
 };
 
-inline constexpr std::int32_t kGridSlots = static_cast<std::int32_t>(kMaxRaceCars);  // the slots of the grid: a car's slot counts back from the last
+inline constexpr std::int32_t kGridSlots = kGameRaceCars;  // the slots of the grid: a car's slot counts back from the last
+// RR2 project: a race of more cars than the game's has a slot for each.
+[[nodiscard]] constexpr std::int32_t gridSlots(std::int32_t cars) { return cars > kGridSlots ? cars : kGridSlots; }
 inline constexpr std::int32_t kFirstFixedSlot = 9;       // the four opponents of Battle Royal and Pac-Man take the slots 9 to 12
 inline constexpr std::size_t kFixedOpponents = 4;
 inline constexpr std::int32_t kFixedSpecFirst = 4, kShuffledSpecFirst = 8;  // their classes: from 4 in Battle Royal, from 8 in Pac-Man
@@ -73,7 +75,7 @@ template <class Draw>
     return plan;
   }
   const std::int32_t base = players > 0 ? players : 1;  // a race with no player counts one
-  for (std::int32_t i = 0; i < computers; ++i) add(i, kGridSlots - computers - base + i);
+  for (std::int32_t i = 0; i < computers; ++i) add(i, gridSlots(computers + base) - computers - base + i);
   return plan;
 }
 

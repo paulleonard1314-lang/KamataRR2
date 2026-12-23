@@ -17,7 +17,7 @@ inline constexpr std::int32_t kTrailCounterLimit = 16;
 
 // The levels of one status slot of one view as the game keeps them in its trail table (state of the fade, which reads and writes them back; the draw writes the newest entry): three lamp
 // channels of eight levels and a finished flag each. (The game's record also holds each entry's matrix, which is not state of the tree: light_trails.h.)
-inline constexpr std::size_t kTrailChannels = 3, kTrailSlots = 16, kTrailViews = 2;
+inline constexpr std::size_t kTrailChannels = 3, kTrailSlots = 24, kTrailViews = 2;
 struct TrailLevels {
   std::array<std::array<std::uint8_t, kTrailEntries>, kTrailChannels> levels;
   std::array<std::uint8_t, kTrailChannels> finished;

@@ -58,9 +58,9 @@ namespace {
 // One view's camera, listener, draw selection and light trails (the original's `0x2123E8(view)`, `0x220150(view)`, `0x218968(target)`), over the records of that view. The first view of a race that has not begun
 // (`inFlyover`) is posed by the flyover's camera from the tick's clock step.
 void stepOneView(SimState& state, const SimData& data, const CarDrawFrames& frames, const ViewData& view, std::int32_t number, CameraState& camera, RaceCameraModeState& modes, DrawSelection& selection, LightTrails& trails, ShakeState& shake,
-                 const std::optional<IntroTick>& clock, ViewButtonRule buttonRule) {
+                 const std::optional<IntroTick>& clock, ViewButtonRule buttonRule, bool wholeView) {
   const std::uint32_t lampRefreshBefore = camera.lampRefresh;
-  stepCamera(camera, view.camera, state, data, cameraPadOf(state, number), number, modes, buttonRule);
+  stepCamera(camera, view.camera, state, data, cameraPadOf(state, number), number, modes, buttonRule, wholeView);
   if (number == 0 && inFlyover(state.race)) {
     if (!clock) throw SimFault("flyover camera: the tick's clock step is missing (the view of a race before its countdown needs it)");
     core::LibraryRandomStream random{state.libraryRandom};   // a shot with the shake draws two values a tick (0x242C88)
@@ -68,7 +68,7 @@ void stepOneView(SimState& state, const SimData& data, const CarDrawFrames& fram
     state.libraryRandom = random.state;
   }
   storeListenerSpot(state, number);
-  stepDrawSelection(selection, state, data, frames, view.draw, camera, number);
+  stepDrawSelection(selection, state, data, frames, view.draw, camera, number, wholeView);
   applyTint(state, selection);
   grantParticles(state, selection);
   stepLightTrails(trails, state, data, frames, view.draw, selection, camera, camera.lampRefresh != lampRefreshBefore, number);
@@ -86,9 +86,9 @@ ViewButtonRule buttonRuleOf(const ViewRun& run) {
 void stepView(SimState& state, const SimData& data, const ViewData& view, ViewRun& run, std::optional<IntroTick> clock) {
   if (!isViewed(state)) return;
   const ViewButtonRule buttonRule = buttonRuleOf(run);
-  stepOneView(state, data, run.carFrames, view, 0, run.camera, run.modes, run.selection, run.trails, run.shake, clock, buttonRule);
+  stepOneView(state, data, run.carFrames, view, 0, run.camera, run.modes, run.selection, run.trails, run.shake, clock, buttonRule, run.wholeViews);
   // The two-player race's second view, after the first (the original draws view 0 completely before view 1).
-  if (hasSecondView(state)) stepOneView(state, data, run.carFrames, view, 1, run.second.camera, run.second.modes, run.second.selection, run.second.trails, run.shake, clock, buttonRule);
+  if (hasSecondView(state)) stepOneView(state, data, run.carFrames, view, 1, run.second.camera, run.second.modes, run.second.selection, run.second.trails, run.shake, clock, buttonRule, run.wholeViews);
   // The one-player race's rear mirror (`0x2123E8(1)`, `0x218968(1)`), after the first view. PARKED (docs/status/k8/rear-mirror.md): only its own camera and selection (`ViewRun::rearMirror`).
   if (hasMirrorView(state, run)) {
     stepMirrorCamera(run.second.camera, run.camera, view.camera, state, data);
@@ -96,12 +96,36 @@ void stepView(SimState& state, const SimData& data, const ViewData& view, ViewRu
   }
 }
 
+// What the race's sound hears: the first view, or in an online race this PC's player's (the second view begins with the countdown: until then the flyover's one picture is heard).
+static const CameraState& heardCamera(const ViewRun& run, const SimState& state) { return run.heardPlayer == 1 && hasSecondView(state) && run.second.camera.posed ? run.second.camera : run.camera; }
+static CarSoundInput heardIn(const ViewRun& run, const SimState& state) {
+  CarSoundInput input = carSoundInputOf(heardCamera(run, state));
+  input.heardPlayer = run.heardPlayer;
+  return input;
+}
+
+// The scenery's input, a mod course's objects going by the car this PC's player drives.
+static SceneryInput heardScenery(const ViewRun& run, const SimState& state) {
+  SceneryInput input = sceneryInputOf(state);
+  const Car& car = state.cars[run.heardPlayer == 1 ? 1 : 0];
+  input.heardNode = static_cast<std::int32_t>(car.node);
+  input.heardLap = static_cast<std::int32_t>(car.lap);
+  return input;
+}
+
+// OURS, an online race: the C library's stream starts each part of a tick from the tick's own number. The sound draws from it as the voices of the mixer at each PC allow, and a flyover camera's shake and the scenery draw from it
+// after the sound: left to run on, it would make the two PCs' pictures differ, and what a picture shows reaches the race (the cars' particle permission, whose bursts draw from the race's own stream).
+static void seatLibraryRandom(const ViewRun& run, SimState& state, std::uint32_t frameWord, std::uint32_t part) {
+  if (run.heardPlayer >= 0) state.libraryRandom = (frameWord * 4u + part) * 0x9E3779B1u;
+}
+
 void stepViewedRaceTick(SimState& state, const SimData& data, const ViewData& view, ViewRun& run, const PadSetups& setups, const TickInput& input, Events& events) {
   const bool replayTick = input.replay != nullptr && input.replay->playing && !input.replayRequested;   // a tick of the replay handler (0x216620), which has a view side of its own
   const bool beganPaused = raceIsPaused(state.race);   // the handler's `if (pause == 0)` branch (0x221528 among its calls) is the tick's, decided at its start
+  seatLibraryRandom(run, state, input.frameWord, 0);
   // The camera of the tick before: the listener the cars' sound hears (in a replay, the pose `stepReplayView` stored, and the replay camera's notice bytes lent as in the demo).
   if (replayTick) stepSilentRaceTick(state, data, setups, input, run, events);
-  else stepRaceTick(state, data, setups, input, carSoundInputOf(run.camera), events);
+  else stepRaceTick(state, data, setups, input, heardIn(run, state), events);
   run.carFrames = carDrawFrames(state, data, run.carFrames.serial);   // the tick's draw frames, made once for the cull, the trails and the picture, whichever branch below the tick takes (D81)
   if (input.replayRequested || replayTick) {
     if (input.replayRequested)
@@ -111,6 +135,7 @@ void stepViewedRaceTick(SimState& state, const SimData& data, const ViewData& vi
     run.handlerFade.layers[0] = input.replay->fill;   // 0x216408's whole screen in the start's colour, then 0x216620's fill
     return;
   }
+  seatLibraryRandom(run, state, input.frameWord, 1);
   // The start signal and its counter (`0x221528`, which the handler runs in the branch of a tick that BEGINS unpaused, right after the race's own steps and before the views): the tick that begins a pause steps it, and
   // the resume tick, which began paused, does not [measured] in `k5-pause-a`: the counter 0x334AC0 is 1089 at the tick the pause began, stays 1089 through the paused ticks and the resume tick and is 1090 at the first tick after.
   if (!beganPaused && isViewed(state)) stepStartSignal(run.signal, startSignalInputOf(state, data));
@@ -123,13 +148,14 @@ void stepViewedRaceTick(SimState& state, const SimData& data, const ViewData& vi
   // The exception is the scenery: 0x218968 calls 0x239740 in a paused tick too (0x218BB0, after its branches join), whose objects do not step (the pause word) but whose sound follows the voices that
   // play (scenery-objects.md 7.1); the blink counters and the beacon hold, so the picture does not change.
   if (beganPaused && raceIsPaused(state.race)) {
-    if (isViewed(state)) stepSceneryWithSound(run.scenery, view.scenery, sceneryInputOf(state), state, data, run.camera.listener);
+    if (isViewed(state)) stepSceneryWithSound(run.scenery, view.scenery, heardScenery(run, state), state, data, heardCamera(run, state).listener);
     return;
   }
   stepView(state, data, view, run, events.intro.empty() ? std::nullopt : std::optional<IntroTick>(events.intro.back()));
   if (!isViewed(state)) return;
   stepSparkLog(run.sparks, events);
-  stepSceneryWithSound(run.scenery, view.scenery, sceneryInputOf(state), state, data, run.camera.listener);   // 0x239740, then 0x23A290's steps and their positional sound
+  seatLibraryRandom(run, state, input.frameWord, 2);
+  stepSceneryWithSound(run.scenery, view.scenery, heardScenery(run, state), state, data, heardCamera(run, state).listener);   // 0x239740, then 0x23A290's steps and their positional sound
   lightScenery(run.scenery, view.draw.light);
 }
 
