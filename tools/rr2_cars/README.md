@@ -39,10 +39,14 @@ Then, on every car, `recess.py` (needs shapely) sets the tail lamps into the bod
 
     python recess.py <car.kmc> <car.kmc to write> <the car's name, as raggio_0_r>
 
-The whole order is improve, check, finish (Himmel, Fatalita, Esperanza), swing and lids (Raggio 0, Fatalita), glows, recess, soften. RR2's own pictures and their order do not change; the new ones come last.
+The whole order is improve, check, finish (Himmel, Fatalita, Esperanza), swing and lids (Raggio 0, Fatalita), glows, recess, soften, cover (Raggio EXTRA). RR2's own pictures and their order do not change; the new ones come last.
 
 `lantern.py` draws the inside of two of these lamps anew for `recess.py`: the Prophetie's, which RR2 has in few, scattered colours, and the Himmel's, as light diodes, unlit and lit. Nothing in it comes from the game but the lamps' places in the cars' pictures.
 
-Last of all, on every car, `soften.py` brings the pictures to the sharpness of RRV's own cars, which carry half the texels ours do: a blur of .5 cm on the body, .35 on the lamps, .25 on the wheels. The pictures' sizes, the alphas and the meshes stay as they are. Run it once (a second run blurs again):
+Last, on every car, `soften.py` brings the pictures to the sharpness of RRV's own cars, which carry half the texels ours do: a blur of .5 cm on the body, .35 on the lamps, .25 on the wheels. The pictures' sizes, the alphas and the meshes stay as they are. Run it once (a second run blurs again):
 
     python soften.py <car.kmc> <car.kmc to write>
+
+`cover.py` then gives the Raggio EXTRA (`raggio_1_*`) the glass engine cover, the engine and the bay of the STANDARD in the same paint, in place of RR2's closed sheet of carbon. Both cars must be finished:
+
+    python cover.py <car.kmc of raggio_1_x> <car.kmc of raggio_0_x> <car.kmc to write>

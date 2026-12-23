@@ -143,8 +143,10 @@ def lists(installed, patches, course):
     for name in PATCHED:
         path = os.path.join(there, name)
         if name.endswith(".txt") and name not in files and os.path.exists(path):
-            bodies.append(read(path))
-            files[name] = [len(bodies[-1]), digest(bodies[-1]), True]
+            wanted = read(path)
+            alone = recipe["files"].get(name, [0, "", True])[2]     # else the converter's own steps make it, changed like the list: `apply` says if they do not
+            bodies.append(wanted if alone else bsdiff4.diff(wanted, wanted))
+            files[name] = [len(bodies[-1]), digest(wanted), alone]
     print(course, "new:", *(name for name in files if files[name] != recipe["files"].get(name)), flush=True)
     recipe["files"] = files
     save(patches, course, recipe, [*bodies, whole[at:]])
