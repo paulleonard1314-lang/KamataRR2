@@ -245,7 +245,7 @@ def convert(files):
         for n in range(t.list[pop_up].min(), t.list[after] + 5):
             some = t.list == n
             if some.any() and not ((t.node[some] >= 1) & (t.node[some] <= 8)).any():
-                lids[n] = car.position[t.corners[some]][:, :, 0].mean() > 0
+                lids[n] = car.position[t.corners[some]][:, :, 0].mean() < 0     # round its hinge a lid lies on the car's inner side
         on_body &= ~np.isin(t.list, list(lids))
 
     def take(some):

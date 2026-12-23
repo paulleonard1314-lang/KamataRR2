@@ -703,6 +703,8 @@ core::Status ViewAdapter::update(const sim::SimState& state, const sim::ViewRun&
     const sim::ShadowFrame& shadow = frame.shadow;   // `0x201540`'s `+4`, `+0x50`
     carFacts.shadow = {true, shadow.roll, shadow.pitch, shadow.drop - lower, shadow.endDrop};   // (the shadow stays on the road)
     carFacts.glow = glowFactsOf(glow_, state.status[player]);
+    if (const assets::ModCarPack* mod = assets::modCarOfModel(appearance_[i].model); mod != nullptr && mod->lamp && carFacts.glow.lamps != 0)   // RR2 project: at the mod car's own lamps
+      for (std::size_t lane = 0; lane < 3; ++lane) carFacts.glow.point[lane] = (*mod->lamp)[lane] * 16.0f;   // metres to the meshes' units
     carFacts.model = appearance_[i].model;
     if (started_ && kTeleportDistance * kTeleportDistance < distanceSquared(before.position, car.bodyPosition)) ++before.cut;
     before.position = car.bodyPosition;

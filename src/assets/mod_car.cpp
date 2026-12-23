@@ -433,6 +433,10 @@ void readMenuFacts(const std::filesystem::path& file, ModCarPack& pack) {
       if (const std::uint32_t colour = static_cast<std::uint32_t>(std::strtoul(value.c_str(), nullptr, 16)); value.size() == 6)
         pack.paint = {static_cast<std::uint8_t>(colour >> 16), static_cast<std::uint8_t>(colour >> 8), static_cast<std::uint8_t>(colour)};
     }
+    else if (key == "lamp") {
+      std::istringstream in{value};
+      if (std::array<float, 3> at{}; in >> at[0] >> at[1] >> at[2]) pack.lamp = at;
+    }
     else if (key == "lower") pack.lower = static_cast<float>(std::atof(value.c_str()));
     else if (key == "redline") pack.redline = static_cast<float>(std::atof(value.c_str()));
     else if (key == "power") pack.power = static_cast<float>(std::atof(value.c_str()));

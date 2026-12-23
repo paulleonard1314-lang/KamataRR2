@@ -87,6 +87,8 @@ struct ModCarPack {
   // `lower = METRES`: the car is drawn this much nearer the road than the game puts it, for tyres far from the size of the game's own (RR2's micro cars; less than 0: larger tyres). The picture's
   // alone: the sim keeps the game's tyre.
   float lower = 0.0f;
+  // `lamp = X Y Z`: the middle of the right head lamp's lens in the body's frame, metres (a pop-up one's when it is open): where the lamp glow is, and the lamps' light. Without it, where the base model has its own.
+  std::optional<std::array<float, 3>> lamp;
   bool duelOnly = false;        // `opened_by = duel` in cars.txt (`ModFamily`): no computer car but the rival of its own duel (`Rr2Tour::duel`)
   bool onlyHere = false;        // `only_here` in cars.txt (`ModFamily`): this PC's own car
   std::int32_t baseModel = 0;   // the game's model whose level tables and part layout the pack follows
