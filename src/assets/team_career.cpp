@@ -379,8 +379,8 @@ struct PackPrice {
   std::string_view name;
   std::int32_t price;
 };
-constexpr std::array<PackPrice, 11> kPackPrices = {{{"abeille", 14000}, {"fiera", 28000}, {"prophetie", 34000}, {"esperanza", 46000}, {"bayonet", 62000},
-                                                    {"bisonte", 88000}, {"tramonto", 110000}, {"eo", 125000}, {"fatalita_vita", 140000}, {"fatalita", 130000}, {"raggio", 150000}}};   // the longer of two names that start alike first
+constexpr std::array<PackPrice, 12> kPackPrices = {{{"abeille", 14000}, {"fiera", 28000}, {"prophetie", 34000}, {"esperanza", 46000}, {"bayonet", 62000},
+                                                    {"bisonte", 88000}, {"meltfire", 95000}, {"tramonto", 110000}, {"eo", 125000}, {"fatalita_vita", 140000}, {"fatalita", 130000}, {"raggio", 150000}}};   // the longer of two names that start alike first
 
 static std::int32_t packPrice(std::int32_t row) {
   static constexpr std::array<std::int32_t, 3> kClass = {30000, 75000, 130000};
