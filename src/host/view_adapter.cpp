@@ -22,7 +22,7 @@
 
 #include "assets/mod_course.h"
 #include "sim/draw_select_fog.h"
-#include "sim/mod_scenery_sound.h"
+#include "sim/mod_mover_path.h"
 #include "sim/cars_by_ref.h"
 #include "sim/hud_driver.h"
 #include "sim/intro_fade.h"
@@ -519,21 +519,35 @@ static core::Mat4 spunPose(const core::Mat4& pose, std::int32_t axis, float angl
   return spun;
 }
 
-// RR2 project: a mod course's moving objects (assets/mod_course.h) that the player's car sees from its `node` on its `lap`: each on its path (the frames a `ticksPerFrame` apart, blended; looping, a new
-// loop a cut, or once from when the car came), its second part spun about its axis two turns a second [choice], or standing in its place; drawn as the scenery type of its kind (`assets::modKindType`).
-void ViewAdapter::appendModMovers(std::uint32_t ticks, std::int32_t node, std::int32_t lap, view::SceneryFacts& out) {
+// RR2 project: a mod course's moving objects (assets/mod_course.h) that the player's `car` sees: from its stretch of the road until it has passed them (sim/mod_mover_path.h). Each is on its path (the
+// frames a `ticksPerFrame` apart, blended; a new loop a cut), its second part spun about its axis two turns a second [choice], or standing in its place; drawn as the scenery type of its kind
+// (`assets::modKindType`).
+void ViewAdapter::appendModMovers(std::uint32_t ticks, const sim::Car& car, view::SceneryFacts& out) {
   const assets::ModCourse* mod = assets::activeModCourse();
   if (mod == nullptr) return;
   constexpr float kTurn = 2.0f * 3.14159265f;
+  const auto node = static_cast<std::int32_t>(car.node), lap = static_cast<std::int32_t>(car.lap);
+  const core::Vec4& forward = car.frameRotation.row[2];
+  const auto calledNow = [&](const assets::ModMovingObject& o) { return sim::modMoverCalled({o.firstNode, o.lastNode, o.lap}, node, lap); };
+  // A standing object may stay on past its stretch too, but not where another stands in its stead: the start's signs change with the lap.
+  const auto standsOn = [&](const assets::ModMovingObject& o) {
+    if (!o.placed || (o.lap != 0 && !sim::modMoverCalled({0, 0, o.lap}, node, lap)) || !sim::modMoverAhead({o.place[0], o.place[1], o.place[2], 1.0f}, car.carPosition, forward)) return false;
+    return std::none_of(mod->movers.begin(), mod->movers.end(), [&](const assets::ModMovingObject& other) {
+      constexpr float kSame = 32.0f;
+      return other.placed && calledNow(other) && std::abs(other.place[0] - o.place[0]) < kSame && std::abs(other.place[1] - o.place[1]) < kSame && std::abs(other.place[2] - o.place[2]) < kSame;
+    });
+  };
   moverSeenAt_.resize(mod->movers.size(), kNotSeen);
   for (std::size_t i = 0; i < mod->movers.size(); ++i) {
     const assets::ModMovingObject& o = mod->movers[i];
-    const bool there = sim::onModStretch(node, o.firstNode, o.lastNode) && (o.lap == 0 || (o.lap > 0 ? lap == o.lap : lap != -o.lap));
-    if (!there) {
+    const bool called = calledNow(o);
+    if (moverSeenAt_[i] != kNotSeen && ticks < moverSeenAt_[i]) moverSeenAt_[i] = kNotSeen;   // the race has started again
+    if (called && moverSeenAt_[i] == kNotSeen) moverSeenAt_[i] = ticks;
+    if (moverSeenAt_[i] == kNotSeen) continue;
+    if (!called && o.motion < 0 && !standsOn(o)) {
       moverSeenAt_[i] = kNotSeen;
       continue;
     }
-    if (moverSeenAt_[i] == kNotSeen) moverSeenAt_[i] = ticks;
     if (out.count >= view::kMaxSceneryObjects) continue;
     std::int32_t part = o.part, second = -1;
     core::Mat4 poses[2]{};
@@ -554,16 +568,19 @@ void ViewAdapter::appendModMovers(std::uint32_t ticks, std::int32_t node, std::i
     } else {
       const assets::ModMotion* motion = nullptr;
       for (const assets::ModMotion& m : mod->motions) if (m.id == o.motion) motion = &m;
-      if (motion == nullptr || motion->frames.size() < 2 || motion->ticksPerFrame <= 0.0f) continue;
-      const float at = static_cast<float>(o.once ? ticks - moverSeenAt_[i] : ticks) / motion->ticksPerFrame + static_cast<float>(o.firstFrame);
-      const auto frames = static_cast<std::uint32_t>(motion->frames.size());
-      const auto whole = static_cast<std::uint32_t>(at);
-      if (o.once && whole >= frames) continue;   // it has gone by
-      const std::uint32_t k = whole % frames, next = (k + 1) % frames;
-      const float t = next == 0 ? 0.0f : at - static_cast<float>(whole);
-      std::array<float, 12> f{};
-      for (std::size_t j = 0; j < 12; ++j) f[j] = motion->frames[k][j] + (motion->frames[next][j] - motion->frames[k][j]) * t;
-      generation = o.once ? moverSeenAt_[i] + 1 : whole / frames + 1;
+      const float ticksPerFrame = motion == nullptr ? 0.0f : o.ticksPerFrame > 0.0f ? o.ticksPerFrame : motion->ticksPerFrame;
+      if (motion == nullptr || motion->frames.size() < 2 || ticksPerFrame <= 0.0f) continue;
+      const sim::ModPathPlace at = sim::modPathPlace(motion->frames.size(), ticksPerFrame, o.firstFrame, o.once, o.fliesOn, ticks - moverSeenAt_[i]);
+      const std::array<float, 12>&a = motion->frames[at.frame], &b = motion->frames[at.next];
+      const core::Vec4 place = sim::modPathPoint({a[0], a[1], a[2], 1.0f}, {b[0], b[1], b[2], 1.0f}, at.between);
+      if (!called && !sim::modMoverAhead(place, car.carPosition, forward)) {
+        moverSeenAt_[i] = kNotSeen;
+        continue;
+      }
+      std::array<float, 12> f{place.x, place.y, place.z};
+      const float turned = std::min(at.between, 1.0f);   // (one that flies on keeps its last turn)
+      for (std::size_t j = 3; j < 12; ++j) f[j] = a[j] + (b[j] - a[j]) * turned;
+      generation = moverSeenAt_[i] + at.round + 1;
       poses[0] = poseOf(f);
       if (o.second >= 0 && static_cast<std::size_t>(o.second) < mod->propParts.size()) {
         second = o.second;
@@ -706,7 +723,7 @@ core::Status ViewAdapter::update(const sim::SimState& state, const sim::ViewRun&
   // RR2 project: a mod course's helicopters, planes, vehicles and signs
   facts.courseClock = moverTicks_;
   const sim::Car& seen = state.cars[onlinePlayer_ == 1 ? 1 : 0];   // (the players' cars are the pool's first)
-  appendModMovers(view.scenery.mod.clock, static_cast<std::int32_t>(seen.node), static_cast<std::int32_t>(seen.lap), facts.scenery);
+  appendModMovers(view.scenery.mod.clock, seen, facts.scenery);
   ++moverTicks_;
   started_ = true;
   if (sim::hasSecondView(state)) {

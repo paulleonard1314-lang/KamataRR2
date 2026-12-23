@@ -23,6 +23,8 @@ inline SceneryInput sceneryInputOf(const SimState& state) {
   in.randomState = state.libraryRandom;
   in.heardNode = in.node;
   in.heardLap = in.lap;
+  in.heardPlace = car.carPosition;
+  in.heardForward = car.frameRotation.row[2];
   return in;
 }
 

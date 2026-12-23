@@ -92,6 +92,7 @@ struct SceneryInput {
   bool paused = false;
   std::uint32_t randomState = 0;
   std::int32_t heardNode = 0, heardLap = 0;   // RR2 project: the node and lap of the car a mod course's objects are shown to (car 0's, or in an online race this PC's player's)
+  core::Vec4 heardPlace{}, heardForward{};    // and where it is, in metres, and the way it faces
 };
 
 // The sound calls of the step (scenery-objects.md 7.1): `0x23A290` hands every live object's sound word (`SceneryType::soundWord`, and word 3 after word 2) and its bone 0's world translation to `emit`

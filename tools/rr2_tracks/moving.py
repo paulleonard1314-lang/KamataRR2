@@ -265,7 +265,7 @@ def main():
         if kind in (PATH, PATH_WITH_ROTOR):
             rest = words[8:]
             lap, rest = (lap_of(rest[0]), rest[1:]) if words[1] & 4 else (0, rest)
-            number, _, once, first = rest[:4]
+            number, _, once, first, speed = rest[:5]   # (`speed`: hundredths of a frame each tick; the file's own ticks between two frames are the drawing program's, RR2 does not read them)
             wheel = rest[5] if kind == PATH_WITH_ROTOR else -1
             if kind == PATH_WITH_ROTOR and not (0 <= wheel < len(parts) and "rot" in parts[wheel].name.lower()):   # (Lakeside Gate has one of a model that is not there)
                 continue
@@ -280,7 +280,7 @@ def main():
                 if second is None:
                     second = axis = -1
                 pivot = pivot * TO_WORLD
-            lines.append("mover %d %d %d %d %.3f %.3f %.3f %s %d %d %d" % (number, block, second, axis, *pivot, stretch(words), lap, once, first))
+            lines.append("mover %d %d %d %d %.3f %.3f %.3f %s %d %d %d %.4f" % (number, block, second, axis, *pivot, stretch(words), lap, once, first, 100 / speed if speed > 0 else 0))
         elif kind == STILL:
             turn, size, rest = numbers_after(words, floats, 8)
             lap = rest[0] if words[1] & 4 and len(rest) else 0
