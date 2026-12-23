@@ -22,7 +22,7 @@ kamata_warnings(kamata_host_files)
 kamata_sanitize(kamata_host_files)
 
 # The portable launch (docs/status/k8/portable-launch.md): the data root beside the exe and kamata.ini (parsed, its schema and defaults, the file made, read and set aside). On core alone, no SDL.
-add_library(kamata_host_settings STATIC ini_document.cpp settings_schema.cpp settings_rows.cpp settings_file.cpp data_root.cpp)
+add_library(kamata_host_settings STATIC control_bindings.cpp ini_document.cpp settings_schema.cpp settings_rows.cpp settings_file.cpp data_root.cpp)
 target_include_directories(kamata_host_settings PUBLIC ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kamata_host_settings PUBLIC kamata_host_files kamata_core)
 kamata_warnings(kamata_host_settings)
@@ -30,7 +30,7 @@ kamata_sanitize(kamata_host_settings)
 
 # The settings menu (docs/SETTINGS_PLAN.md S3, S4): its state machine, how a change reaches the running game, and the overlay that holds the run while it is open and writes kamata.ini when it closes. No SDL, no device: the live
 # run lends it the window's presses and draws its page (host/live/overlay_pictures.h).
-add_library(kamata_host_settings_menu STATIC settings_menu.cpp settings_apply.cpp settings_overlay.cpp)
+add_library(kamata_host_settings_menu STATIC settings_menu.cpp buttons_page.cpp settings_apply.cpp settings_overlay.cpp)
 target_include_directories(kamata_host_settings_menu PUBLIC ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kamata_host_settings_menu PUBLIC kamata_host_settings kamata_ui_pc_settings kamata_core)
 kamata_warnings(kamata_host_settings_menu)

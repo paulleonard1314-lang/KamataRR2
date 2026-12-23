@@ -10,6 +10,7 @@
 #include <string>
 
 #include "core/status.h"
+#include "host/control_bindings.h"
 #include "host/full_screen_mode.h"
 #include "host/graphics_choice.h"
 #include "host/pad_layout.h"
@@ -31,6 +32,8 @@ class LiveSettings {
   virtual core::Status setWindowSize(std::uint32_t width, std::uint32_t height) = 0;
   // The gamepads' layout (kamata.ini `pad_layout`): from the next tick.
   virtual core::Status setPadLayout(PadLayout layout) = 0;
+  // The race's keys and buttons (kamata.ini `bindings`): from the next tick.
+  virtual core::Status setBindings(const ControlBindings& bindings) = 0;
 
   // The full-screen mode (kamata.ini `fullscreen_resolution`): switched at once when the window is full screen, else kept for the next time. Returns what was asked and what the display gave, for the report.
   virtual std::string setFullScreenMode(FullScreenMode mode) = 0;

@@ -10,7 +10,7 @@
 
 namespace kamata::host {
 
-enum class SettingsPage : std::uint8_t { Display, Graphics, Controls, Other };
+enum class SettingsPage : std::uint8_t { Display, Graphics, Controls, Buttons, Other };   // Buttons has no rows of the schema: it is the bindings' table (host/buttons_page.h)
 
 // When a changed value takes effect.
 enum class SettingWhen : std::uint8_t {
@@ -73,7 +73,7 @@ std::vector<SettingsValue> settingsValues(const SettingsRow& row, const Supplied
 // When a change to `row` takes effect with `live` as the run has it.
 SettingWhen effectiveWhen(const SettingsRow& row, const LiveCapabilities& live);
 
-// The keys that are in kamata.ini only, never in the menu: a wrong `disc` or `career` stops the game starting (which a menu inside it could not repair), and `settings_shown` is the menu's own memory, `check_updates` is a privacy choice that is made in the file, and `update_notified` is the launch's own memory.
+// The keys that are in kamata.ini only, never a row of the menu (`bindings` is the Buttons page's, a table of its own): a wrong `disc` or `career` stops the game starting (which a menu inside it could not repair), and `settings_shown` is the menu's own memory, `check_updates` is a privacy choice that is made in the file, and `update_notified` is the launch's own memory.
 struct FileOnlyKey {
   std::string_view section, key;
 };

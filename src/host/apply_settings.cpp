@@ -17,6 +17,7 @@ void applyPlayerSettings(RaceOptions& o, const PlayerSettings& settings, const G
   if (!given.sound) o.sound = settings.sound;
   if (!given.rumble) o.rumble = settings.rumble;
   if (!given.padLayout) o.padLayout = settings.padLayout;
+  o.bindings = settings.bindings;
   if (!given.extraChaseCamera) o.extraChaseCamera = settings.extraChaseCamera;
   if (!given.drawDistance) o.view.drawDistance = settings.view.drawDistance;
   // K9's options: only here, so a run nobody plays (the early return above) never has them from the ini.

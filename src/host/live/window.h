@@ -4,12 +4,14 @@
 // does not see SDL. The only file of the windowed run that calls SDL.
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "core/clock.h"
 #include "core/outcome.h"
+#include "host/control_bindings.h"
 #include "host/control_state.h"
 #include "host/display_event.h"
 #include "host/full_screen_mode.h"
@@ -83,6 +85,15 @@ class Window {
   ControlState controls();
   // The gamepads' layout from now on (kamata.ini `pad_layout`, `--pad-layout`; the game's by default).
   void setPadLayout(PadLayout layout);
+  // The race's keys and buttons from now on (kamata.ini `bindings`; host/control_bindings.h).
+  void setBindings(const ControlBindings& bindings);
+
+  // The settings menu's Buttons page waits for a key or a button of `device` (none: it does not): the next one `pump` sees is kept for `takeCaptured` and is no key of the menu's; Escape and the pad's Back/Select are
+  // the menu's Back. A gamepad's is the first player's.
+  void captureInput(std::optional<BoundDevice> device);
+  std::optional<InputCode> takeCaptured();
+  // The name of a key on the keyboard's layout as the system has it, in capitals the game's fonts have; empty for one they do not.
+  std::string keyLabel(InputCode key) const;
 
   // Tells the first gamepad's motors what to do, once a tick: what changed is sent to the platform by a thread of the window's (`RumbleSender`), the tick never waits for it, and the levels
   // are held until the next change. Nothing without a gamepad (or one that cannot vibrate), and the levels are zero while the window has no input focus.

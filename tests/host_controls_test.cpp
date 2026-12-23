@@ -52,6 +52,41 @@ host::ControlState gamepad() {
   return controls;
 }
 
+// The player's own bindings (host/control_bindings.h): what one action is given no other keeps, the text round-trips, and the race's pad follows them while the menus' stays as it was.
+void bindingsAreTheRacesAlone() {
+  using host::BoundAction;
+  using host::BoundDevice;
+  using host::PadInput;
+  const auto code = [](PadInput input) { return static_cast<host::InputCode>(input); };
+  const auto game = host::PadLayout::Game;
+  host::ControlBindings b;
+  CHECK(!b.custom() && b.text().empty());
+  CHECK(b.bind(BoundDevice::Gamepad, BoundAction::Accelerate, code(PadInput::RightTrigger), game) && b.bind(BoundDevice::Gamepad, BoundAction::Brake, code(PadInput::LeftTrigger), game));
+  CHECK(b.inputs(BoundDevice::Gamepad, BoundAction::LookBack, game)[0] == code(PadInput::West));   // both its triggers were taken: it has what the brake had
+  CHECK(b.bind(BoundDevice::Gamepad, BoundAction::SteerLeft, code(PadInput::South), game) && b.bind(BoundDevice::Gamepad, BoundAction::View, code(PadInput::DpadLeft), game));
+  CHECK(!b.bind(BoundDevice::Keyboard, BoundAction::Pause, 41, game) && !b.bind(BoundDevice::SecondKeyboard, BoundAction::View, 4, game));   // Escape; the second player has no view
+  std::string why;
+  CHECK(host::ControlBindings::parse(b.text(), why) == b && why.empty());
+  CHECK(!host::ControlBindings::parse("keyboard.accelerate=f1", why) && !why.empty());
+  CHECK(!host::ControlBindings::parse("keyboard.accelerate=a, keyboard2.brake=a", why));
+
+  host::GamepadReading pad;
+  pad.south = true;
+  pad.rightTrigger = 16384;
+  host::ControlState state;
+  state.raceBound = true;
+  host::applyFirstGamepad(pad, game, state, b);
+  CHECK(state.confirm && !state.left && state.throttle == 128 && state.brake == 0 && !state.lookBack);   // the menus' Cross still decides; the trigger's travel is the pedal's pressure
+  CHECK(host::controllerSamples(state)[0].buttons == (0x8000 | 0x40) && steering(decoded(state)) == 0x81);   // the race's left (full, as the d-pad's) and accelerator
+  CHECK(host::menuSampleOf(state).buttons == host::kMenuCross);
+
+  // The keyboard's two halves share their keys: the second player's J given to the first leaves the second with what the first had.
+  host::ControlBindings keys;
+  CHECK(keys.bind(BoundDevice::Keyboard, BoundAction::View, 13, game) && keys.inputs(BoundDevice::SecondKeyboard, BoundAction::SteerLeft, game)[0] == 25);
+  keys.reset(BoundDevice::Keyboard);
+  CHECK(!keys.custom());   // V came back from the second player, whose J is free again
+}
+
 void aKeyboardIsADigitalPad() {
   const sim::PadSamples idle = host::controllerSamples(keys());
   CHECK(idle[0].present && idle[0].type == 0 && idle[0].buttons == 0 && !idle[1].present);
@@ -303,6 +338,7 @@ int main() {
   aTapBetweenTwoSamplesIsNotLost();
   theSecondPadIsOnlyInTheTwoPlayerRace();
   aKeyboardIsADigitalPad();
+  bindingsAreTheRacesAlone();
   aGamepadIsThePressureSensitiveAnalogPad();
   theTriggersAreTheGamesLookBack();
   theAnalogLayoutPutsThePedalsOnTheTriggers();

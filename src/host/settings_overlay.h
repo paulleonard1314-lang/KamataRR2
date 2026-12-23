@@ -6,6 +6,7 @@
 // Thread contract: the loop's thread only (run_hold.h).
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 
 #include "host/live_settings.h"
@@ -36,6 +37,9 @@ class SettingsOverlay {
   void openNow();
   // One press from the window. Select opens a closed menu; any other press is for an open one and is dropped otherwise. Back and Select close it: the changes are written, the run is let go.
   void press(OverlayKey key);
+  // The Buttons page waits for a key or a button of this device (none: it does not), and the one the window saw.
+  std::optional<BoundDevice> capturing() const { return open_ ? menu_.capturing() : std::nullopt; }
+  void captured(InputCode input);
   // The run ends with the menu up (the window was closed): it closes as Back would, so what the player changed is written and the first start is recorded.
   void closeIfOpen();
   // The menu closed since the last call: the host masks the buttons still down (`ControlSwallow`), so the press that closed it is not the game's.
@@ -48,6 +52,7 @@ class SettingsOverlay {
  private:
   void closeMenu();
   void apply(std::size_t row);
+  void take(const SettingsMenu::Step& step);
   void refreshView();
 
   SettingsMenu menu_;

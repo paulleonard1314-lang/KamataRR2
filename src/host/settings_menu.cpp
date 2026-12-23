@@ -12,7 +12,7 @@ namespace kamata::host {
 
 namespace {
 
-const std::vector<std::string_view> kPageNames = {"Display", "Graphics", "Controls", "Other"};
+const std::vector<std::string_view> kPageNames = {"Display", "Graphics", "Controls", "Buttons", "Other"};
 constexpr int kSliderFrom = 10;   // a row with this many values or more is a slider (the draw distance's 17)
 
 // A value's spelling as the ini reads it, so that "on", "1" and "true" are one value: the menu matches the file's text to a row's values by it.
@@ -29,6 +29,13 @@ int matchingValue(const std::vector<SettingsValue>& values, const std::string& t
     if (canonical(values[i].written) == wanted) return static_cast<int>(i);
   }
   return -1;
+}
+
+// The bindings kamata.ini holds; the defaults for a text that does not read (the launch has repaired or refused it by then).
+ControlBindings writtenBindings(const std::map<std::string, std::string>& written) {
+  const auto at = written.find("controls.bindings");
+  std::string why;
+  return at == written.end() ? ControlBindings{} : ControlBindings::parse(lowerAscii(at->second), why).value_or(ControlBindings{});
 }
 
 // The `given` field a setting is behind, if any.
@@ -94,7 +101,7 @@ RaceOptions::SettingsMenuSetup settingsMenuSetupOf(const std::filesystem::path& 
   return setup;
 }
 
-SettingsMenu::SettingsMenu(SettingsMenuInit init) {
+SettingsMenu::SettingsMenu(SettingsMenuInit init) : buttons_(writtenBindings(init.written), std::move(init.keyLabel)) {
   const std::map<std::string, std::string> defaults = defaultWrittenValues();
   for (const SettingsRow& row : settingsRows()) {
     RowState state;
@@ -132,7 +139,7 @@ void SettingsMenu::turnPage(int by) {
 }
 
 void SettingsMenu::moveCursor(int by) {
-  const int count = static_cast<int>(rowsOfPage(page_).size());
+  const int count = static_cast<int>(onButtons() ? ButtonsPage::kRows : rowsOfPage(page_).size());
   if (count == 0) return;
   cursor_ = static_cast<std::size_t>((static_cast<int>(cursor_) + by + count) % count);
   ++revision_;
@@ -152,7 +159,26 @@ SettingsMenu::Step SettingsMenu::change(std::size_t row, int by, bool wrap) {
   return {Action::Changed, row};
 }
 
+PadLayout SettingsMenu::padLayout() const {
+  for (const RowState& state : rows_) {
+    if (state.row->key == "pad_layout") return padLayoutNamed(state.text).value_or(kDefaultPadLayout);
+  }
+  return kDefaultPadLayout;
+}
+
+SettingsMenu::Step SettingsMenu::captured(InputCode input) {
+  ++revision_;
+  return {buttons_.captured(input, padLayout()) ? Action::Bindings : Action::None, 0};
+}
+
 SettingsMenu::Step SettingsMenu::press(OverlayKey key) {
+  if (buttons_.capturing()) {   // what is waited for comes through `captured`
+    if (key == OverlayKey::Select || key == OverlayKey::Back) {
+      buttons_.cancelCapture();
+      ++revision_;
+    }
+    return {};
+  }
   switch (key) {
     case OverlayKey::Select:
     case OverlayKey::Back: return {Action::Close, 0};
@@ -161,6 +187,10 @@ SettingsMenu::Step SettingsMenu::press(OverlayKey key) {
     case OverlayKey::PagePrevious: turnPage(-1); return {};
     case OverlayKey::PageNext: turnPage(1); return {};
     default: break;
+  }
+  if (onButtons()) {
+    ++revision_;
+    return {buttons_.press(key, cursor_) ? Action::Bindings : Action::None, 0};
   }
   const std::vector<std::size_t> onPage = rowsOfPage(page_);
   if (cursor_ >= onPage.size()) return {};
@@ -188,9 +218,13 @@ ui::pc_settings::PageView SettingsMenu::view() const {
   out.title = "PC SETTINGS";
   for (const std::string_view name : kPageNames) out.tabs.emplace_back(name);
   out.tab = static_cast<int>(page_);
+  out.selected = static_cast<int>(cursor_);
+  if (onButtons()) {
+    buttons_.show(out, cursor_, padLayout());
+    return out;
+  }
   const std::vector<std::size_t> onPage = rowsOfPage(page_);
   for (const std::size_t row : onPage) out.rows.push_back(pageRow(rows_[row]));
-  out.selected = static_cast<int>(cursor_);
   if (cursor_ < onPage.size()) {
     const RowState& selected = rows_[onPage[cursor_]];
     out.info = selected.disabled ? "This graphics card has no ray queries, so this cannot be turned on." : std::string(selected.row->description);
@@ -204,6 +238,7 @@ std::vector<SettingWrite> SettingsMenu::changes() const {
     if (state.chosen == state.initialChosen) continue;
     out.push_back({std::string(state.row->section), std::string(state.row->key), state.text});
   }
+  if (buttons_.changed()) out.push_back({"controls", "bindings", buttons_.bindings().text()});
   return out;
 }
 
@@ -212,6 +247,7 @@ void SettingsMenu::commit() {
     state.initialChosen = state.chosen;
     state.initialText = state.text;
   }
+  buttons_.commit();
   ++revision_;
 }
 

@@ -29,23 +29,24 @@ void press(sim::PadSample& pad, bool down, std::uint16_t button) {
 }
 
 // The buttons both players' pads press alike (`ControlState` and `SecondPad` name them the same): the directions, Start, the look-back and the two gears.
+// `race`: the directions and Start of a race, the menus' own unless the player chose the controls.
 template <class Keys>
-void pressShared(sim::PadSample& pad, const Keys& keys) {
+void pressShared(sim::PadSample& pad, const Keys& keys, const RacePresses& race) {
   press(pad, keys.up, kUp);
   press(pad, keys.down, kDown);
-  press(pad, keys.left, kLeft);
-  press(pad, keys.right, kRight);
-  press(pad, keys.start, kStart);
+  press(pad, race.left, kLeft);
+  press(pad, race.right, kRight);
+  press(pad, race.start, kStart);
   press(pad, keys.lookBack, kLookBack);
   press(pad, keys.l1, kGearDown);
   press(pad, keys.r1, kGearUp);
 }
 
 // The second player's digital pad: the shared buttons and the pedals as the buttons (Cross accelerates, Square brakes).
-sim::PadSample secondSampleOf(const SecondPad& keys) {
+sim::PadSample secondSampleOf(const SecondPad& keys, bool raceBound) {
   sim::PadSample pad;
   pad.present = true;
-  pressShared(pad, keys);
+  pressShared(pad, keys, raceBound ? keys.race : RacePresses{keys.left, keys.right, keys.start});
   press(pad, keys.accelerate, kCross);
   press(pad, keys.brake, kSquare);
   return pad;
@@ -53,12 +54,15 @@ sim::PadSample secondSampleOf(const SecondPad& keys) {
 
 }  // namespace
 
+RacePresses racePressesOf(const ControlState& controls) { return controls.raceBound ? controls.race : RacePresses{controls.left, controls.right, controls.start}; }
+
 sim::PadSamples controllerSamples(const ControlState& controls, bool twoPlayers) {
   sim::PadSamples samples;
-  if (twoPlayers) samples[1] = secondSampleOf(controls.second);
+  if (twoPlayers) samples[1] = secondSampleOf(controls.second, controls.raceBound);
   sim::PadSample& pad = samples[0];
   pad.present = true;
-  pressShared(pad, controls);
+  const RacePresses race = racePressesOf(controls);
+  pressShared(pad, controls, race);
   press(pad, controls.triangle, kView);
   press(pad, controls.throttle != 0, kCross);   // a pedal is a pressure on Cross and Square: the buttons are down when there is any
   press(pad, controls.brake != 0, kSquare);
@@ -69,8 +73,8 @@ sim::PadSamples controllerSamples(const ControlState& controls, bool twoPlayers)
   report[kRightStickX] = report[kRightStickY] = kStickRest;
   report[kLeftStickX] = controls.stickX;
   report[kLeftStickY] = controls.stickY;
-  report[kRightPressure] = controls.right ? kPressed : 0;
-  report[kLeftPressure] = controls.left ? kPressed : 0;
+  report[kRightPressure] = race.right ? kPressed : 0;
+  report[kLeftPressure] = race.left ? kPressed : 0;
   report[kUpPressure] = controls.up ? kPressed : 0;
   report[kDownPressure] = controls.down ? kPressed : 0;
   report[kTrianglePressure] = controls.triangle ? kPressed : 0;

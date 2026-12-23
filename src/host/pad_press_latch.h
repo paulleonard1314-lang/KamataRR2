@@ -13,7 +13,7 @@
 namespace kamata::host {
 
 // The buttons of `GamepadReading` (not the sticks and triggers: they are read as they are).
-enum class PadButton : std::uint8_t { DpadLeft, DpadRight, DpadUp, DpadDown, South, East, West, North, Start, Back, LeftShoulder, RightShoulder, Count };
+enum class PadButton : std::uint8_t { DpadLeft, DpadRight, DpadUp, DpadDown, South, East, West, North, Start, Back, LeftShoulder, RightShoulder, LeftStick, RightStick, Count };
 
 class PadPressLatch {
  public:
@@ -47,6 +47,8 @@ class PadPressLatch {
     now.back = now.back || was(PadButton::Back);
     now.leftShoulder = now.leftShoulder || was(PadButton::LeftShoulder);
     now.rightShoulder = now.rightShoulder || was(PadButton::RightShoulder);
+    now.leftStick = now.leftStick || was(PadButton::LeftStick);
+    now.rightStick = now.rightStick || was(PadButton::RightStick);
     return now;
   }
 

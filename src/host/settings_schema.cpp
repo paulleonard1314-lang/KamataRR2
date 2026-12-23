@@ -109,6 +109,17 @@ Key textureCompressionKey() {
           "; (--texture-compression on and --texture-compression off win over it.)", "on"};
 }
 
+// The race's own keys and buttons, apart so that `keys()` stays short.
+Key bindingsKey() {
+  return {"controls", "bindings",
+          [](const std::string& v, PlayerSettings& s, std::string& why) {
+            const auto bindings = ControlBindings::parse(lowerAscii(v), why);
+            if (bindings) s.bindings = *bindings;
+            return bindings.has_value();
+          },
+          "; The keys and buttons of the race that you changed on the settings menu's Buttons page (Select, or F1), for example keyboard.accelerate=space, gamepad.brake=l2. Empty: the defaults.", ""};
+}
+
 const std::vector<Key>& keys() {
   static const std::vector<Key> table = {
       {"game", "disc", [](const std::string& v, PlayerSettings& s, std::string&) { s.disc = v; return true; },
@@ -183,6 +194,7 @@ const std::vector<Key>& keys() {
        },
        "; game: a gamepad as the game's DualShock (Cross and Square the pedals, L2 and R2 look back, Triangle the view in a race and back in the menus); analog: the triggers are analog pedals (R2 the throttle, L2 the brake) and Circle looks back (--pad-layout wins over it).",
        "game"},
+      bindingsKey(),
       {"performance", "threads",
        [](const std::string& v, PlayerSettings& s, std::string& why) {
          why = "threads is auto or a count from 1 to 64";
