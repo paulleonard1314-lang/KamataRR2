@@ -44,6 +44,8 @@ ListShape shapeOf(const std::vector<CarChainRef>& list) {
 }  // namespace
 
 std::vector<CarDrawnPart> turntableSweepParts(unsigned model) {
+  // A mod car (RR2 project) has its base model's extras (the pop-up lamps' lids): without them the sweep, which darkens the car, left the lids bright.
+  if (isModCarModel(static_cast<std::int32_t>(model))) return turntableSweepParts(static_cast<unsigned>(baseModelOf(static_cast<std::int32_t>(model))));
   constexpr unsigned kFirstFixedPiece = 6, kExtraE = 0xE, kExtraF = 0xF, kExtra10 = 0x10;
   std::vector<CarDrawnPart> parts;
   const auto add = [&](CarPartSet set, unsigned part, CarPartRole role, unsigned frameIndex) { parts.push_back({set, part, role, frameIndex, 0, CarDrawPass::Ordinary, false}); };
