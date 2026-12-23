@@ -86,7 +86,8 @@ def whole(name, archive, patches, sharpened, finished):
     pack = settled(name, pack, patch)
     if "lit" in patch:      # the disc's own light, without its blotches
         pack["pics"][int(patch["lit"])] = lantern.lit(pack["pics"][light])[0]
-    pictures = soften.soften(pack)["pics"]
+    worn = before if "cover" in patch else pack       # soften.py measures the pictures where the car wears them, and that car had not lost its sheet of carbon yet
+    pictures = soften.soften(dict(pack, parts=worn["parts"]))["pics"]
     had = len(before["pics"])
     for k in range(had, len(pictures)):         # the patch has these as they are at the end
         if k != int(patch.get("lit", -1)):
