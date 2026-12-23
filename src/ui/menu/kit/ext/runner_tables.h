@@ -23,7 +23,5 @@ std::int32_t roundPlaceLimit(MenuKit& kit, std::int32_t classId, std::int32_t ro
 std::int32_t lastRound(std::int32_t classId);                                            // the class's last round: 3, 0 for the class of one round
 std::uint32_t roundCourseName(MenuKit& kit, std::uint32_t course);                       // the text of the current round's course
 std::int32_t roundCourseFeet(MenuKit& kit, std::uint32_t course);
-// Whether the EXTRA class can be chosen: a class beaten (the record's milestones), or RR2 tours to race there.
-std::int32_t classMilestones(const career::Record& record);
 
 }  // namespace kamata::ui::menu::kit::ext::runner

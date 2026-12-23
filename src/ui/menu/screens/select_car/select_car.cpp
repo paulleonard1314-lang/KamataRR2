@@ -115,18 +115,6 @@ CarLists buildLists(MenuKit& kit, std::uint32_t mode) {
       addA(paintedRow(f, 0));
       addB(paintedRow(f, 0));
     }
-    // RR2 project: an RR2 tour is open to the player's Extra and Oval cars too (won or offered), whatever its class.
-    if (mode == 0 && assets::activeRr2Tour() != nullptr) {
-      const auto addRow = [&](int row, int rowState) {
-        if (rowState < 1 || lists.countA >= static_cast<int>(kMaxList) || lists.countB >= static_cast<int>(kMaxList)) return;
-        addA(row);
-        addB(row);
-      };
-      for (int index = 0; index < 0x12; ++index)
-        if (index % 3 != 0) addRow(index, stateOf(index));
-      for (std::size_t f = 0; f < assets::modFamilies().size(); ++f)
-        for (int column = 1; column < 3 && isListed(f); ++column) addRow(paintedRow(f, column), assets::modRowState(paintedRow(f, column)));
-    }
   } else if (side == 1) {
     const int limit = mode == 0 ? 1 : 2;
     const bool narrow = mode < 2;

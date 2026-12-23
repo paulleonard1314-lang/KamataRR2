@@ -85,7 +85,8 @@ MenuResult stepByFlag(MenuKit& kit, ClassRound& s, int classRow) {
   switch (flag) {
     case 0:
     case 1:
-      if (runner::classMilestones(record) < 1) {
+      if (record.gp_milestones < 1) {
+        if (!assets::rr2ToursFor(false).empty()) kit.word(word::kTimer18) = s.pending = 0;   // RR2 project: STANDARD's list from its first row
         kit.word(word::kTextId) = asWord(record.difficulty + 6);
         kit.word(word::kPrelude) = kPreludeProfile;
         kit.word(word::kTimer24) = 0x12;

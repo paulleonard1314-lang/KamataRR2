@@ -16,7 +16,7 @@ namespace {
 
 constexpr std::string_view kReversedFolder = "_r", kReversedName = " R";
 constexpr std::size_t kOutlinePoints = 128;
-constexpr std::size_t kOpenAhead = 3;   // the tours of a grade that may be open past those not won
+constexpr std::int32_t kStandardClasses = 3;   // RR2's classes 1 to 3
 
 std::vector<Rr2Tour> g_tours;
 std::vector<Rr2TourCourse> g_courses;
@@ -187,16 +187,21 @@ std::filesystem::path rr2CourseFile(std::size_t course, const char* file, bool o
 }
 bool rr2TourWon(std::size_t tour) { return tour < g_won.size() && g_won[tour]; }
 
+bool rr2TourExtra(const Rr2Tour& tour) { return tour.level > kStandardClasses; }
+
+std::vector<std::size_t> rr2ToursFor(bool extra) {
+  std::vector<std::size_t> out;
+  for (std::size_t t = 0; t < g_tours.size(); ++t)
+    if (rr2TourExtra(g_tours[t]) == extra) out.push_back(t);
+  return out;
+}
+
 bool rr2TourOpen(std::size_t tour) {
   if (tour >= g_tours.size()) return false;
   if (g_allOpen || g_won[tour]) return true;
-  std::size_t left = 0;
-  for (std::size_t t = 0; t < g_tours.size(); ++t) {
-    if (g_won[t]) continue;
-    if (g_tours[t].grade < g_tours[tour].grade) return false;
-    if (g_tours[t].grade == g_tours[tour].grade && t < tour) ++left;
-  }
-  return left <= kOpenAhead;
+  for (std::size_t t = tour; t-- > 0;)
+    if (rr2TourExtra(g_tours[t]) == rr2TourExtra(g_tours[tour])) return g_won[t];
+  return true;   // the first of its list
 }
 
 void chooseRr2Tour(std::int32_t tour) { g_active = tour >= 0 && static_cast<std::size_t>(tour) < g_tours.size() ? tour : -1; }

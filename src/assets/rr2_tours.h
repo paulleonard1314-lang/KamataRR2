@@ -1,7 +1,7 @@
 #pragma once
-// RR2 project: the World Tours of Ridge Racers 2 as Grand Prix of the EXTRA class (mods/rr2_tours.txt, made from the disc by tools/rr2_tracks/tours.py; options.txt `rr2_tours = on | open | off`).
-// A tour is one to six races on the RR2 courses (mods/courses), each with its laps, its rivals and the place it must be passed at. The two that RR2 has of the game's own (Sunny Beach and Green Field) are raced on the game's. The menus list the tours after the four Grand Prix of EXTRA; the one
-// chosen is the active tour until another Grand Prix is chosen, and the menus, the results and the race's start read its rounds in place of the executable's tables.
+// RR2 project: the World Tours of Ridge Racers 2 as Grand Prix of the STANDARD and EXTRA classes (mods/rr2_tours.txt, made from the disc by tools/rr2_tracks/tours.py; options.txt `rr2_tours = on | open | off`).
+// A tour is one to six races on the RR2 courses (mods/courses), each with its laps, its rivals and the place it must be passed at. The two that RR2 has of the game's own (Sunny Beach and Green Field) are raced on the game's. The menus list the tours of RR2's classes 1 to 3 after the Grand Prix of STANDARD
+// and the others after the four of EXTRA, each for that class's cars; the one chosen is the active tour until another Grand Prix is chosen, and the menus, the results and the race's start read its rounds in place of the executable's tables.
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -64,7 +64,11 @@ struct RaceRoad {
 RaceRoad roadOf(const Rr2TourRace& race);
 // The place of a course of the list in its folder of mods/courses (`file`); a reversed course (X_r) without that file has X's when `ofBase`.
 std::filesystem::path rr2CourseFile(std::size_t course, const char* file, bool ofBase = false);
-// Whether the tour may be raced: `rr2_tours = open`, or the grade before is all won and no more than three tours of its own grade before it are not.
+// Whether the tour is for EXTRA cars, else for STANDARD ones: RR2 has each of its cars in two classes, 1 to 3 and three above it, and those of 1 to 3 are the STANDARD cars here, the others the EXTRA ones.
+bool rr2TourExtra(const Rr2Tour& tour);
+// The tours for the EXTRA cars or for the STANDARD ones, in the file's order (the places in `rr2Tours`).
+std::vector<std::size_t> rr2ToursFor(bool extra);
+// Whether the tour may be raced: `rr2_tours = open`, or it is won, or the one before it among those for the same cars is; the first of each list is open from the start.
 bool rr2TourOpen(std::size_t tour);
 bool rr2TourWon(std::size_t tour);
 

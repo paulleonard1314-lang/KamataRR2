@@ -68,6 +68,4 @@ std::int32_t roundCourseFeet(MenuKit& kit, std::uint32_t course) {
   return tableHalf(kit, kCourseRecords + kCourseLength + course * kCourseRecordBytes);
 }
 
-std::int32_t classMilestones(const career::Record& record) { return std::max<std::int32_t>(record.gp_milestones, assets::rr2Tours().empty() ? 0 : 1); }
-
 }  // namespace kamata::ui::menu::kit::ext::runner

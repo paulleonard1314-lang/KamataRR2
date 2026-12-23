@@ -62,6 +62,29 @@ void tourOnTheGamesCourses() {
   CHECK(tour.races[1].gameCourse == -1 && tour.races[1].laps == 2 && kamata::assets::rr2TourCourses()[tour.races[1].course].folder == "mountain");
 }
 
+// STANDARD's tours and EXTRA's are two lists, each opened by its own wins; a win is kept by the tour's name.
+void toursByTheirCars() {
+  namespace as = kamata::assets;
+  const fs::path mods = fs::temp_directory_path() / "kamata_tour_lists_test";
+  fs::remove_all(mods);
+  fs::create_directories(mods);
+  {
+    std::ofstream tours(mods / "rr2_tours.txt");
+    tours << "game short 0 0 0 -\n";
+    constexpr std::array<std::array<int, 2>, 9> kTours = {{{0, 1}, {0, 2}, {0, 3}, {0, 3}, {0, 3}, {0, 4}, {1, 6}, {2, 3}, {2, 7}}};   // grade and class
+    for (std::size_t t = 0; t < kTours.size(); ++t) tours << "tour " << kTours[t][0] << " " << kTours[t][1] << " T" << t << "\nrace short 3 1 11\n";
+    std::ofstream(mods / "rr2_tours_won.txt") << "T5\n";
+  }
+  as::configureRr2Tours(mods);
+  CHECK(as::rr2ToursFor(false) == std::vector<std::size_t>({0, 1, 2, 3, 4, 7}) && as::rr2ToursFor(true) == std::vector<std::size_t>({5, 6, 8}));
+  CHECK(as::rr2TourWon(5) && as::rr2TourOpen(5) && as::rr2TourOpen(6) && !as::rr2TourOpen(8));   // EXTRA's first is won, whatever STANDARD's is
+  CHECK(as::rr2TourOpen(0) && !as::rr2TourOpen(1) && !as::rr2TourOpen(7));
+  for (const std::int32_t t : {0, 4}) as::chooseRr2Tour(t), as::winActiveRr2Tour();
+  CHECK(as::rr2TourOpen(1) && !as::rr2TourOpen(2) && as::rr2TourOpen(4) && as::rr2TourOpen(7));   // the next of the list, past the EXTRA ones between them
+  as::configureRr2Tours(mods);
+  CHECK(as::rr2TourWon(0) && as::rr2TourWon(5) && !as::rr2TourWon(6));
+}
+
 void startAndDealer() {
   team::select("Test");
   CHECK(!team::team().founded);
@@ -475,6 +498,7 @@ void workshop() {
 }  // namespace
 
 int main() {
+  toursByTheirCars();
   const fs::path mods = modsFolder();
   kamata::assets::configureModCars(mods);
   kamata::assets::configureRr2Tours(mods);
