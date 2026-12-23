@@ -261,7 +261,8 @@ void soundBrowse(Pause& p) {
         std::uint32_t row = selH;
         if (selH == 1 && modTrackCount() > 0) {   // RR2 project: RANDOM PLAY draws among the mod tracks too
           const std::uint32_t unlocked = record.list_unlock_level;
-          const std::uint32_t draw = kit::ext::runner::gameRandom(kit, 0x25F4CC) % (unlocked + asWord(modTrackCount()));
+          const std::uint32_t moment = p.w[kCounter];   // (the pause draws from a generator of its own that starts over with each run: the moment of the press tells one run from the next)
+          const std::uint32_t draw = (kit::ext::runner::gameRandom(kit, 0x25F4CC) + moment) % (unlocked + asWord(modTrackCount()));
           row = draw < unlocked ? draw + 2 : asWord(gameTrackCount(p) + 2) + draw - unlocked;
         }
         if (const assets::ModTrack* mod = modTrackAt(p, row); mod != nullptr) {
