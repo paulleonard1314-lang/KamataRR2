@@ -42,11 +42,3 @@ jobs:
         with:
           name: rr2-setup-${{ github.sha }}
           path: dist/rr2_setup
-  to-draft:
-    needs: build
-    permissions:
-      contents: write
-    uses: ./.github/workflows/to-draft.yml
-    with:
-      artifact: rr2-setup-${{ github.sha }}
-      name: part-setup

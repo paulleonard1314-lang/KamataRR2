@@ -34,6 +34,3 @@ The game (`src/host/live/rr2_setup_launch.cpp`) runs `rr2_setup\rr2_setup.exe <g
     kamata.exe and what comes with it
     mods/          our own files: cars.txt, cars/<car>/car.txt, engine_models, stickers, rr2_gauges (tools/rr2_gauges), number_plates.txt, options.txt, music.txt, logos/TEAM_CAREER.klg
     rr2_setup/     the workflow's folder, and patch/ (*.r2p, *.r2c, own_textures.txt)
-
-To make one: push the commit, and at once a draft release whose target is that commit. The two workflows put `part-game.zip` and `part-setup.zip` into the draft; the release's one zip is made of them, `mods/` and
-`patch/`, and takes their place there.
