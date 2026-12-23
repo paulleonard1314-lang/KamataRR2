@@ -117,7 +117,7 @@ Key bindingsKey() {
             if (bindings) s.bindings = *bindings;
             return bindings.has_value();
           },
-          "; The keys and buttons of the race that you changed on the settings menu's Buttons page (Select, or F1), for example keyboard.accelerate=space, gamepad.brake=l2. Empty: the defaults.", ""};
+          "; The keys and buttons of the race that you changed on the settings menu's Buttons page (Select, or F1), for example keyboard.accelerate=space, gamepad.brake=l2 (keyboard2 and gamepad2: the second player's). Empty: the defaults.", ""};
 }
 
 const std::vector<Key>& keys() {

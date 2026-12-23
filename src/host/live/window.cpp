@@ -411,13 +411,13 @@ std::optional<PadButton> padButtonOf(Uint8 button) {
   }
 }
 
-// Whether a gamepad event (a button or an axis) comes from `first`, the first player's gamepad; any other event is not a gamepad's and is let through.
-bool firstPadEvent(const SDL_Event& event, SDL_Gamepad* first) {
+// Whether a gamepad event (a button or an axis) comes from `pad`, a player's gamepad; any other event is not a gamepad's and is let through.
+bool padEvent(const SDL_Event& event, SDL_Gamepad* pad) {
   SDL_JoystickID from = 0;
   if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || event.type == SDL_EVENT_GAMEPAD_BUTTON_UP) from = event.gbutton.which;
   else if (event.type == SDL_EVENT_GAMEPAD_AXIS_MOTION) from = event.gaxis.which;
   else return true;
-  return first != nullptr && SDL_GetGamepadID(first) == from;
+  return pad != nullptr && SDL_GetGamepadID(pad) == from;
 }
 
 constexpr int kStickPush = 16384, kStickRelease = 8192;   // half and a quarter of the stick's travel
@@ -503,12 +503,13 @@ struct Capture {
   std::optional<InputCode> input;
   bool cancel = false;
 };
-Capture captureOf(const SDL_Event& event, BoundDevice device, bool firstPad) {
+Capture captureOf(const SDL_Event& event, BoundDevice device, bool firstPad, bool secondPad) {
   const bool key = event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat;
   if (key && event.key.key == SDLK_ESCAPE) return {std::nullopt, true};
-  if (firstPad && event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && event.gbutton.button == SDL_GAMEPAD_BUTTON_BACK) return {std::nullopt, true};
-  if (device != BoundDevice::Gamepad) return {key ? std::optional<InputCode>(static_cast<InputCode>(event.key.scancode)) : std::nullopt, false};
-  const PadInput input = firstPad ? padInputOf(event) : PadInput::None;
+  const bool itsPad = device == BoundDevice::SecondGamepad ? secondPad : firstPad;
+  if ((firstPad || itsPad) && event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && event.gbutton.button == SDL_GAMEPAD_BUTTON_BACK) return {std::nullopt, true};
+  if (!isGamepad(device)) return {key ? std::optional<InputCode>(static_cast<InputCode>(event.key.scancode)) : std::nullopt, false};
+  const PadInput input = itsPad ? padInputOf(event) : PadInput::None;
   return {input != PadInput::None ? std::optional<InputCode>(static_cast<InputCode>(input)) : std::nullopt, false};
 }
 
@@ -522,9 +523,9 @@ std::optional<InputCode> Window::takeCaptured() { return std::exchange(impl_->ca
 void Window::Impl::noteOverlayKeys(const SDL_Event& event) {
   // The settings menu is the first player's: only the first place's gamepad works it. A remapper (DS4Windows, Steam) shows one controller as two gamepads, and a press read from both would count twice
   // (Select opening and closing the menu at once, a direction moving two rows).
-  const bool firstPad = firstPadEvent(event, pads[0]);
+  const bool firstPad = padEvent(event, pads[0]);
   if (capture) {
-    const Capture seen = captureOf(event, *capture, firstPad);
+    const Capture seen = captureOf(event, *capture, firstPad, padEvent(event, pads[1]));
     if (seen.cancel) overlayKeys.push_back(OverlayKey::Back);
     if (seen.input) {
       captured = seen.input;

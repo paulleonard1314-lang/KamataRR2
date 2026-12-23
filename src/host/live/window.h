@@ -89,7 +89,7 @@ class Window {
   void setBindings(const ControlBindings& bindings);
 
   // The settings menu's Buttons page waits for a key or a button of `device` (none: it does not): the next one `pump` sees is kept for `takeCaptured` and is no key of the menu's; Escape and the pad's Back/Select are
-  // the menu's Back. A gamepad's is the first player's.
+  // the menu's Back. A gamepad's press is read from that player's gamepad alone.
   void captureInput(std::optional<BoundDevice> device);
   std::optional<InputCode> takeCaptured();
   // The name of a key on the keyboard's layout as the system has it, in capitals the game's fonts have; empty for one they do not.

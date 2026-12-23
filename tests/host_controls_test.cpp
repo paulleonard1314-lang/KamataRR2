@@ -80,6 +80,24 @@ void bindingsAreTheRacesAlone() {
   CHECK(host::controllerSamples(state)[0].buttons == (0x8000 | 0x40) && steering(decoded(state)) == 0x81);   // the race's left (full, as the d-pad's) and accelerator
   CHECK(host::menuSampleOf(state).buttons == host::kMenuCross);
 
+  // The second player's gamepad has buttons of its own: the first's choices are not its, nor its the first's.
+  host::SecondPad second;
+  host::applySecondGamepad(pad, game, second, b);
+  CHECK(second.accelerate && second.lookBack && !second.race.left);
+  host::ControlBindings two;
+  CHECK(two.bind(BoundDevice::SecondGamepad, BoundAction::Accelerate, code(PadInput::RightTrigger), game) && !two.bind(BoundDevice::SecondGamepad, BoundAction::View, code(PadInput::East), game));
+  CHECK(two.text() == "gamepad2.accelerate=r2" && host::ControlBindings::parse(two.text(), why) == two);
+  CHECK(two.inputs(BoundDevice::Gamepad, BoundAction::Accelerate, game)[0] == code(PadInput::South) && two.inputs(BoundDevice::Gamepad, BoundAction::LookBack, game)[1] == code(PadInput::RightTrigger));
+  CHECK(host::ControlBindings::parse("gamepad.brake=r1, gamepad2.brake=r1", why).has_value());
+  second = {};
+  pad.rightTrigger = 0;
+  host::applySecondGamepad(pad, game, second, two);
+  CHECK(!second.accelerate && second.confirm);
+  two.reset(BoundDevice::Gamepad);
+  CHECK(two.custom());
+  two.reset(BoundDevice::SecondGamepad);
+  CHECK(!two.custom());
+
   // The keyboard's two halves share their keys: the second player's J given to the first leaves the second with what the first had.
   host::ControlBindings keys;
   CHECK(keys.bind(BoundDevice::Keyboard, BoundAction::View, 13, game) && keys.inputs(BoundDevice::SecondKeyboard, BoundAction::SteerLeft, game)[0] == 25);

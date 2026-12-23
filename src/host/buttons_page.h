@@ -1,5 +1,5 @@
 #pragma once
-// The settings menu's Buttons page (RR2 project, ours): a table of what the player does in a race by what does it, a column for the first player's keyboard, one for the gamepads and one for the second player's keyboard.
+// The settings menu's Buttons page (RR2 project, ours): a table of what the player does in a race by what does it, a column for each player's keyboard and gamepad.
 // OK on a cell waits for the new key or button (`capturing`; the window sends the next one pressed: `Window::captureInput`), and the last row puts a column back to its defaults. State and words only: the menu
 // (host/settings_menu.h) owns the cursor's row and the writing, the window the devices.
 #include <cstddef>

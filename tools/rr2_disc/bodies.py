@@ -1,6 +1,6 @@
 """The whole way of a car: RR2's disc and the patch (cars.py), then the rounder bodies and sharper pictures (tools/rr2_cars), as the installed packs were made.
 
-`whole(name, archive, patches, sharpened)` gives the finished pack; `sharpened(pack)` is `pictures.sharpen` with its network. All but the pictures is checked against its SHA-256.
+`whole(name, archive, patches, sharpened, finished)` gives the finished pack; `sharpened(pack)` is `pictures.sharpen` with its network. All but the pictures is checked against its SHA-256.
 
     python bodies.py make <BOOT.BIN> <RRP.DAT> <folder of installed packs: car/car.kmc> <patch folder>      adds to the patches of cars.py what `settled` needs
 """
@@ -11,6 +11,7 @@ import sys
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rr2_cars")]
 import steady  # noqa: E402, F401  before numpy
 import cars  # noqa: E402
+import cover  # noqa: E402
 import finish  # noqa: E402
 import glows  # noqa: E402
 import lamps  # noqa: E402
@@ -27,6 +28,8 @@ import numpy as np  # noqa: E402
 LAMPS = ("eo", "esperanza", "fatalita")               # painted on the bodywork: finish.py makes lamps of them, by the S car's
 POP_UP = ("raggio_0", "fatalita_0", "fatalita_1")     # swing.py opens them as far as RR2 does, lids.py shuts them flush
 
+COVERS = 2                                            # the pictures cover.py cuts out
+
 
 def shape(pack):
     return cars.pack_bytes(dict(pack, pics=[]))
@@ -38,14 +41,21 @@ def laid_out(pack):
     return shape(dict(pack, parts=parts))
 
 
-def settled(name, pack, patch):
-    """The lamps set into the body (recess.py: its cuts are of a library whose last bits are not the same everywhere, so what it makes is in the patch, its small pictures too), the installed pack's
-    own choice where two ways to cut a face are as good, and its own last bits, and the check."""
-    done = cars.pack_of(bsdiff4.patch(laid_out(pack), patch["shape"].tobytes()))
+def listed(done):
+    """The near shell's single vertices again, each once."""
     for p in done["parts"]:
         if (p["ws"], p["index"]) == (0, 0):
             single, corners = np.unique(p["v"].view(f"V{p['v'].dtype.itemsize}"), return_inverse=True)
             p.update(v=single.view(p["v"].dtype), i=corners.ravel().astype("<u4"))
+    return done
+
+
+def settled(name, pack, patch):
+    """The lamps set into the body (recess.py: its cuts are of a library whose last bits are not the same everywhere, so what it makes is in the patch, its small pictures too), the installed pack's
+    own choice where two ways to cut a face are as good, and its own last bits, and the check."""
+    done = listed(cars.pack_of(bsdiff4.patch(laid_out(pack), patch["shape"].tobytes())))
+    if "list" in patch:         # a shell whose vertices are listed in another order
+        done = cars.pack_of(bsdiff4.patch(shape(done), patch["list"].tobytes()))
     if hashlib.sha256(shape(done)).digest() != patch["whole"].tobytes():
         raise SystemExit(f"{name}: not the car it should be after its last steps")
     added = [[patch[f"new_{k}"], None, 0] for k in range(int(patch["new"]))]
@@ -69,18 +79,28 @@ def made(name, archive, patches, sharpened):
     return pack
 
 
-def whole(name, archive, patches, sharpened):
+def whole(name, archive, patches, sharpened, finished):
+    """`finished`: the folder with the cars that are done, for the one that takes pictures of another's (`cover.py`)."""
     pack = made(name, archive, patches, sharpened)
-    light = lamps.drawn(pack)
-    pack = settled(name, pack, patches[name])
-    if "lit" in patches[name]:      # the disc's own light, without its blotches
-        pack["pics"][int(patches[name]["lit"])] = lantern.lit(pack["pics"][light])[0]
-    pictures = soften.soften(pack)["pics"]
-    had = len(pictures) - int(patches[name]["new"])
+    before, light, patch = pack, lamps.drawn(pack), patches[name]
+    pack = settled(name, pack, patch)
+    if "lit" in patch:      # the disc's own light, without its blotches
+        pack["pics"][int(patch["lit"])] = lantern.lit(pack["pics"][light])[0]
+    worn = before if "cover" in patch else pack       # soften.py measures the pictures where the car wears them, and that car had not lost its sheet of carbon yet
+    pictures = soften.soften(dict(pack, parts=worn["parts"]))["pics"]
+    had = len(before["pics"])
     for k in range(had, len(pictures)):         # the patch has these as they are at the end
-        if k != int(patches[name].get("lit", -1)):
+        if k != int(patch.get("lit", -1)):
             pictures[k] = pack["pics"][k]
+    if "cover" in patch:
+        stand_in = dict(before, parts=[dict(p) for p in before["parts"]], pics=pictures[:had])
+        cover.open_bay(stand_in, cars.kmc.read(os.path.join(finished, donor(name), "car.kmc")))
+        pictures[int(patch["cover"]):] = stand_in["pics"][had:]
     return dict(pack, pics=pictures)
+
+
+def donor(name):
+    return name.replace("raggio_1", "raggio_0")
 
 
 def make(work):
@@ -95,10 +115,16 @@ def make(work):
         if name.startswith("prophetie"):    # its light is the disc's picture, cleaned: `whole` makes it
             patch["lit"] = np.array(had + 2)
             new[2] = new[2][:1, :1] * 0
-        for old in [k for k in patch if k in ("cut_at", "cut", "move_at", "move") or k.startswith("new")]:
+        if name.startswith("raggio_1"):     # the engine under its glass cover is drawn with the other Raggio's pictures: `whole` cuts them out
+            patch["cover"] = np.array(had + len(new) - COVERS)
+            new[-COVERS:] = [p[:1, :1] * 0 for p in new[-COVERS:]]
+        for old in [k for k in patch if k in ("cut_at", "cut", "move_at", "move", "list") or k.startswith("new")]:
             del patch[old]
         patch.update({f"new_{k}": p for k, p in enumerate(new)}, new=np.array(len(new)))
         patch.update(shape=np.frombuffer(bsdiff4.diff(laid_out(ours), laid_out(theirs)), np.uint8), whole=np.frombuffer(hashlib.sha256(shape(theirs)).digest(), np.uint8))
+        ordered = shape(listed(cars.pack_of(laid_out(theirs))))
+        if ordered != shape(theirs):
+            patch["list"] = np.frombuffer(bsdiff4.diff(ordered, shape(theirs)), np.uint8)
         settled(name, ours, patch)
     cars.save(path, patches)
     return os.path.basename(path), {name: len(p["shape"]) for name, p in patches.items()}

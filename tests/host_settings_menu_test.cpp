@@ -121,8 +121,8 @@ void testButtonsPage() {
   SettingsOverlay overlay(std::move(init));
   overlay.openNow();
   for (int i = 0; i < 3; ++i) overlay.press(OverlayKey::PageNext);
-  CHECK(overlay.view().columns.size() == 3 && overlay.view().rows.size() == 10 && overlay.view().rows[2].label == "Accelerate" && overlay.view().rows[2].choices[0] == "Up / W");
-  CHECK(overlay.view().rows[7].choices[1] == "L2 / R2" && overlay.view().rows[6].choices[2] == "---" && !overlay.capturing());
+  CHECK(overlay.view().columns.size() == 4 && overlay.view().rows.size() == 10 && overlay.view().rows[2].label == "Accelerate" && overlay.view().rows[2].choices[0] == "Up / W");
+  CHECK(overlay.view().rows[7].choices[1] == "L2 / R2" && overlay.view().rows[6].choices[2] == "---" && overlay.view().rows[6].choices[3] == "---" && !overlay.capturing());
   overlay.press(OverlayKey::Down);
   overlay.press(OverlayKey::Down);
   overlay.press(OverlayKey::Confirm);

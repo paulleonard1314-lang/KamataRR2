@@ -18,12 +18,13 @@ std::uint8_t pushOf(int push) { return push <= kStickDeadZone ? std::uint8_t{0} 
 
 // What the player's bindings make of a pad: each action's pressure, the most of its inputs'.
 struct BoundPad {
+  BoundDevice device;
   const GamepadReading& pad;
   PadLayout layout;
   const ControlBindings& bindings;
   std::uint8_t pressure(BoundAction action) const {
     std::uint8_t most = 0;
-    for (const InputCode input : bindings.inputs(BoundDevice::Gamepad, action, layout)) most = std::max(most, pressureOf(pad, static_cast<PadInput>(input)));
+    for (const InputCode input : bindings.inputs(device, action, layout)) most = std::max(most, pressureOf(pad, static_cast<PadInput>(input)));
     return most;
   }
   bool down(BoundAction action) const { return pressure(action) >= kTriggerPressed; }
@@ -60,7 +61,7 @@ std::uint8_t pressureOf(const GamepadReading& pad, PadInput input) {
 }
 
 void applyFirstGamepad(const GamepadReading& pad, PadLayout layout, ControlState& state, const ControlBindings& bindings) {
-  const BoundPad bound{pad, layout, bindings};
+  const BoundPad bound{BoundDevice::Gamepad, pad, layout, bindings};
   state.gamepad = true;
   state.left = state.left || pad.dpadLeft;
   state.right = state.right || pad.dpadRight;
@@ -90,7 +91,7 @@ void applyFirstGamepad(const GamepadReading& pad, PadLayout layout, ControlState
 }
 
 void applySecondGamepad(const GamepadReading& pad, PadLayout layout, SecondPad& second, const ControlBindings& bindings) {
-  const BoundPad bound{pad, layout, bindings};
+  const BoundPad bound{BoundDevice::SecondGamepad, pad, layout, bindings};
   const bool stickLeft = pad.leftX < -kStickDeadZone, stickRight = pad.leftX > kStickDeadZone;
   second.left = second.left || pad.dpadLeft || stickLeft;
   second.right = second.right || pad.dpadRight || stickRight;

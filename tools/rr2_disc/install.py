@@ -216,7 +216,7 @@ class Setup:
             if held[0] != name[:-2]:
                 held = name[:-2], cars.load(os.path.join(self.patches, name[:-2] + ".r2p"))
             cars.checked(name, archive, held[1][name])
-            pack = bodies.whole(name, archive, held[1], lambda p: pictures.sharpen(p, for_cars))
+            pack = bodies.whole(name, archive, held[1], lambda p: pictures.sharpen(p, for_cars), os.path.join(self.mods, "cars"))
             folder = os.path.join(self.mods, "cars", name)
             os.makedirs(folder, exist_ok=True)
             kmc.write(pack, os.path.join(folder, "car.new"))
