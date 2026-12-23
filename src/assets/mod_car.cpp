@@ -10,6 +10,7 @@
 #include <fstream>
 #include <sstream>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <utility>
 
@@ -467,10 +468,15 @@ void configureModCars(const std::filesystem::path& modsFolder) {
   g_tracks.clear();
   if (std::ifstream music{modsFolder / "music.txt"}) {
     std::string line;
+    std::map<std::string, std::string> artists;   // by the file's name without its extension
     while (std::getline(music, line)) {
       line = trimmed(line);
       const std::size_t eq = line.find('=');
       if (line.empty() || line[0] == ';' || line[0] == '#' || eq == std::string::npos) continue;
+      if (const std::filesystem::path name = trimmed(line.substr(0, eq)); name.extension() == ".artist") {
+        artists[name.stem().string()] = trimmed(line.substr(eq + 1));
+        continue;
+      }
       ModTrack track;
       track.file = modsFolder / "music" / trimmed(line.substr(0, eq));
       track.title = trimmed(line.substr(eq + 1));
@@ -482,6 +488,8 @@ void configureModCars(const std::filesystem::path& modsFolder) {
       }
       g_tracks.push_back(std::move(track));
     }
+    for (ModTrack& track : g_tracks)
+      if (const auto artist = artists.find(track.file.stem().string()); artist != artists.end()) track.artist = artist->second;
     std::printf("mods: %zu music tracks\n", g_tracks.size());
   }
   g_logos.clear();

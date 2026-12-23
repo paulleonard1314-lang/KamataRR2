@@ -965,6 +965,26 @@ void testRaceHelpers() {
     CHECK(r.layer.quads.size() == 2);
     CHECK(r.layer.quads.size() == 2 && r.layer.quads[0].x == 124.0f && r.layer.quads[0].width == 6.0f && r.layer.quads[1].x == 128.0f && r.layer.quads[1].width == 20.0f);
   }
+  {   // RR2 project: the marks the sheet has not, made of the T's dots ("I'-!" from x 200), and round brackets drawn as its square ones
+    view::MenuCallFrame frame;
+    view::MenuCall scroll = helperCall(0x25B2F8, {0x1E2F550, 200});
+    scroll.extra[0] = 0x2000;
+    frame.calls = {scroll, helperCall(0x2583A0, {2})};
+    const auto quadsOf = [&](const char* title) {
+      const MenuTextLookup own = [title](std::uint32_t word) { return word == 0x2000 ? std::string(title) : std::string{}; };
+      return buildMenuLayer(frame, raceArt(), own, 640.0f).layer.quads;
+    };
+    const auto quads = quadsOf("I'-!");
+    CHECK(quads.size() == 5);
+    if (quads.size() == 5) {
+      CHECK(quads[1].x == 224.0f && quads[1].y == 179.0f && quads[1].width == 3.0f && quads[1].height == 6.0f);
+      CHECK(quads[2].x == 233.0f && quads[2].y == 188.0f && quads[2].width == 9.0f && quads[2].height == 3.0f);
+      CHECK(quads[3].x == 254.0f && quads[3].height == 15.0f && quads[4].x == 254.0f && quads[4].y == 197.0f);
+    }
+    const auto round = quadsOf("(&)"), square = quadsOf("[ ]");
+    CHECK(round.size() == 3 && square.size() == 3);
+    for (std::size_t i = 0; i < round.size() && i < square.size(); ++i) CHECK(round[i].x == square[i].x && round[i].u0 == square[i].u0 && round[i].v0 == square[i].v0);
+  }
   {   // the stats: state only, not drawing, unknown, a letter with no request; a race frame's fill lies under the helpers
     view::MenuCallFrame frame;
     view::MenuCall fill = call(view::MenuPrimitive::Fill, {0, kWhite, 0xFFFFFF, 1});

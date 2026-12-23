@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <bit>
 
+#include "assets/mod_car.h"
 #include "core/convert.h"
 #include "core/race_mode.h"
 #include "career/rules/awards.h"
@@ -52,6 +53,7 @@ inline constexpr std::uint32_t kInputDelay = 100;   // the counter a press sets 
 inline constexpr std::uint32_t kTextSelectTrack = 0x32BAD0, kTextSoundConfig = 0x32BAE0, kTextBgmMute = 0x32BB00, kTextRandomPlay = 0x32BB10, kFormatString = 0x333DB0, kTextButton = 0x333DB8;
 inline constexpr std::uint32_t kSoundDescriptions = 0x32BB20, kLabelBgm = 0x333DC0, kLabelSe = 0x333DC8, kLabelVoice = 0x333DD0, kLabelMax = 0x333DD8, kLabelOutput = 0x333DE0, kLabelStereo = 0x333DE8, kLabelMono = 0x333DF0;
 inline constexpr std::uint32_t kTrackTable = 0x3126F0, kTrackStride = 0xF8, kTrackTitleBase = 0x3126A0, kTrackArtistBase = 0x312650;
+inline constexpr std::int32_t kTrackCount = 0x14, kRaceTrackFirstId = 6;   // the entries of that table, and the first race track's: the menu's music word is an entry less this
 inline constexpr std::uint32_t kGlyphAdvances = 0x309D88;   // the scrolling text's glyph widths (words, by glyph index)
 
 using kit::ext::cast::asInt;
@@ -110,6 +112,12 @@ std::int32_t trackIndex(MenuKit& kit, Site site, std::int32_t id);
 std::int32_t trackId(MenuKit& kit, Site site, std::int32_t index);
 std::uint32_t trackText(MenuKit& kit, Site site, std::uint32_t helper, std::uint32_t base, std::int32_t id);
 int exeLength(MenuKit& kit, std::uint32_t address);
+
+// RR2 project: the sound page's list goes on with the mod tracks (assets::modTracks): BGM MUTE (0), RANDOM PLAY (1), the game's tracks (number + 1), then the mods'. All of it is off without mod tracks.
+int modTrackCount();
+int gameTrackCount(Pause& p);                                       // the game's tracks in the list: those unlocked, and up to the one the race plays when it is not among them
+const assets::ModTrack* modTrackAt(Pause& p, std::uint32_t row);    // the mod track of a row of the list, or null
+std::uint32_t rowOfMusicWord(Pause& p);                             // the row of the track the menu's music word names
 
 // The states.
 void stateList(Pause& p, std::uint32_t lettersModel);

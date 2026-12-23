@@ -134,9 +134,10 @@ const ModEngineSound* modEngineSound(std::int32_t index);
 inline constexpr std::uint32_t kModSoundBankFirst = 0xF000;
 
 // Extra music (mods/music.txt, a line each: `file.kms = TITLE`; the files in mods/music): streams in the game's format (two channels of the sample blocks interleaved in runs of 0x100 bytes,
-// 48000 a second), offered by the course card after the game's tracks. Track m is the stream id kModStreamIdFirst + m (archive entry kModStreamIdFirst - 1 + m: past the disc's).
+// 48000 a second), offered by the course card and by the pause's sound page after the game's tracks; `file.artist = NAME` (optional) is what the sound page says under ARTIST. Track m is the stream id kModStreamIdFirst + m (archive entry kModStreamIdFirst - 1 + m: past the disc's).
 struct ModTrack {
   std::string title;
+  std::string artist;   // empty: none said
   std::filesystem::path file;
   std::uint64_t bytes = 0;
 };
