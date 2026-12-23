@@ -49,6 +49,7 @@ struct Rr2Tour {
   float gridGap = 0.0f;          // metres between the cars on the start grid; 0: the course's
   std::int32_t finishPlace = 0;  // the place (from 1) the finish's voice and the first-lap sign ask for, where it is not the race's own `place`; 0: that
   std::string duel;              // the pack of the mod car the tour's one rival drives, which the tour's winner is given (assets/mod_car.h, `claimDuelWin`); empty: none
+  std::int32_t duelModel = -1;   // or the model of one of the game's own special cars, which the tour does not give: it is won as in the game; -1: none
   std::string goal;              // what the tour's page says a race asks for, in place of the race's own; empty: that
   std::vector<Rr2TourRace> races;
 };

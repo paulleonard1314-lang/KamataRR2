@@ -115,6 +115,12 @@ core::Outcome<GridEntries> gridEntries(const RaceSelection& selection, std::span
   }
   if (selection.mode == core::RaceMode::GrandPrix && selection.group < kFirstUnrearrangedGroup && selection.carCount > 0) giveCarsThePlayersVariant(entries, selection.carCount);
   if (const assets::ModCarPack* duel = assets::modCar(selection.duelCar); duel != nullptr && selection.computerCars > 0) entries[static_cast<std::size_t>(selection.playerCount)].model = modelOfRow(duel->baseRow);
+  if (selection.duelModel > kLastModelWithNumber && selection.computerCars > 0) {   // as the menus' loads take a special car: body variant and part set 0, no number; the pace stays the record's
+    CarEntry& entry = entries[static_cast<std::size_t>(selection.playerCount)];
+    entry = {};
+    entry.model = selection.duelModel;
+    entry.number = -1;
+  }
   if (selection.mateCar >= 0 && selection.mateCar < selection.computerCars) {
     const auto chosen = modelOfMenuChoice(selection.mate);
     if (!chosen.ok()) return Result::failure("the team's second car: " + chosen.error);
@@ -139,6 +145,7 @@ std::int32_t drawnModCarOf(const RaceSelection& selection, const GridEntries& en
   if (static_cast<std::int32_t>(n) < selection.playerCount) return drawnModCarOf(selection, n);
   if (isMate(selection, n)) return assets::modCar(selection.mate.modCar) != nullptr ? selection.mate.modCar : -1;
   if (assets::modCar(selection.duelCar) != nullptr && static_cast<std::int32_t>(n) == selection.playerCount && selection.computerCars > 0) return selection.duelCar;
+  if (selection.duelModel >= 0 && static_cast<std::int32_t>(n) == selection.playerCount) return -1;   // the game's own special car, never drawn as a mod one
   if (assets::modRivals() == 0 || static_cast<std::int32_t>(n) >= selection.carCount || n >= entries.size()) return -1;
   // The race's seed: the choice that makes it (mode, class, round, course, direction), so the race and its replays draw the same cars.
   std::uint32_t seed = 2166136261u;

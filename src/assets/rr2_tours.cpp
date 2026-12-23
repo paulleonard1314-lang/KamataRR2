@@ -117,7 +117,15 @@ struct Reader {
     } else if (word == "text" && !g_tours.empty()) {
       g_tours.back().text = restOf(words);
     } else if (word == "duel" && !g_tours.empty()) {
-      words >> g_tours.back().duel;
+      static constexpr std::array<std::pair<std::string_view, std::int32_t>, 4> kGameCars = {{{"spectra", 12}, {"crinale", 13}, {"rumeur", 14}, {"angelus", 15}}};
+      Rr2Tour& tour = g_tours.back();
+      words >> tour.duel;
+      for (const auto& [name, model] : kGameCars)
+        if (tour.duel == name) {
+          tour.duelModel = model;
+          tour.duel.clear();
+          break;
+        }
     } else if (word == "race" && !g_tours.empty()) {
       Rr2TourRace r;
       std::string folder;

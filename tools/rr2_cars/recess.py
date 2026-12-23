@@ -45,9 +45,6 @@ CARS = {
     'fiera': dict(deep=.2, holes=[slot(a, b, c, b + 5) for a, c in ((335, 386), (391, 438), (75, 126), (23, 71)) for b in (709.4, 717.4)], sides=1),
     'eo': dict(diodes=True), 'fatalita': {}, 'esperanza': {},
     # the secret cars. The Hijack's, the Crinale's and the kids' stand on the body and the Wild Gang's lie deep behind a cover already; the Pac-Man has none
-    'angelus': dict(deep=.2, body=True, holes=[np.array(h) / 1024 for h in (
-        [(240, 712.5), (290, 712.5), (296, 723), (292, 729.5), (250, 729.5), (246, 735.5), (226, 735.5)],
-        [(258, 733.5), (299, 733.5), (307, 726.5), (322, 726.5), (327, 741), (304, 751.5), (247, 751.5)])]),
     'crinale': dict(deep=.2, body=True, holes=[np.array([(190.5, 10.5), (194.5, 7.8), (287, 7.8), (289.5, 10.5), (274.5, 37.5), (269.5, 39.2), (195, 39.2), (190.5, 36.5)]) / 1024]),
     'yamasa_raggio': dict(deep=.2, body=True, holes=[disc(62.3, 116, 19.5), disc(110, 115.7, 15.7)]),
     'angelus_kid': None, 'crinale_kid': None,

@@ -519,7 +519,7 @@ def wild_gang(k):
 
 
 def saint(k, cm, cov, art, filt, pipes, stacks, base, rail, coil):
-    """The Angelus's and the Crinale's: a light V12 with stacks at 14000 revs, the two each other's negative."""
+    """The Crinale's: a light V12 with stacks at 14000 revs."""
     ys = cylinders(6, 20); y0, y1 = -63, 63; R = bank(35)
     case(k, y0, y1, 19, cm, filt=filt, deep=-38, sump=cm); bell(k, y0, 26)
     front(k, y1, [(-15, CR - 9), (15, CR - 9), (22, CR + 3), (49, 23), (36, 37), (0, 20), (-36, 37), (-49, 23), (-22, CR + 3)], cm)
@@ -536,12 +536,6 @@ def saint(k, cm, cov, art, filt, pipes, stacks, base, rail, coil):
     i = k.mark(); k.cyl((15.4, y0 + 8, 40), (15.4, y1 - 8, 40), 1.6, rail, 6); k.mirror(i)
     hose(k, [(0, y1 + 3, 20), (-5, y1 + 11, 30), (-20, y1 + 14, 37), (-36, y1 + 10, 32)], 3.1, 'hose' if cov == 'white' else 'hosered')
     return ys, y0, y1
-
-
-@engine
-def angelus(k):
-    """Kamata V12 3.0: white covers and golden stacks."""
-    saint(k, 'cast', 'white', game('kamata', colour=(196, 150, 50)), 'blue', 'chrome', 'gold', 'machined', 'blue', 'gold')
 
 
 @engine

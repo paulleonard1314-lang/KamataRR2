@@ -71,6 +71,7 @@ core::Outcome<RaceStart> tourStart(const MenuRaceChoice& choice, const assets::R
   }
   for (std::size_t k = 0; k < assets::modCars().size() && !tour.duel.empty(); ++k)
     if (assets::modCars()[k].name == tour.duel) s.duelCar = static_cast<std::int32_t>(k);
+  s.duelModel = tour.duelModel;
   s.gridGap = tour.gridGap;
   s.closeRivals = tour.closeRivals;
   s.finishPlace = tour.finishPlace;

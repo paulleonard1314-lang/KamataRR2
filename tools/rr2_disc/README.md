@@ -13,11 +13,11 @@ Python 3 with numpy and Pillow; the cars' last step also needs what `tools/rr2_c
 
       python engines.py <PSP_GAME folder> <mods folder out>
 
-- `cars.py`: the 54 cars and the 8 secret ones as they were before `tools/rr2_cars` worked on them.
+- `cars.py`: the 54 cars and the 7 secret ones as they were before `tools/rr2_cars` worked on them.
 
       python cars.py apply BOOT.BIN RRP.DAT <patch folder> <folder out>
 
-- `secret_cars.py`: RR2's eight secret cars, which had no pack before: it makes one out of the disc's model alone, and `cars.py make` takes it from there as any other car.
+- `secret_cars.py`: RR2's secret cars but the Angelus (RR5's own stands in the World Tour's duel), which had no pack before: it makes one out of the disc's model alone, and `cars.py make` takes it from there as any other car.
 
       python secret_cars.py BOOT.BIN RRP.DAT <folder out>
 

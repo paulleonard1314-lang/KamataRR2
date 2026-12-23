@@ -106,34 +106,6 @@ def wild_gang():
     return face, s, dict(dial=d, needle=(*c, 91.6, 4), lamp=(16, 101), digits=(44, 102.6), shift=((96.4, 101.6),) * 2, gears=[(x - 8, y - 8) for x, y in gears], unit=(52.6, 115.8), red=9)
 
 
-def angelus():
-    c = 65, 77
-    d = Dial(c, -45, 167, 14)
-
-    def face(night):
-        p, ink = Picture(128, 128), (255, 216, 60) if night else (246, 247, 250)
-        body = curve([(28, 126.6), (12, 110), (6.4, 88), (6.4, 66), (12, 44), (25, 24.6), (43, 13.4), (62, 9.8), (82, 13), (101, 23.6), (113.4, 40), (120.4, 58), (118.6, 74), (108, 86), (105, 94),
-                      (112, 101), (121, 111), (122, 120), (117, 126.6)], 8)
-        p.fill((8, 12, 24, 96), body)
-        hot = (236, 40, 44)
-        p.fill(ink, [line(at(c, 48, d(n)), at(c, 19, d(n)), 0.9, 0.35) for n in range(1, 13)])
-        p.fill(hot, [line(at(c, 48, d(n)), at(c, 19, d(n)), 0.9, 0.35) for n in (13, 14)])
-        p.fill(ink + (150,), d.ticks(44, 48, 0.4, 0.5, first=1.5, but=2))
-        for n, t in d.numbers(54, 7, "saira-500", 1, 14, slant=0.2, bold=0.06, wide=0.92):
-            p.fill(hot if n > 12 else ink, t)
-        p.fill(ink + (70,), angel(64, 64, 0.95))
-        p.fill(ink, Text.boxed("x1000rpm", (92, 80.4, 111, 83.4), "saira-500", slant=0.2, bold=0.06))
-        return p
-
-    s = Pieces((246, 247, 250), slant=0.14, thick=1.6)
-    s.gears()
-    s.shift((246, 247, 250), "saira-500", slant=0.2)
-    emblem_lamp(s, (236, 30, 34), angel(40, 56, 0.5))
-    s.needle((250, 224, 20), 2, (51, 4), 6, w=(0.7, 1.9), edge=(96, 78, 0, 140), cap=((250, 224, 20), 2.5, (120, 100, 10)))
-    s.boost((200, 30, 30), (30, 4))
-    s.unit((246, 247, 250), (255, 216, 60), "saira-500", (19, 6.2), slant=0.2, bold=0.06)
-    return face, s, dict(dial=d, needle=(*c, 51, 4), lamp=(60, 60), digits=(54, 104), shift=((66, 93.4),) * 2, gears=[(84, 88)] * 7, unit=(82, 111), red=12.5)
-
 
 def crinale():
     c = 64, 69
@@ -271,4 +243,4 @@ def pac_man():
     return face, s, dict(bars=Bars(edges, 10, 10, 8.5, warm, False), art=bars, lamp=(16.5, 55), digits=(44, 106.6), shift=((21, 113.6),) * 2, gears=[(15.8, 83)] * 7, unit=(79.4, 115.6), red=warm / 10)
 
 
-ALL = dict(hijack=hijack, wild_gang=wild_gang, angelus=angelus, crinale=crinale, angelus_kid=lambda: kid(True), crinale_kid=lambda: kid(False), pac_man=pac_man, yamasa_raggio=lambda: raggio(1))
+ALL = dict(hijack=hijack, wild_gang=wild_gang, crinale=crinale, angelus_kid=lambda: kid(True), crinale_kid=lambda: kid(False), pac_man=pac_man, yamasa_raggio=lambda: raggio(1))

@@ -24,11 +24,12 @@ import kmc  # noqa: E402
 import model  # noqa: E402
 import rr2  # noqa: E402
 
-SECRET = "hijack_x", "wild_gang_x", "angelus_x", "crinale_x", "angelus_kid_x", "crinale_kid_x", "pac_man_x", "yamasa_raggio_x"
+SECRET = "hijack_x", "wild_gang_x", "crinale_x", "angelus_kid_x", "crinale_kid_x", "pac_man_x", "yamasa_raggio_x"
 MM = 0.016                      # a unit of the pack is 1/16 m
 UNLIT = 0x0B
 SHEET, FINER, GAP = 1024, 4, 6  # the drawn picture's side, how much finer than RR2's it has the lights, and the room between two pieces
-PANE = 7.0                      # texels of the drawn picture to a unit of the car, at most
+CLEAR = .72                     # how much of the windows the seal leaves clear, where its width may be less than on the largest (RR5's cars: 70 to 75%)
+PANE = 10.0                     # texels of the drawn picture to a unit of the car, at most
 PAINT, WHEEL, PIECE, GLASS, HEAD, TAIL, MATTE, MATTE_WHEEL = range(8)
 SPOTS = np.array([(a, b, 8 - a - b) for a in range(9) for b in range(9 - a)], float) / 8
 
@@ -169,7 +170,7 @@ def lights(car, corners, shelf):
 
 
 def panes(car, corners, shelf, sheet):
-    """The windows, drawn as the other cars' are: dark, clearer in the middle, with the seal round them. Each is laid flat and gets a place of its own."""
+    """The windows, drawn as RR5's: its grey, as clear in the middle, with a black seal that leaves as much of them clear. Each is laid flat and gets a place of its own."""
     p = car.position[corners] * cars.UNIT
     out = np.zeros((len(corners), 3, 2))
     groups = islands([[tuple(q) for q in np.round(t, 2).tolist()] for t in p])
@@ -190,6 +191,7 @@ def panes(car, corners, shelf, sheet):
     finer = PANE
     while sum((np.ptp(q.reshape(-1, 2), 0) * finer + 2 * GAP).prod() for _, q in flat) > .45 * SHEET * SHEET:
         finer *= .9
+    drawn = []
     for g, q in sorted(flat, key=lambda f: -np.ptp(f[1][..., 1])):
         q = q * finer
         w, h = np.ceil(q.reshape(-1, 2).max(0)).astype(int) + 1
@@ -200,9 +202,13 @@ def panes(car, corners, shelf, sheet):
             cv2.fillPoly(shape, [np.round(t).astype(np.int32)], 255)
         inside = cv2.distanceTransform(shape, cv2.DIST_L2, 5) / finer     # in units of the car
         y, x = np.nonzero(cv2.dilate(shape, np.ones((7, 7), np.uint8)))
-        deep = inside[y, x]
-        shade = 20 - 12 * (y - at[1]) / h
-        sheet[y, x, :3] = np.where(deep < .55, 4, np.where(deep < .75, 34, np.where(deep < 1.0, 20, shade)))[:, None]
+        drawn.append((y, x, inside[y, x]))
+    seal = 1.0
+    while seal > .4 and (np.concatenate([deep[deep > 0] for _, _, deep in drawn]) >= seal).mean() < CLEAR:
+        seal *= .95
+    for y, x, deep in drawn:
+        deep = deep / seal
+        sheet[y, x, :3] = np.where(deep < .55, 4, np.where(deep < .75, 34, np.where(deep < 1.0, 20, 35)))[:, None]
         sheet[y, x, 3] = np.where(deep < .55, 253, np.where(deep < .75, 243, np.where(deep < 1.0, 226, 189)))
     return out
 
