@@ -58,6 +58,7 @@ constexpr std::array<ActionInputs, kBoundActions> kGamePad = {{{pad(PadInput::Dp
                                                               {pad(PadInput::LeftShoulder)}, {pad(PadInput::North)}, {pad(PadInput::LeftTrigger), pad(PadInput::RightTrigger)}, {pad(PadInput::Start)}}};
 
 ActionInputs defaultInputs(BoundDevice device, BoundAction action, PadLayout layout) {
+  if (!actionOnDevice(device, action)) return {};
   const auto at = static_cast<std::size_t>(action);
   if (device == BoundDevice::Keyboard) return kKeyboard[at];
   if (device == BoundDevice::SecondKeyboard) return kSecondKeyboard[at];
