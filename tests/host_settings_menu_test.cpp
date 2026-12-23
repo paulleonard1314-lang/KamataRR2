@@ -121,19 +121,19 @@ void testButtonsPage() {
   SettingsOverlay overlay(std::move(init));
   overlay.openNow();
   for (int i = 0; i < 3; ++i) overlay.press(OverlayKey::PageNext);
-  CHECK(overlay.view().columns.size() == 3 && overlay.view().rows.size() == 10 && overlay.view().rows[2].label == "ACCELERATE" && overlay.view().rows[2].choices[0] == "UP / W");
+  CHECK(overlay.view().columns.size() == 3 && overlay.view().rows.size() == 10 && overlay.view().rows[2].label == "Accelerate" && overlay.view().rows[2].choices[0] == "Up / W");
   CHECK(overlay.view().rows[7].choices[1] == "L2 / R2" && overlay.view().rows[6].choices[2] == "---" && !overlay.capturing());
   overlay.press(OverlayKey::Down);
   overlay.press(OverlayKey::Down);
   overlay.press(OverlayKey::Confirm);
-  CHECK(overlay.capturing() == BoundDevice::Keyboard && overlay.view().rows[2].choices[0] == "PRESS...");
+  CHECK(overlay.capturing() == BoundDevice::Keyboard && overlay.view().rows[2].choices[0] == "Press...");
   overlay.press(OverlayKey::Back);
-  CHECK(overlay.open() && !overlay.capturing() && overlay.view().rows[2].choices[0] == "UP / W" && live.calls.empty());
+  CHECK(overlay.open() && !overlay.capturing() && overlay.view().rows[2].choices[0] == "Up / W" && live.calls.empty());
   overlay.press(OverlayKey::Confirm);
   overlay.captured(58);   // F1
   CHECK(overlay.capturing() == BoundDevice::Keyboard && live.calls.empty());
   overlay.captured(44);   // the space bar
-  CHECK(!overlay.capturing() && overlay.view().rows[2].choices[0] == "SPACE" && overlay.view().rows[8].choices[0] == "ENTER / NUM ENTER");
+  CHECK(!overlay.capturing() && overlay.view().rows[2].choices[0] == "Space" && overlay.view().rows[8].choices[0] == "Enter / Num enter");
   CHECK(live.calls.size() == 1 && live.calls[0] == "bindings keyboard.accelerate=space");
   overlay.press(OverlayKey::Right);
   overlay.press(OverlayKey::Confirm);
@@ -146,7 +146,7 @@ void testButtonsPage() {
   for (int i = 0; i < 3; ++i) overlay.press(OverlayKey::PageNext);
   overlay.press(OverlayKey::Up);   // the reset, with the column still on the gamepad
   overlay.press(OverlayKey::Confirm);
-  CHECK(live.calls.back() == "bindings keyboard.accelerate=space" && overlay.view().rows[2].choices[1] == "CROSS (A)");
+  CHECK(live.calls.back() == "bindings keyboard.accelerate=space" && overlay.view().rows[2].choices[1] == "Cross (A)");
   overlay.press(OverlayKey::Select);
   CHECK(readAll(file).find("\nbindings = keyboard.accelerate=space") != std::string::npos && readAll(file).find("gamepad.accelerate=r2\n") == std::string::npos);
   fs::remove(file);

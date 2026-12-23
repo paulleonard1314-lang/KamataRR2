@@ -115,7 +115,7 @@ void drawRows(Canvas& canvas, const PageMetrics& metrics, const PageView& page) 
 // A table (`PageView::columns`): the headings in the small font, the rows closer than the other pages' so that ten fit over the panel, and every cell at its column; a cell too wide for the rows' font is in the small one.
 // The cursor's cell is white with a line under it, the others grey.
 void drawTable(Canvas& canvas, const PageMetrics& metrics, const PageView& page) {
-  constexpr int kHeadingY = 44, kTableY = 68, kTableStep = 28, kLabelGap = 24, kCellGap = 12;
+  constexpr int kHeadingY = 42, kTableY = 62, kTableStep = 26, kLabelGap = 24, kCellGap = 12;
   int labelWidth = 0;
   for (const PageRow& row : page.rows) labelWidth = std::max(labelWidth, widthOf(metrics, kRowFont, row.label));
   const int first = kRowX + labelWidth + kLabelGap;

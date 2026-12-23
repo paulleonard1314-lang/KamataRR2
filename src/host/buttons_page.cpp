@@ -36,8 +36,8 @@ bool ButtonsPage::captured(InputCode input, PadLayout layout) {
 }
 
 std::string ButtonsPage::cell(BoundDevice device, std::size_t row, PadLayout layout) const {
-  if (row == kResetRow) return "RESET";
-  if (capturing_ && device == this->device() && row == capturedRow_) return "PRESS...";
+  if (row == kResetRow) return "Reset";
+  if (capturing_ && device == this->device() && row == capturedRow_) return "Press...";
   std::string out;
   std::size_t shown = 0;
   for (const InputCode input : bindings_.inputs(device, static_cast<BoundAction>(row), layout)) {
@@ -63,7 +63,7 @@ void ButtonsPage::show(ui::pc_settings::PageView& view, std::size_t row, PadLayo
   for (const char* column : kColumns) view.columns.emplace_back(column);
   for (std::size_t r = 0; r < kRows; ++r) {
     ui::pc_settings::PageRow out;
-    out.label = r == kResetRow ? "DEFAULTS" : std::string(actionLabel(static_cast<BoundAction>(r)));
+    out.label = r == kResetRow ? "Defaults" : std::string(actionLabel(static_cast<BoundAction>(r)));
     for (std::size_t d = 0; d < kBoundDevices; ++d) out.choices.push_back(cell(static_cast<BoundDevice>(d), r, layout));
     out.chosen = static_cast<int>(column_);
     view.rows.push_back(std::move(out));

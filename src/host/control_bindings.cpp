@@ -15,11 +15,11 @@ struct Named {
 constexpr InputCode pad(PadInput input) { return static_cast<InputCode>(input); }
 
 constexpr Named kPadInputs[] = {
-    {pad(PadInput::DpadLeft), "left", "PAD LEFT"}, {pad(PadInput::DpadRight), "right", "PAD RIGHT"}, {pad(PadInput::DpadUp), "up", "PAD UP"}, {pad(PadInput::DpadDown), "down", "PAD DOWN"},
-    {pad(PadInput::South), "cross", "CROSS (A)"}, {pad(PadInput::East), "circle", "CIRCLE (B)"}, {pad(PadInput::West), "square", "SQUARE (X)"}, {pad(PadInput::North), "triangle", "TRIANGLE (Y)"},
-    {pad(PadInput::Start), "start", "START"}, {pad(PadInput::LeftShoulder), "l1", "L1"}, {pad(PadInput::RightShoulder), "r1", "R1"}, {pad(PadInput::LeftTrigger), "l2", "L2"},
-    {pad(PadInput::RightTrigger), "r2", "R2"}, {pad(PadInput::LeftStickClick), "l3", "L3"}, {pad(PadInput::RightStickClick), "r3", "R3"}, {pad(PadInput::RightStickLeft), "rs_left", "R STICK LEFT"},
-    {pad(PadInput::RightStickRight), "rs_right", "R STICK RIGHT"}, {pad(PadInput::RightStickUp), "rs_up", "R STICK UP"}, {pad(PadInput::RightStickDown), "rs_down", "R STICK DOWN"},
+    {pad(PadInput::DpadLeft), "left", "Pad left"}, {pad(PadInput::DpadRight), "right", "Pad right"}, {pad(PadInput::DpadUp), "up", "Pad up"}, {pad(PadInput::DpadDown), "down", "Pad down"},
+    {pad(PadInput::South), "cross", "Cross (A)"}, {pad(PadInput::East), "circle", "Circle (B)"}, {pad(PadInput::West), "square", "Square (X)"}, {pad(PadInput::North), "triangle", "Triangle (Y)"},
+    {pad(PadInput::Start), "start", "Start"}, {pad(PadInput::LeftShoulder), "l1", "L1"}, {pad(PadInput::RightShoulder), "r1", "R1"}, {pad(PadInput::LeftTrigger), "l2", "L2"},
+    {pad(PadInput::RightTrigger), "r2", "R2"}, {pad(PadInput::LeftStickClick), "l3", "L3"}, {pad(PadInput::RightStickClick), "r3", "R3"}, {pad(PadInput::RightStickLeft), "rs_left", "R Stick left"},
+    {pad(PadInput::RightStickRight), "rs_right", "R Stick right"}, {pad(PadInput::RightStickUp), "rs_up", "R Stick up"}, {pad(PadInput::RightStickDown), "rs_down", "R Stick down"},
 };
 
 // The keys that can be bound, by USB usage number. Not here, so never bound: Escape (it always pauses), the function keys (F1 the settings menu, F11 full screen, the developer's), Alt (Alt+Enter, Alt+Tab) and the Windows key.
@@ -27,20 +27,20 @@ constexpr Named kKeys[] = {
     {4, "a", "A"}, {5, "b", "B"}, {6, "c", "C"}, {7, "d", "D"}, {8, "e", "E"}, {9, "f", "F"}, {10, "g", "G"}, {11, "h", "H"}, {12, "i", "I"}, {13, "j", "J"}, {14, "k", "K"}, {15, "l", "L"}, {16, "m", "M"},
     {17, "n", "N"}, {18, "o", "O"}, {19, "p", "P"}, {20, "q", "Q"}, {21, "r", "R"}, {22, "s", "S"}, {23, "t", "T"}, {24, "u", "U"}, {25, "v", "V"}, {26, "w", "W"}, {27, "x", "X"}, {28, "y", "Y"}, {29, "z", "Z"},
     {30, "1", "1"}, {31, "2", "2"}, {32, "3", "3"}, {33, "4", "4"}, {34, "5", "5"}, {35, "6", "6"}, {36, "7", "7"}, {37, "8", "8"}, {38, "9", "9"}, {39, "0", "0"},
-    {40, "enter", "ENTER"}, {42, "backspace", "BACKSPACE"}, {43, "tab", "TAB"}, {44, "space", "SPACE"}, {45, "minus", "-"}, {46, "equals", "KEY 46"}, {47, "left_bracket", "KEY 47"}, {48, "right_bracket", "KEY 48"},
-    {49, "backslash", "KEY 49"}, {50, "hash_key", "KEY 50"}, {51, "semicolon", "KEY 51"}, {52, "quote", "KEY 52"}, {53, "grave", "KEY 53"}, {54, "comma", "COMMA"}, {55, "period", "PERIOD"}, {56, "slash", "SLASH"},
-    {57, "caps_lock", "CAPS LOCK"}, {73, "insert", "INSERT"}, {74, "home", "HOME"}, {75, "page_up", "PAGE UP"}, {76, "delete", "DELETE"}, {77, "end", "END"}, {78, "page_down", "PAGE DOWN"},
-    {79, "right", "RIGHT"}, {80, "left", "LEFT"}, {81, "down", "DOWN"}, {82, "up", "UP"},
-    {84, "kp_divide", "NUM /"}, {85, "kp_multiply", "NUM X"}, {86, "kp_minus", "NUM -"}, {87, "kp_plus", "NUM PLUS"}, {88, "kp_enter", "NUM ENTER"}, {89, "kp_1", "NUM 1"}, {90, "kp_2", "NUM 2"}, {91, "kp_3", "NUM 3"},
-    {92, "kp_4", "NUM 4"}, {93, "kp_5", "NUM 5"}, {94, "kp_6", "NUM 6"}, {95, "kp_7", "NUM 7"}, {96, "kp_8", "NUM 8"}, {97, "kp_9", "NUM 9"}, {98, "kp_0", "NUM 0"}, {99, "kp_period", "NUM ."},
-    {100, "iso", "KEY 100"}, {133, "kp_comma", "NUM COMMA"}, {135, "abnt", "KEY 135"}, {224, "left_ctrl", "L CTRL"}, {225, "left_shift", "L SHIFT"}, {228, "right_ctrl", "R CTRL"}, {229, "right_shift", "R SHIFT"},
+    {40, "enter", "Enter"}, {42, "backspace", "Backspace"}, {43, "tab", "Tab"}, {44, "space", "Space"}, {45, "minus", "-"}, {46, "equals", "Key 46"}, {47, "left_bracket", "Key 47"}, {48, "right_bracket", "Key 48"},
+    {49, "backslash", "Key 49"}, {50, "hash_key", "Key 50"}, {51, "semicolon", "Key 51"}, {52, "quote", "Key 52"}, {53, "grave", "Key 53"}, {54, "comma", "Comma"}, {55, "period", "Period"}, {56, "slash", "Slash"},
+    {57, "caps_lock", "Caps Lock"}, {73, "insert", "Insert"}, {74, "home", "Home"}, {75, "page_up", "Page up"}, {76, "delete", "Delete"}, {77, "end", "End"}, {78, "page_down", "Page down"},
+    {79, "right", "Right"}, {80, "left", "Left"}, {81, "down", "Down"}, {82, "up", "Up"},
+    {84, "kp_divide", "Num /"}, {85, "kp_multiply", "Num X"}, {86, "kp_minus", "Num -"}, {87, "kp_plus", "Num plus"}, {88, "kp_enter", "Num enter"}, {89, "kp_1", "Num 1"}, {90, "kp_2", "Num 2"}, {91, "kp_3", "Num 3"},
+    {92, "kp_4", "Num 4"}, {93, "kp_5", "Num 5"}, {94, "kp_6", "Num 6"}, {95, "kp_7", "Num 7"}, {96, "kp_8", "Num 8"}, {97, "kp_9", "Num 9"}, {98, "kp_0", "Num 0"}, {99, "kp_period", "Num ."},
+    {100, "iso", "Key 100"}, {133, "kp_comma", "Num comma"}, {135, "abnt", "Key 135"}, {224, "left_ctrl", "L Ctrl"}, {225, "left_shift", "L Shift"}, {228, "right_ctrl", "R Ctrl"}, {229, "right_shift", "R Shift"},
 };
 
 struct ActionName {
   std::string_view word, label;
 };
-constexpr std::array<ActionName, kBoundActions> kActionNames = {{{"steer_left", "STEER LEFT"}, {"steer_right", "STEER RIGHT"}, {"accelerate", "ACCELERATE"}, {"brake", "BRAKE"}, {"gear_up", "GEAR UP"},
-                                                                {"gear_down", "GEAR DOWN"}, {"view", "VIEW"}, {"look_back", "LOOK BACK"}, {"pause", "PAUSE"}}};
+constexpr std::array<ActionName, kBoundActions> kActionNames = {{{"steer_left", "Steer left"}, {"steer_right", "Steer right"}, {"accelerate", "Accelerate"}, {"brake", "Brake"}, {"gear_up", "Gear up"},
+                                                                {"gear_down", "Gear down"}, {"view", "View"}, {"look_back", "Look back"}, {"pause", "Pause"}}};
 constexpr std::array<std::string_view, kBoundDevices> kDeviceWords = {"keyboard", "gamepad", "keyboard2"};
 
 const Named* named(BoundDevice device, InputCode code) {
