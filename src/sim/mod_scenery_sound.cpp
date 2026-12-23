@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <optional>
 
+#include "sim/mod_mover_path.h"
 #include "sim/scenery_types.h"
 
 namespace kamata::sim {
@@ -13,22 +14,19 @@ constexpr float kMetre = 16.0f;   // of the objects' units
 // How far an object is heard from, as a share of how far it is: the game's helicopter and aeroplanes, whose sound is lost at 100 m, go by over the road, and RR2's at up to 300 m. Its monorail is heard far enough.
 constexpr float kHeardDistance = 0.35f;
 
-// The object's place at the clock, or none: it is on another stretch or lap, or has gone by.
+// The object's place at the clock, or none: it is on another stretch or lap, and the car has passed it.
 std::optional<core::Vec4> placeOf(const ModSoundingObject& object, std::uint32_t& seenAt, std::uint32_t clock, const SceneryInput& in) {
-  const bool there = onModStretch(in.heardNode, object.firstNode, object.lastNode) && (object.lap == 0 || (object.lap > 0 ? in.heardLap == object.lap : in.heardLap != -object.lap));
-  if (!there) {
+  const bool called = modMoverCalled({object.firstNode, object.lastNode, object.lap}, in.heardNode, in.heardLap);
+  if (seenAt != ModSceneryMemory::kNotSeen && clock < seenAt) seenAt = ModSceneryMemory::kNotSeen;   // the race has started again
+  if (called && seenAt == ModSceneryMemory::kNotSeen) seenAt = clock;
+  if (seenAt == ModSceneryMemory::kNotSeen || object.path.size() < 2 || object.ticksPerFrame <= 0.0f) return std::nullopt;
+  const ModPathPlace at = modPathPlace(object.path.size(), object.ticksPerFrame, object.firstFrame, object.once, object.word == kModAeroplaneWord, clock - seenAt);
+  const core::Vec4 place = modPathPoint(object.path[at.frame], object.path[at.next], at.between);
+  if (!called && !modMoverAhead(place, in.heardPlace, in.heardForward)) {
     seenAt = ModSceneryMemory::kNotSeen;
     return std::nullopt;
   }
-  if (seenAt == ModSceneryMemory::kNotSeen) seenAt = clock;
-  if (object.path.size() < 2 || object.ticksPerFrame <= 0.0f) return std::nullopt;
-  const float at = static_cast<float>(object.once ? clock - seenAt : clock) / object.ticksPerFrame + static_cast<float>(object.firstFrame);
-  const auto whole = static_cast<std::size_t>(at);
-  if (object.once && whole >= object.path.size()) return std::nullopt;
-  const std::size_t k = whole % object.path.size(), next = (k + 1) % object.path.size();
-  const float t = next == 0 ? 0.0f : at - static_cast<float>(whole);
-  const core::Vec4 &a = object.path[k], &b = object.path[next];
-  return core::Vec4{a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, 1.0f};
+  return place;
 }
 
 }  // namespace

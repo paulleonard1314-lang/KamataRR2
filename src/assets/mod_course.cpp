@@ -436,7 +436,9 @@ std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, 
         std::int32_t once = 0;
         in >> o.motion >> o.part >> o.second >> o.spinAxis >> o.pivot[0] >> o.pivot[1] >> o.pivot[2] >> o.firstNode >> o.lastNode >> o.lap >> once >> o.firstFrame;
         o.once = once != 0;
-        if (in && o.part >= 0 && static_cast<std::size_t>(o.part) < course.propParts.size()) course.movers.push_back(o);
+        const bool read = static_cast<bool>(in);
+        if (float ticks = 0.0f; in >> ticks && ticks > 0.0f) o.ticksPerFrame = ticks;   // (a file of before the objects had their own speeds ends here)
+        if (read && o.part >= 0 && static_cast<std::size_t>(o.part) < course.propParts.size()) course.movers.push_back(o);
         current = nullptr;
       } else if (word == "still") {   // an object that stands and shows its parts in turn (flags, screens, signs), or turns (a windmill)
         ModMovingObject o;
@@ -498,10 +500,12 @@ std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, 
         std::fprintf(stderr, "kamata: mod course %s: sounds.txt: a line that does not read: %s\n", folder.c_str(), line.c_str());
         continue;
       }
+      bool found = false;
       for (ModMovingObject& o : course.movers) {
         if (o.motion != motion || !o.cycle.empty()) continue;
-        o.sound = word;
-        break;   // the other parts of the same object ride the same path
+        o.fliesOn = word == 1;
+        if (!found) o.sound = word;   // the other parts of the same object ride the same path
+        found = true;
       }
     }
   }

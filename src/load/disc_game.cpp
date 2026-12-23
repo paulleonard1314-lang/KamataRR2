@@ -306,7 +306,7 @@ core::Status applyModCourseView(const assets::ModCourse& mod, std::uint32_t grou
       sim::ModSoundingObject heard;
       heard.word = o.sound;
       for (const std::array<float, 12>& f : motion.frames) heard.path.push_back({f[0], f[1], f[2], 1.0f});
-      heard.ticksPerFrame = motion.ticksPerFrame;
+      heard.ticksPerFrame = o.ticksPerFrame > 0.0f ? o.ticksPerFrame : motion.ticksPerFrame;
       heard.firstFrame = o.firstFrame;
       heard.once = o.once;
       heard.firstNode = o.firstNode;

@@ -84,11 +84,13 @@ struct ModMovingObject {
   bool placed = false;               // it stands (or turns) at `place`, a frame as `ModMotion`'s; without it a still object is in the course's own frame
   std::array<float, 12> place{};
   std::int32_t turnTicks = 0;        // a placed object that turns about its axis `spinAxis`: the ticks a turn takes
-  // where on the road the camera car sees it: the nodes from `firstNode` up to `lastNode` (past the end: round to the start); the same: everywhere
+  // where on the road the player's car calls it up (it then stays until it is passed, sim/mod_mover_path.h): the nodes from `firstNode` up to `lastNode` (past the end: round to the start); the same: everywhere
   std::int32_t firstNode = 0, lastNode = 0;
-  bool once = false;                 // it runs its path once, from when the car comes to `firstNode`..`lastNode`; else its path is a loop of the course's clock
+  bool once = false;                 // it runs its path once, from when the car comes to `firstNode`..`lastNode`; else its path is a loop
+  float ticksPerFrame = 0.0f;        // its own speed on the path; 0: the path's
   std::int32_t firstFrame = 0;       // of its path
   std::int32_t lap = 0;              // the lap it is there on; negative: on every lap but that one; 0: always
+  bool fliesOn = false;              // an aeroplane by sounds.txt: past the end of its path it flies on
   std::int32_t sound = -1;           // sounds.txt: the game's sound word it is heard with (sim/scenery_types.h), or none
 };
 
