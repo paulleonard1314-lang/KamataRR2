@@ -175,9 +175,10 @@ inline constexpr std::size_t kRow = 0, kYaw = 1;
 namespace car_paint_word {
 inline constexpr std::size_t kNumber = 4, kBodyVariant = 5, kPartSet = 6;
 }  // namespace car_paint_word
-// The career's livery (`CarLivery`): [0] the paint scheme, [1..4] its colours, each red | green << 8 | blue << 16, [5] the three sponsors, a byte each (0xFF none), [6] the wheel type (0xFFFFFFFF: the profile's).
+// The career's livery (`CarLivery`): [0] the paint scheme, [1..4] its colours, each red | green << 8 | blue << 16, [5] the three sponsors, a byte each (0xFF none), [6] the wheel type (0xFFFFFFFF: the profile's), [7] the five small
+// contracts, six bits each (0x3F none).
 namespace car_livery_word {
-inline constexpr std::size_t kScheme = 0, kColours = 1, kSponsors = 5, kWheels = 6;
+inline constexpr std::size_t kScheme = 0, kColours = 1, kSponsors = 5, kWheels = 6, kSmall = 7;
 }  // namespace car_livery_word
 // The factory's car set (`FactoryCarSet`): [0] the car table's row. The paint is the tick's `CarPaint` (the record's colour set, number, style and wheel type).
 namespace factory_car_set_word {

@@ -77,7 +77,7 @@ inline constexpr std::int32_t kExtraPay = 160;   // the money of a race in an EX
 inline constexpr std::int32_t kTargetPay = 30;   // the race's target met, in percent of the winner's money
 
 // The places are of the player's class.
-enum class Objective : std::uint8_t { Finish, Win, BeatRival };   // finish `target` or better; win; finish before the class's leader (`classRival`)
+enum class Objective : std::uint8_t { Finish, Win, BeatRival, None };   // finish `target` or better; win; finish before the class's leader (`classRival`)
 enum class Demand : std::uint8_t { None, FinishRaces, Podium, Maker };   // what costs the contract: a race not finished; a race below third; a car that is not of `maker`
 struct Sponsor {
   const char* name;
@@ -88,11 +88,13 @@ struct Sponsor {
   std::int32_t target;
   Demand demand;
   const char* maker;             // Demand::Maker
+  bool small = false;            // a small contract: little money, nothing asked, and a small mark on the car
 };
 std::span<const Sponsor> sponsors();
 std::string objectiveText(const Sponsor& sponsor);
 std::string demandText(const Sponsor& sponsor);
-inline constexpr std::size_t kSponsorSlots = 3;
+inline constexpr std::size_t kSponsorSlots = 3, kSmallSlots = 5;
+std::size_t slotsFor(bool small);
 
 // The drivers for hire. The one the team signs races its second car in the championships entered from then on: in the place of a computer car of the player's class, a better driver in a faster one's. The
 // team takes a share of the driver's prize money and pays the wage of each race, and the two cars' points count together in the table of the teams.
@@ -179,7 +181,7 @@ bool buy(std::int32_t row);   // false: not enough money, or the team has it
 std::vector<std::int32_t> garageRows();
 void setRaceCar(std::int32_t row);
 
-// The team's paint (assets/car_livery.h) with its sponsors' stickers, in the order they signed. Its first is made of the team's colours; the paint shop changes it.
+// The team's paint (assets/car_livery.h) with its sponsors' stickers, in the order they signed, and the small marks: the small contracts', then the technical suppliers' that every car carries. Its first is made of the team's colours; the paint shop changes it.
 LiveryPick livery();
 bool hasLivery();
 void setLivery(std::int32_t scheme, const std::array<PaintColour, 4>& colours, std::int32_t wheels = -1);
@@ -219,6 +221,7 @@ void closeSeason();                     // after the last race, once its standin
 bool titleWon(std::size_t championship);
 std::int32_t purseOf(std::size_t championship);   // the winner's money of a race: a championship already won pays half
 
+std::size_t signedOf(bool small);   // the contracts of a kind
 bool canSign(std::size_t sponsor);
 bool sign(std::size_t sponsor);
 bool signedWith(std::size_t sponsor);

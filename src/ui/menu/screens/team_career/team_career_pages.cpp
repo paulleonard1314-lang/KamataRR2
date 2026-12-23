@@ -191,7 +191,12 @@ void drawReport(MenuKit& kit) {
   write(kit, kLabelFont, kLeft, kHeadY, "ROUND " + std::to_string(r.round + 1) + "  " + course.name, kText, levelAt(kit, t));
   writeRight(kit, kLabelFont, kRight, kHeadY, (r.finished ? "PLACE " + std::to_string(r.place + 1) : std::string("NOT FINISHED")) + "   +" + std::to_string(r.points) + " PTS", kChosen, levelAt(kit, t));
   rule(kit, kLeft, kRight, kRuleY);
-  const int kLineHeight = 2 + r.sponsors.size() + (r.driver >= 0 ? 1u : 0u) + (r.rival >= 0 ? 1u : 0u) + (r.last ? 1u : 0u) + (r.teamStanding >= 0 ? 1u : 0u) > kFullLines ? kTightLine : kFullLine;
+  // The small contracts share a line.
+  std::size_t small = 0, smallOver = 0;
+  std::int32_t smallPaid = 0;
+  for (const rules::SponsorReport& paid : r.sponsors)
+    if (rules::sponsors()[static_cast<std::size_t>(paid.sponsor)].small) ++small, smallPaid += paid.paid, smallOver += paid.ended ? 1u : 0u;
+  const int kLineHeight = 2 + r.sponsors.size() - small + (small > 0 ? 1u : 0u) + (r.driver >= 0 ? 1u : 0u) + (r.rival >= 0 ? 1u : 0u) + (r.last ? 1u : 0u) + (r.teamStanding >= 0 ? 1u : 0u) > kFullLines ? kTightLine : kFullLine;
   int y = kFirstY, at = 2;
   const auto line = [&](const std::string& label, const std::string& note, std::int32_t money, int noteColour) {
     const int level = levelAt(kit, t - at++ * 2 * kStagger);
@@ -204,9 +209,11 @@ void drawReport(MenuKit& kit) {
   line("TARGET", "place " + std::to_string(r.target) + (r.onTarget ? " met" : " missed"), r.targetMoney, r.onTarget ? kSpecial : kText);
   if (r.rival >= 0) line(std::string("RIVAL ") + rules::rival(static_cast<std::size_t>(r.rival)).name, r.rivalBeaten ? "beaten" : "ahead of you", r.rivalMoney, r.rivalBeaten ? kSpecial : kText);
   for (const rules::SponsorReport& paid : r.sponsors) {
+    if (rules::sponsors()[static_cast<std::size_t>(paid.sponsor)].small) continue;
     const std::string note = !paid.demand ? (paid.ended ? "contract lost" : "warning") : paid.objective ? "objective met" : "objective missed";
     line(rules::sponsors()[static_cast<std::size_t>(paid.sponsor)].name, paid.ended && paid.demand ? note + ", contract over" : note, paid.paid, paid.demand && paid.objective ? kSpecial : kText);
   }
+  if (small > 0) line("SMALL CONTRACTS", std::to_string(small) + " paid" + (smallOver > 0 ? ", " + std::to_string(smallOver) + " over" : ""), smallPaid, kText);
   if (r.driver >= 0) line(rules::drivers()[static_cast<std::size_t>(r.driver)].name, "place " + std::to_string(r.driverPlace + 1) + ", wage paid", r.driverMoney, r.driverPlace == 0 ? kSpecial : kText);
   if (r.last) line("CHAMPIONSHIP", r.standing == 0 ? "champion" : "place " + std::to_string(r.standing + 1), r.bonus, r.standing == 0 ? kSpecial : kText);
   if (r.teamStanding >= 0) line("TEAMS", r.teamStanding == 0 ? "champions" : "place " + std::to_string(r.teamStanding + 1), r.teamBonus, r.teamStanding == 0 ? kSpecial : kText);

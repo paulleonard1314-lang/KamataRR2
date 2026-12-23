@@ -802,14 +802,23 @@ std::map<std::pair<std::size_t, bool>, std::vector<std::uint32_t>> modLiveryPict
   std::vector<LiverySheet> sheets;
   std::vector<std::size_t> pictures;
   LiverySides triangles;
+  // The designs' painted pictures come in one order, but not always at the same number (the ABEILLE's EXTRA).
+  const auto painted = [](const ModCarPicture& picture) { return !picture.rgba.empty() && picture.paintMask.size() == picture.rgba.size(); };
+  const auto paintedAt = [&](const ModCarPack& design, std::size_t place) -> const ModCarPicture* {
+    for (const ModCarPicture& picture : design.pictures) if (painted(picture) && place-- == 0) return &picture;
+    return nullptr;
+  };
+  std::size_t place = 0;   // among the painted ones
   for (std::size_t p = 0; p < pack.pictures.size(); ++p) {
     const ModCarPicture& own = pack.pictures[p];
-    if (own.paintMask.size() != own.rgba.size() || own.rgba.empty()) continue;
+    if (!painted(own)) continue;
     std::vector<LiverySheet> prints;
     for (const ModCarPack* design : designs) {
-      if (p >= design->pictures.size() || design->pictures[p].paintMask.size() != own.rgba.size()) continue;
-      prints.push_back({own.width, own.height, design->pictures[p].rgba, design->pictures[p].paintMask, {}});
+      const ModCarPicture* const same = paintedAt(*design, place);
+      if (same == nullptr || same->width != own.width || same->height != own.height) continue;
+      prints.push_back({own.width, own.height, same->rgba, same->paintMask, {}});
     }
+    ++place;
     if (const auto it = numbered.find(p); it != numbered.end()) prints[0].base = it->second;
     std::vector<std::uint8_t>& kept = prints[0].kept;
     kept.assign(own.rgba.size(), 0);

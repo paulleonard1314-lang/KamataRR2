@@ -26,6 +26,7 @@ struct LiveryPick {
   std::int32_t scheme = -1;
   std::array<PaintColour, 4> colours{};               // the fourth is a car design's only
   std::array<std::int32_t, 3> sponsors{-1, -1, -1};   // of `team::sponsors()`
+  std::array<std::int32_t, 5> small{-1, -1, -1, -1, -1};   // those with a small contract
   std::int32_t wheels = -1;                           // the game's wheel type, 0 to 2; -1: the profile's
   friend bool operator==(const LiveryPick&, const LiveryPick&) = default;
 };
@@ -35,6 +36,7 @@ struct CarLivery {
   std::array<PaintColour, 4> colours{};
   std::int32_t wheels = -1;
   std::vector<const LiverySticker*> stickers;   // the sponsors', the first the most prominent
+  std::vector<const LiverySticker*> marks;      // the small ones around them, all of one shape: as many as there is room for, the first ones first
 };
 
 std::span<const std::string_view> liverySchemes();   // their names

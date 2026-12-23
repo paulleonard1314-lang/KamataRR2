@@ -73,10 +73,11 @@ void teamPaint(MenuKit& kit, Site site) {
   // RR2 project: in the team career the team's own cars wear its livery (the dealer's stand in their makers' designs).
   if (!assets::team::showsLivery()) return;
   const assets::LiveryPick pick = assets::team::livery();
-  std::uint32_t sponsors = 0;
+  std::uint32_t sponsors = 0, small = 0;
   for (std::size_t k = 0; k < pick.sponsors.size(); ++k) sponsors |= (static_cast<std::uint32_t>(pick.sponsors[k]) & 0xFF) << (8 * k);
+  for (std::size_t k = 0; k < pick.small.size(); ++k) small |= (static_cast<std::uint32_t>(pick.small[k]) & 0x3F) << (6 * k);
   const auto packed = [&](std::size_t k) { return pick.colours[k][0] | std::uint32_t{pick.colours[k][1]} << 8 | std::uint32_t{pick.colours[k][2]} << 16; };
-  sceneWords(kit, view::kindOf(view::MenuSceneKind::CarLivery), site, {static_cast<std::uint32_t>(pick.scheme), packed(0), packed(1), packed(2), packed(3), sponsors, static_cast<std::uint32_t>(pick.wheels)});
+  sceneWords(kit, view::kindOf(view::MenuSceneKind::CarLivery), site, {static_cast<std::uint32_t>(pick.scheme), packed(0), packed(1), packed(2), packed(3), sponsors, static_cast<std::uint32_t>(pick.wheels), small});
 }
 
 }  // namespace kamata::ui::menu::kit::ext::runner

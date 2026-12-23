@@ -1,4 +1,5 @@
-"""Draws the sponsors' stickers of the team career (mods/stickers/<SPONSOR>.klg, src/assets/car_livery.h). Original drawings: plain shapes and lettering, no art of the game's.
+"""Draws the stickers of the team career (mods/stickers/<NAME>.klg, src/assets/car_livery.h): the sponsors', and the small marks around them, of the small contracts and of the technical
+suppliers. Original drawings: plain shapes and lettering, no art of the game's.
 
     python stickers.py <mods/stickers folder> [<a png of all of them>]
 """
@@ -149,17 +150,146 @@ def xevious():
     return s.finished()
 
 
+# ---- The small marks: a few texels tall on a car, so one bold word and one plain shape each, all of one size to stand in rows ----
+MARK = (232, 64)
+HEAVY, HEAVY_LEAN, SANS_LEAN, SERIF = INTER + 'InterDisplay-ExtraBold.otf', INTER + 'InterDisplay-ExtraBoldItalic.otf', FREE + 'FreeSansBoldOblique.ttf', FREE + 'FreeSerifBold.ttf'
+
+
+def mark(word, ground, ink, face=HEAVY, badge=None, left=None, edge=None, height=34, slant=0.0):
+    """A plate with one word; `badge` draws the shape at its left."""
+    s = Sticker(*MARK)
+    s.box(0, 0, *MARK, edge or ground, 8)
+    if edge:
+        s.box(4, 4, MARK[0] - 4, MARK[1] - 4, ground, 5)
+    if badge:
+        badge(s)
+    s.text(word, font(face, 70), left if left is not None else (68 if badge else 14), MARK[0] - 14, 32, height, ink, slant)
+    return s.finished()
+
+
+YELLOW, RED, BLUE, GREEN, ORANGE, NAVY = (250, 204, 0, 255), (214, 26, 34, 255), (0, 84, 190, 255), (0, 132, 74, 255), (244, 112, 16, 255), (14, 30, 78, 255)
+
+
+def roadhold():   # tyres
+    def tyre(s):
+        s.disc(35, 32, 24, BLACK), s.disc(35, 32, 12, YELLOW)
+    return mark('ROADHOLD', YELLOW, BLACK, HEAVY_LEAN, tyre)
+
+
+def lumen_oil():
+    def drop(s):
+        s.disc(36, 40, 15, RED), s.polygon([(36, 6), (22.5, 34), (49.5, 34)], RED)
+    return mark('LUMEN', WHITE, RED, HEAVY, drop, edge=RED)
+
+
+def stopwell():   # brakes
+    def disc(s):
+        s.disc(35, 32, 23, WHITE), s.disc(35, 32, 9, RED), s.polygon([(35, 32), (64, 4), (64, 40)], RED)
+    return mark('STOPWELL', RED, WHITE, HEAVY_LEAN, disc)
+
+
+def zapper():   # plugs
+    def bolt(s):
+        s.polygon([(40, 6), (18, 36), (33, 36), (27, 58), (52, 27), (37, 27)], YELLOW)
+    return mark('ZAPPER', NAVY, WHITE, HEAVY_LEAN, bolt)
+
+
+def keelson():   # dampers
+    def spring(s):
+        for k in range(4):
+            s.polygon([(18, 10 + 12 * k), (52, 16 + 12 * k), (52, 22 + 12 * k), (18, 16 + 12 * k)], NAVY)
+    return mark('KEELSON', YELLOW, NAVY, HEAVY, spring)
+
+
+def breezeway():   # filters
+    return mark('BREEZEWAY', WHITE, BLUE, SANS_LEAN, edge=BLUE, height=32)
+
+
+def coldline():   # radiators
+    def flake(s):
+        for k in range(3):
+            a = math.pi / 3 * k
+            c, d = math.cos(a), math.sin(a)
+            s.polygon([(36 + 23 * c - 4 * d, 32 + 23 * d + 4 * c), (36 + 23 * c + 4 * d, 32 + 23 * d - 4 * c), (36 - 23 * c + 4 * d, 32 - 23 * d - 4 * c), (36 - 23 * c - 4 * d, 32 - 23 * d + 4 * c)], WHITE)
+    return mark('COLDLINE', (0, 150, 200, 255), WHITE, HEAVY, flake)
+
+
+def hexgear():   # gearboxes
+    def hexagon(s):
+        s.polygon([(36 + 24 * math.cos(math.pi / 3 * k), 32 + 24 * math.sin(math.pi / 3 * k)) for k in range(6)], ORANGE), s.disc(36, 32, 10, BLACK)
+    return mark('HEXGEAR', BLACK, WHITE, HEAVY, hexagon)
+
+
+def toki_ramen():
+    def bowl(s):
+        s.polygon([(12, 30), (60, 30), (50, 54), (22, 54)], WHITE), s.polygon([(30, 28), (52, 6), (56, 9), (38, 28)], WHITE)
+    return mark('TOKI RAMEN', RED, WHITE, HEAVY, bowl)
+
+
+def night_owl_taxi():
+    def eyes(s):
+        for x in (22, 50):
+            s.disc(x, 32, 13, YELLOW), s.disc(x, 32, 6, BLACK)
+    return mark('OWL TAXI', BLACK, YELLOW, HEAVY, eyes, left=74)
+
+
+def sunrise_coffee():
+    def sun(s):
+        s.disc(36, 40, 16, ORANGE), s.box(12, 40, 60, 60, (92, 46, 20, 255))
+        for k in range(5):
+            a = math.pi * (k + 0.5) / 5
+            s.disc(36 - 25 * math.cos(a), 40 - 25 * math.sin(a), 3.5, ORANGE)
+    return mark('SUNRISE', (92, 46, 20, 255), (255, 232, 196, 255), SERIF, sun, height=36)
+
+
+def harbor_towing():
+    return mark('HARBOR TOW', ORANGE, BLACK, HEAVY, edge=BLACK, height=32)
+
+
+def pixel_palace():
+    def invader(s):
+        rows = ('0100010', '0011100', '0110110', '1111111', '1011101', '0010100')
+        for y, row in enumerate(rows):
+            for x, on in enumerate(row):
+                if on == '1':
+                    s.box(12 + 7 * x, 11 + 7 * y, 19 + 7 * x, 18 + 7 * y, (130, 255, 120, 255))
+    return mark('PIXEL PALACE', (72, 24, 120, 255), WHITE, HEAVY, invader)
+
+
+def blue_whale_ice():
+    def whale(s):
+        s.disc(32, 34, 17, WHITE), s.polygon([(44, 34), (62, 12), (64, 30), (46, 48)], WHITE), s.disc(25, 31, 3.5, BLUE)
+    return mark('WHALE ICE', BLUE, WHITE, HEAVY, whale, left=74)
+
+
+def orbit_records():
+    def record(s):
+        s.disc(35, 32, 25, BLACK), s.disc(35, 32, 9, (240, 60, 130, 255)), s.disc(35, 32, 2.5, WHITE)
+    return mark('ORBIT', WHITE, BLACK, HEAVY_LEAN, record, edge=(240, 60, 130, 255))
+
+
+def clover_insurance():
+    def clover(s):
+        for x, y in ((26, 23), (45, 23), (26, 42), (45, 42)):
+            s.disc(x, y, 11, WHITE)
+    return mark('CLOVER', GREEN, WHITE, SERIF, clover, height=36)
+
+
 STICKERS = (ridge_city_fm, naviway, mappy_parts, galaxian, druaga, kamata_motors, bosconian, xevious)
+MARKS = (roadhold, lumen_oil, stopwell, zapper, keelson, breezeway, coldline, hexgear,
+         toki_ramen, night_owl_taxi, sunrise_coffee, harbor_towing, pixel_palace, blue_whale_ice, orbit_records, clover_insurance)
 
 if __name__ == '__main__':
     folder = sys.argv[1]
     os.makedirs(folder, exist_ok=True)
-    made = [(draw.__name__.upper(), draw()) for draw in STICKERS]
+    made = [(draw.__name__.upper(), draw()) for draw in STICKERS + MARKS]
     for name, picture in made:
         with open(os.path.join(folder, name + '.klg'), 'wb') as out:
             out.write(b'KLG1' + struct.pack('<4i', picture.width, picture.height, 0, 0) + picture.tobytes())
     if len(sys.argv) > 2:
-        sheet = Image.new('RGBA', (840, 440), (90, 110, 130, 255))
-        for k, (name, picture) in enumerate(made):
+        sheet = Image.new('RGBA', (1020, 760), (90, 110, 130, 255))
+        for k, (name, picture) in enumerate(made[:len(STICKERS)]):
             sheet.alpha_composite(picture, (15 + k % 2 * 415, 10 + k // 2 * 106))
+        for k, (name, picture) in enumerate(made[len(STICKERS):]):
+            sheet.alpha_composite(picture, (15 + k % 4 * 247, 450 + k // 4 * 74))
         sheet.save(sys.argv[2])

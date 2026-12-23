@@ -36,6 +36,7 @@ struct State {
   std::string selected;
   std::int32_t emblem = -1;       // of modMakerSprite
   std::vector<LiverySticker> stickers;   // by sponsor; one with no picture is empty. Read once, before any car is made
+  std::vector<LiverySticker> suppliers;   // of `kSuppliers`
   bool showsLivery = false;
   bool racing = false, noted = false, finished = false;
   std::vector<std::int32_t> order;
@@ -102,6 +103,9 @@ std::int32_t driverNamed(const std::string& name) {
 }
 
 // RIDGE CITY FM -> RIDGE_CITY_FM
+// The technical suppliers, whose small marks every car of a team carries: no contract and no money. The small contracts' marks come before them.
+constexpr std::array<const char*, 8> kSuppliers = {"ROADHOLD", "LUMEN OIL", "STOPWELL", "ZAPPER", "KEELSON", "COLDLINE", "HEXGEAR", "BREEZEWAY"};
+
 std::string fileNameOf(std::string name) {
   std::replace(name.begin(), name.end(), ' ', '_');
   return name;
@@ -304,6 +308,7 @@ bool isOf(std::int32_t row, const std::string& maker) {
 // The rival a sponsor's objective names, taken before the race's points are counted.
 bool metObjective(const Sponsor& sponsor, std::int32_t place, bool finished, std::int32_t rival) {
   if (!finished) return false;
+  if (sponsor.objective == Objective::None) return true;
   if (sponsor.objective == Objective::Win) return place == 0;
   if (sponsor.objective == Objective::Finish) return place < sponsor.target;
   const auto& order = state().order;
@@ -420,12 +425,21 @@ void configure(const std::filesystem::path& modsFolder) {
   read();
   s.emblem = readModLogo(modsFolder, "TEAM_CAREER");
   s.stickers.clear();
-  for (const Sponsor& sponsor : sponsors()) s.stickers.push_back(stickerIn(modsFolder / "stickers" / (fileNameOf(sponsor.name) + ".klg")));
+  const auto stickerOf = [&](const char* name) { return stickerIn(modsFolder / "stickers" / (fileNameOf(name) + ".klg")); };
+  for (const Sponsor& sponsor : sponsors()) s.stickers.push_back(stickerOf(sponsor.name));
+  s.suppliers.clear();
+  for (const char* supplier : kSuppliers) s.suppliers.push_back(stickerOf(supplier));
 }
 LiveryPick livery() {
   LiveryPick pick = team().livery;
-  const std::vector<Contract>& contracts = team().contracts;
-  for (std::size_t k = 0; k < pick.sponsors.size(); ++k) pick.sponsors[k] = k < contracts.size() ? contracts[k].sponsor : -1;
+  pick.sponsors.fill(-1);
+  pick.small.fill(-1);
+  std::size_t large = 0, small = 0;
+  for (const Contract& c : team().contracts) {
+    if (!sponsors()[static_cast<std::size_t>(c.sponsor)].small) {
+      if (large < pick.sponsors.size()) pick.sponsors[large++] = c.sponsor;
+    } else if (small < pick.small.size()) pick.small[small++] = c.sponsor;
+  }
   return pick;
 }
 bool hasLivery() { return team().livery.scheme >= 0; }
@@ -447,8 +461,12 @@ std::optional<CarLivery> liveryOf(const LiveryPick& pick) {
   out.colours = pick.colours;
   out.wheels = pick.wheels;
   const std::vector<LiverySticker>& stickers = state().stickers;
-  for (const std::int32_t sponsor : pick.sponsors)
-    if (sponsor >= 0 && static_cast<std::size_t>(sponsor) < stickers.size() && !stickers[static_cast<std::size_t>(sponsor)].rgba.empty()) out.stickers.push_back(&stickers[static_cast<std::size_t>(sponsor)]);
+  const auto put = [&](std::vector<const LiverySticker*>& to, std::int32_t sponsor) {
+    if (sponsor >= 0 && static_cast<std::size_t>(sponsor) < stickers.size() && !stickers[static_cast<std::size_t>(sponsor)].rgba.empty()) to.push_back(&stickers[static_cast<std::size_t>(sponsor)]);
+  };
+  for (const std::int32_t sponsor : pick.sponsors) put(out.stickers, sponsor);
+  for (const std::int32_t sponsor : pick.small) put(out.marks, sponsor);
+  for (const LiverySticker& supplier : state().suppliers) if (!supplier.rgba.empty()) out.marks.push_back(&supplier);
   return out;
 }
 
@@ -686,9 +704,14 @@ bool signedWith(std::size_t sponsor) {
   const Team& t = team();
   return std::any_of(t.contracts.begin(), t.contracts.end(), [&](const Contract& c) { return c.sponsor == static_cast<std::int32_t>(sponsor); });
 }
+std::size_t slotsFor(bool small) { return small ? kSmallSlots : kSponsorSlots; }
+std::size_t signedOf(bool small) {
+  const auto& contracts = team().contracts;
+  return static_cast<std::size_t>(std::count_if(contracts.begin(), contracts.end(), [&](const Contract& c) { return sponsors()[static_cast<std::size_t>(c.sponsor)].small == small; }));
+}
 bool canSign(std::size_t sponsor) {
   const Team& t = team();
-  return sponsor < sponsors().size() && !signedWith(sponsor) && t.contracts.size() < kSponsorSlots && t.fame >= sponsors()[sponsor].fame;
+  return sponsor < sponsors().size() && !signedWith(sponsor) && signedOf(sponsors()[sponsor].small) < slotsFor(sponsors()[sponsor].small) && t.fame >= sponsors()[sponsor].fame;
 }
 bool sign(std::size_t sponsor) {
   if (!canSign(sponsor)) return false;

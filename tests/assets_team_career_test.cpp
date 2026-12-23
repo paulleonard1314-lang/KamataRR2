@@ -186,6 +186,14 @@ void paint() {
   const kamata::assets::LiveryPick pick = team::livery();
   CHECK(pick.scheme == 4 && pick.colours[0][0] == 200 && pick.colours[2][2] == 22 && pick.colours[3][1] == 50 && pick.wheels == 2);
   for (std::size_t k = 0; k < pick.sponsors.size(); ++k) CHECK(pick.sponsors[k] == (k < team::team().contracts.size() ? team::team().contracts[k].sponsor : -1));
+  // A small contract takes no large sponsor's place, and its mark goes to the small ones; it ends like any other.
+  const auto all = team::sponsors();
+  const std::size_t small = static_cast<std::size_t>(std::find_if(all.begin(), all.end(), [](const team::Sponsor& s) { return s.small; }) - all.begin());
+  const std::int32_t money = team::team().money;
+  const std::size_t large = team::signedOf(false);
+  CHECK(small < all.size() && team::signedOf(true) == 0 && team::sign(small) && team::signedOf(true) == 1 && team::signedOf(false) == large && team::team().money == money + all[small].signing);
+  CHECK(team::livery().sponsors == pick.sponsors && team::livery().small[0] == static_cast<std::int32_t>(small) && team::livery().small[1] == -1);
+  CHECK(team::drop(small) && team::team().money == money && team::livery() == pick);
   CHECK(!team::showsLivery());
   team::showLivery(true);
   CHECK(team::showsLivery() && team::liveryOf(pick) && team::liveryOf(pick)->scheme == 4);
@@ -245,6 +253,44 @@ void liveryPaint() {
     CHECK(shown > 100 && (to <= 8 || from >= 8.25f) && (to <= 15 || from >= 17));
     CHECK(std::abs(static_cast<float>(shown) / 64 - p.width * p.height) < 0.2f * p.width * p.height);
   }
+  // The small marks around it: each whole, clear of the gap, the post and one another.
+  livery.marks.assign(8, &sticker);
+  std::optional<std::vector<as::StickerPlace>> around;
+  as::paintLivery({&split, 1}, plate, post, livery, &around);
+  CHECK(around && places && around->size() > places->size() + 2);
+  if (around) for (std::size_t k = 0; k < around->size(); ++k) {
+    const as::StickerPlace& p = (*around)[k];
+    if (p.view != as::StickerPlace::View::Right) continue;
+    CHECK((p.across + p.width <= 8 || p.across >= 8.25f) && (p.across + p.width <= 15 || p.across >= 17) && p.across >= 0 && p.across + p.width <= 32);
+    for (std::size_t other = 0; other < k; ++other) {
+      const as::StickerPlace& q = (*around)[other];
+      if (q.view == p.view) CHECK(p.across + p.width <= q.across || q.across + q.width <= p.across || p.down + p.height <= q.down || q.down + q.height <= p.down);
+    }
+  }
+}
+
+// Three designs whose prints have soft rims, cross one another and stand beside a gap between two panels: the prints go with their rims, and the gap stays.
+void printsWithSoftRims() {
+  namespace as = kamata::assets;
+  constexpr std::uint32_t kW = 512, kH = 128, kGapAt = 300;
+  as::LiverySheet plain{kW, kH, std::vector<std::uint32_t>(kW * kH, 0xFF000000u), std::vector<std::uint8_t>(kW * kH, 240), {}};
+  for (std::uint32_t y = 0; y < kH; ++y) for (std::uint32_t x = kGapAt; x < kGapAt + 2; ++x) plain.paint[y * kW + x] = 100;
+  const auto print = [&](as::LiverySheet& sheet, std::uint32_t x0, std::uint32_t x1, std::uint32_t y0, std::uint32_t y1, std::uint32_t colour) {
+    for (std::uint32_t y = y0 - 2; y < y1 + 2; ++y) for (std::uint32_t x = x0 - 2; x < x1 + 2; ++x) {
+      const bool rim = x < x0 || x >= x1 || y < y0 || y >= y1;
+      std::uint8_t& paint = sheet.paint[y * kW + x];
+      paint = std::min<std::uint8_t>(paint, rim ? 160 : 0);
+      if (!rim) sheet.base[y * kW + x] = 0xFF000000u | colour;
+    }
+  };
+  std::array<as::LiverySheet, 3> designs = {plain, plain, plain};
+  print(designs[0], 60, 200, 40, 60, 0xFFFFFF), print(designs[1], 100, 120, 20, 100, 0x0000FF), print(designs[2], 90, 140, 45, 55, 0x000000);
+  print(designs[0], 280, 320, 80, 90, 0xFFFFFF);
+  const as::LiverySheet clean = as::withoutPrints(designs);
+  std::size_t stains = 0;
+  for (std::uint32_t y = 0; y < kH; ++y) for (std::uint32_t x = 0; x < kW; ++x) if (x < kGapAt - 1 || x > kGapAt + 2) stains += clean.paint[y * kW + x] < 232 || (clean.base[y * kW + x] & 0xFFFFFF) != 0 ? 1 : 0;
+  CHECK(stains == 0);
+  CHECK(clean.paint[85 * kW + kGapAt] < 180 && clean.paint[10 * kW + kGapAt] < 180);
 }
 
 // The open events: the same numbers make the same event; one raced makes room for another; the file keeps them, a season among them.
@@ -435,6 +481,7 @@ int main() {
   workshop();
   largeGrid();
   liveryPaint();
+  printsWithSoftRims();
   fs::remove_all(mods);
   if (g_failures == 0) std::printf("team career: ok\n");
   return g_failures == 0 ? 0 : 1;

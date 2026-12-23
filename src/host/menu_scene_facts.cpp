@@ -153,6 +153,10 @@ assets::LiveryPick liveryOf(const view::MenuCallFrame& frame) {
       const std::uint32_t sponsor = (paint.words[word::kSponsors] >> (8 * c)) & 0xFF;
       pick.sponsors[c] = sponsor == 0xFF ? -1 : static_cast<std::int32_t>(sponsor);
     }
+    for (std::size_t c = 0; c < pick.small.size(); ++c) {
+      const std::uint32_t sponsor = (paint.words[word::kSmall] >> (6 * c)) & 0x3F;
+      pick.small[c] = sponsor == 0x3F ? -1 : static_cast<std::int32_t>(sponsor);
+    }
   }
   return pick;
 }

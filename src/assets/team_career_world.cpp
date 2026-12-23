@@ -91,7 +91,7 @@ constexpr std::array<Entry, 13> kEntries = {{
      {{{"advanced_r", 3}, {"helterskelter_r", 3}, {"heavenandhell_r", 3}, {"overpasscity_r", 3}, {"edgeoftheearth_r", 3}, {"expert_r", 3}}}},
 }};
 
-constexpr std::array<Sponsor, 8> kSponsorTable = {{
+constexpr std::array<Sponsor, 16> kSponsorTable = {{
     {"RIDGE CITY FM", 0, 400, 200, 400, 6, Objective::Finish, 5, Demand::None, nullptr},
     {"NAVIWAY", 0, 200, 250, 500, 6, Objective::Finish, 4, Demand::FinishRaces, nullptr},
     {"MAPPY PARTS", 20, 800, 350, 850, 6, Objective::Finish, 3, Demand::FinishRaces, nullptr},
@@ -100,6 +100,14 @@ constexpr std::array<Sponsor, 8> kSponsorTable = {{
     {"KAMATA MOTORS", 130, 2500, 900, 1800, 8, Objective::Finish, 3, Demand::Maker, "KAMATA"},
     {"BOSCONIAN", 190, 3500, 1100, 3600, 10, Objective::Win, 1, Demand::FinishRaces, nullptr},
     {"XEVIOUS", 260, 6000, 1600, 5500, 10, Objective::Win, 1, Demand::Podium, nullptr},
+    {"TOKI RAMEN", 0, 60, 40, 0, 6, Objective::None, 0, Demand::None, nullptr, true},
+    {"NIGHT OWL TAXI", 0, 40, 45, 0, 6, Objective::None, 0, Demand::None, nullptr, true},
+    {"SUNRISE COFFEE", 10, 100, 55, 0, 8, Objective::None, 0, Demand::None, nullptr, true},
+    {"HARBOR TOWING", 25, 80, 70, 0, 8, Objective::None, 0, Demand::None, nullptr, true},
+    {"PIXEL PALACE", 45, 160, 85, 0, 8, Objective::None, 0, Demand::None, nullptr, true},
+    {"BLUE WHALE ICE", 75, 200, 110, 0, 8, Objective::None, 0, Demand::None, nullptr, true},
+    {"ORBIT RECORDS", 115, 300, 140, 0, 10, Objective::None, 0, Demand::None, nullptr, true},
+    {"CLOVER INSURANCE", 165, 400, 180, 0, 10, Objective::None, 0, Demand::None, nullptr, true},
 }};
 
 // "1st" to "12th".
@@ -159,6 +167,7 @@ std::string objectiveText(const Sponsor& sponsor) {
     case Objective::Finish: return ordinal(sponsor.target) + " in class or better";
     case Objective::Win: return "Win your class";
     case Objective::BeatRival: return "Beat the leader of your class";
+    case Objective::None: return "None";
   }
   return {};
 }
