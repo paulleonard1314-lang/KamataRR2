@@ -5,6 +5,7 @@
 
 #include "career/rules/distance.h"
 // The simulation's two enums only, and here, not in the header, which includes the view: in src only the adapters include both (the layering check's src rule). The race's words come through `RaceSession`.
+#include "host/controller_sample.h"
 #include "host/record_sound_steps.h"
 #include "sim/pause_choice.h"
 #include "sim/race_outcome.h"
@@ -123,11 +124,11 @@ flow::ScreenStatus PlayerRaceFlowScreen::stepOnline(flow::ScreenContext& context
     live = ControlState{};   // the race goes on with this player's controller let go
     live.gamepad = gamepad;
   } else if (!online_.flyover()) {
-    if (live.start || escapePressed) {
+    if (racePressesOf(live).start || escapePressed) {
       pause_.open();
       paused_ = true;
     }
-    live.start = false;
+    live.start = live.race.start = false;
   }
   pause_.endSoundTick();
   if (leaving || failure_.any()) return leave(flow::ScreenExit::Left);
@@ -154,12 +155,12 @@ flow::ScreenStatus PlayerRaceFlowScreen::step(const flow::ScreenInput&, flow::Sc
     *live = mask_.apply(*live);
     const bool escapePressed = live->escape && !escapeHeld_;
     escapeHeld_ = live->escape;
-    if (!paused_ && escapePressed) live->start = true;   // in a race Escape is the Start press that pauses (register D1051)
+    if (!paused_ && escapePressed) live->start = live->race.start = true;   // in a race Escape is the Start press that pauses (register D1051)
     pause_.feedPads(live, paused_);   // the game's pad driver runs every tick, before the handler; Start still decides in its menu
     if (paused_) {
       choice = gamePauseChoice(pause_, stage.session(), unportedNoted_, failure_);   // None while the menu is up: K5-A's provider (a Start press resumes) is not used
-      live->start = false;
-      live->second.start = false;   // nobody's Start is a press of the race while its menu is up
+      live->start = live->race.start = false;
+      live->second.start = live->second.race.start = false;   // nobody's Start is a press of the race while its menu is up
     }
   } else {
     pause_.feedPads(std::nullopt, paused_);

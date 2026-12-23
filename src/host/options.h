@@ -16,6 +16,7 @@
 #include "host/hold_script.h"
 #include "host/menu_jump.h"
 #include "host/menu_script.h"
+#include "host/control_bindings.h"
 #include "host/pad_layout.h"
 #include "host/shot_range.h"
 #include "host/player_settings.h"
@@ -98,6 +99,7 @@ struct RaceOptions {
   bool sound = kDefaultSound;             // --no-sound: the windowed run opens no audio device (the mixer still runs: the simulation reads what it says, so the replay hash is one)
   bool rumble = kDefaultRumble;            // --no-rumble: the race plays with the game's vibration switch off and the controller is never told to vibrate (every test launch has it)
   PadLayout padLayout = kDefaultPadLayout;  // --pad-layout game|analog: the gamepads' layout (host/pad_layout.h)
+  ControlBindings bindings;                // kamata.ini `bindings` alone: the player's own keys and buttons (host/control_bindings.h)
   bool extraChaseCamera = false;            // --extra-chase-camera / --no-extra-chase-camera (kamata.ini extra_chase_camera; ours): the view button has a farther chase camera after the game's (`RaceStart::extraChaseCamera`)
   // K9's graphics options (kamata.ini [graphics]): always off / Taa in a run nobody plays unless the switch is given (`applyPlayerSettings` never fills them there).
   bool rayShadows = false;                  // --ray-shadows / --no-ray-shadows

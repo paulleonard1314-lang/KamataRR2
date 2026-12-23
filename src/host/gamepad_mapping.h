@@ -6,9 +6,12 @@
 // masks 0x840 and 0x10), and Circle does nothing in the game's layout, as on the game's DualShock (playtest 6: Circle went back and Triangle did not). Ours in both: the left stick's and the triggers' scaling to the pad's bytes.
 #include <cstdint>
 
+#include "host/control_bindings.h"
 #include "host/control_state.h"
 #include "host/pad_layout.h"
 
+//
+// The race's buttons are the layout's unless the player chose others (host/control_bindings.h); the menus' (the d-pad, Start, Cross, Triangle, Square and Circle) are always these.
 namespace kamata::host {
 
 // What a gamepad reports in a tick, in the device's terms (SDL's: the face buttons by position, the sticks -32768 to 32767, the triggers 0 to 32767).
@@ -17,14 +20,18 @@ struct GamepadReading {
   bool south = false, east = false, west = false, north = false;   // Cross, Circle, Square, Triangle on a DualShock
   bool start = false, leftShoulder = false, rightShoulder = false;
   bool back = false;   // the Back/Select button (the Steam Deck's View button): the settings menu's, not the game's
-  std::int16_t leftX = 0, leftY = 0;
+  bool leftStick = false, rightStick = false;   // the sticks pressed (L3, R3): only the player's bindings read them, as the right stick
+  std::int16_t leftX = 0, leftY = 0, rightX = 0, rightY = 0;
   std::int16_t leftTrigger = 0, rightTrigger = 0;
 };
 
 // The first player's gamepad over the keyboard's `state` (a key or a button either way): the analog pad's report (`gamepad`, the stick, the pedals' pressures) and the buttons.
-void applyFirstGamepad(const GamepadReading& pad, PadLayout layout, ControlState& state);
+void applyFirstGamepad(const GamepadReading& pad, PadLayout layout, ControlState& state, const ControlBindings& bindings = {});
 
 // The second player's gamepad, a digital pad (the stick steers by its direction; in the analog layout a trigger past a quarter of its travel is its pedal), over the keyboard's `second`.
-void applySecondGamepad(const GamepadReading& pad, PadLayout layout, SecondPad& second);
+void applySecondGamepad(const GamepadReading& pad, PadLayout layout, SecondPad& second, const ControlBindings& bindings = {});
+
+// What `input` says now as a pressure, 0 to 255: a button is all or nothing, a trigger and the right stick their travel.
+std::uint8_t pressureOf(const GamepadReading& pad, PadInput input);
 
 }  // namespace kamata::host

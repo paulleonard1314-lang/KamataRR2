@@ -29,6 +29,7 @@ struct PageView {
   std::vector<std::string> tabs;
   int tab = 0;
   std::vector<PageRow> rows;
+  std::vector<std::string> columns;   // RR2 project: not empty: the page is a table with these headings, a row's `choices` its cells and `chosen` the column the cursor is on (the Buttons page)
   int selected = 0;
   std::string info;             // the information line for the selected row (mixed case)
 };

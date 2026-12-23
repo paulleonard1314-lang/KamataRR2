@@ -292,6 +292,10 @@ class WindowHost final : public LoopHost, public RumbleSink, public LiveSettings
     window_.setPadLayout(layout);
     return core::done();
   }
+  core::Status setBindings(const ControlBindings& bindings) override {
+    window_.setBindings(bindings);
+    return core::done();
+  }
   std::string setFullScreenMode(FullScreenMode mode) override { return window_.setFullScreenMode(mode); }
   core::Status setRumble(bool on) override {
     if (on && !rumbleWired_) return core::failed("the race's pad setup was made with the vibration off (the game's switch is set when the race is made): it takes a restart");
@@ -327,7 +331,9 @@ class WindowHost final : public LoopHost, public RumbleSink, public LiveSettings
         overlay_->openNow();
       }
     }
+    if (const std::optional<InputCode> input = window_.takeCaptured()) overlay_->captured(*input);   // the Buttons page's, before the menu's keys: those came after it
     for (const OverlayKey key : keys) overlay_->press(key);
+    window_.captureInput(overlay_->capturing());
     if (overlay_->takeClosed()) swallow_.arm(window_.controls());   // the mask is taken now, with the buttons as they are at the close, not at the next tick's sample; the presses the menu's buttons left
                                                                      // in the window's latch (no tick runs while it is open) are taken with it and masked, so none reaches the game
   }
@@ -557,6 +563,7 @@ class LiveRun {
     window_ = std::move(window.value);
     if (!window_->fullScreenModeReport().empty()) std::printf("display: %s\n", window_->fullScreenModeReport().c_str());
     window_->setPadLayout(options_.padLayout);
+    window_->setBindings(options_.bindings);
     window_->setBrowserOwnsF1(options_.browse);   // the screen browser's F1 stays its own; the menu is opened by the pad's Select there
     if (options_.textureFiltering || options_.textureCompression || options_.rayShadows || options_.rayReflections || options_.lighting == render::Lighting::Rt || options_.antiAliasing != render::AntiAliasing::Taa) {
       std::printf("graphics: texture_filtering %s, texture_compression %s, ray_shadows %s, ray_reflections %s, lighting %s, anti_aliasing %s\n", options_.textureFiltering ? "on" : "off", options_.textureCompression ? "on" : "off", options_.rayShadows ? "on" : "off", options_.rayReflections ? "on" : "off", lightingName(options_.lighting), antiAliasingName(options_.antiAliasing));
@@ -786,6 +793,7 @@ class LiveRun {
     init.menu.supplied = {window_->fullScreenSizes(), rhi::Device::adapters(), vendorUpscalersBuilt(), tearingRowsOffered(rhi::builtBackend(), chain_->tearingAvailable())};   // the Resolution and graphics card rows' values (without them each offered only Desktop / Automatic). The last: the tearing rows (VRR On, Uncapped) are offered where the backend can tear; D3D12 makes the chain with the flag only for --vrr or uncapped, so tearingAvailable() alone would hide them in a default Windows run
     init.menu.written = setup.written.empty() ? defaultWrittenValues() : setup.written;
     init.menu.byCommandLine = setup.byCommandLine;
+    init.menu.keyLabel = [this](InputCode key) { return window_->keyLabel(key); };
     init.hold = &hold_;
     init.live = &host_->liveSettings();
     init.iniFile = setup.iniFile;

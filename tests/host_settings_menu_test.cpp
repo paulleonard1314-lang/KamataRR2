@@ -17,6 +17,7 @@
 #include "host/settings_file.h"
 #include "host/settings_menu.h"
 #include "host/settings_overlay.h"
+#include "host/settings_schema.h"
 #include "ui/pc_settings/page.h"
 
 int g_failures = 0;
@@ -60,6 +61,10 @@ class FakeLive final : public LiveSettings {
     calls.push_back("padlayout");
     return result("padlayout");
   }
+  kamata::core::Status setBindings(const ControlBindings& bindings) override {
+    calls.push_back("bindings " + bindings.text());
+    return result("bindings");
+  }
   std::string setFullScreenMode(FullScreenMode) override {
     calls.push_back("mode");
     return {};
@@ -84,7 +89,7 @@ class FakeLive final : public LiveSettings {
 // Puts the menu's cursor on the row with `key` and returns its index, or -1.
 int cursorTo(SettingsMenu& menu, std::string_view key) {
   menu.home();
-  for (int page = 0; page < 4; ++page) {
+  for (int page = 0; page < 5; ++page) {
     const std::size_t rows = menu.view().rows.size();
     for (std::size_t i = 0; i < rows; ++i) {
       for (std::size_t row = 0; row < menu.rowCount(); ++row) {
@@ -103,10 +108,54 @@ SettingsMenuInit plainInit() {
   return init;
 }
 
+// The Buttons page (host/buttons_page.h): the cell under the cursor waits for a press, the press is bound and lives at once, a key of Kamata's own is refused, Back while it waits does not close the menu, the last row
+// resets the column, and what was bound is written as one setting.
+void testButtonsPage() {
+  FakeLive live;
+  SettingsOverlayInit init;
+  init.menu = plainInit();
+  init.live = &live;
+  const fs::path file = fs::temp_directory_path() / "kamata_buttons_page_test.ini";
+  writeAll(file, defaultSettingsText());
+  init.iniFile = file;
+  SettingsOverlay overlay(std::move(init));
+  overlay.openNow();
+  for (int i = 0; i < 3; ++i) overlay.press(OverlayKey::PageNext);
+  CHECK(overlay.view().columns.size() == 3 && overlay.view().rows.size() == 10 && overlay.view().rows[2].label == "ACCELERATE" && overlay.view().rows[2].choices[0] == "UP / W");
+  CHECK(overlay.view().rows[7].choices[1] == "L2 / R2" && overlay.view().rows[6].choices[2] == "---" && !overlay.capturing());
+  overlay.press(OverlayKey::Down);
+  overlay.press(OverlayKey::Down);
+  overlay.press(OverlayKey::Confirm);
+  CHECK(overlay.capturing() == BoundDevice::Keyboard && overlay.view().rows[2].choices[0] == "PRESS...");
+  overlay.press(OverlayKey::Back);
+  CHECK(overlay.open() && !overlay.capturing() && overlay.view().rows[2].choices[0] == "UP / W" && live.calls.empty());
+  overlay.press(OverlayKey::Confirm);
+  overlay.captured(58);   // F1
+  CHECK(overlay.capturing() == BoundDevice::Keyboard && live.calls.empty());
+  overlay.captured(44);   // the space bar
+  CHECK(!overlay.capturing() && overlay.view().rows[2].choices[0] == "SPACE" && overlay.view().rows[8].choices[0] == "ENTER / NUM ENTER");
+  CHECK(live.calls.size() == 1 && live.calls[0] == "bindings keyboard.accelerate=space");
+  overlay.press(OverlayKey::Right);
+  overlay.press(OverlayKey::Confirm);
+  CHECK(overlay.capturing() == BoundDevice::Gamepad);
+  overlay.captured(static_cast<InputCode>(PadInput::RightTrigger));
+  CHECK(overlay.view().rows[2].choices[1] == "R2" && overlay.view().rows[7].choices[1] == "L2");
+  overlay.press(OverlayKey::Back);
+  CHECK(!overlay.open() && readAll(file).find("\nbindings = keyboard.accelerate=space, gamepad.accelerate=r2") != std::string::npos);
+  overlay.openNow();
+  for (int i = 0; i < 3; ++i) overlay.press(OverlayKey::PageNext);
+  overlay.press(OverlayKey::Up);   // the reset, with the column still on the gamepad
+  overlay.press(OverlayKey::Confirm);
+  CHECK(live.calls.back() == "bindings keyboard.accelerate=space" && overlay.view().rows[2].choices[1] == "CROSS (A)");
+  overlay.press(OverlayKey::Select);
+  CHECK(readAll(file).find("\nbindings = keyboard.accelerate=space") != std::string::npos && readAll(file).find("gamepad.accelerate=r2\n") == std::string::npos);
+  fs::remove(file);
+}
+
 void testMenuStateMachine() {
   SettingsMenu menu(plainInit());
   const auto first = menu.view();
-  CHECK(first.title == "PC SETTINGS" && first.tabs.size() == 4 && first.tab == 0 && first.selected == 0 && !first.rows.empty() && !first.info.empty());
+  CHECK(first.title == "PC SETTINGS" && first.tabs.size() == 5 && first.tab == 0 && first.selected == 0 && !first.rows.empty() && !first.info.empty());
   const std::uint64_t before = menu.revision();
   menu.press(OverlayKey::Down);
   CHECK(menu.view().selected == 1 && menu.revision() > before);
@@ -117,7 +166,7 @@ void testMenuStateMachine() {
   CHECK(menu.view().tab == 1 && menu.view().selected == 0);
   menu.press(OverlayKey::PagePrevious);
   menu.press(OverlayKey::PagePrevious);
-  CHECK(menu.view().tab == 3);   // the pages wrap
+  CHECK(menu.view().tab == 4);   // the pages wrap
 
   CHECK(menu.press(OverlayKey::Back).action == SettingsMenu::Action::Close);
   CHECK(menu.press(OverlayKey::Select).action == SettingsMenu::Action::Close);
@@ -426,6 +475,7 @@ int main(int argc, char** argv) {
   fs::remove_all(work, cleared);
   fs::create_directories(work);
   testMenuStateMachine();
+  testButtonsPage();
   testMenuNotesAndOddValues();
   testApplyChange();
   testOverlayOpensHoldsAndWrites(work);

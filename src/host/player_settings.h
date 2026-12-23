@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 
+#include "host/control_bindings.h"
 #include "host/frame_latency_choice.h"
 #include "host/full_screen_mode.h"
 #include "host/pad_layout.h"
@@ -67,6 +68,7 @@ struct PlayerSettings {
   bool sound = kDefaultSound;
   bool rumble = kDefaultRumble;
   PadLayout padLayout = kDefaultPadLayout;   // the gamepads' layout: the game's, or analog pedals on the triggers
+  ControlBindings bindings;            // RR2 project: which key or button does what in a race, as the settings menu's Buttons page left it
   unsigned threads = kAutomaticThreads;   // kAutomaticThreads: `automaticThreads` of this computer's processor (`applyPlayerSettings`)
   bool logFile = true;                 // a run with no terminal writes kamata.log
   // [kamata]

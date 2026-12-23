@@ -169,7 +169,7 @@ SettingWhen effectiveWhen(const SettingsRow& row, const LiveCapabilities& live) 
 }
 
 const std::vector<FileOnlyKey>& fileOnlySettings() {
-  static const std::vector<FileOnlyKey> keys = {{"game", "disc"}, {"game", "career"}, {"kamata", "settings_shown"}, {"kamata", "check_updates"}, {"kamata", "update_notified"}};
+  static const std::vector<FileOnlyKey> keys = {{"game", "disc"}, {"game", "career"}, {"controls", "bindings"}, {"kamata", "settings_shown"}, {"kamata", "check_updates"}, {"kamata", "update_notified"}};
   return keys;
 }
 

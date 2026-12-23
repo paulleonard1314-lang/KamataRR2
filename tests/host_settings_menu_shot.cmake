@@ -7,9 +7,9 @@ if(NOT DEFINED ENV{KAMATA_DISC_FOLDER} AND NOT DEFINED ENV{KAMATA_DISC_CHD})
   cmake_language(EXIT 77)
 endif()
 
-# The pictures of tick 99 with the menu up on its Display page (page 0) and its Other page (page 3), measured on the first run of this test (docs/BASELINES.md).
+# The pictures of tick 99 with the menu up on its Display page (page 0) and its Other page (page 4), measured on the first run of this test (docs/BASELINES.md).
 set(_pixel_page0 a3a7d9c67a4b3c1c)   # 2026-12-09: fix/menu-edge-glitches (the information panel's last unit on a layer wider than 640); was 49054c89f23831ae. 2026-12-09: unify (PR 629), the lean shaders and the DOF fold on D3D12; was 698760947e04efa7. 2026-12-07: the Display page's "Far chase camera" row (PR 617); was a3dcb2c98a1d9a2c
-set(_pixel_page3 0f5953fc95183b7a)   # 2026-12-09: fix/menu-edge-glitches (as page 0); was 4e19997b24ecec54. 2026-12-09: unify (PR 629); was a068bc9de7ccfbf3
+set(_pixel_page4 0f5953fc95183b7a)   # 2026-12-09: fix/menu-edge-glitches (as page 0); was 4e19997b24ecec54. 2026-12-09: unify (PR 629); was a068bc9de7ccfbf3
 
 file(MAKE_DIRECTORY "${WORK}")
 
@@ -45,7 +45,7 @@ endfunction()
 
 run_det(_plain --out "${WORK}/plain.png")
 read_det(plain "${_plain}")
-foreach(_page 0 3)
+foreach(_page 0 4)
   run_det(_menu --settings-menu-at 100:3:${_page} --out "${WORK}/menu${_page}.png")
   read_det(menu${_page} "${_menu}")
   if(NOT menu${_page}_replay STREQUAL plain_replay OR NOT menu${_page}_audio STREQUAL plain_audio)
@@ -61,7 +61,7 @@ foreach(_page 0 3)
   endif()
 endforeach()
 if(_plain MATCHES "on Apple ")   # the stored hashes are the RTX's pictures (K13 slice 12): the Mac's are printed, not compared; the replay, audio, picture-count and "the menu was drawn" checks above held
-  message(STATUS "host_settings_menu_shot: on an Apple GPU the pages hash ${menu0_pixel} (page 0) and ${menu3_pixel} (page 3); the stored ${_pixel_page0} and ${_pixel_page3} are the RTX's: not compared")
-elseif(NOT menu0_pixel STREQUAL _pixel_page0 OR NOT menu3_pixel STREQUAL _pixel_page3)
-  message(FATAL_ERROR "the menu's pictures changed: page 0 ${menu0_pixel} (was ${_pixel_page0}), page 3 ${menu3_pixel} (was ${_pixel_page3}); see ${WORK}/menu0.png and menu3.png")
+  message(STATUS "host_settings_menu_shot: on an Apple GPU the pages hash ${menu0_pixel} (page 0) and ${menu4_pixel} (page 4); the stored ${_pixel_page0} and ${_pixel_page4} are the RTX's: not compared")
+elseif(NOT menu0_pixel STREQUAL _pixel_page0 OR NOT menu4_pixel STREQUAL _pixel_page4)
+  message(FATAL_ERROR "the menu's pictures changed: page 0 ${menu0_pixel} (was ${_pixel_page0}), page 4 ${menu4_pixel} (was ${_pixel_page4}); see ${WORK}/menu0.png and menu3.png")
 endif()

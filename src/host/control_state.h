@@ -6,6 +6,12 @@
 
 namespace kamata::host {
 
+// What a race reads in place of the directions and Start when the player chose the controls (RR2 project, host/control_bindings.h): the menus go on with their own, which are fixed.
+struct RacePresses {
+  bool left = false, right = false, start = false;
+  bool operator==(const RacePresses&) const = default;
+};
+
 // The second player's controller in the two-player race (K6 H1a, H1b): a digital pad, from the keyboard's second half and from a second gamepad when one is plugged in (a key or a button either way). The first player's
 // `ControlState` carries it so that one sample of the controls is the whole tick's; only a two-player race reads it (`controllerSamples`), every other race ignores it.
 struct SecondPad {
@@ -15,6 +21,7 @@ struct SecondPad {
   bool confirm = false;      // chooses in the pause when the second player paused: the Start key or button, the south button
   bool back = false;         // continues from the pause: the gamepad's Triangle (the game's cancel)
   bool l1 = false, r1 = false, lookBack = false;   // gear down, gear up, look back
+  RacePresses race;          // read by a race in place of `left`, `right` and `start` while `ControlState::raceBound`
   bool connected = false;    // a second gamepad is plugged in: the menus see a pad at port 1 whether or not a button is down (the VS menu's second player reads it; D1396, D1677)
   bool operator==(const SecondPad&) const = default;
 };
@@ -44,6 +51,8 @@ struct ControlState {
   bool devWin = false;      // the developer's win key (F9, ours; a level, as the keys are): only a race stage of a run started with `--dev-win-key` reads it (host/race_stage.h)
   BrowserKeys browser;      // the screen browser's keys (a developer's mode: only `kamata --menus --browse` reads them)
   SecondPad second;         // the second player's keys (the window fills them from the keyboard's second half; a two-player race reads them)
+  bool raceBound = false;   // the player chose the controls: a race reads `race` (and `second.race`) in place of the directions and Start
+  RacePresses race;
   bool gamepad = false;     // a gamepad is the player's controller: its report is the pressure-sensitive analog pad's; without one it is a digital pad
   bool operator==(const ControlState&) const = default;   // (the flow's recording keeps a tick's controls only when they change)
 };
