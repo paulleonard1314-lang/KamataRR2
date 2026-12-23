@@ -36,6 +36,7 @@ jobs:
         run: |
           python -m PyInstaller --noconfirm tools/rr2_disc/rr2_setup.spec
           cp -r networks rocks.exe dist/rr2_setup/
+          python tools/rr2_disc/licences.py dist/rr2_setup/licences
           dist/rr2_setup/rr2_setup.exe --check
       - uses: actions/upload-artifact@v4
         with:

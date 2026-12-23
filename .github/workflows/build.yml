@@ -35,7 +35,9 @@ jobs:
           New-Item -ItemType Directory out | Out-Null
           Copy-Item local/build/msvc-release/src/host/kamata.exe out/
           Get-ChildItem local/build/msvc-release/src/host -Filter *.dll | Copy-Item -Destination out/
-          git rev-parse --short HEAD | Out-File out/COMMIT.txt
+          git rev-parse HEAD | Out-File -Encoding ascii out/COMMIT.txt
+          python scripts/release_texts.py out "https://github.com/${{ github.repository }}"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: kamata-rr2-${{ github.sha }}
