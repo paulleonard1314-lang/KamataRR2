@@ -22,7 +22,7 @@ Python 3 with numpy (OpenCV for `glass.py --sheet`, scipy for `visible.py`). The
       python visible.py BOOT.BIN RRP.DAT City_N <course folder> <folder out>
 
   It writes a new `scene.kcs` and `glass.txt`, and `seen.txt`. Without `seen.txt` the nearest 255 blocks are drawn, and the far road behind a hill shows in the sky.
-- `moving.py` finds what moves: the pictures that slide (water, signs: `slide.txt`) and the objects (trains, aeroplanes, balloons, windmills, flags, screens, flashes: `props.kcs`, `anim.txt`). A part's solid triangles go apart from its translucent ones, or a fuselage with windows in its picture is seen from the inside.
+- `moving.py` finds what moves: the pictures that slide (water, signs: `slide.txt`) and the objects (trains, aeroplanes, balloons, windmills, flags, screens, flashes: `props.kcs`, `anim.txt`). Each object's own speed on its path is the last number of its `mover` line. A part's solid triangles go apart from its translucent ones, or a fuselage with windows in its picture is seen from the inside.
   The scene must be the one the course is played with (it matches the sliding pictures to its ranges):
 
       python moving.py BOOT.BIN RRP.DAT City_N <course folder>
