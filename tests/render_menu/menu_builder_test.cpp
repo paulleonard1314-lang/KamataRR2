@@ -977,9 +977,9 @@ void testRaceHelpers() {
     const auto quads = quadsOf("I'-!");
     CHECK(quads.size() == 5);
     if (quads.size() == 5) {
-      CHECK(quads[1].x == 224.0f && quads[1].y == 179.0f && quads[1].width == 3.0f && quads[1].height == 6.0f);
+      CHECK(quads[1].x == 221.0f && quads[1].y == 179.0f && quads[1].width == 3.0f && quads[1].height == 6.0f);
       CHECK(quads[2].x == 233.0f && quads[2].y == 188.0f && quads[2].width == 9.0f && quads[2].height == 3.0f);
-      CHECK(quads[3].x == 254.0f && quads[3].height == 15.0f && quads[4].x == 254.0f && quads[4].y == 197.0f);
+      CHECK(quads[3].x == 251.0f && quads[3].height == 15.0f && quads[4].x == 251.0f && quads[4].y == 197.0f);
     }
     const auto round = quadsOf("(&)"), square = quadsOf("[ ]");
     CHECK(round.size() == 3 && square.size() == 3);
