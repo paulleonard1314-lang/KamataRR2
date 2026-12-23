@@ -42,7 +42,7 @@ Settings worth knowing (kamata.ini; every key has its own comment there)
 More
 - kamata.exe --help lists every option; kamata.exe --version says the version.
 - Select on the controller or F1 on the keyboard opens the settings menu anywhere; the game pauses while it is open. It opens by itself on the first start.
-- The Buttons page of that menu changes the keys and the controller buttons of the race: OK on a cell, then press the new one. The menus keep their own.
+- The Buttons page of that menu changes the keys and the controller buttons of the race, for each player: OK on a cell, then press the new one. The menus keep their own.
 - Alt+Enter or F11 switches between full screen and a window.
 - Two players (VS): the second player uses a second controller, or the keyboard's right half: I J K L to steer and drive, U and O the gears, P is Start, N looks back.
 - Licences of the libraries inside Kamata: THIRD_PARTY_NOTICES.txt.

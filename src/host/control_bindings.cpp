@@ -41,14 +41,14 @@ struct ActionName {
 };
 constexpr std::array<ActionName, kBoundActions> kActionNames = {{{"steer_left", "Steer left"}, {"steer_right", "Steer right"}, {"accelerate", "Accelerate"}, {"brake", "Brake"}, {"gear_up", "Gear up"},
                                                                 {"gear_down", "Gear down"}, {"view", "View"}, {"look_back", "Look back"}, {"pause", "Pause"}}};
-constexpr std::array<std::string_view, kBoundDevices> kDeviceWords = {"keyboard", "gamepad", "keyboard2"};
+constexpr std::array<std::string_view, kBoundDevices> kDeviceWords = {"keyboard", "gamepad", "keyboard2", "gamepad2"};
 
 const Named* named(BoundDevice device, InputCode code) {
   const auto find = [code](const auto& table) -> const Named* {
     for (const Named& n : table) if (n.code == code) return &n;
     return nullptr;
   };
-  return device == BoundDevice::Gamepad ? find(kPadInputs) : find(kKeys);
+  return isGamepad(device) ? find(kPadInputs) : find(kKeys);
 }
 
 // The defaults, in the order of `BoundAction`: the keys of README's list, and the two pad layouts.
@@ -69,12 +69,13 @@ ActionInputs defaultInputs(BoundDevice device, BoundAction action, PadLayout lay
   return kGamePad[at];
 }
 
-// Calls `use(device, action)` for every action that shares `device`'s inputs: the two keyboards are one.
+// Calls `use(device, action)` for every action that shares `device`'s inputs: the two keyboards are one, a gamepad is its own.
 template <class Use>
 void forEachSharing(BoundDevice device, Use use) {
   for (std::size_t d = 0; d < kBoundDevices; ++d) {
-    if ((static_cast<BoundDevice>(d) == BoundDevice::Gamepad) != (device == BoundDevice::Gamepad)) continue;
-    for (std::size_t a = 0; a < kBoundActions; ++a) use(static_cast<BoundDevice>(d), static_cast<BoundAction>(a));
+    const auto other = static_cast<BoundDevice>(d);
+    if (other != device && (isGamepad(other) || isGamepad(device))) continue;
+    for (std::size_t a = 0; a < kBoundActions; ++a) use(other, static_cast<BoundAction>(a));
   }
 }
 
@@ -86,7 +87,7 @@ std::string_view trimmed(std::string_view s) {
 
 }  // namespace
 
-bool actionOnDevice(BoundDevice device, BoundAction action) { return device != BoundDevice::SecondKeyboard || action != BoundAction::View; }
+bool actionOnDevice(BoundDevice device, BoundAction action) { return action != BoundAction::View || device == BoundDevice::Keyboard || device == BoundDevice::Gamepad; }
 bool canBind(BoundDevice device, InputCode input) { return named(device, input) != nullptr; }
 std::string_view actionLabel(BoundAction action) { return kActionNames[static_cast<std::size_t>(action)].label; }
 std::string_view inputLabel(BoundDevice device, InputCode input) {
@@ -169,7 +170,7 @@ std::optional<ControlBindings> ControlBindings::parse(std::string_view text, std
     const auto look = [&](const auto& table) {
       for (const Named& n : table) if (n.word == inputWord) code = n.code;
     };
-    if (d == BoundDevice::Gamepad) look(kPadInputs);
+    if (isGamepad(d)) look(kPadInputs);
     else look(kKeys);
     if (code == 0 || !actionOnDevice(d, a) || out.taken(d, code)) return std::nullopt;   // (one key, one action)
     out.chosen(d, a) = code;

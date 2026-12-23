@@ -16,8 +16,8 @@
 namespace kamata::host {
 
 enum class BoundAction : std::uint8_t { SteerLeft, SteerRight, Accelerate, Brake, GearUp, GearDown, View, LookBack, Pause, Count };
-// The first player's keyboard, the gamepads (both players' have the same buttons), and the second player's half of the keyboard. The two keyboards share their keys.
-enum class BoundDevice : std::uint8_t { Keyboard, Gamepad, SecondKeyboard, Count };
+// The first player's keyboard and gamepad, and the second player's half of the keyboard and gamepad. The two keyboards share their keys; each gamepad has its own buttons.
+enum class BoundDevice : std::uint8_t { Keyboard, Gamepad, SecondKeyboard, SecondGamepad, Count };
 inline constexpr std::size_t kBoundActions = static_cast<std::size_t>(BoundAction::Count), kBoundDevices = static_cast<std::size_t>(BoundDevice::Count);
 
 // A gamepad's inputs that can be bound, by position (South is Cross on a DualShock, A on an Xbox pad). The left stick always steers and Back/Select always opens the settings menu: neither is here.
@@ -30,7 +30,9 @@ using InputCode = std::uint16_t;   // a key's usage number or a `PadInput`; 0: n
 inline constexpr std::size_t kInputsOfAction = 3;
 using ActionInputs = std::array<InputCode, kInputsOfAction>;   // what does an action, zeros last
 
-// Whether the action exists on the device (the second player's keyboard has no view button: the split race has one view) and whether the input may be bound to one (Escape, F1 and the other keys of Kamata's own may not).
+constexpr bool isGamepad(BoundDevice device) { return device == BoundDevice::Gamepad || device == BoundDevice::SecondGamepad; }
+
+// Whether the action exists on the device (the second player has no view button: the split race has one view) and whether the input may be bound to one (Escape, F1 and the other keys of Kamata's own may not).
 bool actionOnDevice(BoundDevice device, BoundAction action);
 bool canBind(BoundDevice device, InputCode input);
 
