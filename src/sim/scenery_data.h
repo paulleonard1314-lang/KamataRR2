@@ -71,13 +71,13 @@ struct ScenerySoundFactors {
 };
 
 // RR2 project: an object of a mod course that is heard (its helicopters, aeroplanes and trains: assets/mod_course.h, `sounds.txt`): its sound word, the path it rides and when it is there, as the view
-// shows it (host/view_adapter.cpp, `appendModMovers`). mod_scenery_sound.h steps them.
+// shows it (host/view_adapter.cpp, `appendModMovers`; both go by mod_mover_path.h). mod_scenery_sound.h steps them.
 struct ModSoundingObject {
   std::int32_t word = 0;                         // of the positional sound (`kSceneryRotorsWord`, 1 the aeroplanes', `kSceneryTwoVoicesWord`)
   std::vector<core::Vec4> path;                  // its places, in the objects' units, a frame each
   float ticksPerFrame = 1.0f;
   std::int32_t firstFrame = 0;                   // of the path
-  bool once = false;                             // it runs its path once, from when the car comes to its stretch of road; else the path is a loop of the objects' clock
+  bool once = false;                             // it runs its path once, from when the car comes to its stretch of road, and stops; else the path is a loop
   std::int32_t firstNode = 0, lastNode = 0;      // the stretch of road it is there for (the same: everywhere)
   std::int32_t lap = 0;                          // the lap it is there on; negative: on every lap but that one; 0: always
 };

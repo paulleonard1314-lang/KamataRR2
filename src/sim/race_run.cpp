@@ -110,6 +110,8 @@ static SceneryInput heardScenery(const ViewRun& run, const SimState& state) {
   const Car& car = state.cars[run.heardPlayer == 1 ? 1 : 0];
   input.heardNode = static_cast<std::int32_t>(car.node);
   input.heardLap = static_cast<std::int32_t>(car.lap);
+  input.heardPlace = car.carPosition;
+  input.heardForward = car.frameRotation.row[2];
   return input;
 }
 
