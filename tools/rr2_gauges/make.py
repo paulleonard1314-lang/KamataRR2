@@ -13,6 +13,7 @@ from PIL import Image, ImageChops  # noqa: E402
 
 import draw  # noqa: E402
 import gauges  # noqa: E402
+import secret  # noqa: E402
 
 
 # The pixels of a picture for one unit, across and down: those of the game's own 640 x 448 screen, one for one (kAcross and kDown of src/render/hud/rr2_gauge_layer.cpp), as RRV's gauges have them, so that
@@ -85,19 +86,19 @@ def words(d, cell):
 
 
 def write(job):
-    folder, name, g = job
-    face, pieces, d = gauges.ALL[name](g)
+    folder, body = job
+    face, pieces, d = secret.ALL[body]() if body in secret.ALL else gauges.ALL[body[:-2]](int(body[-1]))
     pictures = [face(0).image, face(1).image, pieces.p.image] + ([d["art"](k).image for k in (0, 1)] if "art" in d else [])
     numbers = words(d, pieces.cell)
-    body = [b"KRG1", struct.pack("<I", len(numbers)), struct.pack(f"<{len(numbers)}f", *(round(v, 4) for v in numbers)), struct.pack("<I", len(pictures))]
+    data = [b"KRG1", struct.pack("<I", len(numbers)), struct.pack(f"<{len(numbers)}f", *(round(v, 4) for v in numbers)), struct.pack("<I", len(pictures))]
     for image in pictures:
         image = as_sharp_as_rrv(image)
         runs = packed(bled(image))
-        body += [struct.pack("<III", *image.size, len(runs)), runs]
-    body = b"".join(body)
-    with open(os.path.join(folder, f"{name}_{g}.krg"), "wb") as f:
-        f.write(body)
-    return f"{name}_{g}", len(body)
+        data += [struct.pack("<III", *image.size, len(runs)), runs]
+    data = b"".join(data)
+    with open(os.path.join(folder, body + ".krg"), "wb") as f:
+        f.write(data)
+    return body, len(data)
 
 
 if __name__ == "__main__":
@@ -105,7 +106,8 @@ if __name__ == "__main__":
         raise SystemExit(__doc__)
     to = os.path.join(sys.argv[1], "rr2_gauges")
     os.makedirs(to, exist_ok=True)
-    jobs = [(to, n, g) for n in gauges.ALL for g in (0, 1) if len(sys.argv) == 2 or f"{n}_{g}" in sys.argv[2:]]
+    bodies = [f"{n}_{g}" for n in gauges.ALL for g in (0, 1)] + list(secret.ALL)
+    jobs = [(to, b) for b in bodies if len(sys.argv) == 2 or b in sys.argv[2:]]
     with Pool() as pool:
         for name, size in pool.imap(write, jobs):
             print(name, size)

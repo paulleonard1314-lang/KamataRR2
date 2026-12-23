@@ -26,7 +26,7 @@ import bsdiff4  # noqa: E402
 import numpy as np  # noqa: E402
 
 LAMPS = ("eo", "esperanza", "fatalita")               # painted on the bodywork: finish.py makes lamps of them, by the S car's
-POP_UP = ("raggio_0", "fatalita_0", "fatalita_1")     # swing.py opens them as far as RR2 does, lids.py shuts them flush
+POP_UP = ("raggio_0", "fatalita_0", "fatalita_1", "yamasa_raggio")     # swing.py opens them as far as RR2 does, lids.py shuts them flush
 
 COVERS = 2                                            # the pictures cover.py cuts out
 

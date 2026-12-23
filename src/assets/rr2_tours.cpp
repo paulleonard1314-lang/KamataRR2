@@ -9,6 +9,7 @@
 #include <string_view>
 
 #include "assets/course_pack.h"
+#include "assets/mod_car.h"
 
 namespace kamata::assets {
 
@@ -81,7 +82,7 @@ struct Reader {
   std::vector<std::string> missing;
   std::map<std::string, Rr2TourRace> games;   // the game's own courses, by the names the races have for them
 
-  // The line of a file: `course <folder> <feet> <time of day> <music or -> <name>`, `game <name> <course of the game> <1 reversed> <time of day> <music or ->`, `tour <grade> <level> <name>`, `text <description>`, `race <folder> <laps> <place> <rivals>`.
+  // The line of a file: `course <folder> <feet> <time of day> <music or -> <name>`, `game <name> <course of the game> <1 reversed> <time of day> <music or ->`, `tour <grade> <level> <name>`, `text <description>`, `duel <mod car's pack>`, `race <folder> <laps> <place> <rivals>`.
   void line(const std::string& text) {
     std::istringstream words(text);
     std::string word;
@@ -115,6 +116,16 @@ struct Reader {
       missing.emplace_back();
     } else if (word == "text" && !g_tours.empty()) {
       g_tours.back().text = restOf(words);
+    } else if (word == "duel" && !g_tours.empty()) {
+      static constexpr std::array<std::pair<std::string_view, std::int32_t>, 4> kGameCars = {{{"spectra", 12}, {"crinale", 13}, {"rumeur", 14}, {"angelus", 15}}};
+      Rr2Tour& tour = g_tours.back();
+      words >> tour.duel;
+      for (const auto& [name, model] : kGameCars)
+        if (tour.duel == name) {
+          tour.duelModel = model;
+          tour.duel.clear();
+          break;
+        }
     } else if (word == "race" && !g_tours.empty()) {
       Rr2TourRace r;
       std::string folder;
@@ -168,6 +179,8 @@ void configureRr2Tours(const std::filesystem::path& modsFolder) {
     for (std::size_t t = 0; t < g_tours.size(); ++t)
       if (g_tours[t].name == text) g_won[t] = true;
   }
+  for (std::size_t t = 0; t < g_tours.size(); ++t)
+    if (g_won[t] && !g_tours[t].duel.empty()) claimDuelWin(g_tours[t].duel);
   for (std::size_t c = 0; c < g_courses.size(); ++c) {
     static constexpr std::array<const char*, 3> kTime = {"by day", "in the evening", "at night"};
     g_courseTexts.push_back(rr2CourseTitle(c) + ", a course of Ridge Racers 2, " + kTime[static_cast<std::size_t>(g_courses[c].timeOfDay)] + (rr2CourseReversed(c) ? " and in reverse." : "."));
@@ -257,13 +270,15 @@ std::vector<std::size_t> rr2CourseListOrder() {
   return order;
 }
 
-void winActiveRr2Tour() {
-  if (g_career != nullptr || g_active < 0) return;   // the career keeps its own titles
+std::int32_t winActiveRr2Tour() {
+  if (g_career != nullptr || g_active < 0) return -1;   // the career keeps its own titles
   g_won[static_cast<std::size_t>(g_active)] = true;
   std::ofstream out(g_wonFile);
   out << "; RR2 mod: the World Tours won, a name a line\n";
   for (std::size_t t = 0; t < g_tours.size(); ++t)
     if (g_won[t]) out << g_tours[t].name << "\n";
+  const std::string& duel = g_tours[static_cast<std::size_t>(g_active)].duel;
+  return duel.empty() ? -1 : claimDuelWin(duel);
 }
 
 // Against a STANDARD car the classes whose computer cars are STANDARD ones: the first, and for RR2's fastest machines the Grand Prix of one round and MAXIMUM; against an EXTRA one those of EXTRA cars.

@@ -407,7 +407,7 @@ std::vector<std::int32_t> dealerRows() {
     if (row % kColumns < 2) rows.push_back(row);
   for (std::size_t f = 0; f < modFamilies().size(); ++f)
     for (std::int32_t column = 0; column < 2; ++column)
-      if (const std::int32_t row = modRowOf(static_cast<std::int32_t>(f), column); modModelRow(row) == row) rows.push_back(row);
+      if (const std::int32_t row = modRowOf(static_cast<std::int32_t>(f), column); modModelRow(row) == row && (modFamilies()[f].openedBy != kOpenedByDuel || modRowState(row) > 0)) rows.push_back(row);   // RR2's special cars once their duels are won
   std::stable_sort(rows.begin(), rows.end(), [](std::int32_t a, std::int32_t b) { return carPrice(a) < carPrice(b); });
   return rows;
 }

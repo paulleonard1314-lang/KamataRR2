@@ -600,6 +600,29 @@ std::vector<geometry::TrailRecord> modTrailsOf(const std::vector<geometry::Trail
 }
 
 
+// The base model's shadow under a mod car: the base's as it is, but stretched to the pack's body where that is of another size altogether (RR2's micro cars and PAC-MAN's).
+std::vector<geometry::ShadowPiece> shadowUnder(const ModCarPack& pack, const geometry::CarModel& base) {
+  std::vector<geometry::ShadowPiece> shadow = base.shadow;
+  if (base.body.empty() || base.body[0].mesh.vertices.empty()) return shadow;
+  float least[2] = {1e9f, 1e9f}, most[2] = {-1e9f, -1e9f};   // the base's body, across and along
+  for (const auto& vertex : base.body[0].mesh.vertices) {
+    for (int k = 0; k < 2; ++k) {
+      least[k] = std::min(least[k], vertex.position[static_cast<std::size_t>(2 * k)]);
+      most[k] = std::max(most[k], vertex.position[static_cast<std::size_t>(2 * k)]);
+    }
+  }
+  const float from[2] = {pack.sideFirst * 16.0f, pack.reachRear * 16.0f}, to[2] = {pack.sideSecond * 16.0f, pack.reachFront * 16.0f};   // metres to mesh units
+  const float share[2] = {(to[0] - from[0]) / (most[0] - least[0]), (to[1] - from[1]) / (most[1] - least[1])};
+  constexpr float kOwnSize = 0.8f;   // a body shorter or narrower than this share of the base's has its own shadow
+  if (!(share[0] > 0.0f) || !(share[1] > 0.0f) || (share[0] >= kOwnSize && share[1] >= kOwnSize)) return shadow;
+  for (geometry::ShadowPiece& piece : shadow) {
+    for (auto& point : piece.points) {
+      for (std::size_t k = 0; k < 2; ++k) point[2 * k] = from[k] + (point[2 * k] - least[k]) * share[k];
+    }
+  }
+  return shadow;
+}
+
 geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarModel& base) {
   std::uint8_t bodyType = 4, wheelType = 4, fixedType = 4;
   const geometry::Material bodyMaterial = templateMaterial(base.body, 0, 6, bodyType);     // the shell's: environment-mapped paint
@@ -640,7 +663,7 @@ geometry::CarModel modCarGeometry(const ModCarPack& pack, const geometry::CarMod
   geometry::Material untextured = bodyMaterial;
   untextured.primitive.textured = false;
   geometry::CarModel model;
-  model.shadow = base.shadow;
+  model.shadow = shadowUnder(pack, base);
   model.trails = base.trails;
   model.body.assign(base.body.size(), degeneratePart(untextured));
   model.wheels.assign(base.wheels.size(), degeneratePart(untextured));
@@ -1136,7 +1159,7 @@ core::Status makeRenderCars(std::vector<PreparedCar>& prepared, RenderAssets& as
     for (std::size_t k = 0; k < count; ++k) blocks.push_back({k, k + 1});
     core::runBlocks(blocks, [&](std::size_t, const core::IndexRange& block) {
       PreparedCar& car = prepared[first + block.begin];
-      made[block.begin] = car.mod != nullptr ? makeModCarLevels(*car.mod, car.modPaint, car.modNumber, car.livery ? &*car.livery : nullptr, assets.carModels.at(car.car.model), car.car.model, assets, pictures[block.begin], car.car)
+      made[block.begin] = car.mod != nullptr ? makeModCarLevels(*car.mod, car.mod->paint.value_or(car.modPaint), car.modNumber, car.livery ? &*car.livery : nullptr, assets.carModels.at(car.car.model), car.car.model, assets, pictures[block.begin], car.car)
                                              : makeCarLevels(car.chains, assets.carModels.at(car.car.model), car.car.model, car.name, assets, pictures[block.begin], car.car);
       if (made[block.begin].ok() && car.mod == nullptr && car.livery) made[block.begin] = paintGameCar(car, assets.carModels.at(car.car.model), assets, pictures[block.begin]);
     });

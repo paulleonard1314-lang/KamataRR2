@@ -69,6 +69,9 @@ core::Outcome<RaceStart> tourStart(const MenuRaceChoice& choice, const assets::R
     s.extraClassWord = assets::rr2TourRivalClass(tour, 1);
     s.standardClassWord = 0;   // at every level: the later levels' STANDARD tables are as fast as the EXTRA ones or faster at the easy difficulty
   }
+  for (std::size_t k = 0; k < assets::modCars().size() && !tour.duel.empty(); ++k)
+    if (assets::modCars()[k].name == tour.duel) s.duelCar = static_cast<std::int32_t>(k);
+  s.duelModel = tour.duelModel;
   s.gridGap = tour.gridGap;
   s.closeRivals = tour.closeRivals;
   s.finishPlace = tour.finishPlace;

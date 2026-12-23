@@ -19,6 +19,7 @@
 #include "assets/mod_handling.h"
 #include "assets/sound/sound_sample.h"
 #include "core/outcome.h"
+#include "core/vec4.h"
 
 namespace kamata::assets {
 
@@ -81,6 +82,14 @@ struct ModCarPack {
   std::int32_t engineModel = -1;
   // `handling = fortune mass=0.90 ...`: how the car drives when a player has it (assets/mod_handling.h); none: as its base row's car.
   std::optional<ModHandling> handling;
+  // `paint = RRGGBB`: the car's own colour in place of its driver's, for the cars RR2 is known by one of (a team career's livery still covers it).
+  std::optional<std::array<std::uint8_t, 3>> paint;
+  // `lower = METRES`: the car is drawn this much nearer the road than the game puts it, for tyres far from the size of the game's own (RR2's micro cars; less than 0: larger tyres). The picture's
+  // alone: the sim keeps the game's tyre.
+  float lower = 0.0f;
+  // `lamp = X Y Z`: the middle of the right head lamp's lens in the body's frame, metres (a pop-up one's when it is open): where the lamp glow is, and the lamps' light. Without it, where the base model has its own.
+  std::optional<std::array<float, 3>> lamp;
+  bool duelOnly = false;        // `opened_by = duel` in cars.txt (`ModFamily`): no computer car but the rival of its own duel (`Rr2Tour::duel`)
   bool onlyHere = false;        // `only_here` in cars.txt (`ModFamily`): this PC's own car
   std::int32_t baseModel = 0;   // the game's model whose level tables and part layout the pack follows
   // The car's own measures for the sim, in metres in the body's frame (as the body file's record, sim/car_model_record.h): the wheels' anchors (0 and 1 the front pair,
@@ -181,8 +190,10 @@ struct ModFamily {
   std::int32_t packs[3] = {-1, -1, -1};
   std::int32_t after = 0;
   std::int32_t rr2Class = 1;   // `class = N`: the family's RR2 class (1 to 3): a Grand Prix won with a class N car opens the class N + 1 family in its place (mods/progress.txt)
-  std::string openedBy;        // `opened_by = CAR`: locked until a Grand Prix is won with that car, in place of the class rule: a car of the game's (`gameCarName`) or a mod car's Standard pack, its paint left out
+  std::string openedBy;        // `opened_by = CAR`: locked until a Grand Prix is won with that car, in place of the class rule: a car of the game's (`gameCarName`) or a mod car's Standard pack, its paint left out;
+                               // `duel` (`kOpenedByDuel`): one of RR2's special cars, an EXTRA car won in the World Tour whose rival it is (`claimDuelWin`)
 };
+inline constexpr std::string_view kOpenedByDuel = "duel";
 // A line's last word `only_here`: a car the released game does not have. The online rooms neither compare it nor race it (host/online_match.cpp, load/grid_order.cpp), so a PC with it still
 // plays with one without. Such lines come last, so that the other cars have the same numbers on both, and their packs are in no other line.
 
@@ -194,6 +205,9 @@ std::int32_t modRowState(std::int32_t row);
 std::int32_t claimModWin(std::int32_t row);
 // A Grand Prix class won with the game's car `row` (0 to 17, any column): the mod cars whose `opened_by` names it are available. Saved when one opened. Returns the row to show as the new car, or -1.
 std::int32_t claimGameWin(std::int32_t row);
+// The duel against the car `pack` (its Standard pack's name) won: the car is the player's, its Extra and Oval rows won; it has no Standard one. Saved. Returns the row to show as the new car, or -1: it was his already, or is no
+// such car.
+std::int32_t claimDuelWin(std::string_view pack);
 // The game's car of a row as `opened_by` names it: fiaro, toreador, solare, fortune, mercurio or eo; empty for any other row.
 std::string_view gameCarName(std::int32_t row);
 // The maker's name of a mod car (its logo's, or the game's nameplate's maker), for the turntable's heading.
@@ -228,6 +242,9 @@ const ModCarPack* testModCar();
 
 // The pack of a mod car's model number, or null.
 const ModCarPack* modCarOfModel(std::int32_t model);
+// How far below its place the car of a model is drawn, in the meshes' units (`ModCarPack::lower`; 0: a car of the game's), and its matrix so lowered.
+float modLowerOf(std::int32_t model);
+core::Mat4 modLowered(core::Mat4 pose, float lower);
 // The model a mod car's model number stands for in the game's tables (its pack's base model); any other model is itself.
 std::int32_t baseModelOf(std::int32_t model);
 inline bool isModCarModel(std::int32_t model) { return model >= kFirstModCarModel; }

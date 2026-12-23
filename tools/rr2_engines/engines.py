@@ -120,14 +120,14 @@ def raggio_1(k):
     k.cyl((0, 40, 33), (0, -44, 33), 1.2, 'wireblack', 5)
 
 
-def v10(k, race):
+def v10(k, race, bm='cast'):
     ys = cylinders(5, 22); y0, y1 = -59, 59; R = bank(45 if not race else 45)
     cm = 'magnesium' if race else 'cast'
-    case(k, y0, y1, 20, cm, filt='red', deep=-46 if not race else -40); bell(k, y0, 30)
+    case(k, y0, y1, 20, cm if bm == 'cast' else bm, filt='red', deep=-46 if not race else -40); bell(k, y0, 30)
     front(k, y1, [(-15, CR - 9), (15, CR - 9), (24, CR + 2), (55, 13), (43, 28), (0, 16), (-43, 28), (-55, 13), (-24, CR + 2)], cm)
     drive(k, y1 + 5, 11, alt=(30, -8), pump=(0, 9), steer=None if race else (-30, -8))
     i = k.mark()
-    block(k, R, y0 + 2, y1, 15, 32); head(k, R, y0 + 2, y1, 15, 32, 44)
+    block(k, R, y0 + 2, y1, 15, 32, bm); head(k, R, y0 + 2, y1, 15, 32, 44)
     headers(k, R, ys, 15, 38, 48, -36, y0 - 2, 3.6, 'titan' if race else 'steel', tail=24)
     k.mirror(i)
     return ys, y0, y1
@@ -475,6 +475,147 @@ def eo_1(k):
     i = k.mark()
     with k.at(B):
         k.lathe((-9, ys[0], 58), (0, 0, 1), [(3, -.6), (3, 1.4), (2, 2.2), (0, 2.2)], 'black', 10); k.copies(k.mark() - 1, [B @ move(0, y - ys[0], 0) @ B.inverted() for y in ys[1:]])
+
+
+# ---- the secret cars
+@engine
+def hijack(k):
+    """Danver V10 6.0: the truck's; an orange iron block at 90 degrees, tall black covers, a cast tunnel ram under one great scoop."""
+    ys, y0, y1 = v10(k, False, 'orange')
+    for s in (1, -1):
+        cover(k, bank(45, s), y0 + 4, y1 - 1, 16, 44, 12, 'crinkle', 'flat', game('danver_word'), s, cap=s > 0, artw=.6)
+    i = k.mark(); k.tube([(13, ys[0], 16), (10, ys[0], 28), (6, ys[0], 40)], 5.4, 'machined', 9, 2)
+    k.copies(i, [move(0, y - ys[0], 0) for y in ys[1:]] + [MIRROR @ move(0, y - ys[0], 0) for y in ys])
+    k.box((-16, 16), (y0 + 5, y1 - 5), (12, 17), 'cast', 1)
+    m = on(k, 'machined', text('V10  6.0', RED, 'race', None, .15), (14.4, 0, 43.5), (0, 1, 0), (0, 0, 1), 46, 6); also(k, m, text('V10  6.0', RED, 'race', None, .15), (-14.4, 0, 43.5), (0, -1, 0), (0, 0, 1), 46, 6)
+    k.box((-14.4, 14.4), (y0 + 6, y1 - 6), (38, 49), m, 1.4, weight=1.4)
+    k.bolts([(s * 12.4, y, 49) for s in (1, -1) for y in (-46, -23, 0, 23, 46)], (0, 0, 1), 'bolt', 1.4)
+    with k.at(Matrix(((0, 1, 0, 0), (1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)))):   # the scoop, from the side as bayonet_1's
+        art = text([('HIJACK', 1)], YEL, 'race', None, .15)
+        m = on(k, 'black', art, (4, 13.4, 58), (1, 0, 0), (0, 0, 1), 44, 10); also(k, m, art, (4, -13.4, 58), (-1, 0, 0), (0, 0, 1), 44, 10)
+        k.prism([(-34, 49), (30, 49), (36, 53), (36, 65), (31, 68), (0, 68), (-26, 61), (-35, 53)], -13.4, 13.4, m, 1.8, weight=1.4)
+        i = k.mark(); k.prism([(36, 54), (36.9, 54), (36.9, 64.6), (36, 64.6)], -11.4, -4.2, 'hole', 0); k.copies(i, [Matrix.Translation((x, 0, 0)) for x in (7.8, 15.6)])
+    hose(k, [(0, y1 + 3, 17), (6, y1 + 11, 26), (24, y1 + 13, 30), (38, y1 + 9, 27)], 3.6)
+    cable(k, [(24, 50, 36), (28, 20, 38), (28, -30, 38), (10, -56, 30)]); cable(k, [(-24, 50, 36), (-28, 20, 38), (-28, -30, 38), (-10, -56, 30)])
+
+
+@engine
+def wild_gang(k):
+    """Terrazi I4 1.0: a motorcycle's four for a micro car; short, a red cover, four stacks at the back and a bundle of titanium at the front."""
+    y0, y1 = -39, 39
+    ys, B = inline(k, 4, 17, y0, y1, 'castdark', 'yellow', 'magnesium', alt=(26, 4), damper=9, pan='magnesium')
+    cover(k, B, y0 + 4, y1 - 1, 17, 45, 11, 'red', 'twin', text('TERRAZI', WHITE, 'wide', None, .15), 1, plugs=ys, coil='carbon', bolts='gold', artw=.7, extra=(text('16V 12000rpm', GOLD, 'exo', None, .15), (-10.6, -4, 56), (0, 1, 0), (-1, 0, 0), 40, 6))
+    headers(k, B, ys, 17, 37, 38, -30, y0 - 2, 3.4, 'titan', tail=30)
+    i = k.mark(); k.tube([(-16, ys[0], 24), (-24, ys[0], 27), (-31, ys[0], 32)], 5, 'machined', 10, 2); k.copies(i, [move(0, y - ys[0], 0) for y in ys[1:]])
+    trumpets(k, [(-31, y, 32) for y in ys], (-1, 0, .7), 1.2, 'gold', 21, 'dark')
+    k.box((-18.6, -16.5), (y0 + 5, y1 - 5), (16, 32), 'magnesium', .5)
+    k.cyl((-24, y0 + 6, 37), (-24, y1 - 6, 37), 1.7, 'red', 7)
+    i = k.mark(); k.lathe((-23.6, ys[0], 36.4), (.6, 0, -1), [(1.8, 0), (1.8, 6), (1.2, 9), (0, 9)], 'wireblack', 6); k.copies(i, [move(0, y - ys[0], 0) for y in ys[1:]])
+    # the gearbox is part of the case, its clutch at the side
+    k.prism([(-46, -34), (-18, -40), (-18, -4), (-34, 0), (-47, -8)], y0 + 6, y1 - 10, 'castdark', 2)
+    m = on(k, 'gold', text('7', BLK, 'race', None, .15), (-30, y1 - 5, -18), (-1, 0, 0), (0, 0, 1), 12, 12); k.lathe((-32, y1 - 11, -19), (0, 1, 0), [(15, 0), (15, 3), (13, 5.6), (0, 6)], m, 20, weight=1.4)
+    hose(k, [(10, y1 + 4, 20), (14, y1 + 12, 23), (24, y1 + 13, 17), (30, y1 + 9, 14)], 3, 'hosered')
+    cable(k, [(0, 34, 46), (7, 35, 45), (15, 26, 44), (15.5, 0, 43), (12, -34, 44)], .9)
+
+
+def saint(k, cm, cov, art, filt, pipes, stacks, base, rail, coil):
+    """The Crinale's: a light V12 with stacks at 14000 revs."""
+    ys = cylinders(6, 20); y0, y1 = -63, 63; R = bank(35)
+    case(k, y0, y1, 19, cm, filt=filt, deep=-38, sump=cm); bell(k, y0, 26)
+    front(k, y1, [(-15, CR - 9), (15, CR - 9), (22, CR + 3), (49, 23), (36, 37), (0, 20), (-36, 37), (-49, 23), (-22, CR + 3)], cm)
+    drive(k, y1 + 5, 9.5, alt=(31, -5), pump=(0, 11))
+    i = k.mark()
+    block(k, R, y0 + 2, y1, 14, 32, cm); head(k, R, y0 + 2, y1, 14, 32, 44, cm)
+    headers(k, R, ys, 14, 38, 45, -32, y0 - 2, 3.3, pipes, groups=[ys[:3], ys[3:]], tail=24, seg=6)
+    k.mirror(i)
+    for s in (1, -1):
+        cover(k, bank(35, s), y0 + 4, y1 - 1, 15, 44, 11, cov, 'twin', art, s, plugs=ys, coil=coil, bolts='gold', cap=s > 0, artw=.62)
+    k.box((-14, 14), (y0 + 5, y1 - 5), (17, 25), cm, 1)
+    i = k.mark(); k.tube([(7, ys[0], 24), (8, ys[0], 37)], 4.8, 'dark', 9, 1); k.copies(i, [move(0, y - ys[0], 0) for y in ys[1:]] + [MIRROR @ move(0, y - ys[0], 0) for y in ys])
+    for s in (1, -1): trumpets(k, [(s * 8, y, 37) for y in ys], (s * .16, 0, 1), 1.05, stacks, 24, base)
+    i = k.mark(); k.cyl((15.4, y0 + 8, 40), (15.4, y1 - 8, 40), 1.6, rail, 6); k.mirror(i)
+    hose(k, [(0, y1 + 3, 20), (-5, y1 + 11, 30), (-20, y1 + 14, 37), (-36, y1 + 10, 32)], 3.1, 'hose' if cov == 'white' else 'hosered')
+    return ys, y0, y1
+
+
+@engine
+def crinale(k):
+    """Soldat V12 3.0: black covers, red stacks and rusted pipes."""
+    saint(k, 'castdark', 'crinkle', text('SOLDAT', (214, 24, 22), 'roman', None), 'red', 'titan', 'red', 'dark', 'gold', 'red')
+
+
+@engine
+def ecureuil(k):
+    """Age flat two: the angel's and the devil's; two finned barrels, a fan at the front and one tall carburettor in the middle."""
+    ys = [6, -6]; y0, y1 = -24, 24
+    case(k, y0, y1, 17, 'cast', filt=None, deep=-36, sump='cast'); bell(k, y0, 25)
+    k.lathe((0, y1 - 2, CR + 2), (0, 1, 0), [(18, 0), (18, 5), (14, 8), (0, 8)], 'cast', 18)
+    for s, y in ((1, ys[0]), (-1, ys[1])):
+        B = bank(90, s)
+        fins(k, B, [y], 15, 17, 41, 'cast', 7)
+        with k.at(B): k.box((-13, 13), (y - 14, y + 14), (41, 53), 'cast', 1.6)
+        cover(k, B, y - 13, y + 13, 12.5, 53, 7, 'red', 'flat', text('AGE', WHITE, 'wide', None), s, cap=False, artw=.8)
+        # its own exhaust, round to the back
+        k.tube([(s * 47, y - 12, CR - 4), (s * 48, y - 20, CR - 10), (s * 42, y - 34, -32), (s * 20, -46, -36), (s * 12, -62, -36)], 3.8, 'steel', 9, 3)
+        k.tube([(s * 6, 0, 24), (s * 20, 2 * s, 25), (s * 38, y + 4 * s, 16), (s * 46, y + 3 * s, 0)], 4.2, 'machined', 9, 3)
+        cable(k, [(s * 10, 18, 4), (s * 26, 20, 8), (s * 50, y + 10, 2), (s * 56, y + 6, CR)], 1.1, 'wire')
+        k.box((s * 6 - 3, s * 6 + 3), (15, 21), (-2, 6), 'black', .6)
+    k.lathe((0, -58, -36), (0, -1, 0), [(5, -3), (17, 0), (17, 14), (12, 16), (4.4, 16), (4.4, 26), (3.6, 26), (3.4, 20), (0, 20)], 'rust', 14, scale=(1, 1))
+    # the fan and its cowl
+    k.lathe((0, y1 + 6, CR + 2), (0, 1, 0), [(27, -6), (29, 0), (29, 11), (30, 11.4), (30, 13), (27.4, 13), (27, 2), (0, 2)], 'black', 24)
+    q = k.mark()
+    c = move(0, 0, CR + 2)
+    with k.at(move(0, y1 + 12, CR + 2)):
+        with k.at(move(0, 0, 16.5) @ rot('Z', 34)): k.box((-4, 4), (-.5, .5), (-9, 9.4), 'machined', .3, 0)
+    k.copies(q, [c @ rot('Y', 40 * j) @ c.inverted() for j in range(1, 9)])
+    k.lathe((0, y1 + 9, CR + 2), (0, 1, 0), [(8, 0), (8, 6), (6, 8), (0, 8.4)], 'machined', 14)
+    # the manifold, the carburettor and its air cleaner
+    k.box((-9, 9), (-8, 8), (-1, 20), 'cast', 1.2); k.box((-7, 7), (-7, 9), (20, 33), 'gold', 1.2); k.box((7, 11), (-4, 4), (22, 30), 'gold', .8)
+    k.lathe((0, 1, 33), (0, 0, 1), [(6, 0), (6, 3), (19, 4), (20, 5), (20, 7)], 'black', 22)
+    k.lathe((0, 1, 40), (0, 0, 1), [(17.6, 0), (17.6, 9)], 'filter', 22)
+    im, r = age(WHITE); m = on(k, 'black', (im, r), (0, 1, 53.4), (0, 1, 0), (-1, 0, 0), 26, 12)
+    k.lathe((0, 1, 49), (0, 0, 1), [(20, 0), (20, 1.4), (18, 3.4), (15, 4.4), (0, 4.4)], m, 22, weight=1.5)
+    k.lathe((-15, -19, 1), (0, 0, 1), [(6, 0), (6, 12), (4, 14), (2, 14.4), (2, 17), (0, 17)], 'castdark', 12)
+    k.tube([(14, -14, 0), (17, -16, 16), (17, -16, 24)], .7, 'yellow', 5, 2); k.lathe((17, -16, 24), (0, 0, 1), [(1.8, 0), (1.8, 2.2), (0, 2.2)], 'yellow', 6)
+
+
+def pac(size=512):
+    """Himself, from above."""
+    im = Image.new('RGBA', (size, size), (12, 12, 16, 0)); d = ImageDraw.Draw(im); e = size * .02
+    d.ellipse((0, 0, size - 1, size - 1), fill=(12, 12, 16, 255))
+    d.pieslice((e, e, size - e, size - e), 38, 322, fill=(250, 208, 0, 255)); s = size / 512
+    d.ellipse((262 * s, 92 * s, 314 * s, 144 * s), fill=(12, 12, 16, 255))
+    for x in (330, 410, 480): d.ellipse(((x - 17) * s, 239 * s, (x + 17) * s, 273 * s), fill=(255, 196, 160, 255))
+    return picture(im, 'pac'), 1.0
+
+
+@engine
+def pac_man(k):
+    """Namco V8, fuelled by fruit: yellow covers, himself as the air cleaner, two cherries where the fuel goes in and the four ghosts on the pipes."""
+    ys, y0, y1, R = v8(k, 'cast', 'red', bore=23, pan='chrome')
+    drive(k, y1 + 5, 11, alt=(31, -8), pump=(0, 8), steer=(-31, -8))
+    i = k.mark()
+    block(k, R, y0 + 2, y1, 15, 31, 'castdark'); head(k, R, y0 + 2, y1, 15, 31, 43)
+    headers(k, R, ys, 15, 37, 47, -37, y0 - 2, 3.8, 'chrome', tail=26)
+    k.mirror(i)
+    for s in (1, -1): cover(k, bank(45, s), y0 + 4, y1 - 1, 16, 43, 11, 'yellow', 'flat', text('NAMCO', (214, 24, 22), 'wide', None), s, cap=False, artw=.74)
+    k.prism([(-20, 11), (20, 11), (17, 21), (9, 27), (-9, 27), (-17, 21)], y0 + 5, y1 - 5, 'machined', 1.5)
+    i = k.mark(); k.tube([(4, ys[0], 25), (13, ys[0], 25), (21, ys[0], 14)], 4.8, 'machined', 8, 2); k.copies(i, [move(0, y - ys[0], 0) for y in ys[1:]]); k.mirror(i)
+    k.box((-8, 8), (-9, 13), (26, 41), 'black', 1.2)
+    k.lathe((0, 2, 40), (0, 0, 1), [(12, 0), (28, 1), (29, 2), (29, 3)], 'chrome', 28)
+    k.lathe((0, 2, 42.4), (0, 0, 1), [(26, 0), (26, 9)], 'filter', 28)
+    m = on(k, 'yellow', pac(), (0, 2, 55.4), (0, 1, 0), (-1, 0, 0), 49, 49)
+    k.lathe((0, 2, 51), (0, 0, 1), [(29, 0), (29, 1.6), (27.6, 3.6), (25, 4.4), (0, 4.4)], m, 32, weight=1.8)
+    for x, y, z in ((-6, y0 + 9, 34), (7, y0 + 7, 31)):   # the cherries
+        k.lathe((x, y, z - 6.4), (0, 0, 1), [(0, 0), (4, .9), (6.2, 3.2), (6.8, 6.4), (6, 9.6), (3.4, 11.6), (1, 11), (0, 11)], 'redgloss', 14)
+        k.tube([(x, y, z + 4.4), (x * .8, y + 2, z + 14), (1, y0 + 14, 56), (5, y0 + 18, 60)], .9, 'green', 5, 3)
+    i = k.mark()
+    for y, c in zip(ys, ('red', 'pink', 'cyan', 'orange')):   # and the ghosts, before the ports
+        k.lathe((R @ V((21, y, 47))), (0, 0, 1), [(4.4, 0), (4.6, 5), (3.9, 8), (2.2, 9.8), (0, 10.4)], c, 12)
+        for q in (-1.5, 1.5):
+            e = (R @ V((21, y, 47))) + V((3.4, q, 6)); k.lathe(e, (1, 0, .1), [(1.35, 0), (1.2, .8), (0, 1.1)], 'white', 8); k.lathe(e + V((1.0, 0, .1)), (1, 0, .1), [(.6, 0), (.5, .4), (0, .5)], 'blue', 6)
+    k.mirror(i)
+    hose(k, [(0, y1 + 3, 15), (-8, y1 + 11, 23), (-24, y1 + 12, 27), (-36, y1 + 8, 24)], 3.3, 'hosered')
 
 
 def build(names, out='out', size=1024):

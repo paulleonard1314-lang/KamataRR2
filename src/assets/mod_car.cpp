@@ -296,7 +296,7 @@ constexpr const char* kOpenedBy = "opened_by";   // cars.txt's key (`ModFamily::
 
 void checkOpeners() {
   for (const ModFamily& family : g_families) {
-    if (family.openedBy.empty()) continue;
+    if (family.openedBy.empty() || family.openedBy == kOpenedByDuel) continue;
     bool known = false;
     for (std::int32_t row = 0; row < kGameRows; ++row) known = known || gameCarName(row) == family.openedBy;
     for (std::size_t f = 0; f < g_families.size(); ++f) known = known || unpainted(familyName(f)) == family.openedBy;
@@ -429,6 +429,15 @@ void readMenuFacts(const std::filesystem::path& file, ModCarPack& pack) {
       }
     }
     else if (key == "engine_cc") pack.engineCc = std::atoi(value.c_str());
+    else if (key == "paint") {
+      if (const std::uint32_t colour = static_cast<std::uint32_t>(std::strtoul(value.c_str(), nullptr, 16)); value.size() == 6)
+        pack.paint = {static_cast<std::uint8_t>(colour >> 16), static_cast<std::uint8_t>(colour >> 8), static_cast<std::uint8_t>(colour)};
+    }
+    else if (key == "lamp") {
+      std::istringstream in{value};
+      if (std::array<float, 3> at{}; in >> at[0] >> at[1] >> at[2]) pack.lamp = at;
+    }
+    else if (key == "lower") pack.lower = static_cast<float>(std::atof(value.c_str()));
     else if (key == "redline") pack.redline = static_cast<float>(std::atof(value.c_str()));
     else if (key == "power") pack.power = static_cast<float>(std::atof(value.c_str()));
     else if (key == "engine_sound") pack.engineSound = loadEngineSound(file.parent_path().parent_path().parent_path(), value);
@@ -537,6 +546,8 @@ void configureModCars(const std::filesystem::path& modsFolder) {
       for (std::size_t c = 0; c < 3; ++c) family.packs[c] = loadPack(modsFolder, names[std::min(c, names.size() - 1)]);
       if (family.packs[0] < 0) continue;
       for (std::size_t c = 1; c < 3; ++c) if (family.packs[c] < 0) family.packs[c] = family.packs[0];
+      if (family.openedBy == kOpenedByDuel)
+        for (const std::int32_t pack : family.packs) g_cars[static_cast<std::size_t>(pack)].duelOnly = true;
       if (line.find(kOnlyHere) != std::string::npos)
         for (const std::int32_t pack : family.packs) g_cars[static_cast<std::size_t>(pack)].onlyHere = true;
       g_families.push_back(family);
@@ -593,7 +604,7 @@ const ModCarPack* modCarOfRow(std::int32_t row) { return modCar(modPackOfRow(row
 std::int32_t modBaseRowOfRow(std::int32_t row) {
   if (!isModCarRow(row)) return -1;
   const ModCarPack* standard = modCar(g_families[static_cast<std::size_t>(modFamilyOfRow(row))].packs[0]);
-  return standard != nullptr ? standard->baseRow + modColumnOfRow(row) : -1;
+  return standard != nullptr ? standard->baseRow - standard->baseRow % 3 + modColumnOfRow(row) : -1;   // (a duel's car has one pack for all, whose own row is the EXTRA one)
 }
 std::int32_t modModelRow(std::int32_t row) {
   return isModCarRow(row) ? modRowOf(static_cast<std::int32_t>(g_models[static_cast<std::size_t>(modFamilyOfRow(row))]), modColumnOfRow(row)) : row;
@@ -689,6 +700,18 @@ std::int32_t claimModWin(std::int32_t row) {
   return named >= 0 ? named : opened >= 0 ? opened : openedColumn;
 }
 
+std::int32_t claimDuelWin(std::string_view pack) {
+  for (std::size_t f = 0; f < g_families.size(); ++f) {
+    if (g_families[f].openedBy != kOpenedByDuel || familyName(f) != pack) continue;
+    const std::int32_t row = modRowOf(static_cast<std::int32_t>(f), 1);
+    if (modRowState(row) > 1) return -1;
+    g_rowStates[f * 3 + 1] = g_rowStates[f * 3 + 2] = 2;
+    saveProgress();
+    return row;
+  }
+  return -1;
+}
+
 std::string modMakerName(const ModCarPack& pack) {
   static constexpr const char* kPlates[8] = {"KAMATA", "DANVER", "RIVELTA", "HIMMEL", "SOLDAT", "VECT", "JEGER", "NAMCO"};
   if (pack.maker >= kModMakerFirst && static_cast<std::size_t>(pack.maker - kModMakerFirst) < g_logos.size()) return g_logos[static_cast<std::size_t>(pack.maker - kModMakerFirst)].name;
@@ -702,6 +725,17 @@ const ModCarPack* modCar(std::int32_t k) { return k >= 0 && static_cast<std::siz
 std::int32_t testModCarIndex() { return g_test; }
 const ModCarPack* testModCar() { return modCar(g_test); }
 const ModCarPack* modCarOfModel(std::int32_t model) { return isModCarModel(model) ? modCar(model - kFirstModCarModel) : nullptr; }
+
+float modLowerOf(std::int32_t model) {
+  const ModCarPack* pack = modCarOfModel(model);
+  return pack != nullptr ? pack->lower * 16.0f : 0.0f;   // metres to the meshes' units
+}
+
+core::Mat4 modLowered(core::Mat4 pose, float lower) {
+  const core::Vec4& down = pose.row[1];
+  if (lower != 0.0f) pose.row[3] = {pose.row[3].x + down.x * lower, pose.row[3].y + down.y * lower, pose.row[3].z + down.z * lower, pose.row[3].w};
+  return pose;
+}
 
 const std::string* modCarText(std::uint32_t id) {
   if (id < kModCarTextFirst) return nullptr;

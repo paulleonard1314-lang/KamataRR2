@@ -195,8 +195,15 @@ int listNextOrRetry(MenuKit& kit, Words& w, const Round& r) {
   const bool tour = assets::activeRr2Tour() != nullptr;
   if (!tour) runner::setPrefixHalf(kit, 0x1E2D150 + static_cast<std::uint32_t>(r.round) * 2, static_cast<std::uint32_t>(r.place));
   if (r.round == runner::lastRound(r.classWord)) {
-    if (tour) assets::winActiveRr2Tour();   // RR2 project: a tour is kept in the mod's own file, not in the career
-    else completeClass(kit, r.classWord);
+    if (tour) {   // RR2 project: a tour is kept in the mod's own file, not in the career; a duel's gives its rival's car, which the status report shows as a class's new car
+      if (const std::int32_t given = assets::winActiveRr2Tour(); given >= 0) {
+        kit.record().new_car_notice = 1;
+        kit.record().new_car_mod_row = static_cast<std::int16_t>(given);
+        race::raiseAward(kit, 0x26C778, 0x32, 0, 0, 0);
+      }
+    } else {
+      completeClass(kit, r.classWord);
+    }
     openStandings(kit, w);
     kit.word(blockIndex(0x1E30850)) = !tour && kit.record().gp_progress > 4 && r.classWord != 0 ? 1u : 0u;
     return kResultStay;
