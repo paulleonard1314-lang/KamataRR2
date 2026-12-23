@@ -191,6 +191,7 @@ class Setup:
         import kmc
         import pictures
         import rr2
+        import secret_cars
         import sharpen
         archive = rr2.Archive(os.path.join(psp, "SYSDIR", "BOOT.BIN"), os.path.join(psp, "USRDIR", "Data", "RRP.DAT"))
         opened, cache = {}, os.path.join(self.work, "drawn")
@@ -203,7 +204,7 @@ class Setup:
         for_courses, for_cars = sharpen.Sharpener(large, quick, cache, session=once), pictures.Sharpener(large, cache, once)
         order = sorted(courses.COURSES, key=lambda c: (not c.startswith("overpasscity"), c))     # its clouds are the other skies'
         families = sorted(n[:-4] for n in os.listdir(self.patches) if n.endswith(".r2p") and n not in ("extras.r2p", "musicas.r2p"))
-        jobs = [("course", c) for c in order] + [("car", f"{f}_{paint}") for f in families for paint in "srz"]
+        jobs = [("course", c) for c in order] + [("car", f"{f}_{paint}") for f in families for paint in ("x" if f + "_x" in secret_cars.SECRET else "srz")]
         held = (None, None)
         for k, (kind, name) in enumerate(jobs):
             self.tell(0.3 + 0.7 * k / len(jobs), f"Drawing the {kind}s' pictures: {k + 1} of {len(jobs)}")
@@ -226,7 +227,7 @@ class Setup:
 
 def check(own):
     """Everything the setup runs can be imported, and the networks draw."""
-    import bodies, cars, engines, extras, pictures, sharpen  # noqa: E401, F401
+    import bodies, cars, engines, extras, pictures, secret_cars, sharpen  # noqa: E401, F401
     import numpy as np
     for name in ("convert", "glass", "visible", "moving", "light", "lamps", "panes", "night_sky", "balloon", "day_sky", "card", "rocks", "tours"):
         try:

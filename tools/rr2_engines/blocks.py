@@ -50,7 +50,7 @@ def badge(maker):
 
 GAME = {   # lettering of RRV's own engines, cut from the player's disc (dumped by dump.cpp, used.py): engine, rectangle
     'kamata': (0, (51, 254, 162, 278)), 'kamata_k': (0, (0, 385, 63, 448)), 'dohc24': (0, (36, 459, 198, 492)), 'kamata_orange': (3, (43, 88, 174, 115)),
-    'danver': (1, (236, 85, 394, 123)), 'danver_globe': (1, (70, 28, 145, 102)), 'himmel_x': (5, (34, 4, 93, 83)), 'himmel_wide': (5, (175, 96, 333, 112)), 'himmel': (5, (352, 131, 447, 156))}
+    'danver': (1, (236, 85, 394, 123)), 'danver_word': (1, (236, 85, 338, 123)), 'danver_globe': (1, (70, 28, 145, 102)), 'himmel_x': (5, (34, 4, 93, 83)), 'himmel_wide': (5, (175, 96, 333, 112)), 'himmel': (5, (352, 131, 447, 156))}
 
 
 def game(name, key=True, colour=None):

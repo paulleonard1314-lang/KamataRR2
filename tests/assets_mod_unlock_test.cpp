@@ -16,21 +16,22 @@ namespace assets = kamata::assets;
 namespace fs = std::filesystem;
 
 // The families, in the order of the list below.
-constexpr std::int32_t kNearS = 0, kNearR = 1, kFar = 2, kHimmel = 3, kOldFirst = 4, kOldNext = 5, kNamedNext = 6;
+constexpr std::int32_t kNearS = 0, kNearR = 1, kFar = 2, kHimmel = 3, kOldFirst = 4, kOldNext = 5, kNamedNext = 6, kSpecial = 7, kSpecialNext = 8;
 constexpr std::int32_t kFiaro = 0, kToreador = 3, kEo = 15;   // the game's Standard rows
 
 // The smallest pack the reader takes: no hinge, picture or part.
 void writePack(const fs::path& mods, const std::string& name) {
   fs::create_directories(mods / "cars" / name);
   std::ofstream(mods / "cars" / name / "car.kmc", std::ios::binary) << "KMC7" << std::string(512, '\0');
-  std::ofstream(mods / "cars" / name / "car.txt") << "name = " << name << "\nbase_row = 3\n";
+  std::ofstream(mods / "cars" / name / "car.txt") << "name = " << name << "\nbase_row = " << (name.starts_with("special") ? 4 : 3) << "\n";
 }
 
 fs::path modsFolder() {
   const fs::path mods = fs::temp_directory_path() / ("kamata_mod_unlock_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-  for (const char* const name : {"near_0_s", "near_0_r", "far_0_r", "eo_0_s", "old_x", "old_y", "named_y"}) writePack(mods, name);
+  for (const char* const name : {"near_0_s", "near_0_r", "far_0_r", "eo_0_s", "old_x", "old_y", "named_y", "special_x", "special_y"}) writePack(mods, name);
   std::ofstream(mods / "cars.txt") << "near_0_s class = 1 opened_by = fiaro\nnear_0_r class = 1 opened_by = fiaro\nfar_0_r class = 1 opened_by = near_0\neo_0_s opened_by = eo\n"
-                                      "old_x class = 5\nold_y class = 6\nnamed_y class = 6 opened_by = toreador\n";
+                                      "old_x class = 5\nold_y class = 6\nnamed_y class = 6 opened_by = toreador\n"
+                                      "special_x class = 4 opened_by = duel\nspecial_y class = 4 opened_by = duel\n";
   return mods;
 }
 
@@ -42,7 +43,7 @@ void gameCarNames() {
 }
 
 void nothingOpenAtFirst() {
-  CHECK(assets::modFamilies().size() == 7);
+  CHECK(assets::modFamilies().size() == 9);
   for (const std::int32_t family : {kNearS, kNearR, kFar, kHimmel, kNamedNext}) CHECK(assets::modRowState(rowOf(family)) == 0);
 }
 
@@ -69,6 +70,19 @@ void theClassRuleStaysForTheRest() {
   CHECK(assets::claimGameWin(kToreador) == rowOf(kNamedNext));
 }
 
+// RR2's special cars: only the duel gives them, at once and as EXTRA cars; they are nobody's Standard car and no computer car's.
+void aDuelGivesItsCar(const fs::path& mods) {
+  for (const std::int32_t column : {0, 1, 2}) CHECK(assets::modRowState(rowOf(kSpecial, column)) == 0);
+  CHECK(assets::modBaseRowOfRow(rowOf(kSpecial, 1)) == 4 && assets::modBaseRowOfRow(rowOf(kNearS, 1)) == 4);   // both race as an EXTRA car
+  CHECK(assets::modCarOfRow(rowOf(kSpecial))->duelOnly && !assets::modCarOfRow(rowOf(kFar))->duelOnly);
+  CHECK(assets::claimDuelWin("near_0_s") == -1 && assets::claimDuelWin("nobody") == -1);
+  CHECK(assets::claimDuelWin("special_x") == rowOf(kSpecial, 1));
+  CHECK(assets::claimDuelWin("special_x") == -1);   // the player has it
+  assets::claimModWin(rowOf(kSpecial, 1));          // raced and won with: opens no other
+  assets::configureModCars(mods);
+  CHECK(assets::modRowState(rowOf(kSpecial)) == 0 && assets::modRowState(rowOf(kSpecial, 1)) == 2 && assets::modRowState(rowOf(kSpecial, 2)) == 2 && assets::modRowState(rowOf(kSpecialNext, 1)) == 0);
+}
+
 }  // namespace
 
 int main() {
@@ -79,6 +93,7 @@ int main() {
   aCarOfTheGamesOpensItsModCar();
   aModCarOpensTheNextAndItsExtra(mods);
   theClassRuleStaysForTheRest();
+  aDuelGivesItsCar(mods);
   std::error_code ignored;
   fs::remove_all(mods, ignored);
   if (g_failures != 0) return 1;

@@ -20,6 +20,7 @@
 #include "sim/car_draw_frame.h"
 #include <cmath>
 
+#include "assets/mod_car.h"
 #include "assets/mod_course.h"
 #include "sim/draw_select_fog.h"
 #include "sim/mod_mover_path.h"
@@ -690,7 +691,8 @@ core::Status ViewAdapter::update(const sim::SimState& state, const sim::ViewRun&
     CarMemory& before = before_[i];
     view::CarFacts& carFacts = facts.cars[i];
     // The draw's frame (the body's matrix and each wheel's vector), made once a tick by the view side (`sim::carDrawFrames`; the lockstep against the original's draw record is `wheel_lockstep`).
-    carFacts.pose = frame.pose;
+    const float lower = assets::modLowerOf(appearance_[i].model);   // RR2 project: a mod car on tyres of another size
+    carFacts.pose = assets::modLowered(frame.pose, lower);
     for (std::size_t w = 0; w < carFacts.wheels.size(); ++w) {
       const sim::WheelAim& aim = frame.aims[w];
       carFacts.wheels[w] = wheelFacts(car.wheels[w], frame.wheelAnchors[w], before.spin[w], started_, aim);
@@ -699,7 +701,7 @@ core::Status ViewAdapter::update(const sim::SimState& state, const sim::ViewRun&
     carFacts.tableColours = tableColoursOf(sim::lampTable(state.status[player]));
     carFacts.extra = {state.status[player].slotAmount, car.wheels[0].steeringAngleWrapped};   // what `0x227298` turns the extra pieces by: the status record's `+0x24` and the car's `+0x514`
     const sim::ShadowFrame& shadow = frame.shadow;   // `0x201540`'s `+4`, `+0x50`
-    carFacts.shadow = {true, shadow.roll, shadow.pitch, shadow.drop, shadow.endDrop};
+    carFacts.shadow = {true, shadow.roll, shadow.pitch, shadow.drop - lower, shadow.endDrop};   // (the shadow stays on the road)
     carFacts.glow = glowFactsOf(glow_, state.status[player]);
     carFacts.model = appearance_[i].model;
     if (started_ && kTeleportDistance * kTeleportDistance < distanceSquared(before.position, car.bodyPosition)) ++before.cut;

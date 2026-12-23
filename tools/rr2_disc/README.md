@@ -13,9 +13,13 @@ Python 3 with numpy and Pillow; the cars' last step also needs what `tools/rr2_c
 
       python engines.py <PSP_GAME folder> <mods folder out>
 
-- `cars.py`: the 54 cars as they were before `tools/rr2_cars` worked on them.
+- `cars.py`: the 54 cars and the 8 secret ones as they were before `tools/rr2_cars` worked on them.
 
       python cars.py apply BOOT.BIN RRP.DAT <patch folder> <folder out>
+
+- `secret_cars.py`: RR2's eight secret cars, which had no pack before: it makes one out of the disc's model alone, and `cars.py make` takes it from there as any other car.
+
+      python secret_cars.py BOOT.BIN RRP.DAT <folder out>
 
 - `bodies.py`: those cars through the steps of `tools/rr2_cars`, as the mod has them. Shape, measures and corners are checked against their SHA-256; the pictures a network draws are not.
 - `courses.py`: the 38 courses, by the steps of `tools/rr2_tracks` and a small patch each: the scene, the road, the lists, the background picture.

@@ -24,6 +24,7 @@ import numpy as np
 import rr2
 
 MODELS = [f"{name}_{step}" for name in "abeille bayonet bisonte eo esperanza fatalita fiera prophetie raggio".split() for step in (0, 1)]
+MODELS += "hijack", "wild_gang", "angelus", "crinale", "angelus_kid", "crinale_kid", "pac_man", "yamasa_raggio"   # the secret cars
 ALWAYS, THROTTLE, RELEASED, TURBO = 0, 1, 2, 20
 TOP = 2400          # the most cents RR2 raises a tone by
 NOTE = 8            # the note the pitch curves start from, a sample playing at its own rate at note 60: a computer car is up to 3 lower, and the game reads no negative ones
@@ -171,6 +172,7 @@ def make(disc, mods):
 MAX_REV = {   # the Car table of the disc's DB
     "abeille_0": 8000, "abeille_1": 9500, "bayonet_0": 6500, "bayonet_1": 8000, "bisonte_0": 10000, "bisonte_1": 11000, "eo_0": 8500, "eo_1": 9000, "esperanza_0": 8000, "esperanza_1": 9000,
     "fatalita_0": 9500, "fatalita_1": 10000, "fiera_0": 9000, "fiera_1": 10000, "prophetie_0": 8000, "prophetie_1": 9000, "raggio_0": 9500, "raggio_1": 11000,
+    "hijack": 8500, "wild_gang": 12000, "angelus": 14000, "crinale": 12000, "angelus_kid": 8500, "crinale_kid": 8500, "pac_man": 8500, "yamasa_raggio": 11000,
 }
 
 if __name__ == "__main__":

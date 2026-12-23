@@ -127,7 +127,11 @@ int paintLoad(MenuKit& kit, Steps& steps, std::uint16_t paint) {
 
 }  // namespace
 
-std::int32_t newCarModRow(const career::Record& record) { return record.new_car_notice == 1 && assets::isModCarRow(record.new_car_mod_row) ? record.new_car_mod_row : -1; }
+std::int32_t newCarModRow(const career::Record& record) {
+  // A row the player has not opened is another car's: cars.txt changed since the record was saved.
+  if (record.new_car_notice != 1 || !assets::isModCarRow(record.new_car_mod_row) || assets::modRowState(record.new_car_mod_row) == 0) return -1;
+  return record.new_car_mod_row;
+}
 
 void dropStaleNewCar(career::Record& record) {
   if (record.new_car_notice != 1 || assets::modFamilies().empty() || newCarModRow(record) >= 0) return;

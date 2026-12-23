@@ -48,11 +48,12 @@ struct Rr2Tour {
   float closeRivals = 0.0f;      // how much harder the rivals push beside the player's car; 0: as the game's
   float gridGap = 0.0f;          // metres between the cars on the start grid; 0: the course's
   std::int32_t finishPlace = 0;  // the place (from 1) the finish's voice and the first-lap sign ask for, where it is not the race's own `place`; 0: that
+  std::string duel;              // the pack of the mod car the tour's one rival drives, which the tour's winner is given (assets/mod_car.h, `claimDuelWin`); empty: none
   std::string goal;              // what the tour's page says a race asks for, in place of the race's own; empty: that
   std::vector<Rr2TourRace> races;
 };
 
-// Reads mods/rr2_tours.txt and the tours won so far. A tour that names a course that is not installed is left out, and said so.
+// Reads mods/rr2_tours.txt and the tours won so far, after `configureModCars`: the cars of duels won before they were installed are given now. A tour that names a course that is not installed is left out, and said so.
 void configureRr2Tours(const std::filesystem::path& modsFolder);
 const std::vector<Rr2Tour>& rr2Tours();   // empty: no file, or `rr2_tours = off`
 const std::vector<Rr2TourCourse>& rr2TourCourses();
@@ -93,7 +94,8 @@ std::string rr2CourseTitle(std::size_t course);
 // The courses in the order the course list shows them: the forward ones, then the reversed ones.
 std::vector<std::size_t> rr2CourseListOrder();
 
-void winActiveRr2Tour();   // its last race was passed: kept in mods/rr2_tours_won.txt
+// Its last race was passed: kept in mods/rr2_tours_won.txt. Returns the menu row of the mod car its duel gives, or -1: no duel, or the player has the car.
+std::int32_t winActiveRr2Tour();
 
 // The Grand Prix class the menus race a tour as (EXTRA's first: four ordinary rounds, forward), and the class whose computer cars suit the tour's machines.
 inline constexpr std::uint32_t kRr2TourMenuClass = 1;

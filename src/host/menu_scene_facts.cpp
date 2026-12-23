@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstring>
 
+#include "assets/mod_car.h"
 #include "core/rotation.h"
 #include "view/menu_scene_kinds.h"
 
@@ -103,7 +104,7 @@ view::CarFacts menuCarAt(float yaw, const core::Vec4& position, const MenuCarSha
   car.visible = true;
   car.wheelFacingTest = false;   // the menus draw through `0x201540` with a force of 0 (side flag 0: every wheel the whole wheel part); the list's other cars set it (below)
   car.cut = cut;
-  car.pose = bodyMatrixOf(yaw, position, shape.centreOffset);
+  car.pose = assets::modLowered(bodyMatrixOf(yaw, position, shape.centreOffset), assets::modLowerOf(shape.model));
   for (std::size_t wheel = 0; wheel < 4; ++wheel) car.wheels[wheel].anchor = shape.wheelAnchors[wheel];
   car.light = light;
   // The lamp table as the cinematic's cars have it (docs/behaviour/cinematic.md 3.8: the boot values, `0x228CF0` is not called): the types 10 to 14 and 16 black at alpha one, the glow's white at alpha 0.
