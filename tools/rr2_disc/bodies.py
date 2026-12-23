@@ -15,6 +15,7 @@ import finish  # noqa: E402
 import glows  # noqa: E402
 import lamps  # noqa: E402
 import lantern  # noqa: E402
+import lids  # noqa: E402
 import model  # noqa: E402
 import refine  # noqa: E402
 import soften  # noqa: E402
@@ -24,7 +25,7 @@ import bsdiff4  # noqa: E402
 import numpy as np  # noqa: E402
 
 LAMPS = ("eo", "esperanza", "fatalita")               # painted on the bodywork: finish.py makes lamps of them, by the S car's
-POP_UP = ("raggio_0", "fatalita_0", "fatalita_1")     # swing.py opens them as far as RR2 does
+POP_UP = ("raggio_0", "fatalita_0", "fatalita_1")     # swing.py opens them as far as RR2 does, lids.py shuts them flush
 
 
 def shape(pack):
@@ -61,6 +62,7 @@ def made(name, archive, patches, sharpened):
         pack, _ = finish.finish(pack, pack if name == plain else improved(plain)[0], name)
     if name[:-2] in POP_UP:
         swing.swing(pack, files["Mdl"])
+        lids.close(pack)
     for p in pack["parts"]:
         if p["ws"] == 0 and p["index"] < 6:
             glows.give_back(p)
