@@ -74,8 +74,8 @@ Python 3 with numpy (OpenCV for `glass.py --sheet`, scipy for `visible.py`). The
       python tours.py BOOT.BIN RRP.DAT <game>/mods/rr2_tours.txt
 
   The game lists them after the four Grand Prix of EXTRA (`src/assets/rr2_tours.h`). `mods/options.txt`: `rr2_tours = on` opens them grade by grade, `open` opens them all, `off` hides them; the ones won
-  are kept in `mods/rr2_tours_won.txt`. A tour whose course is not in `mods/courses` is left out. The races on Seaside Route 765 and Ridge City Highway are left out too: they are RR5's own Sunny Beach
-  and Green Field.
+  are kept in `mods/rr2_tours_won.txt`. A tour whose course is not in `mods/courses` is left out. The races on Seaside Route 765 and Ridge City Highway are on RR5's own Sunny Beach and
+  Green Field, the same roads (the `game` lines); a game from before those lines leaves their tours out.
 - `panes.py` keeps the reflection to the panes: `glass.py` marks a facade by its colours, and by night a whole facade is as dark as its glass. `PANES` gives each facade the rectangles of its
   windows, lit and dark, as RR5's own pictures have them; walls, frames and signs get none. Run after `sharpen.py`, once or more, the courses before their reversed ones:
 

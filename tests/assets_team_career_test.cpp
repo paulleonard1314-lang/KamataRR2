@@ -35,6 +35,8 @@ fs::path modsFolder() {
     std::ofstream(mods / "courses" / course / "course.pack") << "x";
     tours << "course " << course << " 13000 0 - " << course << "\n";
   }
+  // Its first round on the game's Sunny Beach reversed, its second on a course of the folder; the evening that Sunny Beach has not is its day.
+  tours << "game short_r 0 1 9 rr2_24\ntour 1 1 Mixed\ntext t\nrace short_r 3 2 11\nrace mountain 2 1 5\ntour 1 1 Unknown\ntext t\nrace nowhere 3 1 11\n";
   return mods;
 }
 
@@ -49,6 +51,15 @@ const team::Report& race(const Order& order, bool finished) {
   const team::Report& report = team::settle();
   team::endRace();
   return report;
+}
+
+void tourOnTheGamesCourses() {
+  CHECK(kamata::assets::rr2Tours().size() == 1);
+  const kamata::assets::Rr2Tour& tour = kamata::assets::rr2Tours()[0];
+  CHECK(tour.races.size() == 2);
+  const kamata::assets::Rr2TourRace& first = tour.races[0];
+  CHECK(first.gameCourse == 0 && first.reversed && first.timeOfDay == 0 && first.music == "rr2_24" && first.laps == 3 && first.place == 2 && first.rivals == 11);
+  CHECK(tour.races[1].gameCourse == -1 && tour.races[1].laps == 2 && kamata::assets::rr2TourCourses()[tour.races[1].course].folder == "mountain");
 }
 
 void startAndDealer() {
@@ -468,6 +479,7 @@ int main() {
   kamata::assets::configureModCars(mods);
   kamata::assets::configureRr2Tours(mods);
   team::configure(mods);
+  tourOnTheGamesCourses();
   startAndDealer();
   seasonInTheStandardClass();
   classKeptThroughASeason();

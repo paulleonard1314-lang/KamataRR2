@@ -1,6 +1,6 @@
 #pragma once
 // RR2 project: the World Tours of Ridge Racers 2 as Grand Prix of the EXTRA class (mods/rr2_tours.txt, made from the disc by tools/rr2_tracks/tours.py; options.txt `rr2_tours = on | open | off`).
-// A tour is one to six races on the RR2 courses (mods/courses), each with its laps, its rivals and the place it must be passed at. The menus list the tours after the four Grand Prix of EXTRA; the one
+// A tour is one to six races on the RR2 courses (mods/courses), each with its laps, its rivals and the place it must be passed at. The two that RR2 has of the game's own (Sunny Beach and Green Field) are raced on the game's. The menus list the tours after the four Grand Prix of EXTRA; the one
 // chosen is the active tour until another Grand Prix is chosen, and the menus, the results and the race's start read its rounds in place of the executable's tables.
 #include <array>
 #include <cstdint>
@@ -23,10 +23,11 @@ struct Rr2TourRace {
   std::int32_t laps = 3;
   std::int32_t place = 1;        // the last place that passes the race
   std::int32_t rivals = 11;
-  // Of the game's own courses in place of `course` (only the team career's championships have them): its number, 0 to 6, its direction and its time of day; -1: none.
+  // Of the game's own courses in place of `course`: its number, 0 to 6, its direction and its time of day; -1: none.
   std::int32_t gameCourse = -1;
   bool reversed = false;
   std::int32_t timeOfDay = 0;
+  std::string music;             // the track RR2 plays there, as `Rr2TourCourse::music`; empty: the game's choice
 };
 // The game's courses: what its own table says of them, and the times of day each may be raced at (-1: no more).
 struct GameCourse {
@@ -74,6 +75,7 @@ std::int32_t activeRr2TourIndex();   // -1: none
 // Its race of the round (the last one's past the end), and that race's course; null without a tour, the course also on a course of the game.
 const Rr2TourRace* activeRr2Race(std::int32_t round);
 const Rr2TourCourse* activeRr2Course(std::int32_t round);
+std::string activeRr2Music(std::int32_t round);   // the track RR2 plays on it; empty: none
 // The team career's championship (assets/team_career.h) as the active tour, in place of the one chosen; null: the career's race is over.
 void setCareerTour(const Rr2Tour* tour);
 

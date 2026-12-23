@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <sstream>
 #include <string_view>
 
@@ -78,8 +79,9 @@ std::vector<std::array<float, 2>> outlineOf(const std::filesystem::path& file) {
 struct Reader {
   std::filesystem::path courses;
   std::vector<std::string> missing;
+  std::map<std::string, Rr2TourRace> games;   // the game's own courses, by the names the races have for them
 
-  // The line of a file: `course <folder> <feet> <time of day> <music or -> <name>`, `tour <grade> <level> <name>`, `text <description>`, `race <folder> <laps> <place> <rivals>`.
+  // The line of a file: `course <folder> <feet> <time of day> <music or -> <name>`, `game <name> <course of the game> <1 reversed> <time of day> <music or ->`, `tour <grade> <level> <name>`, `text <description>`, `race <folder> <laps> <place> <rivals>`.
   void line(const std::string& text) {
     std::istringstream words(text);
     std::string word;
@@ -93,6 +95,17 @@ struct Reader {
       if (!std::filesystem::exists(courses / c.folder / "course.pack")) return;
       c.outline = outlineOf(courses / c.folder / "course.pack");
       g_courses.push_back(std::move(c));
+    } else if (word == "game") {
+      Rr2TourRace r;
+      std::string name;
+      std::int32_t reversed = 0;
+      words >> name >> r.gameCourse >> reversed >> r.timeOfDay >> r.music;
+      if (!words || r.gameCourse < 0 || static_cast<std::size_t>(r.gameCourse) >= kGameCourses.size()) return;
+      const auto& times = kGameCourses[static_cast<std::size_t>(r.gameCourse)].times;
+      if (std::find(times.begin(), times.end(), r.timeOfDay) == times.end()) r.timeOfDay = times[0];
+      r.reversed = reversed != 0;
+      if (r.music == "-") r.music.clear();
+      games[name] = std::move(r);
     } else if (word == "tour") {
       Rr2Tour t;
       words >> t.grade >> t.level;
@@ -105,13 +118,18 @@ struct Reader {
     } else if (word == "race" && !g_tours.empty()) {
       Rr2TourRace r;
       std::string folder;
-      words >> folder >> r.laps >> r.place >> r.rivals;
-      const auto at = std::find_if(g_courses.begin(), g_courses.end(), [&](const Rr2TourCourse& c) { return c.folder == folder; });
-      if (at == g_courses.end()) {
-        missing.back() = folder;
-        return;
+      words >> folder;
+      if (const auto game = games.find(folder); game != games.end()) {
+        r = game->second;
+      } else {
+        const auto at = std::find_if(g_courses.begin(), g_courses.end(), [&](const Rr2TourCourse& c) { return c.folder == folder; });
+        if (at == g_courses.end()) {
+          missing.back() = folder;
+          return;
+        }
+        r.course = static_cast<std::size_t>(at - g_courses.begin());
       }
-      r.course = static_cast<std::size_t>(at - g_courses.begin());
+      words >> r.laps >> r.place >> r.rivals;
       r.laps = std::clamp(r.laps, 1, 99);
       r.place = std::clamp(r.place, 1, 4);
       r.rivals = std::clamp(r.rivals, 1, 13);
@@ -197,6 +215,12 @@ const Rr2TourRace* activeRr2Race(std::int32_t round) {
 const Rr2TourCourse* activeRr2Course(std::int32_t round) {
   const Rr2TourRace* race = activeRr2Race(round);
   return race != nullptr && race->gameCourse < 0 ? &g_courses[race->course] : nullptr;
+}
+
+std::string activeRr2Music(std::int32_t round) {
+  const Rr2TourRace* race = activeRr2Race(round);
+  if (race == nullptr) return {};
+  return race->gameCourse >= 0 ? race->music : g_courses[race->course].music;
 }
 
 RaceRoad roadOf(const Rr2TourRace& race) {

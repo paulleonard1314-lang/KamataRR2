@@ -486,9 +486,10 @@ void startCardCourse(MenuKit& kit, CourseCard& card, int round) {
   // The scene's slot (`view::courseCardSlot`), kept as the game's arithmetic: it reads past its table for a course above 6 or a reverse above 1, and the index is kept then.
   const std::uint32_t startSlot = card.reverse * view::kCourseCardCourses + card.course;
   if (startSlot < view::kCourseCardScenes) card.cameraIndex = asWord(kStartIndex[startSlot]);
-  if (const auto* course = ownCourse(card, round); course != nullptr && !course->music.empty()) {   // RR2 project: the track RR2 plays on the course
+  const auto* free = card.mode == kModeGrandPrix ? nullptr : ownCourse(card, round);
+  if (const std::string music = card.mode == kModeGrandPrix ? assets::activeRr2Music(round) : free != nullptr ? free->music : std::string(); !music.empty()) {   // RR2 project: the track RR2 plays on the course
     const auto& tracks = assets::modTracks();
-    const auto at = std::find_if(tracks.begin(), tracks.end(), [&](const assets::ModTrack& t) { return t.file.stem().string() == course->music; });
+    const auto at = std::find_if(tracks.begin(), tracks.end(), [&](const assets::ModTrack& t) { return t.file.stem().string() == music; });
     if (at != tracks.end()) {
       const int track = static_cast<int>(at - tracks.begin());
       kit.word(word::kSelH) = kit.record().list_unlock_level + 2 + asWord(track);
