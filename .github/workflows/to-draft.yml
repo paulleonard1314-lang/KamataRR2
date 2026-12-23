@@ -1,0 +1,29 @@
+# Puts a build's artifact, zipped, into the draft release that names the build's commit as its target; does nothing where there is none. A release is put together from these (tools/rr2_disc/README.md).
+name: to-draft
+on:
+  workflow_call:
+    inputs:
+      artifact: {type: string, required: true}
+      name: {type: string, required: true}
+jobs:
+  put:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - id: draft
+        run: |
+          tag=$(gh api "repos/$GH_REPO/releases?per_page=20" --jq "[.[] | select(.draft and .target_commitish == \"$GITHUB_SHA\") | .tag_name][0] // empty")
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - if: steps.draft.outputs.tag
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact }}
+          path: out
+      - if: steps.draft.outputs.tag
+        run: |
+          (cd out && zip -qr "../${{ inputs.name }}.zip" .)
+          gh release upload "${{ steps.draft.outputs.tag }}" "${{ inputs.name }}.zip" --clobber

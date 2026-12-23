@@ -42,3 +42,11 @@ jobs:
         with:
           name: kamata-rr2-${{ github.sha }}
           path: out/
+  to-draft:
+    needs: build
+    permissions:
+      contents: write
+    uses: ./.github/workflows/to-draft.yml
+    with:
+      artifact: kamata-rr2-${{ github.sha }}
+      name: part-game
