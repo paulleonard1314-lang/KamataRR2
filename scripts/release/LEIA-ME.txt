@@ -13,8 +13,8 @@ O que você precisa
 Primeira vez
 1. Extraia esta pasta em um lugar onde você possa gravar e abra o kamata.exe. Se o Windows avisar que o programa não é assinado, escolha "Mais informações" e "Executar assim mesmo".
 2. O Kamata pede o .chd do Ridge Racer V. Ele confere a imagem e a extrai para a pasta disc.
-3. Depois abre a preparação do Ridge Racer 2. Escolha a sua imagem do Ridge Racers 2. Ela faz os carros, as pistas e as músicas a partir do seu disco, uma vez só: alguns minutos com uma
-   placa de vídeo recente, mais de uma hora sem ela. Você pode fechar e continuar em outra abertura. Até terminar, o jogo fica só com o Ridge Racer V.
+3. Depois abre a preparação do Ridge Racer 2. Escolha a sua imagem do Ridge Racers 2. Ela faz os carros, as pistas e as músicas a partir do seu disco, uma vez só: cerca de uma hora com uma
+   placa de vídeo recente, várias horas sem ela. Você pode fechar e continuar em outra abertura. Até terminar, o jogo fica só com o Ridge Racer V.
 4. O jogo começa. Nas próximas vezes ele abre direto.
 
 Bom saber

@@ -13,7 +13,7 @@ import install
 TITLE = "Kamata: Ridge Racer 2"
 WELCOME = """This version of Kamata adds the cars, courses and music of Ridge Racer 2 for the PSP. They come from your own disc: the European release (UCES-00422), as an ISO or CSO image.
 
-It is done once. It takes a few minutes with a recent graphics card and over an hour without one. You can close this window and go on later."""
+It is done once. It takes about an hour with a recent graphics card and several hours without one. You can close this window and go on later."""
 OWN = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
 
 

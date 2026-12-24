@@ -17,7 +17,7 @@ First start
 1. Unzip this folder anywhere you can write to, and start kamata.exe. (Windows may warn that the program is not signed: choose More info, then Run anyway.)
 2. Kamata asks for your CHD once. Choose the file. It is checked and unpacked into a folder called disc beside kamata.exe. You may delete the CHD afterwards.
    You can also drop the .chd file onto kamata.exe.
-3. The Ridge Racer 2 setup opens. Choose your Ridge Racers 2 image. It makes the cars, courses and music out of it, once: a few minutes with a recent graphics card, over an hour without one.
+3. The Ridge Racer 2 setup opens. Choose your Ridge Racers 2 image. It makes the cars, courses and music out of it, once: about an hour with a recent graphics card, several hours without one.
    You can close it and go on at a later start. Until it is done the game has Ridge Racer V alone.
 4. The game starts. Later starts go straight in.
 
