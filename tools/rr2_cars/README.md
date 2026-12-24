@@ -41,7 +41,7 @@ Then, on every car, `recess.py` (needs shapely) sets the tail lamps into the bod
 
 The whole order is improve, check, finish (Himmel, Fatalita, Esperanza), swing and lids (Raggio 0, Fatalita, Yamasa Raggio), glows, recess, soften, cover (Raggio EXTRA). RR2's own pictures and their order do not change; the new ones come last. The secret cars go the same way; of them `recess.py` cuts only the Angelus's, the Crinale's and the Yamasa Raggio's lamps, as the others' stand on the body or lie deep in it already.
 
-`lantern.py` draws the inside of two of these lamps anew for `recess.py`: the Prophetie's, which RR2 has in few, scattered colours, and the Himmel's, as light diodes, unlit and lit. Nothing in it comes from the game but the lamps' places in the cars' pictures.
+`lantern.py` draws the inside of three of these lamps anew for `recess.py`: the Prophetie's, which RR2 has in few, scattered colours, the Himmel's, as light diodes, unlit and lit, and the Fiera's red bars, which lie behind one lens on each side as the FIARO's do. Nothing in it comes from the game but the lamps' places in the cars' pictures.
 
 Last, on every car, `soften.py` brings the pictures to the sharpness of RRV's own cars, which carry half the texels ours do: a blur of .5 cm on the body, .35 on the lamps, .25 on the wheels. The pictures' sizes, the alphas and the meshes stay as they are. Run it once (a second run blurs again):
 

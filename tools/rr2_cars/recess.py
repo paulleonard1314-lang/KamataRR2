@@ -3,7 +3,7 @@
     python recess.py <car.kmc> <car.kmc to write> <the car's name, as raggio_0_r>
 
 Every lamp keeps RR2's own picture; what is new is the hole, its sides, the shade in it, and a lens that stands a little out of the body. A lamp that is one piece (the Abeille's, the Prophetie's) goes in
-whole; round and slotted ones go in one by one, through the openings below; the Bayonet's and the Bisonte 1's are already deep, so only RR2's cover becomes a lens; the Himmel's, the Fatalita's and the
+whole; round ones go in one by one, through the openings below; the Fiera's bars lie together behind one lens on each side, as the FIARO's do; the Bayonet's and the Bisonte 1's are already deep, so only RR2's cover becomes a lens; the Himmel's, the Fatalita's and the
 Esperanza's have their depth and cover from finish.py, and the cover is brought out. Only the near shell and glass change. Run it once, last of all, after glows.py. Needs shapely."""
 import collections
 import sys
@@ -22,18 +22,10 @@ def disc(x, y, r, sides=28):
     return np.stack([x + r * np.cos(a), y + r * np.sin(a)], 1) / 1024
 
 
-def slot(left, top, right, bottom, sides=6):
-    """a bar with round ends"""
-    r = (bottom - top) / 2
-    a = np.linspace(-np.pi / 2, np.pi / 2, sides + 1)
-    end = np.stack([right - r + r * np.cos(a), top + r + r * np.sin(a)], 1)
-    return np.concatenate([end, [left + right, top + bottom] - end]) / 1024
-
-
 # `deep`, `shade` in 1/16 m units. Places are in the picture the lamp is drawn in, 1024 wide. `anew`, `diodes`: the lamp gets lantern.py's picture.
 # `body`: it is drawn in the body's.
 # `tint`: the lens in place of the cover RR2
-# has over the lamp, which lies as deep as RRV's already. `sides`: 1 where each side of the car has a drawing of its own
+# has over the lamp, which lies as deep as RRV's already. `box`, `right`: where the lamp is drawn, and where the car's right one is if it has a drawing of its own. `bars`: lantern.py draws it, and its light stays RR2's.
 CARS = {
     # RRV's lamps lie .15 to .33 (1 to 2 cm) behind the shell: with the lens it comes to .28 here
     'abeille': dict(deep=.2, box=(.829, .503, .995, .622)),
@@ -42,7 +34,7 @@ CARS = {
     'bisonte_0': dict(deep=.2, holes=[disc(890.5, 60, 20), disc(941.5, 35, 19.7), disc(970, 94, 19.7)]),
     'bisonte_1': dict(tint=(70, 2, 14, 84)),
     'bayonet': dict(tint=(17, 17, 18, 66)),
-    'fiera': dict(deep=.2, holes=[slot(a, b, c, b + 5) for a, c in ((335, 386), (391, 438), (75, 126), (23, 71)) for b in (709.4, 717.4)], sides=1),
+    'fiera': dict(deep=.2, box=(0, .68, .13, .712), right=(.3222, .68, .446, .712), bars=True, shade=.35),
     'eo': dict(diodes=True), 'fatalita': {}, 'esperanza': {},
     # the secret cars. The Hijack's, the Crinale's and the kids' stand on the body and the Wild Gang's lie deep behind a cover already; the Pac-Man has none
     'crinale': dict(deep=.2, body=True, holes=[np.array([(190.5, 10.5), (194.5, 7.8), (287, 7.8), (289.5, 10.5), (274.5, 37.5), (269.5, 39.2), (195, 39.2), (190.5, 36.5)]) / 1024]),
@@ -301,12 +293,15 @@ def back(v, sign):
 
 def whole(work, wanted, picture, light):
     """One lens: all of it goes in, under a clear cover"""
-    walls, (left, top, right, bottom) = work.add(rim()), wanted['box']
+    walls = work.add(rim())
     anew = work.add(lantern.drawn()) if wanted.get('anew') else None
     if anew is not None:
         glow, on_glow = lantern.lit(work.pack['pics'][light])
         glow = work.add(glow)
+    bars = work.add(lantern.bars()) if wanted.get('bars') else None
     for sign in (-1, 1):
+        left, top, right, bottom = wanted.get('right', wanted['box']) if sign < 0 else wanted['box']
+
         def mine(p, k, v):
             m = v['uv'].mean(0)
             return p == picture and k in (0, 6, 8) and back(v, sign) and left <= m[0] <= right and top <= m[1] <= bottom
@@ -316,7 +311,7 @@ def whole(work, wanted, picture, light):
         sink = lambda p, less=0.: p - out(p) * (wanted['deep'] - less)
         flat = Flat(middle, way.sum(0))
         outline = shapely.union_all([Polygon(flat(p)).buffer(.01) for p, _, _ in faces]).buffer(-.01)
-        dark, place = shade(outline)
+        dark, place = shade(outline, strength=wanted.get('shade', 1.))
         dark = work.add(dark)
         overlay = []
         for number, (p, k, group) in enumerate(work.ranges):
@@ -330,6 +325,8 @@ def whole(work, wanted, picture, light):
                     low['uv'] = place(flat(low['p']))
                     if anew is not None:
                         v['uv'] = lantern.place(v['uv'])
+                    elif bars is not None:
+                        v['uv'] = lantern.in_bars(v['uv'])
                     moved.append(v)
                     overlay.append(low)
                 elif p == light and k == 5 and back(v, sign):
@@ -342,7 +339,7 @@ def whole(work, wanted, picture, light):
                     left_.append(v)
             work.ranges[number] = (p, k, left_)
             if moved:
-                work.laid.append((p if anew is None else anew, 6, moved))
+                work.laid.append((bars if bars is not None else p if anew is None else anew, 6, moved))
         links, where, _ = seals.outline([(p, vn) for p, _, vn in faces])
         edges = [(where[a], where[b]) for a in links for b in links[a] if a < b]
         work.laid += [(walls, 6, sides(edges, sink(flat.at), sink)), (dark, 6, overlay)]
@@ -544,7 +541,7 @@ def openings(work, wanted, picture, light):
             else:                           # a slot has no room for a dome: it would only turn grey
                 work.panes.append(lens(bearing, flat, shape, lambda x: flat.out, OUT * .8))
             made += 1
-    if made != wanted.get('sides', 2) * len(wanted['holes']):
+    if made != 2 * len(wanted['holes']):
         raise SystemExit(f'{made} openings')
 
 

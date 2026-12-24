@@ -1,4 +1,4 @@
-"""The Prophetie's and the Himmel's tail lamps, drawn anew.
+"""The Prophetie's, the Himmel's and the Fiera's tail lamps, drawn anew.
 
 The Prophetie's: RR2 has it in a handful of colours, scattered as dots, which up close look like dirt on the lens.
 
@@ -171,3 +171,44 @@ def fan(fine=3):
 
 def in_fan(uv):
     return (np.asarray(uv, float) * 1024 - FAN[:2]) / (np.array(FAN[2:]) - FAN[:2])
+
+
+# --- the Fiera's: RR2 has two rows of thin red bars on the black band. The bars stay where they are, for RR2's light lies on them; the housing between them and the ribs in them are new
+
+BAND = (8, 698, 136, 728)       # the left lamp's place in the car's picture, 1024 wide
+MIRROR = 468                    # the right one is drawn from right to left: the two places add up to this
+ROWS, HALF = (711.9, 719.9), 3.1
+CELLS = ((18, 71.5), (75, 127))
+DENSE = 8                       # texels to one of the car's picture
+
+
+def bars(fine=3):
+    """The left lamp"""
+    size = ((BAND[2] - BAND[0]) * DENSE, (BAND[3] - BAND[1]) * DENSE)
+    y, x = np.mgrid[0:size[1] * fine, 0:size[0] * fine].astype(np.float32)
+    x, y = BAND[0] + (x + .5) / (DENSE * fine), BAND[1] + (y + .5) / (DENSE * fine)
+    lamp = mix(np.zeros((*x.shape, 3), np.float32) + np.float32((26, 24, 27)), (12, 11, 13), soft(700, 726, y))
+    for left, right in CELLS:
+        for row in ROWS:
+            radius = 1.3                                        # of the bar's corners
+            u = np.maximum(np.abs(x - (left + right) / 2) - (right - left) / 2 + radius, 0)
+            v = np.maximum(np.abs(y - row) - HALF + radius, 0)
+            out = np.hypot(u, v) - radius                       # how far outside the bar
+            lamp = mix(lamp, (3, 2, 3), .9 * np.exp(-(np.maximum(out, 0) / .55) ** 2))      # the seat
+            t = (y - row) / HALF
+            bar = mix(np.zeros_like(lamp) + np.float32((150, 10, 12)), (78, 4, 6), soft(-.1, 1., t))
+            bar = mix(bar, (255, 66, 54), .75 * np.exp(-((t + .15) / .34) ** 2) * (.55 + .45 * np.exp(-((x - (left + right) / 2) / 17) ** 2)))
+            bar *= (1 - .2 * (.5 + .5 * np.cos((x - left) / 2.4 * 2 * np.pi)))[..., None]
+            bar = mix(bar, (246, 150, 140), .5 * np.exp(-((t + .68) / .13) ** 2))
+            lamp = mix(lamp, 0, soft(.12, -.12, out)) + bar * soft(.12, -.12, out)[..., None]
+    picture = np.full((size[1], size[0], 4), 255, np.uint8)
+    picture[..., :3] = np.clip(cv2.resize(np.float32(lamp), size, interpolation=cv2.INTER_AREA), 0, 255)
+    return [picture, None, 0]
+
+
+def in_bars(uv):
+    """from the car's picture to this one, for either side"""
+    at = np.asarray(uv, float) * 1024
+    if at[..., 0].mean() > MIRROR / 2:
+        at = np.stack([MIRROR - at[..., 0], at[..., 1]], -1)
+    return (at - BAND[:2]) / (np.array(BAND[2:]) - BAND[:2])
