@@ -329,7 +329,7 @@ std::int32_t winActiveRr2Tour(std::int32_t level) {
 }
 
 void winStandardGrandPrix(std::int32_t level) {
-  if (level < kCountingLevel || level <= g_hardGrandPrix) return;
+  if (g_hardFile.empty() || level < kCountingLevel || level <= g_hardGrandPrix) return;
   g_hardGrandPrix = level;
   writeHardWins();
 }
