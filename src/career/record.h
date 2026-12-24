@@ -82,7 +82,7 @@ struct TimeAttackClass {
 // A slice of the record the game does not read, or whose bytes it never writes, kept so the file round-trips (SAVE.md 4.1 and 4.2).
 struct ReservedBytes {
   std::array<std::uint8_t, 3> after_long_name{};         // 0x011
-  std::array<std::uint8_t, 2> after_gp_wins{};           // 0x02C, cleared by init only
+  std::uint8_t after_extreme = 0;                        // 0x02D, cleared by init only
   std::array<std::uint8_t, 2> after_gp_perfect{};        // 0x034
   std::array<std::uint8_t, 4> after_challenge_wins{};    // 0x03B
   std::uint8_t after_course_unlock_count = 0;            // 0x057
@@ -114,6 +114,8 @@ struct Record {
   std::uint32_t career_distance = 0;          // odometer
   std::uint16_t race_count = 0;
   std::array<std::uint8_t, 6> gp_wins{};
+  std::uint8_t extreme = 0;                   // RR2 project: 1 in a career of the EXTREME difficulty, which is HARD (`difficulty` 2) with the races of `load::extremeField`. 0x02C: a byte the game clears in a new record and
+                                              // never reads, so another program that opens the save finds a HARD career
   std::array<std::uint8_t, 6> gp_perfect{};
   std::array<std::uint8_t, 5> challenge_wins{};
   std::uint8_t special_wins = 0;

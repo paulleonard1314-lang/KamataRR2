@@ -95,8 +95,17 @@ std::string rr2CourseTitle(std::size_t course);
 // The courses in the order the course list shows them: the forward ones, then the reversed ones.
 std::vector<std::size_t> rr2CourseListOrder();
 
-// Its last race was passed: kept in mods/rr2_tours_won.txt. Returns the menu row of the mod car its duel gives, or -1: no duel, or the player has the car.
-std::int32_t winActiveRr2Tour();
+// Its last race was passed, in a career of the difficulty `level` (career::levelOf): kept in mods/rr2_tours_won.txt and, from HARD on, in mods/hard_wins.txt. Returns the menu row of the mod car its duel gives, or -1: no duel, or
+// the player has the car.
+std::int32_t winActiveRr2Tour(std::int32_t level = 0);
+
+// The EXTREME difficulty: open once the whole of STANDARD, its Grand Prix and its tours, has been won on HARD (or on EXTREME), by whichever careers. The wins on the lower difficulties do not count, nor do the tours won before the
+// file kept their difficulty.
+inline constexpr std::int32_t kCountingLevel = 2;
+void winStandardGrandPrix(std::int32_t level);   // STANDARD's Grand Prix was won in a career of that difficulty
+bool extremeOpen();
+inline constexpr std::uint32_t kExtremeNewsText = 0x4FFE, kExtremeChoiceText = 0x4FFD;   // the information line's text ids of the news and of the difficulty's description
+const std::string* extremeText(std::uint32_t id);
 
 // The Grand Prix class the menus race a tour as (EXTRA's first: four ordinary rounds, forward), and the class whose computer cars suit the tour's machines.
 inline constexpr std::uint32_t kRr2TourMenuClass = 1;

@@ -1,5 +1,9 @@
 #include "ui/menu/screens/load_game/load_game.h"
 
+#include "assets/rr2_tours.h"
+#include "career/new_record.h"
+#include "career/rules/awards.h"
+
 #include "ui/menu/kit/ext/card_load.h"
 #include "ui/menu/kit/ext/prelude.h"
 
@@ -36,6 +40,11 @@ MenuResult stepLoadGame(MenuKit& kit, std::size_t row) {
     kit.enterScreen(kEnterStatus, kScreenStatusReport, kGroupStatusReport, 1);
     kit.layoutBlock(kLayoutStatus, kit.state().outside[outside_word::kLayoutIntro]);
     kit.word(word::kPrelude) = kPreludeHelpStrip;
+    if (kit.record().gp_wins[0] > 0) {   // RR2 project: STANDARD's Grand Prix, won before the EXTREME difficulty kept count of it
+      const bool wasOpen = assets::extremeOpen();
+      assets::winStandardGrandPrix(career::levelOf(kit.record()));
+      if (!wasOpen && assets::extremeOpen()) career::raise_award(kit.record(), career::kAwardExtreme, 0, 0, 0);
+    }
     // (the game also stores the entry's difficulty for the race set-up and applies the record's options: unlogged words and calls outside the menu block)
   } else if (result == 2) {   // cancelled (state 0xB): the main menu, its cursor on LOAD when the record has an entry
     kit.enterScreen(kEnterMainMenu, kScreenMainMenu, kGroupMenus, 1);

@@ -86,6 +86,11 @@ void fresh_record_over_previous() {
   CHECK(whole.option_word_a == 0 && whole.team_number == 11 && whole.difficulty == 2);
   // A difficulty outside 0..2 is clamped.
   CHECK(fresh_record(unknown, previous, 7).difficulty == 2 && fresh_record(unknown, previous, -3).difficulty == 0);
+  // RR2 project: EXTREME is a HARD career with one flag at slot + 0x2C, which another choice clears again.
+  const Record extreme = fresh_record(unknown, previous, kExtremeLevel);
+  CHECK(extreme.difficulty == kHardLevel && extreme.extreme == 1 && levelOf(extreme) == kExtremeLevel);
+  CHECK(encode_record(extreme)[0x2C] == 1 && decode_record(encode_record(extreme)).extreme == 1);
+  CHECK(fresh_record(d, extreme, 1).extreme == 0 && levelOf(fresh_record(d, extreme, 1)) == 1);
 }
 
 void new_record_refusals() {

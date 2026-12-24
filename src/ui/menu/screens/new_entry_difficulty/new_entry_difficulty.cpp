@@ -1,5 +1,8 @@
 #include "ui/menu/screens/new_entry_difficulty/new_entry_difficulty.h"
 
+#include <algorithm>
+
+#include "assets/rr2_tours.h"
 #include "career/new_record.h"
 #include "ui/menu/kit/ext/draw_primitives.h"
 #include "ui/menu/kit/ext/entry_backdrop.h"
@@ -24,11 +27,14 @@ constexpr Site kIdleFade = 0x283FDC, kItemLetters = 0x284048, kItemRestore = 0x2
 // ---- The game's numbers ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 constexpr std::uint32_t kTitleText1 = 0x32E580, kWelcomeText = 0x32E590, kHeadingText = 0x32E5D0;   // strings in the executable
 constexpr std::uint32_t kLabelFunction = 0x283D90;   // the three level names are built from immediates in this function's code (slots 1 to 3, in the order of the list)
-constexpr int kItems = 3, kFadeSteps = 0x12, kFirstActiveCounter = 0x3D, kCounterEnd = 0x78;
+constexpr int kItems = 3, kExtremeItem = 3, kFadeSteps = 0x12, kFirstActiveCounter = 0x3D, kCounterEnd = 0x78;
 constexpr std::uint32_t kSubFadeIn = 0, kSubWait = 1, kSubPlay = 2, kSubBack = 3;
 constexpr std::uint32_t kTitleScale = 0x333804, kItemScale = 0x333808;   // the letters' scale words (gp - 0x6E6C, gp - 0x6E68), the executable's floats
 
 int asInt(std::uint32_t v) { return static_cast<std::int32_t>(v); }
+
+// RR2 project: HARD, NORMAL and EASY, then EXTREME once it is open (assets/rr2_tours.h): the list turns, so it is the one above HARD.
+int itemCount() { return assets::extremeOpen() ? kItems + 1 : kItems; }
 
 }  // namespace
 
@@ -61,9 +67,10 @@ void drawList(MenuKit& kit) {
   colour = kit.colour(kArrowColourB, 0xF3);
   arrow(kit, kArrowB, 0x140, 0x10A, 0x16, 1, colour);
 
-  for (int item = 0; item < kItems; ++item) {
+  const int items = itemCount();
+  for (int item = 0; item < items; ++item) {
     kit.colourSave(kItemSave, 0, 0xF3);
-    const bool movedDown = selected - 1 == previous || (selected == 0 && previous == 2);
+    const bool movedDown = selected - 1 == previous || (selected == 0 && previous == items - 1);
     float offset;
     if (selected == item) {
       const float level = kit.gauge(kSelGauge, step, kFadeSteps, 0x7F);
@@ -79,7 +86,8 @@ void drawList(MenuKit& kit) {
       kit.colourFade(kIdleFade, 0xF3, 0x7F);
       offset = 0.0f;
     }
-    letters3d(kit, kItemLetters, inlineLabel(kLabelFunction, static_cast<std::uint32_t>(item) + 1), 0xB300, 350.0f, offset + 226.0f, kit.exeReal(kItemScale), true);
+    const std::uint32_t name = item == kExtremeItem ? runtimeText(kit.context().frame, "EXTREME") : inlineLabel(kLabelFunction, static_cast<std::uint32_t>(item) + 1);
+    letters3d(kit, kItemLetters, name, 0xB300, 350.0f, offset + 226.0f, kit.exeReal(kItemScale), true);
     kit.colourRestore(kItemRestore, 0, 0xF3);
   }
   kit::ext::entry::backdrop(kit);
@@ -93,10 +101,10 @@ void runLogic(MenuKit& kit) {
   ++counter;
   bool setTextId = true;
   if (asInt(counter) != kCounterEnd) {
-    if (asInt(counter) < kFirstActiveCounter || subMode > 1 || !kit.listNav(kListNav, 3, 0, 0, 0)) setTextId = false;
+    if (asInt(counter) < kFirstActiveCounter || subMode > 1 || !kit.listNav(kListNav, itemCount(), 0, 0, 0)) setTextId = false;
     else kit.word(word::kTimer20) = 0;
   }
-  if (setTextId) kit.word(word::kTextId) = 8 - selection;
+  if (setTextId) kit.word(word::kTextId) = asInt(selection) == kExtremeItem ? assets::kExtremeChoiceText : 8 - selection;
 
   if (subMode == kSubFadeIn) {
     hintSet(kit, kHintSet, 2);
@@ -110,10 +118,10 @@ void runLogic(MenuKit& kit) {
     } else {
       // The chosen level is the record's difficulty (2 for the top row). The game then builds the new record (`0x27A3E8`, which reads the difficulty back from the record) and clears the award list (`0x251620`): the
       // career layer's `fresh_record` over the defaults read from the executable. Where no reader ran the difficulty alone is written, as before.
-      const std::int8_t difficulty = static_cast<std::int8_t>(2 - static_cast<int>(selection & 0xFF));
+      const std::int8_t difficulty = asInt(selection) == kExtremeItem ? career::kExtremeLevel : static_cast<std::int8_t>(2 - static_cast<int>(selection & 0xFF));
       const kit::ext::exe::ExeTables* tables = kit.context().tables.exe;
       if (tables && tables->recordDefaults) kit.record() = career::fresh_record(*tables->recordDefaults, kit.record(), difficulty);
-      else kit.record().difficulty = difficulty;
+      else kit.record().difficulty = std::min(difficulty, career::kHardLevel), kit.record().extreme = difficulty == career::kExtremeLevel ? 1 : 0;
       kit.enterScreen(kEnterNames, 0x13, -1, 1);
       kit.word(word::kState) = 0;
       subMode = 0;

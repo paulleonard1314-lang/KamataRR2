@@ -56,7 +56,7 @@ struct ReadState {
 struct SlotSummary {
   std::uint32_t used = 0;
   std::array<std::uint8_t, 20> name{};
-  std::int32_t difficulty = 0;
+  std::int32_t difficulty = 0;   // RR2 project: `career::levelOf`
   std::uint32_t distance = 0;
   std::array<std::uint8_t, 28> carStates{};
 };

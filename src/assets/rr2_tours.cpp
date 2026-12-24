@@ -22,6 +22,10 @@ constexpr std::int32_t kStandardClasses = 3;   // RR2's classes 1 to 3
 std::vector<Rr2Tour> g_tours;
 std::vector<Rr2TourCourse> g_courses;
 std::vector<bool> g_won;
+std::map<std::string, std::int32_t> g_hardWins;   // the tours won on HARD (2) or EXTREME (3), by name; one the list does not have now is kept
+std::int32_t g_hardGrandPrix = 0;                 // the same of STANDARD's Grand Prix; 0: not won there
+std::vector<std::string> g_tourTexts;             // the descriptions, with the difficulty each is won on
+std::filesystem::path g_hardFile;
 std::filesystem::path g_wonFile, g_coursesFolder;
 bool g_allOpen = false;
 const Rr2Tour* g_career = nullptr;
@@ -75,6 +79,41 @@ std::vector<std::array<float, 2>> outlineOf(const std::filesystem::path& file) {
     out.push_back({(node.point[0] - (low[0] + high[0]) / 2) / half, ((low[1] + high[1]) / 2 - node.point[2]) / half});
   }
   return out;
+}
+
+// mods/hard_wins.txt: `grand prix <level>`, `tour <level> <name>`.
+void readHardWins(const std::filesystem::path& file) {
+  g_hardWins.clear();
+  g_hardGrandPrix = 0;
+  g_hardFile = file;
+  std::ifstream in(file);
+  std::string line;
+  while (std::getline(in, line)) {
+    std::istringstream words(line);
+    std::string word;
+    std::int32_t level = 0;
+    words >> word;
+    if (word == "grand" && words >> word >> level) g_hardGrandPrix = level;
+    else if (word == "tour" && words >> level) g_hardWins[restOf(words)] = level;
+  }
+}
+void writeHardWins() {
+  if (g_hardFile.empty()) return;
+  std::ofstream out(g_hardFile);
+  out << "; RR2 mod: what was won on HARD (2) or EXTREME (3). All of STANDARD opens EXTREME.\n";
+  if (g_hardGrandPrix > 0) out << "grand prix " << g_hardGrandPrix << "\n";
+  for (const auto& [name, level] : g_hardWins) out << "tour " << level << " " << name << "\n";
+}
+std::int32_t hardWinOf(const std::string& tour) {
+  const auto at = g_hardWins.find(tour);
+  return at == g_hardWins.end() ? 0 : at->second;
+}
+void makeTourTexts() {
+  g_tourTexts.clear();
+  for (const Rr2Tour& tour : g_tours) {
+    const std::int32_t level = hardWinOf(tour.name);
+    g_tourTexts.push_back(tour.text + (level < kCountingLevel ? "" : level == kCountingLevel ? " Won on HARD." : " Won on EXTREME."));
+  }
 }
 
 struct Reader {
@@ -157,6 +196,8 @@ void configureRr2Tours(const std::filesystem::path& modsFolder) {
   g_won.clear();
   g_active = g_free = -1;
   g_courseTexts.clear();
+  g_tourTexts.clear();
+  readHardWins(modsFolder / "hard_wins.txt");
   const std::string option = optionOf(modsFolder);
   g_allOpen = option == "open";
   std::ifstream in(modsFolder / "rr2_tours.txt");
@@ -185,6 +226,7 @@ void configureRr2Tours(const std::filesystem::path& modsFolder) {
     static constexpr std::array<const char*, 3> kTime = {"by day", "in the evening", "at night"};
     g_courseTexts.push_back(rr2CourseTitle(c) + ", a course of Ridge Racers 2, " + kTime[static_cast<std::size_t>(g_courses[c].timeOfDay)] + (rr2CourseReversed(c) ? " and in reverse." : "."));
   }
+  makeTourTexts();
   std::printf("mods: %zu RR2 tours on %zu courses\n", g_tours.size(), g_courses.size());
 }
 
@@ -270,15 +312,37 @@ std::vector<std::size_t> rr2CourseListOrder() {
   return order;
 }
 
-std::int32_t winActiveRr2Tour() {
+std::int32_t winActiveRr2Tour(std::int32_t level) {
   if (g_career != nullptr || g_active < 0) return -1;   // the career keeps its own titles
   g_won[static_cast<std::size_t>(g_active)] = true;
   std::ofstream out(g_wonFile);
   out << "; RR2 mod: the World Tours won, a name a line\n";
   for (std::size_t t = 0; t < g_tours.size(); ++t)
     if (g_won[t]) out << g_tours[t].name << "\n";
+  if (const std::string& name = g_tours[static_cast<std::size_t>(g_active)].name; level >= kCountingLevel && level > hardWinOf(name)) {
+    g_hardWins[name] = level;
+    writeHardWins();
+    makeTourTexts();
+  }
   const std::string& duel = g_tours[static_cast<std::size_t>(g_active)].duel;
   return duel.empty() ? -1 : claimDuelWin(duel);
+}
+
+void winStandardGrandPrix(std::int32_t level) {
+  if (level < kCountingLevel || level <= g_hardGrandPrix) return;
+  g_hardGrandPrix = level;
+  writeHardWins();
+}
+
+bool extremeOpen() {
+  const std::vector<std::size_t> tours = rr2ToursFor(false);
+  return g_hardGrandPrix >= kCountingLevel && std::all_of(tours.begin(), tours.end(), [](std::size_t t) { return hardWinOf(g_tours[t].name) >= kCountingLevel; });
+}
+
+const std::string* extremeText(std::uint32_t id) {
+  static const std::string news = "You won all of STANDARD on HARD! A new difficulty is open: EXTREME, with 22 cars in every Grand Prix and World Tour. Start a NEW ENTRY to race it.";
+  static const std::string choice = "For those who won all of STANDARD on HARD. 22 cars race in every Grand Prix and World Tour, and they push harder beside you.";
+  return id == kExtremeNewsText ? &news : id == kExtremeChoiceText ? &choice : nullptr;
 }
 
 // Against a STANDARD car the classes whose computer cars are STANDARD ones: the first, and for RR2's fastest machines the Grand Prix of one round and MAXIMUM; against an EXTRA one those of EXTRA cars.
@@ -292,7 +356,7 @@ const std::string* rr2TourText(std::uint32_t id) {
   if (id == kRr2TourTextFirst + kCareerTourIndex) return g_career != nullptr ? &g_career->text : nullptr;
   if (const std::size_t course = id - kRr2CourseTextFirst; id >= kRr2CourseTextFirst) return course < g_courseTexts.size() ? &g_courseTexts[course] : nullptr;
   const std::size_t tour = id - kRr2TourTextFirst;
-  return id >= kRr2TourTextFirst && tour < g_tours.size() ? &g_tours[tour].text : nullptr;
+  return id >= kRr2TourTextFirst && tour < g_tourTexts.size() ? &g_tourTexts[tour] : nullptr;
 }
 
 const char* rr2TourGradeName(std::int32_t grade) {

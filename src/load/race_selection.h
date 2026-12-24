@@ -66,6 +66,11 @@ struct RaceSelection {
   std::int32_t onlinePlayer = -1;
 };
 
+// RR2 project: whether the race has the EXTREME difficulty's field: a Grand Prix of one class (the team career's grids are of two) with more computer cars than the game's grid. The loader then fills the class table for them
+// (load/extreme_field.h), lays the grid out closer together and lets them push. It is read from the replay's words alone, so a replay of the race is the same race.
+inline constexpr std::int32_t kExtremeRivals = sim::kMaxRaceCars - 1;
+inline bool extremeField(const RaceSelection& s) { return s.mode == core::RaceMode::GrandPrix && s.extraCars < 0 && s.computerCars >= sim::kGameRaceCars; }
+
 // The entry of the rank table the menu's words name (`validateSelection` refuses a class or round outside the table, so the result is in 0 .. assets::kRankTableEntries - 1 for a valid selection).
 inline std::int32_t rankTableEntry(const RaceSelection& s) { return s.menuClass * assets::kRankTableRounds + s.menuRound; }
 

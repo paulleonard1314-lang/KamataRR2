@@ -2,6 +2,7 @@
 
 #include <string_view>
 
+#include "assets/rr2_tours.h"
 #include "career/rules/awards.h"
 #include "career/rules/colour.h"
 #include "ui/menu/kit/ext/car_table.h"
@@ -224,6 +225,7 @@ void stateIntroPage(MenuKit& kit) {
         kit.word(kWord44) = 1;
         kit.word(kWord40) = timer;
         kit.word(word::kTextId) = kit.record().event_log[static_cast<std::size_t>(step) % kit.record().event_log.size()].type;
+        if (kit.word(word::kTextId) == career::kAwardExtreme) kit.word(word::kTextId) = assets::kExtremeNewsText;
         break;
     }
   }

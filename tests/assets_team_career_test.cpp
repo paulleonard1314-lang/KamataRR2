@@ -85,6 +85,28 @@ void toursByTheirCars() {
   CHECK(as::rr2TourWon(0) && as::rr2TourWon(5) && !as::rr2TourWon(6));
 }
 
+// EXTREME opens with STANDARD's Grand Prix and every STANDARD tour won on HARD or EXTREME, in any order and across starts of the program; EXTRA's tours and the wins below HARD do not count.
+void extremeOpensWithStandard() {
+  namespace as = kamata::assets;
+  const fs::path mods = fs::temp_directory_path() / "kamata_tour_lists_test";
+  as::configureRr2Tours(mods);
+  CHECK(!as::extremeOpen());
+  const auto win = [](std::int32_t tour, std::int32_t level) { as::chooseRr2Tour(tour), as::winActiveRr2Tour(level); };
+  for (const std::int32_t t : {0, 1, 2, 3, 4}) win(t, t == 1 ? 3 : 2);
+  as::winStandardGrandPrix(1);
+  win(7, 1);
+  as::configureRr2Tours(mods);
+  CHECK(!as::extremeOpen());
+  as::winStandardGrandPrix(2);
+  CHECK(!as::extremeOpen());   // the last tour is won, but on NORMAL
+  win(7, 2);
+  CHECK(as::extremeOpen());
+  as::configureRr2Tours(mods);
+  CHECK(as::extremeOpen());
+  CHECK(as::rr2TourText(as::kRr2TourTextFirst)->ends_with("Won on HARD.") && as::rr2TourText(as::kRr2TourTextFirst + 1)->ends_with("Won on EXTREME."));
+  CHECK(as::extremeText(as::kExtremeNewsText) != nullptr && as::extremeText(as::kRr2TourTextFirst) == nullptr);
+}
+
 void startAndDealer() {
   team::select("Test");
   CHECK(!team::team().founded);
@@ -499,6 +521,7 @@ void workshop() {
 
 int main() {
   toursByTheirCars();
+  extremeOpensWithStandard();
   const fs::path mods = modsFolder();
   kamata::assets::configureModCars(mods);
   kamata::assets::configureRr2Tours(mods);
