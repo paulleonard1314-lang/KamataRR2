@@ -123,6 +123,14 @@ int main() {
   const auto target = load::loadRaceData(game.value->release(), image.value, {.carCount = 14, .playerCount = 1, .computerCars = 13, .finishPlace = 9}, readEntry);
   CHECK(target.ok() && target.value.data->rules.finishRankLimit == 9);   // RR2 project: a race's own place, over the table's
   CHECK(!load::loadRaceData(game.value->release(), image.value, {.carCount = 14, .playerCount = 1, .computerCars = 13, .menuClass = 6}, readEntry).ok());
+  // RR2 project: a field of the EXTREME difficulty (load/extreme_field.h) loads on every course, STANDARD and EXTRA.
+  for (std::int32_t classWord = 0; classWord < 3; ++classWord)
+    for (std::int32_t group = 0; group < 6; ++group) {
+      const load::RaceSelection selection{.difficulty = 2, .classWord = classWord, .group = group, .carCount = load::kExtremeRivals + 1, .playerCount = 1, .computerCars = load::kExtremeRivals};
+      const auto race = load::loadRaceData(game.value->release(), image.value, selection, readEntry);
+      if (!race.ok()) std::printf("FAIL EXTREME class %d group %d: %s\n", classWord, group, race.error.c_str());
+      CHECK(load::extremeField(selection) && race.ok());
+    }
   if (g_failures == 0) std::printf("load disc tests passed: %zu courses (7 groups, both directions)\n", loaded);
   return g_failures == 0 ? 0 : 1;
 }

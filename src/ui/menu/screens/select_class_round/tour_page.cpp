@@ -38,9 +38,9 @@ std::string lengthText(std::int32_t feet) {
   return std::to_string(feet / 1000) + "," + std::string(3 - rest.size(), '0') + rest + " ft";
 }
 
-std::string goalText(const assets::Rr2TourRace& race) {
+std::string goalText(const assets::Rr2TourRace& race, bool extreme) {   // on EXTREME every race but a duel has 21 rivals
   if (race.rivals == 0) return "alone";
-  if (race.rivals < 11) return std::to_string(race.rivals) + (race.rivals == 1 ? " rival" : " rivals");
+  if (race.rivals < 11 && !(extreme && race.rivals > 1)) return std::to_string(race.rivals) + (race.rivals == 1 ? " rival" : " rivals");
   return "Place " + std::to_string(race.place) + " or better";
 }
 
@@ -91,7 +91,7 @@ MenuResult tourPage(MenuKit& kit, ClassRound& s) {
   const assets::Rr2TourRace& race = tour.races[static_cast<std::size_t>(shown.round)];
   const assets::RaceRoad course = assets::roadOf(race);
   const std::string laps = std::to_string(race.laps) + (race.laps == 1 ? " lap" : " laps");
-  const std::string lines[3] = {lengthText(course.feet), laps, tour.goal.empty() ? goalText(race) : tour.goal};
+  const std::string lines[3] = {lengthText(course.feet), laps, tour.goal.empty() ? goalText(race, kit.record().extreme != 0) : tour.goal};
   for (int i = 0; i < 3; ++i) text(kLineFont, kInfoX - widthOf(kLineFont, lines[i]), kInfoY + 0x18 + i * kInfoHeight, lines[i], shown.level, kWhite);
   text(kNameFont, kInfoX - widthOf(kNameFont, course.name), kInfoY, course.name, shown.level, kWhite);
 

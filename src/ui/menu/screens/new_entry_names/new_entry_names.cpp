@@ -158,7 +158,7 @@ void stepTeamName(MenuKit& kit, NamesPool& pool, career::Record& record, const e
   if (result == name_entry::KeyResult::Back) {
     kit.enterScreen(kKeyboardEnterBack, static_cast<int>(kScreenDifficulty), -1, 1);
     w.subMode = 0;
-    kit.word(word::kSelV) = static_cast<std::uint32_t>(2 - record.difficulty);
+    kit.word(word::kSelV) = record.extreme != 0 ? 3u : static_cast<std::uint32_t>(2 - record.difficulty);   // RR2 project: the row of EXTREME
     w.state = kStateInit;
     copyString(record.name_long, pool.teamBackup);
   }

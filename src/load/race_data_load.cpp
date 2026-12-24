@@ -12,6 +12,7 @@
 #include "load/close_grid.h"
 #include "load/course_load.h"
 #include "load/data_tables_load.h"
+#include "load/extreme_field.h"
 #include "load/game_constants_load.h"
 #include "load/intro_path_load.h"
 #include "load/race_rules_load.h"
@@ -83,6 +84,9 @@ core::Status loadClassTables(const assets::ExecutableImage& image, const assets:
     if (!table.ok()) return core::failed(table.error);
     classTable = std::move(table.value);
     if (const core::Status mixed = mixClasses(image, selection, readEntry, classTable); !mixed.ok()) return mixed;
+    if (extremeField(selection)) {
+      if (const core::Status filled = fillExtremeField(image, selection, readEntry, classTable); !filled.ok()) return named("the EXTREME field", filled.error);
+    }
     const auto classes = loadClassSpecifications(classTable);
     // (entry 143, the Grand Prix's MAXIMUM class on course group 4 at difficulty 1, holds malformed records from 11 on, which a computer car of the race reads: refused, register D1981)
     if (!classes.ok()) return named("the class table (archive entry " + std::to_string(*number.value) + ")", classes.error);
@@ -167,8 +171,9 @@ core::Status loadCourseAndStart(const assets::ExecutableImage& image, const asse
     data.course.rough.resize(data.course.nodes.size());
   }
   data.startGrid = course.value.startGrid;
-  data.closeRivals = selection.closeRivals;
-  if (selection.gridGap > 0.0f) data.startGrid = closeGrid(data.startGrid, sim::gridSlots(selection.carCount), selection.gridGap);
+  const bool extreme = extremeField(selection);
+  data.closeRivals = extreme ? kExtremePush : selection.closeRivals;
+  if (const float gap = extreme ? kExtremeGridGap : selection.gridGap; gap > 0.0f) data.startGrid = closeGrid(data.startGrid, sim::gridSlots(selection.carCount), gap);
   auto rules = loadRulesData(pack.value, selection, image);
   if (!rules.ok()) return named("the rules' data", rules.error);
   auto extensions = std::move(data.rules.timeExtensions);   // the time limits' loader made them (the course pack's rules data holds the zones, not the table)

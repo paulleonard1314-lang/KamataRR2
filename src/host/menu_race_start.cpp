@@ -164,6 +164,15 @@ void applyRecord(RaceStart& start, const career::Record& record) {
   start.config.difficulty = start.selection.difficulty;
 }
 
+// RR2 project: a Grand Prix or a World Tour of an EXTREME career is raced by 22 cars (load/extreme_field.h). A duel stays one, and the team career has grids of its own.
+void applyExtreme(RaceStart& start, const career::Record& record) {
+  load::RaceSelection& s = start.selection;
+  if (record.extreme == 0 || s.mode != core::RaceMode::GrandPrix || s.computerCars < 2 || assets::team::racing()) return;
+  s.computerCars = load::kExtremeRivals;
+  s.carCount = s.playerCount + s.computerCars;
+  start.config.carCount = sim::fieldCount(core::RaceMode::GrandPrix, s.carCount);
+}
+
 // RR2 project: the car of the driver the team career has hired (assets/team_career.h): another car of the team in its livery, with the next number, on the wheels of the player's.
 core::Status applyTeamsSecondCar(load::RaceSelection& selection, const MenuCarRows& cars) {
   if (!assets::team::racing() || assets::team::mateSlot() < 0) return core::done();
@@ -244,6 +253,7 @@ core::Outcome<RaceStart> raceStartOfMenus(const MenuRaceChoice& choice, const ca
   auto start = *mode == core::RaceMode::GrandPrix ? grandPrixStart(choice, chosenVariant) : otherModeStart(*mode, choice);
   if (!start.ok()) return start;
   applyRecord(start.value, record);
+  applyExtreme(start.value, record);
   if (*mode != core::RaceMode::GrandPrix || assets::activeRr2Tour() == nullptr) applyRecordedStart(start.value, *mode, choice, record);
   if (const core::Status car = applyChosenCar(start.value.selection, record, cars); !car.ok()) return Result::failure("the menus' race: " + car.error);
   // The team's car number (issue #29): every mode's runner copies the record's byte 0x83 (`team_number`, a signed byte) into the hub's +0xDC at its race start (`0x2824B0`, `0x282A00`, `0x282D88`,

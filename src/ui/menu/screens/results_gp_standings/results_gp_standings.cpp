@@ -5,6 +5,7 @@
 
 #include <algorithm>
 
+#include "career/new_record.h"
 #include "career/rules/awards.h"
 #include "career/rules/course_kind.h"
 #include "career/rules/gp_class_clear.h"
@@ -93,6 +94,11 @@ void pushHistory(MenuKit& kit, Site site, std::int32_t place, std::uint32_t deta
   race::pushHistory(kit, site, race::kHistoryKindGrandPrix, static_cast<std::uint32_t>(combined), static_cast<std::uint32_t>(place), detail);
 }
 
+// RR2 project: the EXTREME difficulty opened with what was just won: the status report tells it.
+void tellExtreme(MenuKit& kit, bool wasOpen) {
+  if (!wasOpen && assets::extremeOpen()) career::raise_award(kit.record(), career::kAwardExtreme, 0, 0, 0);
+}
+
 // The last round of a class passed (`0x26C030`'s decision on NEXT, `career/rules/gp_class_clear`): the win, its award, the car of a first win, and, for the class that is the career's progress, the courses it opens,
 // their awards, the chances the places are worth and the progress that moves on. The places are the four halfwords `0x1E2D150` on (the last was just stored).
 void completeClass(MenuKit& kit, std::int32_t classWord) {
@@ -110,6 +116,11 @@ void completeClass(MenuKit& kit, std::int32_t classWord) {
     kit.record().new_car_notice = 1;
     kit.record().new_car_mod_row = static_cast<std::int16_t>(opened);   // the car the win opened, not the winner; saved with the notice
     if (plan.new_car == career::NewCar::None) plan.new_car = career::NewCar::Standard;
+  }
+  if (classWord == 0) {   // RR2 project: STANDARD's part of what opens EXTREME
+    const bool wasOpen = assets::extremeOpen();
+    assets::winStandardGrandPrix(career::levelOf(kit.record()));
+    tellExtreme(kit, wasOpen);
   }
   const std::int32_t difficulty = plan.difficulty;
   if (classWord == 5) race::raiseAward(kit, 0x26C6AC, 8, 0, 0, 0);
@@ -196,7 +207,10 @@ int listNextOrRetry(MenuKit& kit, Words& w, const Round& r) {
   if (!tour) runner::setPrefixHalf(kit, 0x1E2D150 + static_cast<std::uint32_t>(r.round) * 2, static_cast<std::uint32_t>(r.place));
   if (r.round == runner::lastRound(r.classWord)) {
     if (tour) {   // RR2 project: a tour is kept in the mod's own file, not in the career; a duel's gives its rival's car, which the status report shows as a class's new car
-      if (const std::int32_t given = assets::winActiveRr2Tour(); given >= 0) {
+      const bool wasOpen = assets::extremeOpen();
+      const std::int32_t given = assets::winActiveRr2Tour(career::levelOf(kit.record()));
+      tellExtreme(kit, wasOpen);
+      if (given >= 0) {
         kit.record().new_car_notice = 1;
         kit.record().new_car_mod_row = static_cast<std::int16_t>(given);
         race::raiseAward(kit, 0x26C778, 0x32, 0, 0, 0);
