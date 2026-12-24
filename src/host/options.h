@@ -84,7 +84,7 @@ struct RaceOptions {
   std::optional<unsigned> sceneParts;   // --scene-parts N (K10 deck pacing): at most N command lists for a picture's scene pass (0 or 1: one list); none: the windowed run's race, menu, cinematic and demo recorders take `render::kDefaultSceneParts` on Direct3D 12 and one list on Metal (`host::live::defaultSceneParts`), and every other recorder, the deterministic run included, one list
   // The swap chain's maximum frame latency asked for (K10 demo race; the number is `live::frameLatencyFor` of this, `runningUnderWine` and the built backend, host/live/device_support.h): auto unless kamata.ini's `[display] frame_latency` (a run
   // played by hand) or --frame-latency 1|2 (a developer's override, which wins over the ini) says. 1: CPU and GPU in series (no added input latency); 2: the next picture's CPU work overlaps this one's GPU work, up to one picture more
-  // of input latency; auto: 2 under Wine or Proton (the Steam Deck, owner 2026-11-30) and on the Mac (Metal), 1 on Windows. The recorders have two frame slots, so no more than 2. Only the windowed run makes a swap chain, so only it reads this.
+  // of input latency; auto: 2. The recorders have two frame slots, so no more than 2. Only the windowed run makes a swap chain, so only it reads this.
   FrameLatencyRequest frameLatency;
   std::uint32_t displayLatency = 2;  // --latency: refresh periods the compositor holds a picture after the next refresh (2 measured on the RTX, windowed flip model)
   bool fastForward = false;      // --fast-forward (a developer's option of the windowed run): a tick a picture as fast as the machine goes, no display sync, silent; the run is much faster than real time

@@ -53,7 +53,7 @@ struct PlayerSettings {
   RateChoice rate = kDefaultRate;                 // host/rate_choice.h: the display's refresh, 60 to 1000 a second, or uncapped; as --rate
   bool vrr = kDefaultVrr;
   std::string adapter;                  // empty: the high-performance adapter (Windows' ranking)
-  FrameLatencySetting frameLatency = FrameLatencySetting::Auto;   // auto: 2 under Wine or Proton and on the Mac (Metal), else 1 (host/frame_latency_choice.h)
+  FrameLatencySetting frameLatency = FrameLatencySetting::Auto;   // auto: 2 (host/frame_latency_choice.h)
   ViewChoices view;                    // what the race's picture shows beyond the game's: cars at their best detail, a longer draw distance (host/view_choices.h)
   bool extraChaseCamera = false;       // the view button's extra chase camera (ours): a chase camera farther back after the game's; part of the race (its recording keeps it), so not a `ViewChoices`
   bool lookBackCar = false;            // the look back shows the player's car, from in front of it (ours); part of the race as the extra chase camera is

@@ -159,8 +159,8 @@ const std::vector<Key>& keys() {
          s.frameLatency = *setting;
          return true;
        },
-       "; How many pictures the computer may prepare ahead of the display. auto: 2 under Proton or Wine (the Steam Deck), 1 on Windows. 1: the lowest input latency, the processor waits for the graphics card.\n"
-       "; 2: smoother on the Steam Deck, whose graphics clock idles between pictures, at up to one picture more input latency (--frame-latency wins over it).", "auto"},
+       "; How many pictures the computer may prepare ahead of the display. auto: 2. 1: the lowest input latency, but the processor waits for the graphics card and heavy moments can stutter.\n"
+       "; 2: smoother, the processor and the graphics card work at the same time, at up to one picture more input latency (--frame-latency wins over it).", "auto"},
       {"display", "draw_distance",
        [](const std::string& v, PlayerSettings& s, std::string& why) {
          why = "draw_distance is 0 (the game's) to 16";

@@ -665,7 +665,7 @@ class LiveRun {
     desc.nativeWindow = window_->nativeHandle();
     desc.width = sized_.width;
     desc.height = sized_.height;
-    const FrameLatencyChoice latency = frameLatencyFor(options_.frameLatency, runningUnderWine(), rhi::builtBackend());   // 2 under Wine or Proton and on the Mac, 1 on Windows, unless kamata.ini or --frame-latency says
+    const FrameLatencyChoice latency = frameLatencyFor(options_.frameLatency, runningUnderWine(), rhi::builtBackend());   // 2 unless kamata.ini or --frame-latency says
     desc.maxLatency = latency.pictures;
     std::printf("%s\n", latency.description.c_str());
     desc.allowTearing = wantsTearing(pacingRequestOf(options_, false));

@@ -62,7 +62,7 @@ std::vector<SettingsRow> makeRows() {
   SettingsRow vrr = listRow(Page::Display, "display", "vrr", "VRR", "For a G-Sync or FreeSync display: pictures come as fast as the computer draws them, below the display's top rate.", onOff("On", "Off", true), SettingWhen::Restart);
   vrr.madeNowBy = LiveCapability::DisplayPacing;
   rows.push_back(std::move(vrr));
-  rows.push_back(listRow(Page::Display, "display", "frame_latency", "Frame latency", "How many pictures the computer may prepare ahead. Auto picks 2 on the Steam Deck and on the Mac, and 1 on Windows.",
+  rows.push_back(listRow(Page::Display, "display", "frame_latency", "Frame latency", "How many pictures the computer may prepare ahead. Auto is 2, the smoothest; 1 answers the controls sooner but may stutter.",
                          {{"auto", "Auto"}, {"1", "1"}, {"2", "2"}}, SettingWhen::Restart));
   rows.push_back(rangeRow(Page::Display, "display", "draw_distance", "Draw distance", "How far the course is drawn. 0 is the game's own; more sections show buildings and trees sooner and cost more time. A course of the mod with its own lists keeps to them.", 0, 16, "Game's", {},
                           SettingWhen::NextRace));
