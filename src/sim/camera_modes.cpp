@@ -88,8 +88,8 @@ ChaseResult chasePose(ChaseFilter& filter, const core::Vec4& anglesBefore, const
   if (!frame) throw SimFault("camera mode 1: the probe point is in no segment");
   out.frame = *frame;
   const float behind = pulledIn(out.frame, chaseBehind, k.chaseDepthPull);
-  // 0x200974's sub.s; the extra chase camera is the patched game's mul.s there (camera_modes.h, the far chase framing).
-  const float eyeAlong = in.farChase ? in.car.footprintRear * behind : in.car.footprintRear - behind;
+  // 0x200974's sub.s; the extra chase camera stands farther from the same corner (camera_modes.h, the far chase framing).
+  const float eyeAlong = in.car.footprintRear - (in.farChase ? farChaseReach(behind) : behind);
   const core::Vec4 eyeOffset{0.0f, k.chaseEyeDrop, eyeAlong, 1.0f};
   out.pose.eye = core::add(in.car.bodyPosition, core::scale(core::transform(turn, eyeOffset), in.positionScale));
   return out;
@@ -114,7 +114,7 @@ CameraPose lookBackAtCarPose(ChaseFilter& filter, const core::Vec4& anglesBefore
   const core::Vec4 probe = core::add(in.car.carPosition, core::transform(turn, probeOffset));
   const std::optional<SegmentFrameRecord> frame = probeFrame(in.ground, in.untraced.frameLeftover, probe, in.car.node, in.car.lateral);
   const float distance = std::max(frame ? pulledIn(*frame, k.chaseBehind, k.chaseDepthPull) : k.chaseBehind, 0.0f);
-  const core::Vec4 eyeOffset{0.0f, k.chaseEyeDrop, in.farChase ? std::max(front * distance, front) : front + distance, 1.0f};
+  const core::Vec4 eyeOffset{0.0f, k.chaseEyeDrop, front + (in.farChase ? std::max(farChaseReach(distance), 0.0f) : distance), 1.0f};
   CameraPose pose;
   pose.eye = core::add(in.car.bodyPosition, core::scale(core::transform(turn, eyeOffset), in.positionScale));
   pose.angles = {-ahead.x, wrapBy(ahead.y + halfTurn.high, halfTurn), -ahead.z, ahead.w};
