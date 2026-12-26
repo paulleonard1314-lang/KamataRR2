@@ -8,6 +8,7 @@
 #include "ui/menu/kit/ext/runner_flow.h"
 #include "ui/menu/machine/race_start.h"
 #include "ui/menu/screens/runner_grand_prix/runner_grand_prix.h"
+#include "ui/menu/screens/race_mode_list/race_mode_list.h"
 #include "ui/menu/screens/select_car/select_car.h"
 #include "ui/menu/screens/select_course/select_course.h"
 #include "ui/menu/kit/ext/prelude.h"
@@ -74,7 +75,7 @@ void stepCourseListState(MenuKit& kit, FreeRunPool& s) {
       kit.word(word::kSubMode) = 0;
       kit.layoutBlock(kLayoutBack, kit.state().outside[outside_word::kLayoutPage]);
       kit.enterScreen(kEnterMode, 0x1A, 4, 1);
-      kit.word(word::kSelH) = runner::slotByte(kit, kModeUnlockSecond) == 0 ? 2u : kLayoutDefaultSelection;
+      kit.word(word::kSelH) = raceModeListRow(kit.record(), runner::slotByte(kit, kModeUnlockSecond) == 0 ? 2u : kLayoutDefaultSelection);
     } else {
       kit.enterScreen(kEnterLeave, 0x14, 3, 1);
       kit.word(word::kPrelude) = kPreludeHelpStrip;

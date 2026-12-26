@@ -69,6 +69,10 @@ void theTachometerShowsTheSpeedAndGear() {
   CHECK(s[3].index == 6 && s[3].x == 0 && s[3].column == 1 && s[4].x == 20 && s[4].column == 4 && s[5].x == 40 && s[5].column == 1);
   CHECK(s[6].index == 7 && s[7].index == 1 && s[8].index == 0 && s[8].colour == kDimmedColour);
   CHECK(count<draw::Upload>(draws.value) == 4);   // the two panel packets (lit), the backdrop and the race sheet
+  LayoutArt metric = kLayoutArt;   // RR2 project: 228 km/h
+  metric.kmh = true;
+  const auto inKmh = layoutHud(raceFacts(), 14, metric);
+  CHECK(inKmh.ok() && sprites(inKmh.value)[3].column == 2 && sprites(inKmh.value)[4].column == 2 && sprites(inKmh.value)[5].column == 3 && sprites(inKmh.value)[5].row == 1);
 }
 
 void theMapMarkersNameTheirCars() {
@@ -99,6 +103,14 @@ void theFirstLapSignShowsItsTextRuleAndRank() {
   CHECK(text != nullptr && text->font == 0x10 && text->x == 0x41 && text->y == 0x178 && text->text == "QUALIFYING RANK" && text->colour.alpha == 0x80);
   CHECK(stroke != nullptr && stroke->x == 0x1A && stroke->y == 0x187 && stroke->length == 0x118 - 0x1A);
   CHECK(rank != nullptr && rank->x == 0xA4 && rank->y == 0x18E && rank->column == 4);   // the column is the art's rank
+  LayoutArt career = kLayoutArt;   // a two-digit rank (the team career's target): two digits about the one's place
+  career.rankLimit = 12;
+  const auto wide = layoutHud(hud, 22, career);
+  std::vector<const draw::Sprite*> digits;
+  if (wide.ok())
+    for (const HudDraw& d : wide.value)
+      if (const auto* p = std::get_if<draw::Sprite>(&d); p != nullptr && p->index == 0x111) digits.push_back(p);
+  CHECK(digits.size() == 2 && digits[0]->column == 1 && digits[1]->column == 2 && digits[0]->x + digits[1]->x == 2 * 0xA4 && digits[0]->x < digits[1]->x);
   hud.banner.timer = 0x78 + 0x0F;   // half way into the fade in
   const auto fading = layoutHud(hud, 14, kLayoutArt);
   CHECK(fading.ok() && count<draw::Text>(fading.value) == 1);

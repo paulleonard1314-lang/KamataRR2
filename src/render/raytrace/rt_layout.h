@@ -18,7 +18,7 @@
 // read view and a write view of the unit's buffer) and the list of transforms to probe.
 #define RT_SLOT_LAMP_CELLS 11     // StructuredBuffer<uint>: the lamp grid's cell starts
 #define RT_SLOT_LAMP_INDEX 12     // StructuredBuffer<uint>: the lamps of each cell
-#define RT_SLOT_LAMP_DATA 13      // StructuredBuffer<float4>: two a lamp: (position, range), (colour times the exposure, 0)
+#define RT_SLOT_LAMP_DATA 13      // StructuredBuffer<float4>: two a lamp: (position, range), (colour times the exposure, 1 for a panel: no shadow ray)
 #define RT_SLOT_BOUNCE_ALBEDO 14  // StructuredBuffer<float4>: by material, the texture's mean colour times its class factor
 #define RT_SLOT_PROBE_TABLE 15    // StructuredBuffer<float4>: three a probe ray (RtProbeRay's table): the direction, the weights of faces 0 to 3, of faces 4 and 5
 #define RT_SLOT_PROBES 16         // StructuredBuffer<RtProbeGpu>: by transform index, what the probe pass wrote this frame

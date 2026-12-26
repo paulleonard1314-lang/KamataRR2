@@ -48,6 +48,7 @@ void addHeadlights(RayTracingFrame& out, const view::CarFacts& car) {
 }
 
 // A rear light for each trail ribbon of the car's channels 1 and 2 that is on: the middle of the ribbon's two end points, in the ribbon's own colour at the game's level of its newest entry.
+// (RR2 project: the colour is the brighter end's. The game lists the bright end second on the side of x above 0, and the first end's black there left every car lit by the lamps of one side alone.)
 void addRearLights(RayTracingFrame& out, const SceneCar& sceneCar, const view::CarFacts& car) {
   const view::TrailFacts& trail = car.trail;
   if (!trail.drawn || trail.newest >= view::kTrailEntries) return;
@@ -56,7 +57,8 @@ void addRearLights(RayTracingFrame& out, const SceneCar& sceneCar, const view::C
     const float level = static_cast<float>(trail.level[trail.newest][ribbon.channel]) * kByte;
     if (!(level > 0.0f)) continue;
     const std::array<float, 3> middle = {(ribbon.a[0] + ribbon.b[0]) * 0.5f, (ribbon.a[1] + ribbon.b[1]) * 0.5f, (ribbon.a[2] + ribbon.b[2]) * 0.5f};
-    const float colour[3] = {static_cast<float>(ribbon.colourA[0]) * kByte, static_cast<float>(ribbon.colourA[1]) * kByte, static_cast<float>(ribbon.colourA[2]) * kByte};
+    const std::array<std::uint8_t, 3>& bright = *std::max_element(ribbon.colourB.begin(), ribbon.colourB.end()) > *std::max_element(ribbon.colourA.begin(), ribbon.colourA.end()) ? ribbon.colourB : ribbon.colourA;
+    const float colour[3] = {static_cast<float>(bright[0]) * kByte, static_cast<float>(bright[1]) * kByte, static_cast<float>(bright[2]) * kByte};
     out.lights.push_back(pointLight(detail::worldOf(car.pose, middle), kRtRearLightRange, colour, kRtRearLightStrength * level));
   }
 }

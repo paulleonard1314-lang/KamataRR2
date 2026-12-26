@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "host/buttons_page.h"
 #include "host/ini_document.h"
 #include "host/options.h"
 #include "host/overlay_keys.h"
@@ -41,6 +42,7 @@ struct SettingsMenuInit {
   SuppliedValues supplied;                       // the display's modes and the adapters, when the run knows them
   bool rayQueries = true;                        // the graphics card has ray queries: the rows that need them are grey without
   std::map<std::string, std::string> written;    // `settingName` -> the text kamata.ini holds (a key not here has its default)
+  KeyLabel keyLabel;                             // the keys' names on the player's keyboard layout, when the run knows them (the Buttons page)
   std::vector<std::string> byCommandLine;        // `settingName`s a command-line switch sets in this run
 };
 
@@ -48,13 +50,19 @@ class SettingsMenu {
  public:
   explicit SettingsMenu(SettingsMenuInit init);
 
-  enum class Action : std::uint8_t { None, Changed, Close };
+  enum class Action : std::uint8_t { None, Changed, Bindings, Close };   // Bindings: the Buttons page changed `bindings()`
   struct Step {
     Action action = Action::None;
     std::size_t row = 0;   // `Changed`: the row, as `rowAt` numbers it
   };
   // One press. Select and Back (the menu's top level has nothing under it) close; Up and Down move over the page's rows, PagePrevious and PageNext turn the page, Left, Right and Confirm change the row's value.
+  // On the Buttons page Left and Right choose the column and Confirm waits for a key or a button; while it waits, Select and Back only stop the waiting.
   Step press(OverlayKey key);
+
+  // The Buttons page (host/buttons_page.h): the bindings, the device it waits for a press of, and that press.
+  const ControlBindings& bindings() const { return buttons_.bindings(); }
+  std::optional<BoundDevice> capturing() const { return buttons_.capturing(); }
+  Step captured(InputCode input);
 
   // The rows in the order of `settingsRows()`, each with the text of its chosen value (as kamata.ini would hold it) and whether it is set by the command line.
   std::size_t rowCount() const { return rows_.size(); }
@@ -93,12 +101,15 @@ class SettingsMenu {
   };
 
   std::vector<std::size_t> rowsOfPage(std::size_t page) const;
+  bool onButtons() const { return page_ == static_cast<std::size_t>(SettingsPage::Buttons); }
+  PadLayout padLayout() const;   // the Pad layout row's value: the gamepad column's defaults
   Step change(std::size_t row, int by, bool wrap);
   void turnPage(int by);
   void moveCursor(int by);
   ui::pc_settings::PageRow pageRow(const RowState& state) const;
 
   std::vector<RowState> rows_;
+  ButtonsPage buttons_;
   std::size_t page_ = 0, cursor_ = 0;   // the page, and the cursor's place among its rows
   std::uint64_t revision_ = 1;
 };

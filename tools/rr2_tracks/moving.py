@@ -76,12 +76,45 @@ def path(motion, number):
     first = at + struct.unpack_from("<I", motion, at + 40)[0]
     frames = []
     for k in range(count):
-        x, y, z, a, b, c = struct.unpack_from("<3f3H", motion, first + stride * k)
+        if stride == 12:   # one turn for the whole path: it stands after the first frame's place, and the other frames are places alone
+            x, y, z = struct.unpack_from("<3f", motion, first + (stride * k + 6 if k else 0))
+            a, b, c = struct.unpack_from("<3H", motion, first + 12)
+        else:
+            x, y, z, a, b, c = struct.unpack_from("<3f3H", motion, first + stride * k)
         frames.append(frame((x, y, z), rotation(*(np.array([a, b, c]) * 2 * np.pi / 65536))))
     return ticks, frames
 
 
 # ---- the parts that move
+
+def solid_triangles(corners, picture):
+    """Which triangles (n, 3, 9) of a translucent range let nothing through: a cessna's skin shares its picture with its windows. Drawn as translucent they would not hide what is behind them, and the
+    game draws both sides of a triangle: the body would be seen from the inside."""
+    steps = np.array([(a, b, 6 - a - b) for a in range(7) for b in range(7 - a)]) / 6
+    points = np.einsum("sk,nkc->nsc", steps, corners[:, :, 7:9])
+    alpha = (picture.indices if picture.palette is None else picture.palette[picture.indices])[..., 3]
+    high, wide = alpha.shape
+    seen = alpha[np.floor(points[..., 1] * high).astype(int) % high, np.floor(points[..., 0] * wide).astype(int) % wide]
+    return (np.median(seen, 1) >= 250) & (seen.min(1) >= 200) & (corners[:, :, 6].min(1) > 0.99)
+
+
+def solid_first(vertices, ranges, pictures):
+    """A part's ranges with the solid triangles of the translucent ones apart, and every solid range before every translucent one: (vertices, ranges, where each new range came from). One corner an index."""
+    made = []
+    for k, (first, count, picture, flags) in enumerate(ranges):
+        t = vertices[first:first + count].reshape(-1, 3, 9)
+        if not flags & BLENDED or flags & LAMP or not 0 <= picture < len(pictures):
+            made.append((k, t, picture, flags))
+            continue
+        solid = solid_triangles(t, pictures[picture])
+        made += [(k, t[side], picture, f) for side, f in ((solid, flags & ~BLENDED), (~solid, flags)) if side.any()]
+    made.sort(key=lambda m: m[3] & BLENDED)
+    out, at = [], 0
+    for _, t, picture, flags in made:
+        out.append((at, 3 * len(t), picture, flags))
+        at += 3 * len(t)
+    return np.concatenate([m[1].reshape(-1, 9) for m in made]), out, [m[0] for m in made]
+
 
 class Props:
     """props.kcs: the moving parts, each a block in its own frame."""
@@ -136,7 +169,7 @@ class Props:
         key = (part, crossed, tuple(shift))
         if key in self.places:
             return self.places[key]
-        vertices, ranges, count = [], [], 0
+        vertices, ranges, slides, count = [], [], {}, 0
         for mesh in self.meshes.get(part, ()):
             if mesh.picture not in self.rr2_pictures or len(mesh.triangles) == 0:
                 continue
@@ -148,12 +181,12 @@ class Props:
             flags |= LAMP if lamp else 0
             t = mesh.vertices["t"] / (32768.0 if mesh.form in (0x11E, 0x15E) else 1.0)
             p = mesh.vertices["p"] if turn is None else mesh.vertices["p"] @ np.asarray(turn).T + shift
-            v = np.concatenate([p * TO_WORLD, mesh.vertices["c"] * COLOUR, t], 1).astype(np.float32)[mesh.triangles].reshape(-1, 9)
+            v = np.concatenate([p * TO_WORLD, mesh.vertices["c"] * COLOUR, t], 1).astype(np.float32)[mesh.triangles[:, ::-1]].reshape(-1, 9)   # (turned round: the game takes a part's normals from its triangles, and RR2's go the other way)
             if crossed:
                 turns = [np.eye(3), np.array([[0, 0, 1], [0, 1, 0], [-1, 0, 0]]), np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]])]
                 v = np.concatenate([np.concatenate([v[:, :3] @ m, v[:, 3:]], 1) for m in turns]).astype(np.float32)
             if mesh.slide is not None:
-                self.slides.append("prop %d %d %.6f %.6f %g %g" % (len(self.blocks), len(ranges), *mesh.slide))
+                slides[len(ranges)] = mesh.slide
             ranges.append((count, len(v), self.picture(mesh.picture, not flags & BLENDED, lamp), flags))
             vertices.append(v)
             count += len(v)
@@ -161,7 +194,9 @@ class Props:
             self.places[key] = None
             return None
         self.places[key] = len(self.blocks)
-        self.blocks.append(kcs.Block((0.0, 0.0, 0.0), np.concatenate(vertices), np.arange(count, dtype=np.uint32), ranges))
+        vertices, ranges, source = solid_first(np.concatenate(vertices), ranges, self.pictures)
+        self.slides += ["prop %d %d %.6f %.6f %g %g" % (len(self.blocks), r, *slides[k]) for r, k in enumerate(source) if k in slides]
+        self.blocks.append(kcs.Block((0.0, 0.0, 0.0), vertices, np.arange(count, dtype=np.uint32), ranges))
         return self.places[key]
 
     def rotor(self, block):
@@ -230,7 +265,7 @@ def main():
         if kind in (PATH, PATH_WITH_ROTOR):
             rest = words[8:]
             lap, rest = (lap_of(rest[0]), rest[1:]) if words[1] & 4 else (0, rest)
-            number, _, once, first = rest[:4]
+            number, _, once, first, speed = rest[:5]   # (`speed`: hundredths of a frame each tick; the file's own ticks between two frames are the drawing program's, RR2 does not read them)
             wheel = rest[5] if kind == PATH_WITH_ROTOR else -1
             if kind == PATH_WITH_ROTOR and not (0 <= wheel < len(parts) and "rot" in parts[wheel].name.lower()):   # (Lakeside Gate has one of a model that is not there)
                 continue
@@ -245,7 +280,7 @@ def main():
                 if second is None:
                     second = axis = -1
                 pivot = pivot * TO_WORLD
-            lines.append("mover %d %d %d %d %.3f %.3f %.3f %s %d %d %d" % (number, block, second, axis, *pivot, stretch(words), lap, once, first))
+            lines.append("mover %d %d %d %d %.3f %.3f %.3f %s %d %d %d %.4f" % (number, block, second, axis, *pivot, stretch(words), lap, once, first, 100 / speed if speed > 0 else 0))
         elif kind == STILL:
             turn, size, rest = numbers_after(words, floats, 8)
             lap = rest[0] if words[1] & 4 and len(rest) else 0

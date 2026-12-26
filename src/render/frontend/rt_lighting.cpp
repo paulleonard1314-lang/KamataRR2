@@ -60,6 +60,7 @@ RtLampGrid buildLampGrid(std::span<const RtBakeLamp> lamps, float cell) {
   RtLampGrid grid;
   grid.cell = cell;
   grid.lamps.assign(lamps.begin(), lamps.end());
+  grid.shadowing = static_cast<std::size_t>(std::count_if(lamps.begin(), lamps.end(), [](const RtBakeLamp& l) { return !l.panel; }));
   if (lamps.empty()) {
     grid.cellStart = {0, 0};
     return grid;
@@ -131,6 +132,8 @@ std::vector<RtBakeLamp> collectStreetLamps(const Scene& scene, std::size_t* raw)
         l.position[k] = lamp.position[k];
         l.colour[k] = (rgb[k] + (luminance - rgb[k]) * kRtLampDesaturation) * kRtLampStrength;
       }
+      l.panel = lamp.haloAlpha == 0 && lamp.colour[3] == 0;
+      if (lamp.range > 0.0f) l.range = std::min(lamp.range, kRtLampRange);   // (the grid's cells are a street lamp's reach)
       out.push_back(l);
     }
   }

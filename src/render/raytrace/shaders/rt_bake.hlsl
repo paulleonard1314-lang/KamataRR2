@@ -139,7 +139,7 @@ float3 lampsOfSide(RaytracingAccelerationStructure tlas, float3 p, float3 n, uin
     {
         StructuredBuffer<uint> cellStart = KAMATA_HEAP(StructUint, ids.y + RT_BAKE_SLOT_CELL_START);
         StructuredBuffer<uint> lampOfCell = KAMATA_HEAP(StructUint, ids.y + RT_BAKE_SLOT_LAMP_OF_CELL);
-        StructuredBuffer<float4> lampData = KAMATA_HEAP(StructFloat4, ids.y + RT_BAKE_SLOT_LAMP_DATA);   // two per lamp: the position, the colour
+        StructuredBuffer<float4> lampData = KAMATA_HEAP(StructFloat4, ids.y + RT_BAKE_SLOT_LAMP_DATA);   // two per lamp: the position and the range, the colour
         const int3 centre = int3(floor((p - gridOriginAndCell.xyz) / gridOriginAndCell.w));
         for (int z = centre.z - 1; z <= centre.z + 1; ++z)
         {
@@ -158,6 +158,7 @@ float3 lampsOfSide(RaytracingAccelerationStructure tlas, float3 p, float3 n, uin
                     {
                         const uint lamp = lampOfCell[e];
                         const float3 position = lampData[lamp * 2u].xyz;
+                        const float range = lampData[lamp * 2u].w;
                         const float3 colour = lampData[lamp * 2u + 1u].xyz;
                         float share = 0.0;
                         for (uint k = 0u; k < RT_BAKE_LAMP_POINTS; ++k)
@@ -165,7 +166,7 @@ float3 lampsOfSide(RaytracingAccelerationStructure tlas, float3 p, float3 n, uin
                             const float3 from = pointOf(p, set, k * 2u + (lamp & 1u));
                             const float3 toLamp = position - from;
                             const float d = length(toLamp);
-                            if (d >= groundAndRange.w || d < 1e-3)
+                            if (d >= range || d < 1e-3)
                                 continue;
                             const float3 unit = toLamp / d;
                             const float facing = dot(n, unit);
@@ -174,7 +175,7 @@ float3 lampsOfSide(RaytracingAccelerationStructure tlas, float3 p, float3 n, uin
                             const float length_ = max(d - lampParams.x, 0.0);
                             if (length_ > 0.0 && blocked(tlas, from + lift, unit, length_))
                                 continue;
-                            const float reach = saturate(1.0 - d / groundAndRange.w);
+                            const float reach = saturate(1.0 - d / range);
                             share += reach * reach * facing;
                         }
                         sum += colour * (share / float(RT_BAKE_LAMP_POINTS));

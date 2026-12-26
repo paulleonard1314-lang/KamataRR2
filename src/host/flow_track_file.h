@@ -9,7 +9,7 @@
 
 namespace kamata::host {
 
-inline constexpr std::uint32_t kFlowTrackVersion = 1;
+inline constexpr std::uint32_t kFlowTrackVersion = 2;   // 2: the race's own directions and Start (`ControlState::raceBound`)
 
 std::vector<std::uint8_t> encodeFlowTrack(const FlowTrack& track);
 // Refuses a wrong magic, a version it does not know, a wrong sum, a cut or over-long file and changes or checkpoints out of order.

@@ -50,10 +50,11 @@ def spread(rgb, alpha):
 
 
 class Sharpener:
-    def __init__(self, network, quick, cache, threads=0):
+    def __init__(self, network, quick, cache, threads=0, session=None):
+        """`network` and `quick`: files, which `session` opens."""
         options = onnxruntime.SessionOptions()
         options.intra_op_num_threads = threads
-        self.session, self.quick = (onnxruntime.InferenceSession(n, options) for n in (network, quick))
+        self.session, self.quick = ((session or (lambda f: onnxruntime.InferenceSession(f, options)))(n) for n in (network, quick))
         self.cache, self.grain = cache, 0.05
         os.makedirs(cache, exist_ok=True)
 

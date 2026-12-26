@@ -79,6 +79,7 @@ include(KamataProfile)
 enable_testing()
 
 add_subdirectory(src/core)
+add_subdirectory(src/online)
 add_subdirectory(src/career)
 add_subdirectory(src/view)
 add_subdirectory(src/ui)

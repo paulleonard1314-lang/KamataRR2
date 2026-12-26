@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <vector>
 
+#include "career/new_record.h"
+
 namespace kamata::ui::menu::kit::ext::card {
 
 namespace {
@@ -110,7 +112,7 @@ SlotSummary summaryOf(const career::Record& record) {
   slot.used = 1;
   std::copy_n(record.name_long.begin(), std::min(record.name_long.size(), slot.name.size()), slot.name.begin());
   slot.name[slot.name.size() - 1] = 0;
-  slot.difficulty = record.difficulty;
+  slot.difficulty = career::levelOf(record);   // RR2 project: 3 for EXTREME
   slot.distance = record.career_distance;
   for (std::size_t i = 0; i < record.car_state.size() && i < slot.carStates.size(); ++i) slot.carStates[i] = static_cast<std::uint8_t>(record.car_state[i]);
   return slot;

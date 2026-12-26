@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "assets/mod_car.h"
 #include "host/menu_layers.h"
 #include "host/menu_pad_driver.h"
 #include "host/menu_pad_words.h"
@@ -27,6 +28,7 @@ constexpr std::uint32_t kLettersHandle = 1;   // the 3D letters' model is the bu
 // line's glyph sheet, the hint strip's picture) only off the menus' handler (`MenuKit::raceSide`). Left at 0, a Free Run's or a retire's page drew its information line from the course backdrop's upload (Kamata#20).
 constexpr std::uint32_t kRaceHandler = 0x20001;
 constexpr std::uint32_t kLayerScreen = kLayerKeyPause;
+constexpr std::int32_t kFirstRaceTrackEntry = 5;   // the archive entry of the music word 0 (its stream id, 6, less 1)
 
 }  // namespace
 
@@ -123,8 +125,11 @@ GamePause::Answer GamePause::step(const Facts& facts) {
   ++ticks_;
   stepped_ = true;
   // The menu's music word is the game's one word 0x1DC0040 (music_word.h): a track chosen on the sound page is the word the race's loads hold, for a Retry's set-up and the resume.
-  parts_.music.set(static_cast<std::int32_t>(state.screen[row_][pg::kMusicChoice]));
+  const std::int32_t word = static_cast<std::int32_t>(state.screen[row_][pg::kMusicChoice]);
+  if (word != parts_.music.get()) readAhead(word);
+  parts_.music.set(word);
 
+  if (facts.online && state.screen[row_][pg::kState] == pg::kStateRetireFade) return {Kind::Exit, kRetire};
   switch (result.kind) {
     case ui::menu::MenuResultKind::Stay:
       if (result.code == kSoundPage) return {Kind::SoundPage, result.code};   // the sound page (the handler's case 16: the race answers it)
@@ -144,6 +149,13 @@ GamePause::Answer GamePause::step(const Facts& facts) {
   if (!codeNoted_ && !parts_.quiet) std::fprintf(stderr, "pause: the screen ended with a result the race does not know (%u); the pause goes on\n", static_cast<unsigned>(result.code));
   codeNoted_ = true;
   return {};
+}
+
+// RR2 project: a mod track is read whole when the resume starts it, on the thread that plays; read once here while the menu is still up, it comes from the system's cache then.
+void GamePause::readAhead(std::int32_t word) {
+  const assets::ModTrack* track = assets::modTrackOfEntry(static_cast<std::uint32_t>(word + kFirstRaceTrackEntry));
+  if (track == nullptr) return;
+  reading_ = std::jthread([copy = *track] { assets::readModTrack(copy); });
 }
 
 std::uint32_t GamePause::poolWord(std::size_t word) const { return state_->screen[row_][word]; }

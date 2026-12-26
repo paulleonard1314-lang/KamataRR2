@@ -4,6 +4,7 @@
 #include <string>
 #include <string_view>
 
+#include "career/new_record.h"
 #include "ui/menu/kit/ext/draw_primitives.h"
 #include "ui/menu/kit/ext/resource_load.h"
 #include "ui/menu/kit/ext/runner_support.h"
@@ -104,7 +105,7 @@ void drawDetails(MenuKit& kit, const SlotSummary& slot) {
   kit.text(kNameText, 6, 0x168, 0x110, name, kit.colour(kNameColour, kColourText));
   // [Departure: the game indexes its three difficulty words by the byte unchecked, reading its own stack beyond them; the index is kept in range here.]
   const std::uint32_t difficulty = kDifficultyAddress[static_cast<std::size_t>(slot.difficulty < 0 ? 0 : slot.difficulty) % 3];
-  kit.text(kDifficultyText, 6, 0x168, 0x120, u1b::bufferText(frame, kFormatDifficulty, {Arg::text(exeText(difficulty))}), kit.colour(kDifficultyColour, kColourText));
+  kit.text(kDifficultyText, 6, 0x168, 0x120, u1b::bufferText(frame, kFormatDifficulty, {Arg::text(slot.difficulty == career::kExtremeLevel ? runtimeText(frame, "EXTREME") : exeText(difficulty))}), kit.colour(kDifficultyColour, kColourText));
   const std::uint32_t miles = milesText(frame, static_cast<std::int32_t>(slot.distance) / 1000);
   kit.text(kDistanceText, 6, 0x168, 0x131, u1b::bufferText(frame, kFormatDistance, {Arg::text(miles)}), kit.colour(kDistanceColour, kColourText));
   kit.text(kCarsText, 6, 0x168, 0x140, u1b::bufferText(frame, kFormatCars, {Arg::number(carsWon(kit, slot, true))}), kit.colour(kCarsColour, kColourText));

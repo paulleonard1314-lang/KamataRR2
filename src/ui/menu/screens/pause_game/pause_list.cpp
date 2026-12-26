@@ -1,4 +1,5 @@
 // The pause's item list, state 1 (and 0x14 after its fade).
+#include "assets/free_race.h"
 #include "ui/menu/screens/pause_game/pause_game_parts.h"
 
 namespace kamata::ui::menu::pause_game {
@@ -71,7 +72,7 @@ void drawListRows(Pause& p, int c) {
     }
     if (threshold < c) {
       if (itemEnd <= e) {
-        if (p.is(RaceMode::GrandPrix)) {
+        if (p.is(RaceMode::GrandPrix) && !assets::free_race::racing()) {   // RR2 project: a free race has no chances
           race::helper(kit, 0x25D3B8, kHelperSprite, {0x1B, 0xFE, asWord(p.items[at].y), colours[at]});
           colours[at] = kit.colour(0x25D3C0, 0xE8) + asWord((ramp < 0x81 ? ramp : 0x80) * 0x1000000) + 0x80000000u;
           race::helper(kit, 0x25D3F4, kHelperSprite, {asWord(static_cast<std::int16_t>(p.chancesWord()) + 0x1C), 0x158, asWord(p.items[at].y), colours[at]});
@@ -168,7 +169,7 @@ void stepListInput(Pause& p, int c) {
           kit.sound(0x25DBBC, SoundFn::Cue, {2, 0xFFFF, 3});
           p.state() = kStateSound;
           kit.word(blockIndex(0x1E30864)) = 0;
-          kit.word(word::kSelH) = p.w[kMusicChoice] == 0xFFFFFFFFu ? 0u : asWord(trackId(kit, 0x25DBF0, asInt(p.w[kMusicChoice]) + 6) + 1);
+          kit.word(word::kSelH) = rowOfMusicWord(p);
           break;
         case 3:
         case 5:

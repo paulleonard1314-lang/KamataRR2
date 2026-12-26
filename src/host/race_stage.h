@@ -28,7 +28,8 @@ class RaceStage {
   // One tick over `live`'s controls (none: idle pads, a run that must be reproducible) and the pause menu's choice (none: K5-A's provider). The observers are told when it ran. The tick is `stepTickCritical`; its tail
   // (`runTickTail`) is handed to the stage's worker and runs until the next call that joins it (`joinTail`), so the result is the tick's and its hashes and sound are not yet in the chain.
   // `steps`: the options' volume steps the pause menu leaves in force when it resumes (none: the source's, a replay's record); applied and recorded by the tick (`stepTick`).
-  TickResult tick(const std::optional<ControlState>& live, std::optional<sim::PauseInput> pause, std::optional<core::LiveSoundSteps> steps = std::nullopt);
+  TickResult tick(const std::optional<ControlState>& live, std::optional<sim::PauseInput> pause, std::optional<core::LiveSoundSteps> steps = std::nullopt,
+                  const sim::PadSamples* given = nullptr);   // `given`: both players' samples of the tick as they are, in place of `live`'s (an online race: online_race.h)
   // The game's Replay of this race (K6 H1c, D1126; offered by `RaceSession::replayOffered`), from the tape the session made (a race that ran from a replay file has its own tape all the same: the session's pad words).
   // `startReplay` is the results' choice (the tick that restores the cars), `tickReplay` one tick of the replay handler over `live`'s controls (Start and the view buttons; the cars' words come from the tape); the end is
   // `!session().replayPlaying()`. The observers, the recording and the race's hash chain see none of them. The fade and the sound are the game's (K8 RP): a replay tick's sound goes through the race's own `RaceSound`, which writes it to the output.

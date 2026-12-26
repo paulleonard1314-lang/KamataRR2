@@ -45,7 +45,7 @@ std::array<view::TableColour, view::kTableTypes> tableColoursOf(const sim::LampT
 
 // The pictures a split frame of this race will have at this window size, by the layouts `makeTwoViews` gives them (the two-player race's two halves; none for the other modes), for `FrameRecorder::prepareViews`:
 // writes them to `out` and returns how many. Kept beside the viewports it reads.
-std::size_t splitViewRects(core::RaceMode mode, std::uint32_t width, std::uint32_t height, std::array<render::PictureRect, view::kMaxViews>& out);
+std::size_t splitViewRects(core::RaceMode mode, bool online, std::uint32_t width, std::uint32_t height, std::array<render::PictureRect, view::kMaxViews>& out);
 
 // A car that moves farther than this between two ticks has been placed, not driven (ours; a car at the game's top speed moves 20 to 25 course units a tick:
 // the largest step of the recorded races is a K3 gate figure, docs/behaviour/view.md 8). Measured on the car's own `bodyPosition`, so a turn in place is not a move. A reset that moves a car less than this is not seen as a cut.
@@ -76,6 +76,7 @@ struct ViewAdapterSetup {
   std::int32_t classWord;
   ViewChoices choices;
   const sim::DrawData* draw;
+  std::int32_t onlinePlayer = -1;   // OURS, an online race (host/online_race.h): the player at this PC, whose view fills the picture; -1 in every other race (here a default is right: it is no race input that can be forgotten)
 };
 
 class ViewAdapter {
@@ -104,16 +105,19 @@ class ViewAdapter {
     view::CutGeneration generation = 0;
   };
 
-  void appendModMovers(std::int32_t node, std::int32_t lap, view::SceneryFacts& out);
+  // OURS, an online race: the view and the HUD of the player at this PC over the whole picture, in place of the two halves.
+  core::Status showOnlinePlayer(const sim::SimState& state, const sim::ViewRun& view, view::ViewFacts& facts);
+
+  void appendModMovers(std::uint32_t ticks, const sim::Car& car, view::SceneryFacts& out);
   core::Status sceneryFacts(const sim::SceneryPool& pool, view::SceneryFacts& out);
 
   std::array<CarAppearance, view::kMaxCars> appearance_;
   std::array<CarMemory, view::kMaxCars> before_{};
   std::uint64_t shownFrames_ = ~std::uint64_t{0};   // the serial of the draw frames the last update showed: a frame is shown once (`update` refuses a repeat)
   std::array<SceneryMemory, sim::kSceneryPool> sceneryBefore_{};
-  std::uint32_t moverTicks_ = 0;   // RR2 project: the clock of a mod course's moving objects (a tick a frame, the flyover's included)
+  std::uint32_t moverTicks_ = 0;   // RR2 project: the clock of a mod course's sliding pictures (a tick a frame, the flyover's included); its moving objects go by the scenery's, which their sound goes by too (`sim::ModSceneryMemory`)
   static constexpr std::uint32_t kNotSeen = ~std::uint32_t{0};
-  std::vector<std::uint32_t> moverSeenAt_;   // for each of them the clock when the player's car came to the stretch of road that shows it, or `kNotSeen`
+  std::vector<std::uint32_t> moverSeenAt_;   // for each of them the clock when the player's car came to the stretch of road that shows it, or `kNotSeen` once it is passed
   view::CutGeneration sceneCut_;
   CameraScales scales_;
   sim::BillboardTint billboard_;
@@ -122,6 +126,7 @@ class ViewAdapter {
   sim::SceneryBeacon beacon_;            // the course's beacon: the facing value and the colour record its lamp needs
   ViewChoices choices_;
   const sim::DrawData* draw_ = nullptr;
+  std::int32_t onlinePlayer_ = -1;   // `ViewAdapterSetup::onlinePlayer`
   std::int32_t classWord_ = 0;   // hub +0xC (`RaceConfig::classWord`): the HUD's duel markers
   std::array<HudCar, sim::kPlayerSpecCount> playerCars_;   // each player's car: the HUD records carry its words
   view::HudFacts secondHud_;   // the second player's record in the two-player race (K6 M2); it starts as a copy of the first's when the second view comes on

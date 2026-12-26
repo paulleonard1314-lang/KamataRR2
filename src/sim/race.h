@@ -19,7 +19,8 @@ inline constexpr std::int32_t kLeadingPlaces = 2;        // places below this ar
 // 0x27FCD8: the start value of the best lap's section times: none.
 inline constexpr std::int32_t kNoSectionTime = 0x7FFFFFFF;
 
-inline constexpr std::int32_t kMaxRaceCars = 14;
+inline constexpr std::int32_t kMaxRaceCars = 22;   // RR2 project: the game's races have at most `kGameRaceCars`; the team career's have up to these
+inline constexpr std::int32_t kGameRaceCars = 14;
 // Whether the race's count of cars fits the arrays the original keeps for them (the lists, the ring, the sorted keys): the stages that go over the cars
 // index them up to the count, and the original indexes past them otherwise.
 template <class RaceRecord>

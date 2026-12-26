@@ -14,4 +14,8 @@ MenuResult stepRaceModeList(MenuKit& kit, std::size_t row);
 // own step. It finds its own pool row.
 MenuResult tailRaceModeList(MenuKit& kit);
 
+// Where a row of the game's own list stands among ours (the runners go back to their row by the game's number), and where the row that opens one of our screens stands.
+std::uint32_t raceModeListRow(const career::Record& record, std::uint32_t gameRow);
+std::uint32_t raceModeListRowOfScreen(const career::Record& record, int screen);
+
 }  // namespace kamata::ui::menu

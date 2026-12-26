@@ -33,6 +33,9 @@ using MenuCarRows = ui::menu::kit::ext::exe::CarRows;
 // (`race_modes`' entry at the words the runner wrote). Fails, saying why, for a choice no race can have (a mode word no runner writes, a course group or time of day the loader does not know, a car past the table).
 core::Outcome<RaceStart> raceStartOfMenus(const MenuRaceChoice& choice, const career::Record& record, const MenuCarRows& cars);
 
+// The first player's car of `selection` as the record and the car select have it.
+core::Status applyChosenCar(load::RaceSelection& selection, const career::Record& record, const MenuCarRows& cars);
+
 // The two-player race the VS menu chose (D2009, docs/behaviour/menus/vs_entry.md): the `RaceStart` result with the two-player mode (`race_start::kMode` = 6) carries no more than the mode; the choice itself (the rules
 // of VS01 to VS03 and both players' cars, gearboxes, emblems and colours) is the VS machine's pool, which `vs::raceChoiceOf` (`0x2B1058`) turns into the hub's words and this into the host's race start, from the
 // table of the races the host starts (`race_modes`: "two-players", or "two-players-cars" when the rules are the car race's, with the computer cars). `trackChoice` is the course card's music, -1 for none. Fails,

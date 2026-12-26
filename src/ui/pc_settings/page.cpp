@@ -79,15 +79,14 @@ void drawTabs(Canvas& canvas, const PageMetrics& metrics, const PageView& page) 
   }
 }
 
-// The selected row's two lines, the yellow bar at the left and the arrow after the value (`end`).
-void drawSelection(Canvas& canvas, int y, int end) {
+// The selected row's two lines and the yellow bar at the left.
+void drawSelection(Canvas& canvas, int y) {
   const int lineA = y - kLineAbove;
   canvas.anchor(view::MenuAnchor::Stretch);
   canvas.line(0, lineA, kScreenWidth, lineA, kLine);
   canvas.line(0, lineA + kBand, kScreenWidth, lineA + kBand, kLine);
   canvas.anchor(view::MenuAnchor::Left);
   canvas.sprite(kBarSprite, 0, lineA);
-  canvas.sprite(kArrowSprite, end + 10, lineA);
 }
 
 void drawRows(Canvas& canvas, const PageMetrics& metrics, const PageView& page) {
@@ -106,7 +105,38 @@ void drawRows(Canvas& canvas, const PageMetrics& metrics, const PageView& page) 
       canvas.anchor(view::MenuAnchor::Right);
       canvas.text(kHintFont, kRightEdge - noteWidth + kNoteRoom, y + 3, row.note, kGrey);
     }
-    if (static_cast<int>(i) == page.selected) drawSelection(canvas, y, end);
+    if (static_cast<int>(i) == page.selected) {
+      drawSelection(canvas, y);
+      canvas.sprite(kArrowSprite, end + 10, y - kLineAbove);   // the arrow after the value
+    }
+  }
+}
+
+// A table (`PageView::columns`): the headings in the small font, the rows closer than the other pages' so that ten fit over the panel, and every cell at its column; a cell too wide for the rows' font is in the small one.
+// The cursor's cell is white with a line under it, the others grey.
+void drawTable(Canvas& canvas, const PageMetrics& metrics, const PageView& page) {
+  constexpr int kHeadingY = 42, kTableY = 62, kTableStep = 26, kLabelGap = 24, kCellGap = 12;
+  int labelWidth = 0;
+  for (const PageRow& row : page.rows) labelWidth = std::max(labelWidth, widthOf(metrics, kRowFont, row.label));
+  const int first = kRowX + labelWidth + kLabelGap;
+  const int step = (kRightEdge - first) / static_cast<int>(page.columns.size());
+  canvas.anchor(view::MenuAnchor::Left);
+  for (std::size_t c = 0; c < page.columns.size(); ++c) canvas.text(kHintFont, first + static_cast<int>(c) * step, kHeadingY, page.columns[c], kWhite);
+  for (std::size_t i = 0; i < page.rows.size(); ++i) {
+    const PageRow& row = page.rows[i];
+    const int y = kTableY + static_cast<int>(i) * kTableStep;
+    const bool selected = static_cast<int>(i) == page.selected;
+    canvas.anchor(view::MenuAnchor::Left);
+    canvas.text(kRowFont, kRowX, y, row.label, kWhite);
+    for (std::size_t c = 0; c < row.choices.size(); ++c) {
+      const int x = first + static_cast<int>(c) * step;
+      const bool small = widthOf(metrics, kRowFont, row.choices[c]) > step - kCellGap;
+      const bool current = selected && static_cast<int>(c) == row.chosen;
+      const int font = small ? kHintFont : kRowFont;
+      canvas.text(font, x, small ? y + 3 : y, row.choices[c], current ? kWhite : kGrey);
+      if (current) canvas.line(x, y + 18, x + widthOf(metrics, font, row.choices[c]), y + 18, kWhite);
+    }
+    if (selected) drawSelection(canvas, y);
   }
 }
 
@@ -126,12 +156,12 @@ void drawSeparator(Canvas& canvas, int at) {
   canvas.line(at + 1, kHintLineTop, at + 1, kHintLineBottom, kHintLine);
 }
 
-void drawHintStrip(Canvas& canvas, const PageMetrics& metrics) {
+void drawHintStrip(Canvas& canvas, const PageMetrics& metrics, bool table) {
   const auto& ids = metrics.hintSprites;
   int x = 46;
   x = drawHint(canvas, metrics, x, {ids[2], ids[8], ids[3]}, "Select");   // up, dot, down (the game's kind 1 of the strip)
   drawSeparator(canvas, x - 8);
-  x = drawHint(canvas, metrics, x + 4, {ids[1], ids[8], ids[0]}, "Change");   // left, dot, right (kind 0)
+  x = drawHint(canvas, metrics, x + 4, {ids[1], ids[8], ids[0]}, table ? "Column" : "Change");   // left, dot, right (kind 0)
   drawSeparator(canvas, x - 8);
   x = drawHint(canvas, metrics, x + 4, {ids[5]}, "OK");
   drawSeparator(canvas, x - 8);
@@ -149,10 +179,11 @@ void drawPage(Canvas& canvas, const PageView& page, const PageMetrics& metrics) 
   canvas.text(kTitleFont, kTitleX, kTitleY, page.title, kWhite);
   canvas.anchor(view::MenuAnchor::Right);
   drawTabs(canvas, metrics, page);
-  drawRows(canvas, metrics, page);
+  if (page.columns.empty()) drawRows(canvas, metrics, page);
+  else drawTable(canvas, metrics, page);
   canvas.anchor(view::MenuAnchor::Default);
   canvas.infoParagraph(metrics.info, kInfoX, kInfoY, kInfoWidth, kInfoLine, page.info, kInfoInk);
-  drawHintStrip(canvas, metrics);
+  drawHintStrip(canvas, metrics, !page.columns.empty());
   canvas.sprite(kPanelSprite, 0, 0);
   canvas.anchor(view::MenuAnchor::Stretch);
   canvas.fill(0, 0, kScreenWidth, kScreenHeight, kDim, 0);

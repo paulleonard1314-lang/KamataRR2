@@ -1,0 +1,28 @@
+Kamata RR2 {version}
+====================
+
+O Kamata é uma versão de Ridge Racer V para Windows. Esta é uma versão modificada dele, com os carros, as pistas e as músicas do Ridge Racers 2 (PSP), um modo carreira de equipe e corridas online.
+Ela não é feita nem apoiada pelo autor do Kamata original (github.com/danisandoval/Kamata). As modificações são de dezembro de 2026 em diante.
+
+O que você precisa
+- Windows 10 ou 11 de 64 bits e uma placa de vídeo com Direct3D 12.
+- Ridge Racer V, versão americana (SLUS-20002), em uma imagem .chd.
+- Ridge Racers 2, versão europeia (UCES-00422, versão 1.00), em uma imagem .iso ou .cso.
+- Cerca de 8 GB livres na pasta do jogo.
+
+Primeira vez
+1. Extraia esta pasta em um lugar onde você possa gravar e abra o kamata.exe. Se o Windows avisar que o programa não é assinado, escolha "Mais informações" e "Executar assim mesmo".
+2. O Kamata pede o .chd do Ridge Racer V. Ele confere a imagem e a extrai para a pasta disc.
+3. Depois abre a preparação do Ridge Racer 2. Escolha a sua imagem do Ridge Racers 2. Ela faz os carros, as pistas e as músicas a partir do seu disco, uma vez só: cerca de uma hora com uma
+   placa de vídeo recente, várias horas sem ela. Você pode fechar e continuar em outra abertura. Até terminar, o jogo fica só com o Ridge Racer V.
+4. O jogo começa. Nas próximas vezes ele abre direto.
+
+Bom saber
+- Select no controle ou F1 no teclado abre as configurações em qualquer tela. A página Buttons troca os botões.
+- As opções dos carros e pistas novos ficam em mods\options.txt.
+- Online: os dois jogadores precisam desta mesma versão, com a preparação terminada. Um vê o endereço de internet do outro, então só passe o código da sala para quem você conhece.
+- Se algo der errado, veja primeiro o kamata.log.
+
+Licença
+O Kamata é software livre sob a GNU General Public License versão 3 (LICENSE). O código-fonte desta versão está em {source_line}, no arquivo "Source code" do release.
+As licenças das bibliotecas estão em THIRD_PARTY_NOTICES.txt e rr2_setup\licences. O README.txt, em inglês, tem mais detalhes.

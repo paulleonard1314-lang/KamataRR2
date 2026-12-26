@@ -213,6 +213,7 @@ void theFinishAsksForModeFourOnceAndSpeaksByThePlace() {
   stepPlayerLap(f.race, f.car, f.view(), f.callees);
   CHECK(f.race.modeWait == 7);  // already asked for: not again
   CHECK(lap_times_detail::finishVoice(1, 4) == 0x13B && lap_times_detail::finishVoice(1, 2) == 0x10E && lap_times_detail::finishVoice(3, 4) == 0x10E && lap_times_detail::finishVoice(4, 4) == 0x13C);
+  CHECK(lap_times_detail::finishVoice(9, 10) == 0x10E && lap_times_detail::finishVoice(10, 10) == 0x13C);   // the team career's target: the tenth place met, the eleventh not
 }
 
 // 0x2144C0 beyond the place (race-flow.md 3): the signs 4 to 7 are cleared and the car takes the pad word in both halves of its word.

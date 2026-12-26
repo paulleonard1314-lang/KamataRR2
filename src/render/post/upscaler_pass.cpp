@@ -5,6 +5,7 @@
 
 #include "render/pass_names.h"
 #include "render/post/camera_range.h"
+#include "render/post/disocclusion_pass.h"
 #include "rhi/error.h"
 
 namespace kamata::render {
@@ -22,6 +23,7 @@ struct UpscalerPass::Impl {
   rhi::TemporalUpscaler* upscaler = nullptr;
   std::uint32_t viewId = 0;
   std::shared_ptr<rhi::Texture> output;
+  std::unique_ptr<DisocclusionPass> disocclusion;   // RR2 project
   bool failed = false;
   bool everDrew = false;   // a real (picture) record succeeded
   std::string note;
@@ -49,6 +51,7 @@ UpscalerPass::UpscalerPass(rhi::Device& device, const SceneTargets& targets, rhi
   desc.usage = rhi::UseShaderWrite | rhi::UseShaderRead | rhi::UseRenderTarget;   // render target: a pass that fails on its first record clears its output
   desc.name = "upscaler output";
   m.output = device.createTexture(desc);
+  m.disocclusion = std::make_unique<DisocclusionPass>(device, targets);
 }
 
 UpscalerPass::~UpscalerPass() {
@@ -71,6 +74,7 @@ core::Status UpscalerPass::record(rhi::CommandList& cl, const TemporalFrame& fra
     return core::failed("the plan was made for " + std::to_string(c.width) + "x" + std::to_string(c.height) + " and the resolve is for " + std::to_string(m.targets.width) + "x" +
                         std::to_string(m.targets.height));
   }
+  m.disocclusion->record(cl, frame);
   rhi::UpscaleInputs in;
   in.colour = m.targets.colour.get();
   in.depth = m.targets.depth.get();

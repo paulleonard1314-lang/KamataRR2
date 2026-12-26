@@ -5,6 +5,7 @@
 // platforms' places and sizes, which the frame draws the meshes at. Pure: no GPU, no disc beyond the reader.
 #include <array>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "assets/executable_image.h"
@@ -51,6 +52,6 @@ void prepareMenuFloorMeshes(MenuFloorArt& art);
 
 // Fills `out` (cleared first) from the tick's floor tile and platform requests and the list cars' reflection requests (the cars drawn again, lit by `reflectionLight`). Empty when the tick has none. The colour
 // entries a tile fades are the ones `0x266F40` fades: 0xC to 0xF and 0x20 to 0x26.
-void menuFloorFrame(const MenuFloorArt& art, const view::LightFacts& reflectionLight, const view::MenuCallFrame& frame, render::MenuFloorFrame& out);
+void menuFloorFrame(const MenuFloorArt& art, const view::LightFacts& reflectionLight, const view::MenuCallFrame& frame, render::MenuFloorFrame& out, std::span<const std::uint32_t> heldRows = {});   // `heldRows`: `menuListCarSlot`'s
 
 }  // namespace kamata::host

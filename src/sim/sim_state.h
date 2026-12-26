@@ -36,7 +36,7 @@ struct Facts {
 };
 
 // The tables of the players' records the game keeps: the human players first, then the computer-driven cars (one record each, 16 in all).
-inline constexpr std::size_t kPlayerTable = 16;
+inline constexpr std::size_t kPlayerTable = 24;
 inline constexpr std::size_t kFirstComputerRecord = 2;  // the table holds the two human players first
 
 struct SimState {

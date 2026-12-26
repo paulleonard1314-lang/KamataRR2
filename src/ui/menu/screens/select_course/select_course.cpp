@@ -428,7 +428,7 @@ void drawCardLetters(MenuKit& kit, const CourseCard& card, int c, int round) {
     w[word::kText] = text;
     runner::sceneWords(kit, kSceneCourseLetters, site, {w[0], w[1], w[2], w[3], w[4]});
   };
-  if (card.mode == 0) {
+  if (const assets::Rr2Tour* tour = tourOf(card); card.mode == 0 && (tour == nullptr || tour->caption.empty())) {   // RR2 project: a free race has no rounds
     const float turnA = kit.gauge(kLettersGauge, c - 300, 0x6B, 0x5A);
     kit.colourSave(kLettersSave, 0, 0xF3);
     const float fadeA = kit.gaugeEased(kLettersEase, c - 300, 0x3C, 0x50, 0x8C, 0x7F);
@@ -486,9 +486,10 @@ void startCardCourse(MenuKit& kit, CourseCard& card, int round) {
   // The scene's slot (`view::courseCardSlot`), kept as the game's arithmetic: it reads past its table for a course above 6 or a reverse above 1, and the index is kept then.
   const std::uint32_t startSlot = card.reverse * view::kCourseCardCourses + card.course;
   if (startSlot < view::kCourseCardScenes) card.cameraIndex = asWord(kStartIndex[startSlot]);
-  if (const auto* course = ownCourse(card, round); course != nullptr && !course->music.empty()) {   // RR2 project: the track RR2 plays on the course
+  const auto* free = card.mode == kModeGrandPrix ? nullptr : ownCourse(card, round);
+  if (const std::string music = card.mode == kModeGrandPrix ? assets::activeRr2Music(round) : free != nullptr ? free->music : std::string(); !music.empty()) {   // RR2 project: the track RR2 plays on the course
     const auto& tracks = assets::modTracks();
-    const auto at = std::find_if(tracks.begin(), tracks.end(), [&](const assets::ModTrack& t) { return t.file.stem().string() == course->music; });
+    const auto at = std::find_if(tracks.begin(), tracks.end(), [&](const assets::ModTrack& t) { return t.file.stem().string() == music; });
     if (at != tracks.end()) {
       const int track = static_cast<int>(at - tracks.begin());
       kit.word(word::kSelH) = kit.record().list_unlock_level + 2 + asWord(track);
@@ -499,7 +500,8 @@ void startCardCourse(MenuKit& kit, CourseCard& card, int round) {
   std::uint32_t entry;
   switch (card.mode) {
     case 0:
-      if (kit.record().gp_progress > 4 && static_cast<std::int16_t>(runner::prefixHalf(kit, 0x1E2D14A)) > 0 && static_cast<std::int16_t>(runner::prefixHalf(kit, 0x1E2D14A)) < 4) entry = card.course * 3 + card.timeOfDay + 0x1F;
+      if (const assets::Rr2Tour* tour = tourOf(card); tour != nullptr && !tour->caption.empty()) entry = card.course * 3 + card.timeOfDay + 0x1F;   // RR2 project: the free race's music is the course's, as the Time Attack's
+      else if (kit.record().gp_progress > 4 && static_cast<std::int16_t>(runner::prefixHalf(kit, 0x1E2D14A)) > 0 && static_cast<std::int16_t>(runner::prefixHalf(kit, 0x1E2D14A)) < 4) entry = card.course * 3 + card.timeOfDay + 0x1F;
       else entry = card.classId * 4 + asWord(std::min(round, 3));
       break;
     case 1: entry = card.classId + 0x18; break;

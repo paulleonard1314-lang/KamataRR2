@@ -41,6 +41,8 @@ inline constexpr std::size_t kVariant = 9;   // the mode's variant: the record's
 // Playtest 3 (docs/status/k8/playtest-3-loading.md): the course card's music choice, `0x1DC0040` (the track's index, a signed word: -1 none), which the race's set-up `0x213D58` copies to `0x1DC0B74` (the
 // race's `trackChoice`: stream id 6 + it). The Grand Prix's card writes it; a runner without the card leaves 0.
 inline constexpr std::size_t kTrack = 10;
+// OURS: the word of `kMode` that starts the online room's race (src/online), whose words are the room's: the payload has no other.
+inline constexpr std::uint32_t kOnlineRace = 0x4F4C;
 }  // namespace race_start
 
 struct MenuResult {

@@ -306,6 +306,19 @@ void testLampGrid() {
   const std::vector<RtBakeLamp> unique = collectStreetLamps(scene, &raw);
   CHECK(raw == 3);
   CHECK(unique.size() == 2);
+  CHECK(unique[0].range == kRtLampRange && !unique[0].panel && buildLampGrid(unique, kRtLampGridCell).shadowing == 2);
+  // RR2 project: a mod course's panel has its own reach, never past the grid's cell, and no shadow ray.
+  Scene panels;
+  SceneLamp panel = a;
+  panel.colour[3] = 0;
+  panel.range = 256.0f;
+  SceneLamp far = panel;
+  far.position[0] = 500.0f;
+  far.range = 1e6f;
+  panels.courseLamps.resize(1);
+  panels.courseLamps[0].lamps = {panel, far};
+  const std::vector<RtBakeLamp> made = collectStreetLamps(panels, nullptr);
+  CHECK(made.size() == 2 && made[0].panel && made[0].range == 256.0f && made[1].range == kRtLampRange && buildLampGrid(made, kRtLampGridCell).shadowing == 0);
   const float lum = 0.2126f;   // (a pure red lamp: its luminance is the grey it moves towards)
   CHECK(std::fabs(unique[0].colour[0] - (1.0f + (lum - 1.0f) * kRtLampDesaturation) * kRtLampStrength) < 1e-6f);
 }

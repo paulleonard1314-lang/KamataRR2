@@ -4,6 +4,9 @@
 #include <array>
 #include <cstdint>
 
+#include "assets/car_livery.h"
+#include "assets/engine_swap.h"
+#include "assets/mod_handling.h"
 #include "assets/release.h"
 #include "core/race_mode.h"
 #include "core/status.h"
@@ -26,6 +29,9 @@ struct PlayerMenu {
   // RR2 project (ours, not the game's): the mod car the menu chose (its number in `assets::modCars`), drawn over the class and variant above, which give its physics; -1 for
   // a car of the game. Not in the replay's words: a replay of a mod car's race shows the car of its class.
   std::int32_t modCar = -1;
+  assets::LiveryPick livery;   // the team career's paint of the car; ours too, and not in the replay's words
+  std::optional<assets::ModHandling> tuning;   // and its workshop's, over the car's own handling
+  std::optional<assets::EngineDonor> engine;   // the car whose drivetrain it has (assets/engine_swap.h); none: its own. Not in the replay's words either
 };
 
 struct RaceSelection {
@@ -43,7 +49,33 @@ struct RaceSelection {
   std::int32_t menuClass = 0;        // 0x1E2D14A
   std::int32_t menuRound = 0;        // 0x1E2D14E
   std::array<PlayerMenu, sim::kPlayerSpecCount> players{};
+  // RR2 project (ours, not the game's): a grid of two classes. The first `extraCars` computer cars are those of the class table of `extraClassWord`, the others those of `standardClassWord`'s, each from its
+  // table's first car on; -1: the game's one table. Not in the replay's words, as `PlayerMenu::modCar`.
+  std::int32_t extraCars = -1, extraClassWord = 0, standardClassWord = 0;
+  // RR2 project: metres between a car and the next on the start grid (load/close_grid.h); 0: the course's own grid.
+  float gridGap = 0.0f;
+  // RR2 project: how much harder the computer cars push beside the player's (sim/close_rival.h); 0: as the game's, or as an EXTREME field's; below 0: not at all.
+  float closeRivals = 0.0f;
+  // RR2 project, the free race's (assets/free_race.h): the player's place on the grid, from 0, the front (-1: the last), and the race's time limit in minutes (0: the game's).
+  std::int32_t startPlace = -1, minutes = 0;
+  // RR2 project: the course group whose class table the computer cars are read from, where the course's own has too few cars (the oval's, for the cars of the other classes); -1: the course's.
+  std::int32_t classTableGroup = -1;
+  // RR2 project: the place (from 1) the race asks the player for, in the finish's voice and the first-lap sign; 0: the rank table's entry.
+  std::int32_t finishPlace = 0;
+  // RR2 project: the computer car (from 0) that is the player's team's second car, and what it is drawn as; it keeps the record's pace. -1: none.
+  std::int32_t mateCar = -1;
+  std::int32_t duelCar = -1;   // RR2 project: the mod car (`assets::modCars`) the first computer car is, in a World Tour's duel (`assets::Rr2Tour::duel`); -1: none
+  std::int32_t duelModel = -1; // RR2 project: the same for one of the game's own special cars, by its model (`assets::Rr2Tour::duelModel`); -1: none
+  PlayerMenu mate;
+  // OURS, an online race (src/online): which of the two players sits at this PC (0 the one who made the room, 1 the one who came in); -1 in every other race. Their car's HUD is loaded and their view fills the picture. It differs
+  // between the two PCs, so nothing the race itself reads may depend on it. Not in the replay's words.
+  std::int32_t onlinePlayer = -1;
 };
+
+// RR2 project: whether the race has the EXTREME difficulty's field: a Grand Prix of one class (the team career's grids are of two) with more computer cars than the game's grid. The loader then fills the class table for them
+// (load/extreme_field.h), lays the grid out closer together and lets them push. It is read from the replay's words alone, so a replay of the race is the same race.
+inline constexpr std::int32_t kExtremeRivals = sim::kMaxRaceCars - 1;
+inline bool extremeField(const RaceSelection& s) { return s.mode == core::RaceMode::GrandPrix && s.extraCars < 0 && s.computerCars >= sim::kGameRaceCars; }
 
 // The entry of the rank table the menu's words name (`validateSelection` refuses a class or round outside the table, so the result is in 0 .. assets::kRankTableEntries - 1 for a valid selection).
 inline std::int32_t rankTableEntry(const RaceSelection& s) { return s.menuClass * assets::kRankTableRounds + s.menuRound; }

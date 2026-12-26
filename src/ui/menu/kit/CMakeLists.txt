@@ -2,7 +2,7 @@
 # library from their own folders (target_sources), so adding a screen touches no shared file. Pure logic over core and view, built under the simulation's float rules; no other layer.
 add_library(kamata_ui_menus STATIC ${CMAKE_CURRENT_SOURCE_DIR}/menu_kit.cpp ${CMAKE_CURRENT_SOURCE_DIR}/menu_state.cpp ${CMAKE_CURRENT_SOURCE_DIR}/hint_strip.cpp ${CMAKE_CURRENT_SOURCE_DIR}/profile_strip.cpp ${CMAKE_CURRENT_SOURCE_DIR}/status_primitives.cpp ${CMAKE_CURRENT_SOURCE_DIR}/info_line.cpp)
 target_include_directories(kamata_ui_menus PUBLIC ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(kamata_ui_menus PUBLIC kamata_core kamata_view kamata_career kamata_assets)   # kamata_assets: the RR2 mod cars (assets/mod_car.h)
+target_link_libraries(kamata_ui_menus PUBLIC kamata_core kamata_view kamata_career kamata_assets kamata_online)   # kamata_assets: the RR2 mod cars (assets/mod_car.h)
 target_sources(kamata_ui_menus PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ext/resource_load.cpp ${CMAKE_CURRENT_SOURCE_DIR}/ext/car_scene_load.cpp ${CMAKE_CURRENT_SOURCE_DIR}/ext/prelude.cpp ${CMAKE_CURRENT_SOURCE_DIR}/ext/draw_primitives.cpp)   # U1a: free functions over MenuKit&, to be folded into the kit
 target_sources(kamata_ui_menus PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ext/selection_bar.cpp)   # K8 U5: the list screens' selection bar (0x27C248), shared by the garage and the factory
 target_sources(kamata_ui_menus PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ext/turntable.cpp ${CMAKE_CURRENT_SOURCE_DIR}/ext/car_panel.cpp ${CMAKE_CURRENT_SOURCE_DIR}/ext/loading_line.cpp)   # K8 U5: the loading line the garage's demo and the factory's car page share; the turntable (0x27F8F8, its loads and panels), shared by the status report and the garage's demo

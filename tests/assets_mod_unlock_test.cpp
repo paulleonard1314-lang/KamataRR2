@@ -1,0 +1,132 @@
+// RR2 project: the cars a win opens by name (mods/cars.txt `opened_by`, assets/mod_car.h) over a mods folder made here: from no progress at all, a car of the game's opens its mod car, a mod car the next one
+// and its own Extra; the class rule stays for the lines that name no car.
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+#include "assets/mod_car.h"
+#include "assets/rr2_tours.h"
+#include "check.h"
+
+int g_failures = 0;
+
+namespace {
+
+namespace assets = kamata::assets;
+namespace fs = std::filesystem;
+
+// The families, in the order of the list below.
+constexpr std::int32_t kNearS = 0, kNearR = 1, kFar = 2, kHimmel = 3, kOldFirst = 4, kOldNext = 5, kNamedNext = 6, kSpecial = 7, kSpecialNext = 8;
+constexpr std::int32_t kFiaro = 0, kToreador = 3, kEo = 15;   // the game's Standard rows
+
+// The smallest pack the reader takes: no hinge, picture or part.
+void writePack(const fs::path& mods, const std::string& name) {
+  fs::create_directories(mods / "cars" / name);
+  std::ofstream(mods / "cars" / name / "car.kmc", std::ios::binary) << "KMC7" << std::string(512, '\0');
+  std::ofstream(mods / "cars" / name / "car.txt") << "name = " << name << "\nbase_row = " << (name.starts_with("special") ? 4 : 3) << "\n";
+}
+
+fs::path modsFolder() {
+  const fs::path mods = fs::temp_directory_path() / ("kamata_mod_unlock_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  for (const char* const name : {"near_0_s", "near_0_r", "far_0_r", "eo_0_s", "old_x", "old_y", "named_y", "special_x", "special_y"}) writePack(mods, name);
+  std::ofstream(mods / "cars.txt") << "near_0_s class = 1 opened_by = fiaro\nnear_0_r class = 1 opened_by = fiaro\nfar_0_r class = 1 opened_by = near_0\neo_0_s opened_by = eo\n"
+                                      "old_x class = 5\nold_y class = 6\nnamed_y class = 6 opened_by = toreador\n"
+                                      "special_x class = 4 opened_by = duel\nspecial_y class = 4 opened_by = duel\n";
+  return mods;
+}
+
+std::int32_t rowOf(std::int32_t family, std::int32_t column = 0) { return assets::modRowOf(family, column); }
+
+void gameCarNames() {
+  CHECK(assets::gameCarName(kFiaro) == "fiaro" && assets::gameCarName(kToreador + 2) == "toreador" && assets::gameCarName(kEo + 1) == "eo");
+  CHECK(assets::gameCarName(-1).empty() && assets::gameCarName(18).empty() && assets::gameCarName(rowOf(kNearS)).empty());
+}
+
+void nothingOpenAtFirst() {
+  CHECK(assets::modFamilies().size() == 9);
+  for (const std::int32_t family : {kNearS, kNearR, kFar, kHimmel, kNamedNext}) CHECK(assets::modRowState(rowOf(family)) == 0);
+}
+
+void aCarOfTheGamesOpensItsModCar() {
+  CHECK(assets::claimGameWin(rowOf(kNearS)) == -1);   // no car of the game's
+  CHECK(assets::claimGameWin(kEo + 1) == rowOf(kHimmel));   // its Extra opens it as well
+  CHECK(assets::claimGameWin(kFiaro) == rowOf(kNearS));
+  CHECK(assets::modRowState(rowOf(kNearR)) == 1 && assets::modRowState(rowOf(kFar)) == 0 && assets::modRowState(rowOf(kNearS, 1)) == 0);
+  CHECK(assets::claimGameWin(kFiaro) == -1);   // open already
+}
+
+void aModCarOpensTheNextAndItsExtra(const fs::path& mods) {
+  CHECK(assets::claimModWin(rowOf(kNearR)) == rowOf(kFar));   // a paint wins for the car; the car it opens is shown before its own Extra
+  CHECK(assets::modRowState(rowOf(kNearS)) == 2 && assets::modRowState(rowOf(kNearS, 1)) == 1 && assets::modRowState(rowOf(kFar)) == 1);
+  CHECK(assets::claimModWin(rowOf(kFar)) == rowOf(kFar, 1));
+  CHECK(assets::claimModWin(rowOf(kNearR, 1)) == rowOf(kNearR, 2));
+  assets::configureModCars(mods);   // from the file
+  CHECK(assets::modRowState(rowOf(kNearS, 1)) == 2 && assets::modRowState(rowOf(kFar)) == 2 && assets::modRowState(rowOf(kHimmel)) == 1 && assets::modRowState(rowOf(kNamedNext)) == 0);
+}
+
+void theClassRuleStaysForTheRest() {
+  CHECK(assets::claimModWin(rowOf(kOldFirst)) == rowOf(kOldNext));
+  CHECK(assets::modRowState(rowOf(kNamedNext)) == 0);
+  CHECK(assets::claimGameWin(kToreador) == rowOf(kNamedNext));
+}
+
+// RR2's special cars: only the duel gives them, at once and as EXTRA cars; they are nobody's Standard car and no computer car's.
+void aDuelGivesItsCar(const fs::path& mods) {
+  for (const std::int32_t column : {0, 1, 2}) CHECK(assets::modRowState(rowOf(kSpecial, column)) == 0);
+  CHECK(assets::modBaseRowOfRow(rowOf(kSpecial, 1)) == 4 && assets::modBaseRowOfRow(rowOf(kNearS, 1)) == 4);   // both race as an EXTRA car
+  CHECK(assets::modCarOfRow(rowOf(kSpecial))->duelOnly && !assets::modCarOfRow(rowOf(kFar))->duelOnly);
+  CHECK(assets::claimDuelWin("near_0_s") == -1 && assets::claimDuelWin("nobody") == -1);
+  CHECK(assets::claimDuelWin("special_x") == rowOf(kSpecial, 1));
+  CHECK(assets::claimDuelWin("special_x") == -1);   // the player has it
+  assets::claimModWin(rowOf(kSpecial, 1));          // raced and won with: opens no other
+  assets::configureModCars(mods);
+  CHECK(assets::modRowState(rowOf(kSpecial)) == 0 && assets::modRowState(rowOf(kSpecial, 1)) == 2 && assets::modRowState(rowOf(kSpecial, 2)) == 2 && assets::modRowState(rowOf(kSpecialNext, 1)) == 0);
+}
+
+// `opened_by_tour`: the World Tour gives the car, and the car that `opened_by` names no longer opens it, unless that tour is not raced here.
+void aTourGivesItsCar() {
+  const fs::path mods = modsFolder();
+  std::ofstream(mods / "cars.txt") << "near_0_s class = 1 opened_by = fiaro opened_by_tour = Drift Time\nnear_0_r class = 1 opened_by = fiaro opened_by_tour = Drift Time\n"
+                                      "far_0_r class = 2 opened_by = near_0 opened_by_tour = Opus 1 only_here\neo_0_s class = 2 opened_by = eo opened_by_tour = Nowhere\n";
+  std::ofstream(mods / "rr2_tours.txt") << "game short 0 0 0 -\ntour 0 1 Drift Time\ntext A series.\nrace short 3 1 11\ntour 3 1 Opus 1\nrace short 3 1 3\n";
+  const auto start = [&] { assets::configureModCars(mods), assets::configureRr2Tours(mods); };
+  start();
+  CHECK(assets::modFamilies().size() == 4 && assets::modFamilies()[2].openedBy == "near_0" && assets::modFamilies()[2].openedByTour == "Opus 1" && assets::modCarOfRow(rowOf(2))->onlyHere);
+  CHECK(assets::claimGameWin(kFiaro) == -1 && assets::modRowState(rowOf(0)) == 0);
+  CHECK(assets::claimGameWin(kEo) == rowOf(3));   // its tour is not here: as if it named none
+  CHECK(assets::rr2TourText(assets::kRr2TourTextFirst)->starts_with("A series. Win this tour to get the near_0"));
+  assets::chooseRr2Tour(0);
+  CHECK(assets::winActiveRr2Tour() == rowOf(0));
+  CHECK(assets::modRowState(rowOf(0)) == 2 && assets::modRowState(rowOf(1)) == 2 && assets::modRowState(rowOf(0, 1)) == 0);
+  CHECK(assets::winActiveRr2Tour() == -1);   // the player has it
+  CHECK(assets::claimModWin(rowOf(0)) == rowOf(0, 1) && assets::modRowState(rowOf(2)) == 0);   // a Grand Prix with it opens its Extra, not the next car
+  std::ofstream(mods / "rr2_tours_won.txt") << "Drift Time\nOpus 1\n";
+  start();   // a tour won before the car was in the list gives it now
+  CHECK(assets::modRowState(rowOf(2)) == 2 && assets::modRowState(rowOf(0, 1)) == 1);
+  fs::remove(mods / "progress.txt");
+  std::ofstream(mods / "options.txt") << "rr2_tours = off\n";
+  start();
+  CHECK(assets::claimGameWin(kFiaro) == rowOf(0));   // no tours: by the cars, as before
+  std::error_code ignored;
+  fs::remove_all(mods, ignored);
+}
+
+}  // namespace
+
+int main() {
+  const fs::path mods = modsFolder();
+  assets::configureModCars(mods);
+  gameCarNames();
+  nothingOpenAtFirst();
+  aCarOfTheGamesOpensItsModCar();
+  aModCarOpensTheNextAndItsExtra(mods);
+  theClassRuleStaysForTheRest();
+  aDuelGivesItsCar(mods);
+  aTourGivesItsCar();
+  std::error_code ignored;
+  fs::remove_all(mods, ignored);
+  if (g_failures != 0) return 1;
+  std::printf("mod cars opened by name: all checks passed\n");
+  return 0;
+}

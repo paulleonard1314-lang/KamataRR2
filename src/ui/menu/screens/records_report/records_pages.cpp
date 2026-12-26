@@ -82,7 +82,7 @@ void drawReportPage(MenuKit& kit, const SlotBytes& slot) {
   const std::uint32_t name = runtimeText(kit.context().frame, std::string_view(reinterpret_cast<const char*>(kit.record().name_long.data()), strnlen(reinterpret_cast<const char*>(kit.record().name_long.data()), kit.record().name_long.size())));
   const std::uint32_t nameRef = u1b::bufferText(kit.context().frame, kItemFormat, {Arg::text(name)});
   const std::uint32_t numberRef = u1b::bufferText(kit.context().frame, kByteFormat, {Arg::number(slot.u8(0x83))});
-  const std::uint32_t difficultyRef = u1b::bufferText(kit.context().frame, kItemFormat, {Arg::text(stackCopyOfExeText(kDifficultyWords + static_cast<std::uint32_t>(slot.s8(0x1D)) * 8))});
+  const std::uint32_t difficultyRef = u1b::bufferText(kit.context().frame, kItemFormat, {Arg::text(slot.u8(0x2C) != 0 ? runtimeText(kit.context().frame, "EXTREME") : stackCopyOfExeText(kDifficultyWords + static_cast<std::uint32_t>(slot.s8(0x1D)) * 8))});
   // The difficulty is 0 to 2 in any valid save (the game indexes three words by it); the distance is divided unsigned, which differs from the game's signed divide only from 2^31 on, beyond what a save holds.
   const std::uint32_t miles = slot.u32(0x20) / 1000;
   const std::uint32_t distanceRef = miles < 1000 ? u1b::bufferText(kit.context().frame, kMilesFormat, {Arg::number(static_cast<std::int32_t>(miles))})

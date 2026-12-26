@@ -13,6 +13,8 @@
 #include "assets/menu/menu_letters.h"
 #include "assets/menu/menu_models.h"
 #include "assets/menu/rr2_course_art.h"
+#include "load/entry_reader.h"
+#include "load/mod_top_speed.h"
 
 namespace kamata::host {
 
@@ -75,6 +77,9 @@ core::Outcome<std::unique_ptr<MenuData>> MenuData::make(const std::filesystem::p
     data->art.sprites.push_back(std::move(sprite));
   }
   assets::addRr2CourseSprites(data->art);
+  // RR2 project: the top speeds of the mod cars' data. Without them a car shows the speed of the game's car it drives as.
+  if (const core::Status measured = load::measureModTopSpeeds(data->image, data->game->release().loader, load::archiveEntryReader(*data->game)); !measured.ok())
+    std::fprintf(stderr, "menus: the mod cars' top speeds: %s\n", measured.error.c_str());
   auto tables = MenuTables::make(data->image, data->game->release());
   if (!tables.ok()) return Result::failure(tables.error);
   data->tables = std::move(tables.value);

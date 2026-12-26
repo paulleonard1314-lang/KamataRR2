@@ -68,6 +68,12 @@ RaceSource RaceSource::withExtraChaseCamera(bool on) const {
   return out;
 }
 
+RaceSource RaceSource::withLookBackCar(bool on) const {
+  RaceSource out = *this;
+  if (replay_ == nullptr) out.start_.lookBackCar = {on, on};
+  return out;
+}
+
 std::optional<sim::PauseInput> RaceSource::pauseChoice(std::uint64_t tick) const { return replay_ != nullptr ? recordedPauseChoice(*replay_, static_cast<std::size_t>(tick)) : std::nullopt; }
 
 std::optional<core::LiveSoundSteps> RaceSource::soundSteps(std::uint64_t tick) const { return replay_ != nullptr ? recordedSoundSteps(*replay_, static_cast<std::size_t>(tick)) : std::nullopt; }

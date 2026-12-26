@@ -16,6 +16,7 @@ inline constexpr std::int32_t kAwardPointsSpent = 0x2F;  // the points ran out
 inline constexpr std::int32_t kAwardDistance250k = 0x34;
 inline constexpr std::int32_t kAwardDistance500k = 0x37;
 inline constexpr std::int32_t kAwardDistance1500k = 0x38;
+inline constexpr std::int32_t kAwardExtreme = 0xE8;   // RR2 project: the EXTREME difficulty is open (assets/rr2_tours.h); no award of the game's
 
 // Raises one award. `a` and `b` and `value` are compared whole (an argument above 255 never matches a stored byte) and stored as their low byte. The count
 // is expected in 0..28 (the stored range). A larger count (not reachable by the game's own writes, but an imported file can hold one) is outside the rules: the

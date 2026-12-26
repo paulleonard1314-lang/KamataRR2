@@ -156,8 +156,17 @@ void theExtraChaseCameraRidesInTheBlock() {
   const auto both = host::decodeRaceStart(host::encodeRaceStart(s));
   CHECK(both.ok() && both.value.extraChaseCamera && both.value.soundSteps == s.soundSteps);
   auto bad = bytes;
-  bad[bad.size() - 4] = 3;   // an option bit nobody knows
+  bad[bad.size() - 4] = 9;   // an option bit nobody knows
   CHECK(!host::decodeRaceStart(bad).ok());
+  for (const std::array<bool, 2> look : {std::array{true, false}, std::array{false, true}, std::array{true, true}}) {   // the look back at the car, each player's, with and without the extra chase camera
+    for (const bool extra : {false, true}) {
+      host::RaceStart c;
+      c.extraChaseCamera = extra;
+      c.lookBackCar = look;
+      const auto read = host::decodeRaceStart(host::encodeRaceStart(c));
+      CHECK(read.ok() && read.value.lookBackCar == look && read.value.extraChaseCamera == extra);
+    }
+  }
   s.extraChaseCamera = false;
   CHECK(host::encodeRaceStart(s).size() == 4 * host::kRaceStartWordsWithSteps);
 }

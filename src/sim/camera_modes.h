@@ -68,7 +68,11 @@ struct ChaseResult {
 
 // OURS (the owner's extra chase camera, 2026-12-07, retuned the same day to the owner's reference, the PS2 "Chase Cam Fix" patch `patch=1,EE,00200974,byte,02`): that byte turns the eye offset's
 // `sub.s $f0,$f0,$f2` at 0x200974 into `mul.s`, so the eye stands at the rear footprint corner times the distance behind (pulled in by the ground test as before) instead of the corner minus it. Stock (-2.3, 2.7):
-// 6.21 behind instead of 5.0, at the game's height; the probe and the eye's drop are the game's. Per car, through its own corner.
+// 6.21 behind instead of 5.0, at the game's height; the probe and the eye's drop are the game's.
+// RR2 project: with the product the gap between the bumper and the eye is 1.7 times the car's own corner, so it changed from car to car (corners of -1.89 to -2.27 among RR2's: 3.2 to 3.9 m; the game's own go from
+// 3.3 to 5.4 m, the micro cars down to 1.7). So every car has the gap the patch gives the stock corner, 3.91 m, as the game's chase camera has one gap for all: `farChaseReach` behind its corner, for the distance `behind`.
+inline constexpr float kFarChaseCorner = 2.3f;
+inline float farChaseReach(float behind) { return kFarChaseCorner * (behind - 1.0f); }
 
 // The game's pause test of the mode (0x200600): the pads held (0x1DC0150) and the pause's tick count above zero (0x1DC0158).
 inline bool chaseFrozen(std::uint32_t padsHeld, std::int32_t pausedTicks) { return padsHeld != 0 && pausedTicks > 0; }
@@ -88,6 +92,11 @@ core::Vec4 stepChaseFilter(ChaseFilter& filter, const core::Vec4& carAngles, con
 // by the rear footprint corner) goes through the turn to the probe point, the car's position moved by it; the ground test's depths pull the eye in when one is below zero; the eye is the car's body position moved by
 // the second offset turned and scaled by the position scale. Throws `SimFault` for a ground with no course, no arctangent table or a course with no nodes, and for a probe point in no segment.
 ChaseResult chasePose(ChaseFilter& filter, const core::Vec4& anglesBefore, const ChaseInput& in, const RaceCameraConstants& k);
+
+// OURS (the player's setting `look_back_car`): the look back that shows the car, in place of the game's from inside it (`lookBackPose`). It is the chase camera's framing turned round: the eye stands in front of the car by
+// the front footprint corner as far as the chase camera (the far one with `farChase`) stands behind by the rear one, at its height, pulled in by the same ground test, and looks back along the filter's heading. A probe
+// point outside the course pulls nothing. The filter steps as in the chase camera, so the chase camera goes on from it when the button is let go.
+CameraPose lookBackAtCarPose(ChaseFilter& filter, const core::Vec4& anglesBefore, const ChaseInput& in, const CameraConstants& constants);
 
 // ---- Mode 2, the camera above the car ----
 

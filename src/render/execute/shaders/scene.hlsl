@@ -616,7 +616,7 @@ PSOut main_ps(VSOut i)
         const float3 toEyeEnv = asfloat(fc.Load4(FC_CAMERA)).xyz - i.worldPosition;
         const float facingEnv = saturate(abs(dot(normalize(i.normal), normalize(toEyeEnv))));
         StructuredBuffer<RtProbeGpu> probesEnv = KAMATA_HEAP(RtProbeGpu, (lit.rtSet - 1u) + RT_SLOT_PROBES);
-        const float tunnelness = probesEnv[gTransform].cube[0].w;   // (the probe's own: 1 inside a tunnel, 0 in the open)
+        const float tunnelness = probesEnv[gTransform].cube[1].w;   // (the probe's own: 1 inside a tunnel, 0 in the open, between them by a tunnel's pale walls)
         const float headOn = lerp(lit.ambient.w, 1.0, tunnelness);
         const bool carOwner = rtCarOwner(lit.rtOwner);   // (a scenery object's environment pass keeps the weight the CPU gave it and the full Fresnel rise)
         const float grazing = lerp(carOwner ? RT_CAR_FRESNEL_CEILING : 1.0, 1.0, tunnelness);   // (>= headOn: the values assert it)
@@ -687,7 +687,7 @@ PSOut main_ps(VSOut i)
 
     const float4 fog = asfloat(fc.Load4(FC_FOG));
     if (fog.z > 0.5 && (m.flags & MAT_FOGGED) != 0) {
-        const float amount = saturate((fog.y - i.pos.w) / max(fog.y - fog.x, 1e-3));
+        const float amount = max(saturate((fog.y - i.pos.w) / max(fog.y - fog.x, 1e-3)), fog.w);
         rgb = lerp(asfloat(fc.Load3(FC_FOG_COLOUR)), rgb, amount);
 #if defined(KAMATA_RT_LIGHTING) || defined(KAMATA_RT_OBJECTS)
         rtAlbedo.rgb *= amount;

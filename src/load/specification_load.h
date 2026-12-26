@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <vector>
 
 #include "assets/executable_image.h"
 #include "core/outcome.h"
@@ -42,10 +43,10 @@ struct Specification {
   sim::EngineData engine{};
 };
 
-// The class table's entry: its fifteen specifications, with the tuning of the installer (`0x215D28`: the mass and the twenty torque values of each
+// The class table's entry: its fifteen specifications (or more, up to `sim::kClassSpecCount`: a table made for a larger grid), with the tuning of the installer (`0x215D28`: the mass and the twenty torque values of each
 // record get the record's two tuning words added, the torque values held at zero) and the handling records scaled. Fails when the entry is not the size
 // of the table or a record's gear count is not one of the engine data's gears.
-core::Outcome<std::array<Specification, sim::kClassSpecCount>> loadClassSpecifications(std::span<const std::uint8_t> entry);
+core::Outcome<std::vector<Specification>> loadClassSpecifications(std::span<const std::uint8_t> entry);
 
 // A player's specification entry: the record is read as it lies in the disc's entry, the words past the entry's end are the zeros that fill its last
 // sector (D51 for the words the car reads there). Fails when the entry is not the size of a specification or its gear count is not valid.

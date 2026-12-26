@@ -1,9 +1,13 @@
 #include "assets/mod_car.h"
 #include "assets/rr2_tours.h"
+#include "assets/free_race.h"
+#include "assets/team_career.h"
 #include "ui/menu/screens/results_gp_standings/results_gp_standings.h"
 
 #include <algorithm>
+#include <array>
 
+#include "career/new_record.h"
 #include "career/rules/awards.h"
 #include "career/rules/course_kind.h"
 #include "career/rules/gp_class_clear.h"
@@ -19,6 +23,8 @@
 #include "ui/menu/screens/results_gp_round/results_gp_round.h"
 #include "ui/menu/screens/results_gp_standings/standings_page.h"
 #include "ui/menu/kit/ext/prelude.h"
+#include "ui/menu/screens/free_race/free_race.h"
+#include "ui/menu/screens/team_career/team_career.h"
 
 namespace kamata::ui::menu {
 
@@ -91,6 +97,11 @@ void pushHistory(MenuKit& kit, Site site, std::int32_t place, std::uint32_t deta
   race::pushHistory(kit, site, race::kHistoryKindGrandPrix, static_cast<std::uint32_t>(combined), static_cast<std::uint32_t>(place), detail);
 }
 
+// RR2 project: the EXTREME difficulty opened with what was just won: the status report tells it.
+void tellExtreme(MenuKit& kit, bool wasOpen) {
+  if (!wasOpen && assets::extremeOpen()) career::raise_award(kit.record(), career::kAwardExtreme, 0, 0, 0);
+}
+
 // The last round of a class passed (`0x26C030`'s decision on NEXT, `career/rules/gp_class_clear`): the win, its award, the car of a first win, and, for the class that is the career's progress, the courses it opens,
 // their awards, the chances the places are worth and the progress that moves on. The places are the four halfwords `0x1E2D150` on (the last was just stored).
 void completeClass(MenuKit& kit, std::int32_t classWord) {
@@ -98,15 +109,21 @@ void completeClass(MenuKit& kit, std::int32_t classWord) {
   for (std::size_t i = 0; i < places.size(); ++i) places[i] = static_cast<std::int16_t>(runner::prefixHalf(kit, 0x1E2D150 + static_cast<std::uint32_t>(i) * 2));
   const bool retried = runner::prefixHalf(kit, 0x1E2D142) != 0;
   // RR2 project: a class won with a mod car (the car select's chosen row racing as the record's car) claims no car of the game (its notice is -1) but its own row (assets::claimModWin), shown by the
-  // status report's new car turntable as the game's new car is.
+  // status report's new car turntable as the game's new car is. A class won with a car of the game's also opens the mod cars that wait for it (assets::claimGameWin): the notice shows one car, and the one
+  // opened goes before the one won, which the player has just raced.
   const std::int32_t modRow = assets::chosenModRow();
   const bool modRace = modRow >= 0 && assets::modBaseRowOfRow(modRow) == kit.record().selected_car;
   if (modRace) kit.record().new_car_notice = -1;
   career::ClassClearPlan plan = career::clearClass(kit.record(), classWord, places, retried);   // the career changes at once; the awards and the helpers follow in the game's order
-  if (const std::int32_t opened = modRace ? assets::claimModWin(modRow) : -1; opened >= 0) {
+  if (const std::int32_t opened = modRace ? assets::claimModWin(modRow) : assets::claimGameWin(kit.record().selected_car); opened >= 0) {
     kit.record().new_car_notice = 1;
     kit.record().new_car_mod_row = static_cast<std::int16_t>(opened);   // the car the win opened, not the winner; saved with the notice
-    plan.new_car = career::NewCar::Standard;
+    if (plan.new_car == career::NewCar::None) plan.new_car = career::NewCar::Standard;
+  }
+  if (classWord == 0) {   // RR2 project: STANDARD's part of what opens EXTREME
+    const bool wasOpen = assets::extremeOpen();
+    assets::winStandardGrandPrix(career::levelOf(kit.record()));
+    tellExtreme(kit, wasOpen);
   }
   const std::int32_t difficulty = plan.difficulty;
   if (classWord == 5) race::raiseAward(kit, 0x26C6AC, 8, 0, 0, 0);
@@ -160,6 +177,16 @@ void listFadeIn(MenuKit& kit, Words& w, const Round& r) {
   }
 }
 
+// To the standings (state 0xE), their two step words at 0 (a load left half way by the host is not carried on).
+void openStandings(MenuKit& kit, Words& w) {
+  w.state = kStateStandings;
+  kit.state().outside[outside_word::kGpStandingsLoad] = 0;
+  kit.state().outside[outside_word::kResultsBankStep] = 0;
+}
+
+// The class whose trophy the standings show. RR2 project: a championship of the team career has the trophy of its own standing (`assets::team::trophyClass`).
+std::int32_t trophyClassOf(std::int32_t classWord) { return assets::team::racing() ? assets::team::trophyClass() : classWord; }
+
 // State 0xB, a decision faded out on NEXT or RETRY: RETRY of a round the player did not pass (K8 H4, walk W9c: the retry flag 0x1E2D142, a chance spent, the history entry with the round as its fourth argument:
 // `a3` holds it at 0x26C588); NEXT stores the place and enters the next round, or, after the class's last round, completes the class and opens the standings (state 0xE).
 int listNextOrRetry(MenuKit& kit, Words& w, const Round& r) {
@@ -169,16 +196,33 @@ int listNextOrRetry(MenuKit& kit, Words& w, const Round& r) {
     pushHistory(kit, 0x26C590, r.place, static_cast<std::uint32_t>(r.round));
     return kResultRetry;
   }
+  if (assets::team::racing()) {   // RR2 project: the team career counts its own points and money, and shows them in the menus
+    const assets::team::Report& report = assets::team::settle();
+    if (report.last && report.standing == 0) {   // the champion sees the game's own page of a Grand Prix won first
+      openStandings(kit, w);
+      return kResultStay;
+    }
+    enterCareerReport(kit);
+    return kResultNextRound;
+  }
   pushHistory(kit, 0x26C5C8, r.place, static_cast<std::uint32_t>(r.round));   // (the call passes three arguments: the fourth is a stale register that holds the round)
   const bool tour = assets::activeRr2Tour() != nullptr;
   if (!tour) runner::setPrefixHalf(kit, 0x1E2D150 + static_cast<std::uint32_t>(r.round) * 2, static_cast<std::uint32_t>(r.place));
   if (r.round == runner::lastRound(r.classWord)) {
-    if (tour) assets::winActiveRr2Tour();   // RR2 project: a tour is kept in the mod's own file, not in the career
-    else completeClass(kit, r.classWord);
-    w.state = kStateStandings;
+    if (tour) {   // RR2 project: a tour is kept in the mod's own file, not in the career; a duel's gives its rival's car and some give a STANDARD one (mods/cars.txt `opened_by_tour`), which the status report shows as a class's new car
+      const bool wasOpen = assets::extremeOpen();
+      const std::int32_t given = assets::winActiveRr2Tour(career::levelOf(kit.record()));
+      tellExtreme(kit, wasOpen);
+      if (given >= 0) {
+        kit.record().new_car_notice = 1;
+        kit.record().new_car_mod_row = static_cast<std::int16_t>(given);
+        race::raiseAward(kit, 0x26C778, 0x32, 0, 0, 0);
+      }
+    } else {
+      completeClass(kit, r.classWord);
+    }
+    openStandings(kit, w);
     kit.word(blockIndex(0x1E30850)) = !tour && kit.record().gp_progress > 4 && r.classWord != 0 ? 1u : 0u;
-    kit.state().outside[outside_word::kGpStandingsLoad] = 0;   // the standings' two step words start at 0 (a load left half way by the host is not carried on)
-    kit.state().outside[outside_word::kResultsBankStep] = 0;
     return kResultStay;
   }
   kit.enterScreen(0x26CB34, 0x1B, 5, 1);
@@ -363,12 +407,14 @@ int stepPointsPage(MenuKit& kit, Words& w, std::int32_t classWord) {
   w.sub = 0;
   kit.sound(0x26D144, SoundFn::Fn2A0898, {});
   bank::resultsBankRelease(kit, 0x26D14C);
-  if (kit.word(blockIndex(0x1E30850)) != 1) {
+  const bool career = assets::team::racing();   // RR2 project: the team career saves by itself, and goes on to its report (the caller enters it, once this tick is drawn)
+  if (!career && kit.word(blockIndex(0x1E30850)) != 1) {
     w.state = kStateSaveAsk;
     return kResultStay;
   }
   kit.sound(0x26D164, SoundFn::MusicStop, {});
   rampRaise(kit, 0x26D178, 2, 1);
+  if (career) return kResultNextRound;
   kit.word(blockIndex(0x1E30870)) = 0;
   w.state = kStateRoundsDone;
   w.selV = 0;
@@ -407,6 +453,42 @@ int stepSaveAsk(MenuKit& kit, Words& w) {
   return kResultLeave;
 }
 
+// RR2 project: state 0xB of a free race: RETRY, REPLAY of a race that was finished, and the way back to its page. It has no place to pass, no chances and no record.
+int stepFreeRaceList(MenuKit& kit, Words& w, const Round& r) {
+  constexpr std::size_t kTexts = 0x310;   // of assets::team::setText, after the free race's page
+  constexpr std::array<const char*, 3> kLines = {"Race again with the same settings.", "Watch the replay of the race.", "Go back to the settings of the free race."};
+  const std::uint32_t items = r.finished ? 3 : 2;
+  const auto lineAt = [&](std::uint32_t row) { return row == 0 ? 0u : row + 1 == items ? 2u : 1u; };
+  if (w.sub == 0) {
+    const int fade = kit.fadeInStep(0x26C1AC);
+    if (fade == 1) {
+      w.counter = 0x14;
+      w.sub = 1;
+    } else if (fade == 2) {
+      w.selV = 0;
+      w.timer20 = 0;
+      w.selH = 0;
+    }
+  }
+  if (w.sub == 1) {
+    w.timer18 = 0;
+    w.timer20 = 0;
+    if (kit.listNav(0x26C360, static_cast<int>(items), 0, 0, 0)) w.counter = 0;
+  }
+  const std::uint32_t line = lineAt(w.selV);
+  w.textId = assets::team::setText(kTexts + line, kLines[line]);
+  if (!(w.sub == 2 || (w.sub == 1 && kit.listConfirm(0x26C390, 0) != 0))) return kResultStay;
+  if (line == 1) return replayOfFinish(kit, w);
+  if (!kit.fadeOutStep(0x26C50C)) {
+    w.sub = 2;
+    return kResultStay;
+  }
+  w.sub = 0;
+  if (line == 0) return kResultRetry;
+  leaveFreeRace(kit);
+  return kResultLeave;
+}
+
 MenuResult resultOf(int result) {
   MenuResult out;
   out.kind = result == kResultStay ? MenuResultKind::Stay : MenuResultKind::Exit;
@@ -434,6 +516,11 @@ MenuResult stepResultsGpStandings(MenuKit& kit, std::size_t row) {
   int result = kResultStay;
   switch (w.state) {
     case kStateResult: {
+      if (assets::free_race::racing()) {
+        result = stepFreeRaceList(kit, w, r);
+        if (result == kResultLeave) return resultOf(result);
+        break;
+      }
       const Step step = stepList(kit, w, r);
       if (step.notWalked != 0) return unportedScreen(255, 255, w.state, step.notWalked);
       result = step.result;
@@ -441,10 +528,11 @@ MenuResult stepResultsGpStandings(MenuKit& kit, std::size_t row) {
     }
     case kStateQuitAsk: stepQuitAsk(kit, w, r); break;
     case kStateLeave: result = stepLeave(kit, w, r.classWord); break;
-    case kStateStandings: stepStandingsLoad(kit, w, r.classWord); return MenuResult{};
+    case kStateStandings: stepStandingsLoad(kit, w, trophyClassOf(r.classWord)); return MenuResult{};
     case kStatePoints: {
       result = stepPointsPage(kit, w, r.classWord);
-      gp_standings::drawPointsPage(kit, r.classWord);   // 0x26B030, then the scene's library calls (0x25A8C0, 0x2668F0, 0x220E10, 0x220ED0: not logged)
+      gp_standings::drawPointsPage(kit, trophyClassOf(r.classWord));   // 0x26B030, then the scene's library calls (0x25A8C0, 0x2668F0, 0x220E10, 0x220ED0: not logged)
+      if (result == kResultNextRound) enterCareerReport(kit);
       return resultOf(result);
     }
     case kStateSaveAsk: result = stepSaveAsk(kit, w); break;

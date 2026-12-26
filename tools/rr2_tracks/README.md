@@ -9,7 +9,7 @@ Python 3 with numpy (OpenCV for `glass.py --sheet`, scipy for `visible.py`). The
 
   `rr2.py` reads the archive, the models and the pictures, `scene.py` makes the scenery, `road.py` the driving line, the walls, the tunnels and the intro's cameras. BOOT.BIN must be
   decrypted. The course pack is the unpacked one of the RR5 disc: its rows are the pattern for the parts RR2 has no match for. The edge of the course is the wall one sees, as on RR5's own courses (lane points, widths and rooms alike): a car that
-   touches it is thrown back at 8 m/s, so an edge short of the wall swings a drifting car round. RR2 does not draw the backs of its walls and RR5 does: `far_sides` moves them out of the near sides' way. The moving objects, the sky and the light are other tools' (below).
+   touches it is thrown back at 8 m/s, so an edge short of the wall swings a drifting car round. Where a kerb with 2 m or more behind it (palms, lamps, a pavement) stands on RR2's own limit, the kerb is the edge. RR2 does not draw the backs of its walls and RR5 does: `far_sides` moves them out of the near sides' way, except where a kerb's or a parapet's top joins the two. A race-start shot from under the road is left out. In a tunnel of 40 nodes or more the nodes have the bit (30) that turns the cars' lamps on, as in RR5's own packs. The moving objects, the sky and the light are other tools' (below).
   Checked against the courses ported before it: the same triangles and pictures, and the road within half a metre.
   `City_R` makes the course the other way round, as RR2 has it: its own signs and driving line, a folder of its own (`city_r`).
 - `glass.py` marks a scene's window glass, so that it takes RR5's own window reflection:
@@ -22,7 +22,7 @@ Python 3 with numpy (OpenCV for `glass.py --sheet`, scipy for `visible.py`). The
       python visible.py BOOT.BIN RRP.DAT City_N <course folder> <folder out>
 
   It writes a new `scene.kcs` and `glass.txt`, and `seen.txt`. Without `seen.txt` the nearest 255 blocks are drawn, and the far road behind a hill shows in the sky.
-- `moving.py` finds what moves: the pictures that slide (water, signs: `slide.txt`) and the objects (trains, aeroplanes, balloons, windmills, flags, screens, flashes: `props.kcs`, `anim.txt`).
+- `moving.py` finds what moves: the pictures that slide (water, signs: `slide.txt`) and the objects (trains, aeroplanes, balloons, windmills, flags, screens, flashes: `props.kcs`, `anim.txt`). Each object's own speed on its path is the last number of its `mover` line. A part's solid triangles go apart from its translucent ones, or a fuselage with windows in its picture is seen from the inside.
   The scene must be the one the course is played with (it matches the sliding pictures to its ranges):
 
       python moving.py BOOT.BIN RRP.DAT City_N <course folder>
@@ -41,7 +41,9 @@ Python 3 with numpy (OpenCV for `glass.py --sheet`, scipy for `visible.py`). The
 
       python sharpen.py x4plus.onnx general-x4v3.onnx <cache folder> <course folder>...
 - `lamps.py` makes a night course's lamps (`lamps.txt`), after `light.py` and `moving.py`: RR2's own glows at the heads of its street lamps, which the game turns into the RR5's lamps (the halo, and with RT lighting the light
-  around), and by day too the panels that shine by themselves (the arrows, the screens):
+  around), the big wheel's lights, and a light with no halo (`panel`, its reach in metres at the end) for each picture that shines: the arrows, signs, screens, neon and shop windows at night, the tunnels' lamps by day too.
+  Those pictures are listed in `shine.py` by their numbers in `scene.kcs`: run it again if those numbers or `props.kcs`'s parts change. Run it on every course:
+
       python lamps.py BOOT.BIN RRP.DAT City_N <course folder>
 - `night_sky.py` repaints a night course's `sky.kcs`, after `sharpen.py`: near black, a deep green glow over the horizon, as in Ridge Racer Type 4. Edge of the Earth (both ways round) has it in place
   of RR2's purple:
@@ -59,18 +61,31 @@ Python 3 with numpy (OpenCV for `glass.py --sheet`, scipy for `visible.py`). The
       python untile.py <course folder>...
 
   `COURSES` names the pictures and how each may be moved: joints, bricks and tiles are not, or by whole panels alone. Without the file the course is drawn as before.
+- `rocks.py` (with `rocks.cpp`, which it compiles) gives the cliffs a natural relief: RR2's are a few flat faces, which show as triangles and cubes. It cuts the faces of the rock pictures into small ones,
+  rounds their edges and pushes them in and out by a noise of the place in the world. What the rock stands against, the road's sides, the tunnels and the replay's cameras keep their places; the trees on it
+  go with it. Then it looks from all along the road for sky that shows through where it did not, and puts the rock back there. The pictures, the blocks and the order of the ranges stay, so the other files go on
+  fitting. Run it last of what changes `scene.kcs`, on a scene it has not done yet (it leaves `rocks.txt`), before `card.py`:
+
+      python rocks.py <course folder>...
+
+  `COURSES` names the pictures. To make it again, start from the scene as it was.
 - `tours.py` writes `mods/rr2_tours.txt`, RR2's World Tours (their courses, races and texts), out of the same disc:
 
       python tours.py BOOT.BIN RRP.DAT <game>/mods/rr2_tours.txt
 
-  The game lists them after the four Grand Prix of EXTRA (`src/assets/rr2_tours.h`). `mods/options.txt`: `rr2_tours = on` opens them grade by grade, `open` opens them all, `off` hides them; the ones won
-  are kept in `mods/rr2_tours_won.txt`. A tour whose course is not in `mods/courses` is left out. The races on Seaside Route 765 and Ridge City Highway are left out too: they are RR5's own Sunny Beach
-  and Green Field.
+  The game lists the 20 of RR2's classes 1 to 3 after the Grand Prix of STANDARD and the other 36 after the four of EXTRA, each for that class's cars (`src/assets/rr2_tours.h`): RR2 has each car in one of the classes 1 to 3 and again three above it, and those are the STANDARD and the EXTRA car here. `mods/options.txt`: `rr2_tours = on` opens the first of each list, then each by the win of the one before it, `open` opens them all, `off` hides them; the ones won
+  are kept in `mods/rr2_tours_won.txt`. A tour whose course is not in `mods/courses` is left out. The races on Seaside Route 765 and Ridge City Highway are on RR5's own Sunny Beach and
+  Green Field, the same roads (the `game` lines); a game from before those lines leaves their tours out.
 - `panes.py` keeps the reflection to the panes: `glass.py` marks a facade by its colours, and by night a whole facade is as dark as its glass. `PANES` gives each facade the rectangles of its
   windows, lit and dark, as RR5's own pictures have them; walls, frames and signs get none. Run after `sharpen.py`, once or more, the courses before their reversed ones:
 
       python panes.py <course folder>...
-- `fog.py` gives the fog the colour that the course's own sky has over the horizon (RR2's has its own by stretches of the road, a red brown under Midtown Expressway's near black sky).
+- `sounds.py` lists which moving objects are heard (`sounds.txt`), after `moving.py`: the helicopters, the aeroplanes and the trains, with RR5's own positional sounds of its helicopter, aeroplanes and
+  monorail (`src/sim/mod_scenery_sound.h`):
+
+      python sounds.py BOOT.BIN RRP.DAT City_N <course folder>
+- `fog.py` gives the course RR5's haze, which ends some 620 m away by day and 900 m by night, in the colour that the course's own sky has over the horizon: blue under a blue sky, orange at dusk, near
+  black at night, and less of it inside the tunnels. RR2's own ended at 1,300 m or more and was hardly seen. The game keeps a quarter of what is farther still (`FogFacts::leastSeen`).
   After `light.py` and `night_sky.py`:
 
       python fog.py <course folder>...

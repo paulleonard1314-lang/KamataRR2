@@ -1,8 +1,8 @@
 """Settles what a mod course's sections draw (seen.txt) so that no far scenery comes or goes in plain sight, nor hangs in the sky.
 
 RR2 changes what it draws at the edges of its squares; seen.txt has a list for each 20 nodes of the road, which holds what RR2 draws from any of them. Here each section is looked at from the road (pops.cpp):
-what the list has and RR2 does not draw from that place, and hangs there, is taken out; what would come up against the sky at a section's start is drawn from as far back as it can be seen from, and what would
-go is drawn on, unless nothing holds it up from there.
+what the list has and RR2 does not draw from that place, and hangs there, is taken out; what would come up at a section's start against the sky, or well before what is behind it, is drawn from as far back as
+it can be seen from, and what would go is drawn on, unless nothing holds it up from there. It looks along the road and to both sides, as a car in a drift does.
 
 Usage: python pops.py <BOOT.BIN> <RRP.DAT> <RR2 course, e.g. OverPassCity_N> <mod course folder>
 Run it after visible.py, on its lists, and before replay.py. It needs a C++20 compiler (CXX, else c++).

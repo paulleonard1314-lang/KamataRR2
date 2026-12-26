@@ -18,6 +18,7 @@ struct RtProbeParams {
   std::uint32_t gridDim[3] = {1, 1, 1};
   std::uint32_t lamps = 0;
   std::uint32_t rays = 0;
+  bool modCourse = false;   // RR2 project: the tunnels' walls may be pale (`kRtTunnelProbeReturn`)
 };
 
 class RtProbePass {

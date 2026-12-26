@@ -1,7 +1,10 @@
-"""Gives the fog of a mod course the colour of its own sky: python fog.py <course folder> ...
+"""Gives a mod course RR5's fog in the colour of its own sky: python fog.py <course folder> ...
 
-RR2's fog has a colour of its own by stretches of the road (a red brown over half of its Midtown Expressway, under a sky near black), and night_sky.py changes skies. Here what is far away goes
-towards the colour that the sky (sky.kcs) has low over the horizon, no lighter than the sky and as light as RR2's fog was where the sky is lighter. Run after light.py and night_sky.py."""
+RR5's far scenery goes into a haze that ends 625 to 940 m away: blue by day (110 150 170), a warm grey in the afternoon (110 100 85), near black at night (17 23 19). RR2's ended at 1,300 m or more on most
+courses, as dark as (64 75 84) by day, and was barely seen. Here the haze starts near the car and ends where RR5's nearest does (a stretch where RR2's is thicker keeps its own distances), and its colour is
+the one the sky (sky.kcs) has low over the horizon, held to RR5's purity and no lighter than the sky: blue under a blue sky, orange at dusk. A day course's tunnels have less of it. It may be run again on its own result. Run after light.py, day_sky.py
+and night_sky.py."""
+import os
 import sys
 
 import numpy as np
@@ -9,6 +12,11 @@ import numpy as np
 import kcs
 
 LOW, HIGH = 1.0, 22.0                        # degrees over the horizon
+DAY, NIGHT = (30.0, 620.0), (250.0, 900.0)   # metres: where the haze starts, and where nothing is seen through it
+TUNNEL = (200.0, 900.0)                      # inside a day course's tunnels (tunnels.txt): the day's haze would glow in their dark
+RAMP, LONGEST_PASSAGE = 40, 100              # nodes: how far in the haze goes from one to the other, and what is too short to have its own
+DAY_LIGHT, WARM_LIGHT, NIGHT_LIGHT = 155.0, 118.0, 30.0   # of the haze, 0 to 255, where the sky is lighter: warm under an orange sky
+PUREST = 0.35                                # RR5's blue haze: 1 - least / most of its three colours
 LIGHTNESS = np.array([0.299, 0.587, 0.114])
 
 
@@ -37,24 +45,49 @@ def horizon(folder):
     return total / weight
 
 
+def cleared_tunnels(folder, keys):
+    """The keys (node, start, end, and the colour), falling, with those of the tunnels among them."""
+    path = f"{folder}/tunnels.txt"
+    if not os.path.exists(path):
+        return keys
+    with open(path, encoding="utf-8") as f:
+        tunnels = [tuple(map(int, line.split()[:2])) for line in f if line.strip() and line[0] != ";"]
+    rising = np.array(keys[::-1])
+    for first, last in tunnels:
+        if last - first < LONGEST_PASSAGE:
+            continue
+        ends = [np.array([node, *(np.interp(node, rising[:, 0], rising[:, k]) for k in range(1, 6))]) for node in (first, last)]
+        inside = [np.array([node, *TUNNEL, *end[3:]]) for node, end in zip((first + RAMP, last - RAMP), ends)]
+        outside = rising[(rising[:, 0] < first) | (rising[:, 0] > last)]
+        rising = np.array(sorted([*outside, *ends, *inside], key=lambda key: key[0]))
+    return [tuple(key) for key in rising[::-1]]
+
+
 def main(folders):
     for folder in folders:
         sky = horizon(folder)
+        purity = 1 - sky.min() / sky.max()
+        if purity > PUREST:
+            sky = sky.max() - (sky.max() - sky) * PUREST / purity
         with open(f"{folder}/light.txt", encoding="utf-8") as f:
             lines = f.read().split("\n")
-        was, now = set(), set()
-        for k, line in enumerate(lines):
+        night = any(line.split()[:1] == ["painted"] and float(line.split()[1]) == 1 for line in lines)
+        start, end = NIGHT if night else DAY
+        keys, first = [], next(k for k, line in enumerate(lines) if line.split()[:1] == ["fog"])
+        for line in lines:
             word = line.split()
             if not word or word[0] != "fog":
                 continue
-            colour = np.array(word[4:7], float)
-            made = np.round(sky * min(1.0, colour @ LIGHTNESS / (sky @ LIGHTNESS)))
-            was.add(tuple(colour.astype(int).tolist()))
-            now.add(tuple(made.astype(int).tolist()))
-            lines[k] = " ".join(word[:4] + ["%d" % c for c in made])
+            node, near, far, *was = map(float, word[1:])
+            light = NIGHT_LIGHT if night else max(WARM_LIGHT if sky[0] > 1.1 * sky[2] else DAY_LIGHT, np.array(was) @ LIGHTNESS)
+            keys.append((node, min(near, start), min(far, end), *np.round(sky * min(1.0, light / (sky @ LIGHTNESS)))))
+        if not night:
+            keys = cleared_tunnels(folder, keys)
+        lines = [line for line in lines if line.split()[:1] != ["fog"]]
+        lines[first:first] = ["fog %d %.1f %.1f %d %d %d" % key for key in keys]
         with open(f"{folder}/light.txt", "w", encoding="utf-8", newline="\n") as f:
             f.write("\n".join(lines))
-        print(folder, "sky", tuple(sky.round().astype(int).tolist()), "fog", sorted(was), "->", sorted(now))
+        print(folder, "night" if night else "day", sorted({tuple(map(int, key[1:])) for key in keys}))
 
 
 if __name__ == "__main__":

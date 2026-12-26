@@ -15,6 +15,9 @@
 namespace kamata::career {
 
 inline constexpr std::size_t kDifficultyCount = 3;
+// RR2 project: the difficulty the menus name, one past the game's three: EXTREME, kept as HARD and the record's `extreme`.
+inline constexpr std::int8_t kHardLevel = 2, kExtremeLevel = 3;
+[[nodiscard]] inline std::int8_t levelOf(const Record& record) { return record.extreme != 0 ? kExtremeLevel : record.difficulty; }
 
 struct RecordDefaults {
   std::array<Record, kDifficultyCount> templates{};  // [difficulty]: every field a new entry starts with, names and difficulty aside
@@ -34,7 +37,7 @@ struct NewEntry {
 // or too long long name, a first byte of zero (which marks an empty slot), a too long short name, or a difficulty outside 0..2.
 // The record the game's initialiser leaves when the difficulty screen is left (`0x27A3E8` then the award list's clear `0x251620`) over the record the menus held (`previous`): every byte the initialiser writes
 // comes from the difficulty's template, every other byte stays as `previous` had it (the options), the difficulty is written in and the award list is empty. The names are written by the initialiser when its mask says so (it
-// copies an empty string over them) and otherwise keep what `previous` held; the name entry screen fills them. A difficulty outside 0..2 is clamped into it.
+// copies an empty string over them) and otherwise keep what `previous` held; the name entry screen fills them. A difficulty outside 0..2 is clamped into it; `kExtremeLevel` is HARD with the record's `extreme` set.
 Record fresh_record(const RecordDefaults& defaults, const Record& previous, std::int8_t difficulty);
 
 core::Outcome<Record> make_new_record(const RecordDefaults& defaults, const NewEntry& entry);

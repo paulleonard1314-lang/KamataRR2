@@ -21,6 +21,7 @@ Record fresh_record(const RecordDefaults& defaults, const Record& previous, std:
     r = decode_record(bytes);
   }
   r.difficulty = clamped;
+  r.extreme = difficulty == kExtremeLevel ? 1 : 0;
   clear_awards(r);
   return r;
 }

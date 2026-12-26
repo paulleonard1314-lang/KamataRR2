@@ -1,9 +1,13 @@
 #include "ui/menu/screens/select_car/select_car.h"
 
+#include <algorithm>
 #include <cstring>
+#include <string>
+#include <vector>
 
 #include "assets/mod_car.h"
 #include "assets/rr2_tours.h"
+#include "assets/team_career.h"
 #include "career/rules/course_kind.h"
 
 #include "ui/menu/kit/ext/car_scene.h"
@@ -74,14 +78,26 @@ bool familyOpen(const career::Record& record, std::size_t f) {
   return after <= 0 || (static_cast<std::size_t>(after - 1) < record.gp_wins.size() && record.gp_wins[static_cast<std::size_t>(after - 1)] > 0);
 }
 
+// RR2 project: the team career's dealer (assets/team_career.h) shows the cars on sale: no gearbox to choose, and the engine page's decision buys.
+bool atDealer() { return assets::team::showroom() != nullptr && assets::team::showroom()->dealer; }
+constexpr std::size_t kDealerTexts = 0x100;   // its slots of the career's texts
+
 CarLists buildLists(MenuKit& kit, std::uint32_t mode) {
   CarLists lists;
+  if (const assets::team::Showroom* showroom = assets::team::showroom(); showroom != nullptr) {   // RR2 project: the team career's dealer, or its garage
+    for (const std::int32_t row : showroom->rows)
+      if (lists.countA < static_cast<int>(kMaxList)) lists.a[lists.countA++] = lists.b[lists.countB++] = assets::modPaintRow(row);
+    return lists;
+  }
   const career::Record& record = kit.record();
   const std::uint32_t side = runner::prefixHalf(kit, kClassSideAddress);
   const int classValue = static_cast<std::int16_t>(runner::prefixHalf(kit, kClassAddress));
   auto stateOf = [&](int index) { return static_cast<int>(static_cast<std::int8_t>(record.car_state[static_cast<std::size_t>(index)])); };
   auto addA = [&](int v) { lists.a[lists.countA++] = v; };
   auto addB = [&](int v) { lists.b[lists.countB++] = v; };
+  // RR2 project: a mod car is listed once, at its first paint's place, in the paint last picked (stepPaint).
+  const auto isListed = [](std::size_t f) { return assets::modModelRow(assets::modRowOf(static_cast<int>(f), 0)) == assets::modRowOf(static_cast<int>(f), 0); };
+  const auto paintedRow = [](std::size_t f, int column) { return assets::modPaintRow(assets::modRowOf(static_cast<int>(f), column)); };
   if (side == 0) {
     for (int group = 0; group < 6; ++group) {
       const int car = group * 3;
@@ -95,21 +111,9 @@ CarLists buildLists(MenuKit& kit, std::uint32_t mode) {
     }
     // RR2 project: the mod families' Standard rows, after the game's own, by their own progression (assets::modRowState: won, or available in mode 0, as the game's cars).
     for (std::size_t f = 0; f < assets::modFamilies().size() && lists.countA < kMaxList && lists.countB < kMaxList; ++f) {
-      if (assets::modRowState(assets::modRowOf(static_cast<int>(f), 0)) < (mode == 0 ? 1 : 2)) continue;
-      addA(assets::modRowOf(static_cast<int>(f), 0));
-      addB(assets::modRowOf(static_cast<int>(f), 0));
-    }
-    // RR2 project: an RR2 tour is open to the player's Extra and Oval cars too (won or offered), whatever its class.
-    if (mode == 0 && assets::activeRr2Tour() != nullptr) {
-      const auto addRow = [&](int row, int rowState) {
-        if (rowState < 1 || lists.countA >= static_cast<int>(kMaxList) || lists.countB >= static_cast<int>(kMaxList)) return;
-        addA(row);
-        addB(row);
-      };
-      for (int index = 0; index < 0x12; ++index)
-        if (index % 3 != 0) addRow(index, stateOf(index));
-      for (std::size_t f = 0; f < assets::modFamilies().size(); ++f)
-        for (int column = 1; column < 3; ++column) addRow(assets::modRowOf(static_cast<int>(f), column), assets::modRowState(assets::modRowOf(static_cast<int>(f), column)));
+      if (!isListed(f) || assets::modRowState(paintedRow(f, 0)) < (mode == 0 ? 1 : 2)) continue;
+      addA(paintedRow(f, 0));
+      addB(paintedRow(f, 0));
     }
   } else if (side == 1) {
     const int limit = mode == 0 ? 1 : 2;
@@ -134,8 +138,8 @@ CarLists buildLists(MenuKit& kit, std::uint32_t mode) {
     }
     // RR2 project: the mod families' Extra and Oval rows, by the same rules on their own states (assets::modRowState).
     for (std::size_t f = 0; f < assets::modFamilies().size() && lists.countA < kMaxList - 1 && lists.countB < kMaxList - 1; ++f) {
-      for (int column = 1; column < 3; ++column) {
-        const int row = assets::modRowOf(static_cast<int>(f), column);
+      for (int column = 1; column < 3 && isListed(f); ++column) {
+        const int row = paintedRow(f, column);
         if (assets::modRowState(row) < limit) continue;
         if (narrow || mode == 4) {
           if (mode == 0 && classValue == 4) {
@@ -228,6 +232,20 @@ bool courseDataStep(MenuKit& kit, CarState& s) {
 // The class's row of the car (`0x304A48 + car * 12`: the model, the engine file, the class ...) and the data the drawing takes from it.
 std::uint32_t modelOf(MenuKit& kit, int car) { return carHalf(kit, car, 0); }
 
+// RR2 project: up and down on the list change the paint of the mod car the cursor stands on (its name says which). True when it changed: the lists then name another row.
+bool stepPaint(MenuKit& kit, const CarLists& lists) {
+  if (asInt(kit.word(word::kCounter)) <= 0x10D) return false;   // as the list's cursor
+  const std::uint16_t repeat = kit.pads().pad[0].repeat;
+  const int step = (repeat & kPadDown) != 0 ? 1 : (repeat & kPadUp) != 0 ? -1 : 0;
+  const std::vector<std::int32_t> paints = assets::modPaintRows(lists.a[asInt(kit.word(word::kSelH))]);
+  const int count = static_cast<int>(paints.size());
+  if (step == 0 || count < 2) return false;
+  const int at = static_cast<int>(std::find(paints.begin(), paints.end(), lists.a[asInt(kit.word(word::kSelH))]) - paints.begin());
+  assets::pickModPaint(paints[static_cast<std::size_t>((at + step + count) % count)]);
+  kit.sound(kListNav, SoundFn::Cue, {3, 0xFFFF, 3});
+  return true;
+}
+
 // Case 7 of `0x2694D0`: the list of cars (the colour choice follows, case 8). The drawing is `0x266F40` in mode 1.
 void listStep(MenuKit& kit, CarState& s, const CarLists& lists) {
   std::uint32_t& flag = kit.word(word::kFlag);
@@ -247,8 +265,10 @@ void listStep(MenuKit& kit, CarState& s, const CarLists& lists) {
     // RR2 project: a mod car with a description shows it (assets::kModCarTextFirst + its index), a page every seven seconds, round again after the last.
     static int modTextTicks = 0;
     static int modTextPlace = -1;
-    if (assets::isModCarRow(lists.a[place]) && assets::modCarText(assets::kModCarTextFirst + asWord(assets::modPackOfRow(lists.a[place]))) != nullptr) {
-      kit.word(word::kTextId) = assets::kModCarTextFirst + asWord(assets::modPackOfRow(lists.a[place]));
+    // (Its first paint's, so that a change of paint does not start the text again.)
+    const std::uint32_t modText = assets::kModCarTextFirst + asWord(assets::modPackOfRow(assets::modModelRow(lists.a[place])));
+    if (assets::isModCarRow(lists.a[place]) && assets::modCarText(modText) != nullptr) {
+      kit.word(word::kTextId) = modText;
       if (modTextPlace != place) modTextTicks = 0;
       if (++modTextTicks >= 420) {
         modTextTicks = 0;
@@ -260,6 +280,7 @@ void listStep(MenuKit& kit, CarState& s, const CarLists& lists) {
     const bool confirmed = kit.listConfirm(kListConfirm, 0) != 0;
     const std::uint32_t colourSel = s.colourSel;
     if (confirmed) {
+      assets::saveModPaints();
       // The car's class, its paint row and the emblem go to the car's builder (the loading block's words `0x1DBFDA0`...).
       s.paint[0] = carHalf(kit, lists.a[place], 4);
       if (s.paint[0] < 6) {
@@ -282,6 +303,7 @@ void listStep(MenuKit& kit, CarState& s, const CarLists& lists) {
     }
     if (sub == 1 && kit.listCancel(kListCancel, 0) != 0) {
       // Back to the class screen: the runner's layout block of the mode, the class music (not walked).
+      assets::saveModPaints();
       --kit.word(word::kState);
       kit.word(word::kTimer20) = 0;
       flag = 0;
@@ -341,7 +363,16 @@ void colourStep(MenuKit& kit, CarState& s, const CarLists& lists) {
   if (v.count == 1) hintSet(kit, kHintColourOne, 0xC);
   else hintSet(kit, kHintColourMany, 1);
   kit.listNav(kColourNav, v.count, 3, 0, 3);
-  if (kit.listConfirm(kColourConfirm, 0) != 0) {
+  if (atDealer()) {
+    if (sub == 2 || (sub < 2 && kit.listConfirm(kColourConfirm, 0) != 0)) {
+      sub = 2;
+      if (kit.fadeOutStep(kGearFadeOut)) {
+        kit.word(word::kTimer18) = 0;
+        flag += 2;
+        sub = 0;
+      }
+    }
+  } else if (kit.listConfirm(kColourConfirm, 0) != 0) {
     ++flag;
     kit.word(word::kSelV) = asWord(record.car_select_choice);
     s.paint[1] = carHalf(kit, lists.a[place] + asInt(s.colourSel), 5);
@@ -356,7 +387,7 @@ void colourStep(MenuKit& kit, CarState& s, const CarLists& lists) {
   kit.word(word::kTextId) = asWord(baseRowOf(shown) + 0x16);
   // RR2 project: a mod car never claims the game's car it races as (-1: `claimNewCar` claims nothing); its own win is the results' (assets::claimModWin).
   record.new_car_notice = assets::isModCarRow(chosen) ? std::int8_t{-1} : static_cast<std::int8_t>(static_cast<std::int8_t>(record.car_state[static_cast<std::size_t>(baseRowOf(lists.a[place + asInt(s.colourSel)]))]) < 2 ? 0 : -1);
-  if (kit.listCancel(kColourCancel, 0) != 0) {
+  if (!(atDealer() && sub == 2) && kit.listCancel(kColourCancel, 0) != 0) {
     kit.word(word::kSelH) = s.listSel;
     --flag;
     sub = 0;
@@ -397,7 +428,8 @@ void gearboxStep(MenuKit& kit, CarState& s, const CarLists& lists) {
   const int shown = shownCar(s, lists, v);
   const std::uint32_t cls = carHalf(kit, shown, 1);
   select_car::drawCarScreen(kit, s, lists.a, modPlateOr(lists.a[place] + asInt(s.colourSel), asInt(kit.exeByte(0x304D93 + cls * 0x2E))), place, asInt(cls), v.count, 3);
-  kit.word(word::kTextId) = asWord(static_cast<std::int8_t>(kit.exeByte(0x304DAC + cls * 0x2E)) * 2 + asInt(s.paint[2]) + 0x31);
+  const std::int32_t sheet = assets::modSheetRow(assets::modCarOfRow(shown), asInt(cls));   // RR2 project: the gears of the car it drives as
+  kit.word(word::kTextId) = asWord(static_cast<std::int8_t>(kit.exeByte(0x304DAC + asWord(sheet) * 0x2E)) * 2 + asInt(s.paint[2]) + 0x31);
 }
 
 // Case 10: the engine page (`0x268BD8`), then the leaving fade (the scene's fill rises to black over 0x50 ticks) and the hand-over to the runner: the flag word becomes 0xB and the state word moves on. A cancel
@@ -410,7 +442,9 @@ void enginePageStep(MenuKit& kit, CarState& s, const CarLists& lists) {
   hintSet(kit, kEngineHint, 0xC);
   const Variants v = variantsOf(kit, lists, place);
   if (sub == 0 && kit.fadeInStep(kEngineFadeIn) == 1) sub = 1;
-  if (sub == 2 || (sub == 1 && kit.listConfirm(kEngineConfirm, 0) != 0)) {
+  const bool dealer = atDealer(), afforded = !dealer || assets::team::canBuy(lists.a[place]);
+  if (sub == 1 && !afforded && kit.pads().pad[0].decision != 0) kit.sound(kEngineConfirm, SoundFn::Cue, {0x235, 0xFFFF, 3});
+  if (sub == 2 || (sub == 1 && afforded && kit.listConfirm(kEngineConfirm, 0) != 0)) {
     if (timer18 < 0x3D) car::sceneFill(kit, kEngineFillRise, 0, 0, 0, (timer18 * 0x7F) / 0x3C);
     else car::sceneFill(kit, kEngineFillHold, 0, 0, 0, 0x80);
     if (timer18 == 0x50) {
@@ -432,13 +466,21 @@ void enginePageStep(MenuKit& kit, CarState& s, const CarLists& lists) {
       sub = 3;
     } else {
       sub = 0xFFFFFFFFu;
-      --flag;
+      flag -= dealer ? 2 : 1;
     }
   }
   const std::uint32_t cls = carHalf(kit, shownCar(s, lists, v), 1);
-  select_car::drawEnginePage(kit, s, place, asInt(modelOf(kit, lists.a[place])), asInt(cls), static_cast<std::int8_t>(kit.record().car_select_choice),
+  const std::vector<int> held = select_car::heldRows(lists.a, lists.countA, s.window);
+  const int slot = static_cast<int>(std::find(held.begin(), held.end(), lists.a[place]) - held.begin());
+  select_car::drawEnginePage(kit, s, slot, asInt(modelOf(kit, lists.a[place])), asInt(cls), static_cast<std::int8_t>(kit.record().car_select_choice),
                              assets::isModCarRow(lists.a[place]) ? assets::modCarOfRow(lists.a[place] + asInt(s.colourSel)) : nullptr);
   kit.word(word::kTextId) = 0x41;
+  if (!dealer) return;
+  const std::string price = assets::team::moneyText(assets::team::carPrice(lists.a[place])), money = assets::team::moneyText(assets::team::team().money);
+  const std::int32_t asked = assets::team::fameToBuy(lists.a[place]), fame = assets::team::team().fame;
+  kit.word(word::kTextId) = fame < asked ? assets::team::setText(kDealerTexts + 2, "EXTRA cars are for well known teams. This one needs fame " + std::to_string(asked) + ", your team has " + std::to_string(fame) + ".")
+                            : afforded ? assets::team::setText(kDealerTexts, "Buy this car for " + price + "? Your team has " + money + ".")
+                                       : assets::team::setText(kDealerTexts + 1, "This car costs " + price + ". Your team has only " + money + ".");
 }
 
 // A row that starts inside the screen: the hand-over is what the Grand Prix runner writes when the class screen ends (the course of the class's first round, the direction of class 3).
@@ -583,7 +625,8 @@ MenuResult stepSelectCar(MenuKit& kit, std::size_t row) {
   CarState s = readPool<CarState>(kit.state(), row);
   if (s.entered == 0) startMidScreen(kit, s);
   std::uint32_t& flag = kit.word(word::kFlag);
-  const CarLists lists = buildLists(kit, s.mode);
+  CarLists lists = buildLists(kit, s.mode);
+  if (flag == 7 && stepPaint(kit, lists)) lists = buildLists(kit, s.mode);
   if (flag >= 2 && flag <= 7) {   // the host's plan, from the car loads to the list's end (playtest 2.3, 2.4): the engines are those case 4 reads
     int engines[kMaxList];
     for (int i = 0; i < lists.countB; ++i) engines[i] = asInt(carHalf(kit, lists.b[i], 1));

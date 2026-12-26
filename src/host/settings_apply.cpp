@@ -39,6 +39,7 @@ Applied callFor(LiveSettings& live, std::string_view name, const PlayerSettings&
   if (name == "controls.pad_layout") return outcomeOf(live.setPadLayout(value.padLayout), report);
   if (name == "controls.rumble") return outcomeOf(live.setRumble(value.rumble), report);
   if (name == "display.extra_chase_camera") return outcomeOf(live.setExtraChaseCamera(value.extraChaseCamera), report);   // in force for the next race
+  if (name == "display.look_back_car") return outcomeOf(live.setLookBackCar(value.lookBackCar), report);   // in force for the next race
   if (const std::optional<std::pair<GraphicsChoice, bool>> choice = graphicsChoiceOf(name, value)) {   // made when a race is loaded: in force for the next race
     const auto [which, on] = *choice;
     const Applied applied = outcomeOf(live.setGraphicsChoice(which, on), report);

@@ -9,6 +9,7 @@
 #include "career/record.h"
 #include "flow/screen.h"
 #include "host/control_state.h"
+#include "host/online_race.h"
 #include "host/player_races.h"
 #include "host/race_controls.h"
 #include "host/race_failure.h"
@@ -33,6 +34,9 @@ class PlayerRaceFlowScreen final : public flow::Screen, public RacePictureSource
   void useRecord(career::Record* record) { record_ = record; }
 
  private:
+  // The step of an online race (online_race.h): the pause menu over the race that goes on.
+  flow::ScreenStatus stepOnline(flow::ScreenContext& context);
+
   bool enter(flow::ScreenContext& context);   // false when the race cannot start
   flow::ScreenStatus leave(flow::ScreenExit exit);
 
@@ -42,6 +46,7 @@ class PlayerRaceFlowScreen final : public flow::Screen, public RacePictureSource
   StartMask mask_;
   RacePause& pause_;
   career::Record* record_ = nullptr;
+  OnlineRace online_;
   bool unportedNoted_ = false;
   bool entered_ = false;   // the first tick of this entry has been made
   bool paused_ = false;

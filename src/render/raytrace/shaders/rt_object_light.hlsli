@@ -6,6 +6,7 @@
 // The result times the material's class factor (the course's: `RT_SLOT_FACTORS`; 1 where the course pipeline has none) is the light the object's texture and paint are multiplied by.
 #include "rhi/shaders/rhi_heap.hlsli"
 #include "render/raytrace/rt_layout.h"
+#include "render/raytrace/shaders/rt_finite.hlsli"
 #include "render/raytrace/shaders/rt_probe_layout.hlsli"
 
 #define RT_NO_LAMP 0xFFFFFFFFu
@@ -39,7 +40,7 @@ float3 rtLampLight(uint rtBase, RtProbeGpu probe, float3 position, float3 n)
             continue;
         float reach = saturate(1.0 - d / head.w);
         reach *= reach;
-        sum += lamps[lamp * 2u + 1u].xyz * (reach * facing);
+        sum += lamps[lamp * 2u + 1u].xyz * (reach * facing * probe.cube[2u + k].w);
     }
     return sum;
 }
@@ -55,6 +56,8 @@ float rtSunVisibility(uint rtBase, float3 position, float3 geometricNormal, floa
     // (A coarse body is lit by its smooth normals: a face the sun grazes or misses still has light on it at its lit edge, and a ray from there meets the body's own next face at once, which drew the faces' outlines in shadow.)
     ray.TMin = RT_SHADOW_SKIP * (1.0 - smoothstep(0.0, RT_SHADOW_FACING_FADE, dot(geometricNormal, toSun)));
     ray.TMax = 60000.0;
+    if (!rtFinite(ray.Origin, ray.Direction, ray.TMin))
+        return 1.0;
     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_FORCE_OPAQUE> q;
     q.TraceRayInline(tlas, 0, 0xFF, ray);
     while (q.Proceed())

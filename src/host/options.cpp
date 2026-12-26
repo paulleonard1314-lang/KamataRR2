@@ -235,7 +235,7 @@ struct LineState {
   RaceOptions o;
   GivenOnCommandLine given;
   bool temporalGiven = false, race = false, sizeGiven = false;
-  std::optional<bool> fullScreenGiven, vrrGiven, soundGiven, rumbleGiven, rearMirrorGiven, extraChaseGiven;
+  std::optional<bool> fullScreenGiven, vrrGiven, soundGiven, rumbleGiven, rearMirrorGiven, extraChaseGiven, lookBackCarGiven;
 };
 
 OptionTaken accepted() { return {true, {}}; }
@@ -508,6 +508,10 @@ OptionTaken takePlayerOption(Argument& arg, LineState& s) {
     if (const std::string both = setOnce(s.extraChaseGiven, a == "--extra-chase-camera", "--extra-chase-camera", "--no-extra-chase-camera"); !both.empty()) return refused(both);
     o.extraChaseCamera = a == "--extra-chase-camera";
     s.given.extraChaseCamera = true;
+  } else if (a == "--look-back-car" || a == "--no-look-back-car") {
+    if (const std::string both = setOnce(s.lookBackCarGiven, a == "--look-back-car", "--look-back-car", "--no-look-back-car"); !both.empty()) return refused(both);
+    o.lookBackCar = a == "--look-back-car";
+    s.given.lookBackCar = true;
   } else if (a == "--rear-mirror" || a == "--no-rear-mirror") {
     if (const std::string both = setOnce(s.rearMirrorGiven, a == "--rear-mirror", "--rear-mirror", "--no-rear-mirror"); !both.empty()) return refused(both);
     o.view.rearMirror = a == "--rear-mirror";
@@ -780,6 +784,7 @@ const char* raceUsage() {
          "  --no-rumble: the race's vibration switch is off and the controller is never told to vibrate; --record file.krpl writes the pad samples of a race played by hand as a replay\n"
          "  --pad-layout game|analog: a gamepad as the game's DualShock (Cross and Square the pedals, L2 and R2 look back; the default) or with analog pedals on R2 and L2 and the look back on Circle (wins over kamata.ini)\n"
          "  --extra-chase-camera, --no-extra-chase-camera (win over kamata.ini's extra_chase_camera): the race's view button goes from the view from the car to the chase camera, then to a chase camera farther back, then back; the race's recording keeps it (a version 5 file)\n"
+         "  --look-back-car, --no-look-back-car (win over kamata.ini's look_back_car): the look-back button shows your car, from in front of it; the race's recording keeps it\n"
          "  --rear-mirror, --no-rear-mirror: (developer, parked: docs/status/k8/rear-mirror.md) the one-player race's rear-view mirror in the view from the car, or none (the default)\n"
          "  --draw-distance N (0 to 16): the course blocks of N sections on each side of yours are drawn too, 0 is the game's; it is what the picture shows and changes nothing of the race or its hashes (win over kamata.ini)\n"
          "  --ray-shadows, --ray-reflections (and --no-ray-shadows, --no-ray-reflections): ray tracing on or off (K9; off by default; win over kamata.ini [graphics]). A run nobody plays (--deterministic, --shot, --hidden, --expect) ignores kamata.ini and has them off unless a switch says so\n"
@@ -807,7 +812,7 @@ const char* raceUsage() {
          "  --shot-race N (with --menus --shot T): the menus run up to T ticks until they choose a race, which is then loaded and run on the deterministic run, and its tick N is the picture\n"
          "  --resize-at N WxH makes the window WxH after N pictures (the resize's check)\n"
          "  --latency N sets the refresh periods the compositor holds a picture (default 2, measured): only the predicted display time follows it (the frame log's, and the pacing's alpha for rates that are not a whole number of pictures to a tick); it never holds a picture back\n"
-         "  --frame-latency N (1 or 2; wins over kamata.ini's frame_latency; default auto: 2 under Wine or Proton and on the Mac, 1 on Windows) is how many pictures the CPU may be ahead of the display: 2 lets the next picture's CPU work overlap this one's GPU work, at up to one picture more of input latency\n"
+         "  --frame-latency N (1 or 2; wins over kamata.ini's frame_latency; default auto: 2) is how many pictures the CPU may be ahead of the display: 2 lets the next picture's CPU work overlap this one's GPU work, at up to one picture more of input latency\n"
          "  --fast-forward (a developer's option, not for play) runs a tick a picture as fast as the machine goes, no display sync and no sound, to reproduce long flows in a fraction of the time; not with --rate, --vrr (kamata.ini's are not applied) or --record\n"
          "  --settings-hold TICK:PICTURES (a developer's option, not for play, windowed run only) holds the run as the settings menu will, at that tick (the flow's, as --press counts them; with --race the race's own) for that many pictures: nothing steps, the sound and the controller's rumble stop, the last picture is drawn again; no replay or audio hash changes\n"
          "  --live-rate PICTURES:RATE (a developer's option, not for play, windowed run only) changes the rate once, after that many pictures, as the settings menu will (the display's own is 0; the pacing is chosen again and the presenter re-armed, the 60 ticks a second unchanged)\n"

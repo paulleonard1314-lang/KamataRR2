@@ -2,6 +2,8 @@
 
 #include <string_view>
 
+#include "assets/rr2_tours.h"
+#include "career/new_record.h"
 #include "career/rules/awards.h"
 #include "career/rules/colour.h"
 #include "ui/menu/kit/ext/car_table.h"
@@ -224,11 +226,24 @@ void stateIntroPage(MenuKit& kit) {
         kit.word(kWord44) = 1;
         kit.word(kWord40) = timer;
         kit.word(word::kTextId) = kit.record().event_log[static_cast<std::size_t>(step) % kit.record().event_log.size()].type;
+        if (kit.word(word::kTextId) == career::kAwardExtreme) kit.word(word::kTextId) = assets::kExtremeNewsText;
         break;
     }
   }
   drawStatusPage(kit);
 }
+
+// RR2 project: STANDARD's Grand Prix of a career won before the EXTREME difficulty kept count of it. Every way into a career passes here: CONTINUE, LOAD and the end of a race.
+void noteStandardGrandPrix(MenuKit& kit) {
+  career::Record& record = kit.record();
+  if (record.gp_wins[0] == 0) return;
+  const bool wasOpen = assets::extremeOpen();
+  assets::winStandardGrandPrix(career::levelOf(record));
+  if (!wasOpen && assets::extremeOpen()) career::raise_award(record, career::kAwardExtreme, 0, 0, 0);
+}
+
+// An Oval car's new car notice starts at its engine. RR2 project: not a notice that shows a mod car, whatever car won it.
+bool showsEngineOnly(const career::Record& record) { return kit::ext::turntable::newCarModRow(record) < 0 && status_rules::isLetterCar(record.selected_car); }
 
 void stateConfirm(MenuKit& kit) {
   std::uint32_t& sub = kit.word(word::kSubMode);
@@ -244,7 +259,7 @@ void stateConfirm(MenuKit& kit) {
       kit.word(word::kPrelude) = kPreludeNone;
       sub = 0;
       kit.word(word::kCounter) = 0;
-      if (status_rules::isLetterCar(kit.record().selected_car)) kit.word(word::kFlag) = 2;
+      if (showsEngineOnly(kit.record())) kit.word(word::kFlag) = 2;
     } else {
       kit.enterScreen(kEnterNext, 0x15, -1, 1);
       kit.word(word::kPrelude) = kPreludeProfileAndHelp;
@@ -261,10 +276,11 @@ MenuResult stepStatusStates(MenuKit& kit, std::size_t row) {
   switch (state) {
     case 0:
       ensureMusic(kit, kIntroMusicQuery, kIntroMusicStart, 4);
+      noteStandardGrandPrix(kit);
       kit::ext::turntable::dropStaleNewCar(kit.record());
       // (The game prints a debug line of the car's table entry here, through the console's printf: nothing drawn.)
       if (kit.record().new_car_notice == 1) {
-        kit.word(word::kCounter) = asWord(status_rules::isLetterCar(kit.record().selected_car) ? -1 : -2);
+        kit.word(word::kCounter) = asWord(showsEngineOnly(kit.record()) ? -1 : -2);
         ++state;
       } else {
         state = 3;

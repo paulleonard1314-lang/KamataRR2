@@ -493,6 +493,7 @@ core::Status FrameRecorder::Impl::recordPostScene(rhi::CommandList& cl, const Co
   TemporalFrame temporal;
   temporal.plan = plan;
   temporal.unjitteredViewProjection = stream.frame.unjitteredViewProjection;
+  temporal.previousUnjitteredViewProjection = stream.frame.previousUnjitteredViewProjection;
   const core::Nanoseconds resolveAt = clock.now();
   if (fixedInterval > 0.0f) temporal.deltaSeconds = fixedInterval;
   else if (passes.lastResolve >= 0) temporal.deltaSeconds = static_cast<float>(static_cast<double>(resolveAt - passes.lastResolve) * 1e-9);

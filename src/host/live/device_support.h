@@ -46,11 +46,11 @@ inline bool ladderProbesFor(rhi::Backend backend) { return backend == rhi::Backe
 
 // `underWine`: the program runs under Wine or Proton (`host::live::runningUnderWine`), as `PacingRequest::underWine`.
 // `backend`: the built backend (`rhi::builtBackend()`, named so as `defaultSceneParts` takes it; no default). Metal (K13 phase 3, measured 2026-12-08 on an M3 Pro at 3840x2160: frame latency 1 serialises the CPU and the GPU of a picture, the GPU idles between pictures and its governor
-// lowers the clock, so the GPU time of a picture ran 8.4 to 11.9 ms against 7.9 ms at 2, with 1,450 pictures dropped against 307): it takes the Deck's answer, 2. Direct3D 12: unchanged.
+// lowers the clock, so the GPU time of a picture ran 8.4 to 11.9 ms against 7.9 ms at 2, with 1,450 pictures dropped against 307): it takes the Deck's answer, 2. Direct3D 12 on Windows: 2 as well, so that a heavy picture's CPU and GPU time need not fit one period together (host/frame_latency_choice.h).
 inline FrameLatencyChoice frameLatencyFor(const FrameLatencyRequest& request, bool underWine, rhi::Backend backend) {
   if (request.setting == FrameLatencySetting::Auto) {
     if (backend == rhi::Backend::Metal) return FrameLatencyChoice{2, "frame latency 2 (auto: the Apple GPU's clock governor)"};
-    return underWine ? FrameLatencyChoice{2, "frame latency 2 (auto: under Wine or Proton)"} : FrameLatencyChoice{1, "frame latency 1 (auto)"};
+    return underWine ? FrameLatencyChoice{2, "frame latency 2 (auto: under Wine or Proton)"} : FrameLatencyChoice{2, "frame latency 2 (auto)"};
   }
   const std::uint32_t pictures = request.setting == FrameLatencySetting::Two ? 2 : 1;
   const char* source = request.source == FrameLatencySource::CommandLine ? "--frame-latency" : "kamata.ini";

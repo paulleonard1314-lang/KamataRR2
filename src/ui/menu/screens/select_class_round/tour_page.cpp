@@ -38,9 +38,9 @@ std::string lengthText(std::int32_t feet) {
   return std::to_string(feet / 1000) + "," + std::string(3 - rest.size(), '0') + rest + " ft";
 }
 
-std::string goalText(const assets::Rr2TourRace& race) {
+std::string goalText(const assets::Rr2TourRace& race, bool extreme) {   // on EXTREME every race but a duel has 21 rivals
   if (race.rivals == 0) return "alone";
-  if (race.rivals < 11) return std::to_string(race.rivals) + (race.rivals == 1 ? " rival" : " rivals");
+  if (race.rivals < 11 && !(extreme && race.rivals > 1)) return std::to_string(race.rivals) + (race.rivals == 1 ? " rival" : " rivals");
   return "Place " + std::to_string(race.place) + " or better";
 }
 
@@ -76,12 +76,12 @@ MenuResult tourPage(MenuKit& kit, ClassRound& s) {
   const int leaving = asInt(kit.word(word::kTimer20));
   if (leaving > 0) kit::ext::race::helper(kit, kWaitFadePacket, kPacketFill, {asWord(toInt(kit.gauge(kWaitFadeGauge, leaving, 0x3C, 0x7F))) << 24, 1});
 
-  text(kLineFont, kLeft, kHeadY, std::string(assets::rr2TourGradeName(tour.grade)) + " TOUR", entered(c), kWhite);
+  text(kLineFont, kLeft, kHeadY, tour.series.empty() ? std::string(assets::rr2TourGradeName(tour.grade)) + " TOUR" : tour.series, entered(c), kWhite);
   text(kNameFont, kLeft, kNameY, tour.name, entered(c), kWhite);
   const std::uint32_t rule = kit.colour(kLineColour, 0xF3);
   gradientLine(kit, kRunLine, 0, kRuleY, toInt(kit.gauge(kRunGaugeA, c, kFadeTicks, 0x118)), kRuleY, rule, rule, 0xFFFFFF);
   for (int i = 0; i < rounds; ++i) {
-    const std::string& name = assets::rr2TourCourses()[tour.races[static_cast<std::size_t>(i)].course].name;
+    const std::string name = assets::roadOf(tour.races[static_cast<std::size_t>(i)]).name;
     const int y = kListY + i * kLineHeight, level = entered(c - (i + 1) * kStagger);
     const std::uint32_t colour = i == shown.round && shown.level > 0 ? kChosen : kDim;
     text(kLineFont, kListNumber, y, std::to_string(i + 1), level, colour);
@@ -89,9 +89,9 @@ MenuResult tourPage(MenuKit& kit, ClassRound& s) {
   }
 
   const assets::Rr2TourRace& race = tour.races[static_cast<std::size_t>(shown.round)];
-  const assets::Rr2TourCourse& course = assets::rr2TourCourses()[race.course];
+  const assets::RaceRoad course = assets::roadOf(race);
   const std::string laps = std::to_string(race.laps) + (race.laps == 1 ? " lap" : " laps");
-  const std::string lines[3] = {lengthText(course.feet), laps, goalText(race)};
+  const std::string lines[3] = {lengthText(course.feet), laps, tour.goal.empty() ? goalText(race, kit.record().extreme != 0) : tour.goal};
   for (int i = 0; i < 3; ++i) text(kLineFont, kInfoX - widthOf(kLineFont, lines[i]), kInfoY + 0x18 + i * kInfoHeight, lines[i], shown.level, kWhite);
   text(kNameFont, kInfoX - widthOf(kNameFont, course.name), kInfoY, course.name, shown.level, kWhite);
 
@@ -103,7 +103,13 @@ MenuResult tourPage(MenuKit& kit, ClassRound& s) {
     gradientLine(kit, kScanLine, 0, y, 0x280, y, c0, c1, 0xFFFFFF);
   }
   const std::uint32_t shade = kWhite + (asWord(shown.level * kPictureLevel / 0x7F) << 24);
-  if (shown.level > 0) {
+  if (shown.level > 0 && race.gameCourse >= 0) {   // the game's own pictures, as the course roll draws them
+    const std::uint32_t game = asWord(race.gameCourse);
+    kit.sprite(kPicSprite, asInt(game + 0x22), 0xE0, 0x46, 0xFFFFFF, 1, shade);
+    kit::ext::race::send(kit, kPicSend, kit::ext::race::kSendCourse0 + (game + 7) * 4);
+    kit.sprite(kPicSprite2, 0x29, 0, 0, 0xFFFFFF, 1, shade);
+    kit::ext::race::send(kit, kPicSend2, kit::ext::race::kSendCourse0 + (game + 14) * 4);
+  } else if (shown.level > 0) {
     if (const auto road = assets::rr2CourseRoadSprite(race.course)) kit.sprite(kPicSprite, asInt(*road), kRoadShift, 0, 0xFFFFFF, 1, shade);
     if (const auto photo = assets::rr2CoursePhotoSprite(race.course)) kit.sprite(kPicSprite2, asInt(*photo), 0, 0, 0xFFFFFF, 1, shade);
   }

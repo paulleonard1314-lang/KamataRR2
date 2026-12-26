@@ -7,6 +7,7 @@
 #include "sim/avoid_stage.h"
 #include "sim/catch_up_stage.h"
 #include "sim/chase_stage.h"
+#include "sim/close_rival.h"
 #include "sim/gap_stage.h"
 #include "sim/bound_support.h"
 #include "sim/bound_tree.h"
@@ -50,6 +51,12 @@ void BoundTree::clutchLoad(std::uint32_t car) {
     return LaunchTuning{spec.aiFactor, spec.launchShare};
   });
   if (read == GearTableRead::GearOutsideTables) fail("clutchLoad", "a gear is not one of the engine data's gears");
+  if (data_.rivalPace != 1.0f && bodyAt(car).playerFlag != 0 && c.sideForce.z > 0.0f) c.sideForce.z *= data_.rivalPace;
+  const std::uint32_t player = state_.race.playerList[0];
+  if (data_.closeRivals > 0.0f && player != 0 && bodyAt(car).playerFlag != 0 && c.brakeRamp <= 0.0f && c.sideForce.z > 0.0f) {
+    const Car& other = carAt(player);
+    c.sideForce.z *= 1.0f + data_.closeRivals * closeRivalShare(c.carPosition, other.carPosition, other.velocity);
+  }
 }
 
 void BoundTree::followAim(std::uint32_t car) {

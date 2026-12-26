@@ -151,6 +151,7 @@ inline constexpr unsigned kRtTunnelBlurNodes = 6;
 inline constexpr float kRtTunnelProbeLow = 0.05f;
 inline constexpr float kRtTunnelProbeHigh = 0.30f;
 inline constexpr float kRtTunnelProbeGain = 5.5f;
+inline constexpr float kRtTunnelProbeReturn = 0.7f;   // RR2 project: on a mod course the gain gives back at most this much of the light that falls on the wall a ray hits (the walls' pictures of the game's tunnels are dark, a mod course's concrete is not)
 
 // ---- the albedo ----
 // The class factor: the texture times this is the albedo (the textures are authored high-key, 1.7 to 3 times as bright as the game's finished picture, docs/status/rt/l2-spikes.md). Near 0.55 for the high-key classes.

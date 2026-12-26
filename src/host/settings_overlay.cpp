@@ -24,7 +24,18 @@ void SettingsOverlay::press(OverlayKey key) {
     if (key == OverlayKey::Select) openNow();
     return;
   }
-  const SettingsMenu::Step step = menu_.press(key);
+  take(menu_.press(key));
+}
+
+void SettingsOverlay::captured(InputCode input) {
+  if (open_) take(menu_.captured(input));
+}
+
+void SettingsOverlay::take(const SettingsMenu::Step& step) {
+  if (step.action == SettingsMenu::Action::Bindings) {   // in force from the next tick (a run with no live settings has them at the next start)
+    if (live_ != nullptr) (void)live_->setBindings(menu_.bindings());
+    std::printf("settings: bindings = %s\n", menu_.bindings().custom() ? menu_.bindings().text().c_str() : "the defaults");
+  }
   if (step.action == SettingsMenu::Action::Changed) apply(step.row);
   if (step.action == SettingsMenu::Action::Close) closeMenu();
   else refreshView();

@@ -22,6 +22,7 @@
 #include "render/frontend/projection.h"
 #include "render/post/anti_aliasing.h"
 #include "render/post/camera_range.h"
+#include "render/post/disocclusion_pass.h"
 #include "render/post/compose_pass.h"
 #include "render/post/dof_grid.h"
 #include "render/post/dof_pass.h"
@@ -452,6 +453,37 @@ void theCameraRangeOfTheFrontendProjection() {
     CHECK(range.valid);
     CHECK(nearly(range.nearPlane, 1.5f, 0.01f) && nearly(range.farPlane, 6000.0f, 6.0f) && nearly(range.verticalFov, 0.62f, 0.001f));
   }
+}
+
+// RR2 project: `clipToLast` takes a place of this frame's clip space to the last frame's (far out in the world, where single precision would not do). CPU only.
+void aPlaceIsFoundInTheLastPicture() {
+  kamata::view::CameraFacts camera;
+  camera.pose = kamata::core::identity();
+  camera.verticalFieldOfView = 0.62f;
+  camera.horizontalFieldOfView = 0.78f;
+  camera.nearDistance = 1.5f;
+  camera.farDistance = 6000.0f;
+  camera.pose.row[3] = {20000.0f, 300.0f, -45000.0f, 1.0f};
+  const kamata::core::Mat4 last = cameraMatrices(camera, 16.0f / 9.0f, 0.0f, 0.0f).viewProjection;
+  camera.pose.row[3] = {20003.0f, 300.0f, -44980.0f, 1.0f};
+  const kamata::core::Mat4 now = cameraMatrices(camera, 16.0f / 9.0f, 0.0f, 0.0f).viewProjection;
+  const auto times = [](const float (&v)[4], const kamata::core::Mat4& m, float (&out)[4]) {
+    const float* e = &m.row[0].x;
+    double r[4];
+    for (int c = 0; c < 4; ++c) r[c] = v[0] * double{e[c]} + v[1] * double{e[4 + c]} + v[2] * double{e[8 + c]} + v[3] * double{e[12 + c]};
+    for (int c = 0; c < 4; ++c) out[c] = static_cast<float>(r[c] / r[3]);
+  };
+  const kamata::core::Mat4 toLast = clipToLast(now, last);
+  for (const float depth : {100.0f, -100.0f}) {   // (one of the two is before the camera, whichever way it looks)
+    const float world[4] = {20010.0f, 295.0f, -44980.0f + depth, 1.0f};
+    float here[4], there[4], found[4];
+    times(world, now, here);
+    times(world, last, there);
+    times(here, toLast, found);
+    for (int c = 0; c < 3; ++c) CHECK(nearly(found[c], there[c], 0.0005f));
+  }
+  const kamata::core::Mat4 none = clipToLast(kamata::core::Mat4{}, last);
+  CHECK(none.row[0].x == 0.0f && none.row[3].w == 0.0f);
 }
 
 // What the FSR checks share: the upscaler and a pass over the scene targets, or nothing (a skip, said) when the device does not make one or the context does not start. A context that does
@@ -1277,6 +1309,7 @@ int main() {
   theGridReferenceIsTheOldKernel();   // CPU only, before any adapter
   theCameraRangeIsRecovered();
   theCameraRangeOfTheFrontendProjection();
+  aPlaceIsFoundInTheLastPicture();
   const std::vector<std::string> adapters = rhi::Device::adapters();
   if (adapters.empty()) {
     std::printf("no hardware adapter\n");

@@ -1,6 +1,10 @@
 #include "assets/menu/menu_mode_picture.h"
 
+#include <algorithm>
+#include <fstream>
+#include <iterator>
 #include <string>
+#include <utility>
 
 #include "assets/r5_pack.h"
 #include "assets/texture/cpu_texture.h"
@@ -29,6 +33,28 @@ bool expand(std::span<const std::uint8_t> stream, std::size_t& at, std::uint8_t*
   return true;
 }
 
+// The two streams at `stream`'s start, pixels then palette; `what` names the picture in a failure.
+core::Outcome<ModePicture> pictureOf(std::span<const std::uint8_t> stream, const std::string& what) {
+  using Result = core::Outcome<ModePicture>;
+  ModePicture picture;
+  picture.indices.resize(kPixels);
+  std::size_t at = 0;
+  if (!expand(stream, at, picture.indices.data(), kPixels)) return Result::failure("the picture stream of " + what + " ends before its pixels do");
+  std::array<std::uint8_t, kPaletteBytes> bytes{};
+  if (!expand(stream, at, bytes.data(), kPaletteBytes)) return Result::failure("the palette stream of " + what + " ends early");
+  for (std::size_t i = 0; i < kModePicturePaletteWords; ++i) {
+    picture.palette[i] = std::uint32_t{bytes[4 * i]} | std::uint32_t{bytes[4 * i + 1]} << 8 | std::uint32_t{bytes[4 * i + 2]} << 16 | std::uint32_t{bytes[4 * i + 3]} << 24;
+  }
+  return Result::success(std::move(picture));
+}
+
+// Our own files' bytes: "KMA1", 60 offsets from the file's start, then each frame's streams.
+constexpr std::array<std::uint8_t, 4> kOwnMagic = {'K', 'M', 'A', '1'};
+std::array<std::vector<std::uint8_t>, kOwnModePictures>& ownFiles() {
+  static std::array<std::vector<std::uint8_t>, kOwnModePictures> files;
+  return files;
+}
+
 }  // namespace
 
 core::Outcome<std::vector<std::uint8_t>> readModePicturePack(GameFiles& game) {
@@ -50,17 +76,33 @@ core::Outcome<ModePicture> decodeModePicture(std::span<const std::uint8_t> pack,
   core::ByteReader reader(pack.subspan(start + kPointersAt + std::size_t{4} * frame));
   const std::uint32_t offset = reader.u32();
   if (!reader.ok() || start + offset >= pack.size()) return Result::failure("the pointer of item " + std::to_string(item) + " frame " + std::to_string(frame) + " lies outside the pack");
-  const std::span<const std::uint8_t> stream = pack.subspan(start + offset);
-  ModePicture picture;
-  picture.indices.resize(kPixels);
-  std::size_t at = 0;
-  if (!expand(stream, at, picture.indices.data(), kPixels)) return Result::failure("the picture stream of item " + std::to_string(item) + " frame " + std::to_string(frame) + " ends before its pixels do");
-  std::array<std::uint8_t, kPaletteBytes> bytes{};
-  if (!expand(stream, at, bytes.data(), kPaletteBytes)) return Result::failure("the palette stream of item " + std::to_string(item) + " frame " + std::to_string(frame) + " ends early");
-  for (std::size_t i = 0; i < kModePicturePaletteWords; ++i) {
-    picture.palette[i] = std::uint32_t{bytes[4 * i]} | std::uint32_t{bytes[4 * i + 1]} << 8 | std::uint32_t{bytes[4 * i + 2]} << 16 | std::uint32_t{bytes[4 * i + 3]} << 24;
-  }
-  return Result::success(std::move(picture));
+  return pictureOf(pack.subspan(start + offset), "item " + std::to_string(item) + " frame " + std::to_string(frame));
+}
+
+void readOwnModePicture(OwnModePicture which, const std::filesystem::path& file) {
+  std::vector<std::uint8_t>& kept = ownFiles()[static_cast<std::size_t>(which)];
+  std::ifstream in(file, std::ios::binary);
+  kept.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+  bool whole = kept.size() > kOwnMagic.size() && std::equal(kOwnMagic.begin(), kOwnMagic.end(), kept.begin());
+  for (std::uint32_t frame = 0; whole && frame < kModePictureFrames; ++frame) whole = decodeOwnModePicture(kModePictureItems + static_cast<std::uint32_t>(which), frame).ok();
+  if (!whole) kept.clear();
+}
+
+std::int32_t ownModePictureItem(OwnModePicture which) {
+  return ownFiles()[static_cast<std::size_t>(which)].empty() ? -1 : static_cast<std::int32_t>(kModePictureItems + static_cast<std::uint32_t>(which));
+}
+
+core::Outcome<ModePicture> decodeOwnModePicture(std::uint32_t item, std::uint32_t frame) {
+  using Result = core::Outcome<ModePicture>;
+  const std::string what = "our mode picture " + std::to_string(item) + " frame " + std::to_string(frame);
+  if (item < kModePictureItems || item - kModePictureItems >= kOwnModePictures || frame >= kModePictureFrames) return Result::failure(what + " does not exist");
+  const std::span<const std::uint8_t> file = ownFiles()[item - kModePictureItems];
+  const std::size_t pointer = kOwnMagic.size() + std::size_t{4} * frame;
+  if (pointer + 4 > file.size()) return Result::failure(what + " has no file");
+  core::ByteReader reader(file.subspan(pointer));
+  const std::uint32_t offset = reader.u32();
+  if (!reader.ok() || offset >= file.size()) return Result::failure(what + " lies outside its file");
+  return pictureOf(file.subspan(offset), what);
 }
 
 RgbaSheet modePictureSheet(const ModePicture& picture, bool swapRedGreen) {

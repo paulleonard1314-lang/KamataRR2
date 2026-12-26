@@ -12,11 +12,13 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "host/gamepad_mapping.h"
 #include "host/pad_press_latch.h"
 #include "host/rumble_sender.h"
+#include "online/typing.h"
 
 namespace kamata::host::live {
 
@@ -87,6 +89,10 @@ struct Window::Impl {
   FirstGamepadMotors motors;           // the first gamepad, for the sender's thread
   RumbleSender sender{motors};          // makes the platform calls, off the tick; after `motors`, which it uses
   PadLayout padLayout = kDefaultPadLayout;   // the gamepads' layout (`setPadLayout`)
+  ControlBindings bindings;                  // the race's keys and buttons (`setBindings`)
+  std::optional<BoundDevice> capture;        // the settings menu waits for a press of this device (`captureInput`)
+  std::optional<InputCode> captured;         // seen by `pump`, taken by `takeCaptured`
+  SDL_Scancode capturedKey = SDL_SCANCODE_UNKNOWN;   // the key just captured, still held: its repeats are not the menu's
   bool enterSwallowed = false;   // Enter switched full screen (Alt+Enter): it is not Start until it is released, whenever Alt is released
   std::unique_ptr<SdlDisplayReads> displayReads;       // made with the window
   std::unique_ptr<DisplayEventFilter> displayFilter;   // what the window's display said last, to tell a repeat from a change; reads through `displayReads`
@@ -97,6 +103,7 @@ struct Window::Impl {
   bool browserOwnsF1 = false;            // `--browse`: F1 is the screen browser's, not the settings menu's
   std::array<int, 2> stick{};            // the left stick's pushes past the threshold (x, y: -1, 0 or 1), to tell a push from a hold
   PadPressLatch latch;                   // the gamepads' button presses `pump` saw since the last `controls` (issue #30: a tap between two samples counts)
+  void noteOverlayKeys(const SDL_Event& event);   // `pump`: into `overlayKeys`, or `captured` while the menu waits for a press
   static_assert(PadPressLatch::kPads == std::tuple_size_v<decltype(pads)>, "the latch has a place for each gamepad place");
 };
 
@@ -398,17 +405,19 @@ std::optional<PadButton> padButtonOf(Uint8 button) {
     case SDL_GAMEPAD_BUTTON_BACK: return PadButton::Back;
     case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return PadButton::LeftShoulder;
     case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return PadButton::RightShoulder;
+    case SDL_GAMEPAD_BUTTON_LEFT_STICK: return PadButton::LeftStick;
+    case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return PadButton::RightStick;
     default: return std::nullopt;
   }
 }
 
-// Whether a gamepad event (a button or an axis) comes from `first`, the first player's gamepad; any other event is not a gamepad's and is let through.
-bool firstPadEvent(const SDL_Event& event, SDL_Gamepad* first) {
+// Whether a gamepad event (a button or an axis) comes from `pad`, a player's gamepad; any other event is not a gamepad's and is let through.
+bool padEvent(const SDL_Event& event, SDL_Gamepad* pad) {
   SDL_JoystickID from = 0;
   if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || event.type == SDL_EVENT_GAMEPAD_BUTTON_UP) from = event.gbutton.which;
   else if (event.type == SDL_EVENT_GAMEPAD_AXIS_MOTION) from = event.gaxis.which;
   else return true;
-  return first != nullptr && SDL_GetGamepadID(first) == from;
+  return pad != nullptr && SDL_GetGamepadID(pad) == from;
 }
 
 constexpr int kStickPush = 16384, kStickRelease = 8192;   // half and a quarter of the stick's travel
@@ -429,17 +438,116 @@ void noteStick(const SDL_Event& event, std::array<int, 2>& stick, std::vector<Ov
 
 }  // namespace
 
+namespace {
+
+// A key of a code being typed (online/typing.h): a letter or a digit is a character, Ctrl+V the clipboard's.
+void typeCode(const SDL_Event& event) {
+  if (event.type != SDL_EVENT_KEY_DOWN || !online::typing().wanted()) return;
+  const SDL_Keycode key = event.key.key;
+  if ((event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0) {
+    if (key != SDLK_V || event.key.repeat) return;
+    if (char* text = SDL_GetClipboardText()) {
+      online::typing().typed(text);
+      SDL_free(text);
+    }
+    return;
+  }
+  if (key == SDLK_BACKSPACE) {
+    online::typing().typed(std::string_view(&online::Typing::kErase, 1));
+    return;
+  }
+  char letter = 0;
+  if ((key >= SDLK_A && key <= SDLK_Z) || (key >= SDLK_0 && key <= SDLK_9)) letter = static_cast<char>(key);
+  else if (key >= SDLK_KP_1 && key <= SDLK_KP_9) letter = static_cast<char>('1' + (key - SDLK_KP_1));
+  else if (key == SDLK_KP_0) letter = '0';
+  if (letter != 0 && !event.key.repeat) online::typing().typed(std::string_view(&letter, 1));
+}
+
+}  // namespace
+
+namespace {
+
+// The bindings' name of a gamepad event: a button pressed, or a trigger or the right stick pushed past half its travel; none for any other event.
+PadInput padInputOf(const SDL_Event& event) {
+  if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+    switch (event.gbutton.button) {
+      case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return PadInput::DpadLeft;
+      case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return PadInput::DpadRight;
+      case SDL_GAMEPAD_BUTTON_DPAD_UP: return PadInput::DpadUp;
+      case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return PadInput::DpadDown;
+      case SDL_GAMEPAD_BUTTON_SOUTH: return PadInput::South;
+      case SDL_GAMEPAD_BUTTON_EAST: return PadInput::East;
+      case SDL_GAMEPAD_BUTTON_WEST: return PadInput::West;
+      case SDL_GAMEPAD_BUTTON_NORTH: return PadInput::North;
+      case SDL_GAMEPAD_BUTTON_START: return PadInput::Start;
+      case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return PadInput::LeftShoulder;
+      case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return PadInput::RightShoulder;
+      case SDL_GAMEPAD_BUTTON_LEFT_STICK: return PadInput::LeftStickClick;
+      case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return PadInput::RightStickClick;
+      default: return PadInput::None;
+    }
+  }
+  if (event.type != SDL_EVENT_GAMEPAD_AXIS_MOTION) return PadInput::None;
+  const int value = event.gaxis.value;
+  switch (event.gaxis.axis) {
+    case SDL_GAMEPAD_AXIS_LEFT_TRIGGER: return value > kStickPush ? PadInput::LeftTrigger : PadInput::None;
+    case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER: return value > kStickPush ? PadInput::RightTrigger : PadInput::None;
+    case SDL_GAMEPAD_AXIS_RIGHTX: return value > kStickPush ? PadInput::RightStickRight : value < -kStickPush ? PadInput::RightStickLeft : PadInput::None;
+    case SDL_GAMEPAD_AXIS_RIGHTY: return value > kStickPush ? PadInput::RightStickDown : value < -kStickPush ? PadInput::RightStickUp : PadInput::None;
+    default: return PadInput::None;
+  }
+}
+
+// What `event` is to a page that waits for a press of `device`: the press (`input`), the menu's Back (`cancel`), or neither.
+struct Capture {
+  std::optional<InputCode> input;
+  bool cancel = false;
+};
+Capture captureOf(const SDL_Event& event, BoundDevice device, bool firstPad, bool secondPad) {
+  const bool key = event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat;
+  if (key && event.key.key == SDLK_ESCAPE) return {std::nullopt, true};
+  const bool itsPad = device == BoundDevice::SecondGamepad ? secondPad : firstPad;
+  if ((firstPad || itsPad) && event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && event.gbutton.button == SDL_GAMEPAD_BUTTON_BACK) return {std::nullopt, true};
+  if (!isGamepad(device)) return {key ? std::optional<InputCode>(static_cast<InputCode>(event.key.scancode)) : std::nullopt, false};
+  const PadInput input = itsPad ? padInputOf(event) : PadInput::None;
+  return {input != PadInput::None ? std::optional<InputCode>(static_cast<InputCode>(input)) : std::nullopt, false};
+}
+
+}  // namespace
+
+void Window::captureInput(std::optional<BoundDevice> device) { impl_->capture = device; }
+
+std::optional<InputCode> Window::takeCaptured() { return std::exchange(impl_->captured, std::nullopt); }
+
+// The settings menu's keys of an event, or, while its Buttons page waits, the press it waits for.
+void Window::Impl::noteOverlayKeys(const SDL_Event& event) {
+  // The settings menu is the first player's: only the first place's gamepad works it. A remapper (DS4Windows, Steam) shows one controller as two gamepads, and a press read from both would count twice
+  // (Select opening and closing the menu at once, a direction moving two rows).
+  const bool firstPad = padEvent(event, pads[0]);
+  if (capture) {
+    const Capture seen = captureOf(event, *capture, firstPad, padEvent(event, pads[1]));
+    if (seen.cancel) overlayKeys.push_back(OverlayKey::Back);
+    if (seen.input) {
+      captured = seen.input;
+      if (event.type == SDL_EVENT_KEY_DOWN) capturedKey = event.key.scancode;
+    }
+    if (seen.cancel || seen.input) capture.reset();   // one press; the menu asks again when it goes on waiting
+    return;
+  }
+  if (event.type == SDL_EVENT_KEY_UP && event.key.scancode == capturedKey) capturedKey = SDL_SCANCODE_UNKNOWN;
+  const bool repeatOfCaptured = event.type == SDL_EVENT_KEY_DOWN && event.key.repeat && event.key.scancode == capturedKey;
+  if (const auto key = overlayKeyOfKeyboard(event, browserOwnsF1); key && !repeatOfCaptured) overlayKeys.push_back(*key);
+  if (!firstPad) return;
+  if (const auto key = overlayKeyOfButton(event)) overlayKeys.push_back(*key);
+  noteStick(event, stick, overlayKeys);
+}
+
 bool Window::pump(bool escapeQuits) {
   bool running = true;
   SDL_Event event;
   while (SDL_PollEvent(&event)) {
-    if (const auto key = overlayKeyOfKeyboard(event, impl_->browserOwnsF1)) impl_->overlayKeys.push_back(*key);
-    // The settings menu is the first player's: only the first place's gamepad works it. A remapper (DS4Windows, Steam) shows one controller as two gamepads, and a press read from both would count twice
-    // (Select opening and closing the menu at once, a direction moving two rows).
-    if (firstPadEvent(event, impl_->pads[0])) {
-      if (const auto key = overlayKeyOfButton(event)) impl_->overlayKeys.push_back(*key);
-      noteStick(event, impl_->stick, impl_->overlayKeys);
-    }
+    typeCode(event);
+    impl_->noteOverlayKeys(event);
     if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {   // noted for the next sample if it comes from one of the two places' gamepads (a tap released before the sample is still a press: pad_press_latch.h)
       const auto button = padButtonOf(event.gbutton.button);
       for (std::size_t place = 0; button && place < impl_->pads.size(); ++place) {
@@ -498,6 +606,10 @@ GamepadReading readingOf(SDL_Gamepad* pad) {
   r.back = button(SDL_GAMEPAD_BUTTON_BACK);
   r.leftShoulder = button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
   r.rightShoulder = button(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+  r.leftStick = button(SDL_GAMEPAD_BUTTON_LEFT_STICK);
+  r.rightStick = button(SDL_GAMEPAD_BUTTON_RIGHT_STICK);
+  r.rightX = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTX);
+  r.rightY = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTY);
   r.leftX = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX);
   r.leftY = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY);
   r.leftTrigger = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
@@ -509,26 +621,53 @@ GamepadReading readingOf(SDL_Gamepad* pad) {
 
 void Window::setPadLayout(PadLayout layout) { impl_->padLayout = layout; }
 
+void Window::setBindings(const ControlBindings& bindings) { impl_->bindings = bindings; }
+
+std::string Window::keyLabel(InputCode key) const {
+  const SDL_Keycode code = SDL_GetKeyFromScancode(static_cast<SDL_Scancode>(key), SDL_KMOD_NONE, false);
+  if (code > ' ' && code < 0x7F) return std::string(1, static_cast<char>(SDL_toupper(static_cast<int>(code))));
+  return {};   // a named key (Enter, the arrows) has the page's own name, and a letter outside ASCII is not in the game's fonts
+}
+
 ControlState Window::controls() {
   ControlState state;
+  online::typing().tick();
+  if (const std::string copy = online::typing().takeCopy(); !copy.empty()) SDL_SetClipboardText(copy.c_str());
+  // While a code is typed its keys are not the controls': only the arrows, Enter and Escape are. (The state's array has a place for every scancode.)
+  std::array<bool, SDL_SCANCODE_COUNT> plain{};
   const bool* keys = SDL_GetKeyboardState(nullptr);
+  if (online::typing().wanted()) {
+    for (const SDL_Scancode key : {SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_LALT, SDL_SCANCODE_RALT}) plain[key] = keys[key];
+    keys = plain.data();
+  }
   state.left = keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_A];
   state.right = keys[SDL_SCANCODE_RIGHT] || keys[SDL_SCANCODE_D];
   state.up = keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_W];
   state.down = keys[SDL_SCANCODE_DOWN] || keys[SDL_SCANCODE_S];
-  state.throttle = state.up ? kFullPressure : 0;   // the keyboard's accelerator and brake are the up and down keys
-  state.brake = state.down ? kFullPressure : 0;
   // Alt+Enter switches full screen (`pump`): it is not Start, neither while Alt is held nor while the Enter that switched is held after Alt is released.
   const bool alt = keys[SDL_SCANCODE_LALT] || keys[SDL_SCANCODE_RALT];
   state.start = (!alt && !impl_->enterSwallowed && (keys[SDL_SCANCODE_RETURN] || keys[SDL_SCANCODE_KP_ENTER])) || keys[SDL_SCANCODE_SPACE];
   state.confirm = state.start;
+  // The race's keys: the player's, or by default the up and down keys for the accelerator and the brake, Q and E for the gears, V for the view and C for the look back (host/control_bindings.h).
+  const auto bound = [&](BoundDevice device, BoundAction action) {
+    for (const InputCode key : impl_->bindings.inputs(device, action, impl_->padLayout)) {
+      const bool enter = key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER;
+      if (key != 0 && keys[key] && !(enter && (alt || impl_->enterSwallowed))) return true;
+    }
+    return false;
+  };
+  const auto first = [&](BoundAction action) { return bound(BoundDevice::Keyboard, action); };
+  const auto other = [&](BoundAction action) { return bound(BoundDevice::SecondKeyboard, action); };
+  state.raceBound = impl_->bindings.custom();
+  state.throttle = first(BoundAction::Accelerate) ? kFullPressure : 0;
+  state.brake = first(BoundAction::Brake) ? kFullPressure : 0;
   state.escape = keys[SDL_SCANCODE_ESCAPE];
   state.back = state.escape;
   state.circle = state.escape;   // the music player's exit (the game's Circle); no other screen reads it
-  state.l1 = keys[SDL_SCANCODE_Q];   // gear down
-  state.r1 = keys[SDL_SCANCODE_E];   // gear up
-  state.triangle = keys[SDL_SCANCODE_V];   // the view
-  state.lookBack = keys[SDL_SCANCODE_C];
+  state.l1 = first(BoundAction::GearDown);
+  state.r1 = first(BoundAction::GearUp);
+  state.triangle = first(BoundAction::View);
+  state.lookBack = first(BoundAction::LookBack);
   state.square = keys[SDL_SCANCODE_X];   // the menus' Square
   state.select = !impl_->browserOwnsF1 && keys[SDL_SCANCODE_F1];   // the settings menu's key (its press is taken from the events: `takeOverlayKeys`)
   state.devWin = keys[SDL_SCANCODE_F9];   // the developer's win key (`--dev-win-key`: host/race_stage.h)
@@ -540,18 +679,22 @@ ControlState Window::controls() {
   second.right = keys[SDL_SCANCODE_L];
   second.up = keys[SDL_SCANCODE_I];
   second.down = keys[SDL_SCANCODE_K];
-  second.accelerate = second.up;
-  second.brake = second.down;
+  second.accelerate = other(BoundAction::Accelerate);
+  second.brake = other(BoundAction::Brake);
   second.start = keys[SDL_SCANCODE_P];
   second.confirm = second.start;
-  second.l1 = keys[SDL_SCANCODE_U];
-  second.r1 = keys[SDL_SCANCODE_O];
-  second.lookBack = keys[SDL_SCANCODE_N];
+  second.l1 = other(BoundAction::GearDown);
+  second.r1 = other(BoundAction::GearUp);
+  second.lookBack = other(BoundAction::LookBack);
+  if (state.raceBound) {
+    state.race = {first(BoundAction::SteerLeft), first(BoundAction::SteerRight), first(BoundAction::Pause)};
+    second.race = {other(BoundAction::SteerLeft), other(BoundAction::SteerRight), other(BoundAction::Pause)};
+  }
   if (SDL_Gamepad* pad = impl_->pads[1]) {
     second.connected = true;   // the menus see the pad at port 1 while it is plugged in
-    applySecondGamepad(impl_->latch.take(1, readingOf(pad), now), impl_->padLayout, second);
+    applySecondGamepad(impl_->latch.take(1, readingOf(pad), now), impl_->padLayout, second, impl_->bindings);
   }
-  if (SDL_Gamepad* pad = impl_->pads[0]) applyFirstGamepad(impl_->latch.take(0, readingOf(pad), now), impl_->padLayout, state);   // the player's layout (gamepad_mapping.h): by default the game's, L2 and R2 the look back
+  if (SDL_Gamepad* pad = impl_->pads[0]) applyFirstGamepad(impl_->latch.take(0, readingOf(pad), now), impl_->padLayout, state, impl_->bindings);   // the player's layout (gamepad_mapping.h): by default the game's, L2 and R2 the look back
   return state;
 }
 

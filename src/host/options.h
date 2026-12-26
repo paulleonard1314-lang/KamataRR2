@@ -16,6 +16,7 @@
 #include "host/hold_script.h"
 #include "host/menu_jump.h"
 #include "host/menu_script.h"
+#include "host/control_bindings.h"
 #include "host/pad_layout.h"
 #include "host/shot_range.h"
 #include "host/player_settings.h"
@@ -83,7 +84,7 @@ struct RaceOptions {
   std::optional<unsigned> sceneParts;   // --scene-parts N (K10 deck pacing): at most N command lists for a picture's scene pass (0 or 1: one list); none: the windowed run's race, menu, cinematic and demo recorders take `render::kDefaultSceneParts` on Direct3D 12 and one list on Metal (`host::live::defaultSceneParts`), and every other recorder, the deterministic run included, one list
   // The swap chain's maximum frame latency asked for (K10 demo race; the number is `live::frameLatencyFor` of this, `runningUnderWine` and the built backend, host/live/device_support.h): auto unless kamata.ini's `[display] frame_latency` (a run
   // played by hand) or --frame-latency 1|2 (a developer's override, which wins over the ini) says. 1: CPU and GPU in series (no added input latency); 2: the next picture's CPU work overlaps this one's GPU work, up to one picture more
-  // of input latency; auto: 2 under Wine or Proton (the Steam Deck, owner 2026-11-30) and on the Mac (Metal), 1 on Windows. The recorders have two frame slots, so no more than 2. Only the windowed run makes a swap chain, so only it reads this.
+  // of input latency; auto: 2. The recorders have two frame slots, so no more than 2. Only the windowed run makes a swap chain, so only it reads this.
   FrameLatencyRequest frameLatency;
   std::uint32_t displayLatency = 2;  // --latency: refresh periods the compositor holds a picture after the next refresh (2 measured on the RTX, windowed flip model)
   bool fastForward = false;      // --fast-forward (a developer's option of the windowed run): a tick a picture as fast as the machine goes, no display sync, silent; the run is much faster than real time
@@ -98,7 +99,9 @@ struct RaceOptions {
   bool sound = kDefaultSound;             // --no-sound: the windowed run opens no audio device (the mixer still runs: the simulation reads what it says, so the replay hash is one)
   bool rumble = kDefaultRumble;            // --no-rumble: the race plays with the game's vibration switch off and the controller is never told to vibrate (every test launch has it)
   PadLayout padLayout = kDefaultPadLayout;  // --pad-layout game|analog: the gamepads' layout (host/pad_layout.h)
+  ControlBindings bindings;                // kamata.ini `bindings` alone: the player's own keys and buttons (host/control_bindings.h)
   bool extraChaseCamera = false;            // --extra-chase-camera / --no-extra-chase-camera (kamata.ini extra_chase_camera; ours): the view button has a farther chase camera after the game's (`RaceStart::extraChaseCamera`)
+  bool lookBackCar = false;                 // --look-back-car / --no-look-back-car (kamata.ini look_back_car; ours): the look back shows the car, from in front of it (`RaceStart::lookBackCar`)
   // K9's graphics options (kamata.ini [graphics]): always off / Taa in a run nobody plays unless the switch is given (`applyPlayerSettings` never fills them there).
   bool rayShadows = false;                  // --ray-shadows / --no-ray-shadows
   bool rayReflections = false;              // --ray-reflections / --no-ray-reflections
@@ -178,7 +181,7 @@ bool readOnOff(std::span<const std::string_view> args, std::size_t& i, std::stri
 
 // Which of the options the player's settings also hold (kamata.ini) the command line gave: those keep the command line's value over the ini's (host/apply_settings.h, the portable launch).
 struct GivenOnCommandLine {
-  bool threads = false, size = false, fullScreen = false, rate = false, vrr = false, adapter = false, sound = false, rumble = false, padLayout = false, extraChaseCamera = false, drawDistance = false, rayShadows = false, rayReflections = false, textureFiltering = false, textureCompression = false, lighting = false, antiAliasing = false, frameLatency = false, temporal = false;   // size: --size or --resize-at; temporal: --taa or --no-taa
+  bool threads = false, size = false, fullScreen = false, rate = false, vrr = false, adapter = false, sound = false, rumble = false, padLayout = false, extraChaseCamera = false, lookBackCar = false, drawDistance = false, rayShadows = false, rayReflections = false, textureFiltering = false, textureCompression = false, lighting = false, antiAliasing = false, frameLatency = false, temporal = false;   // size: --size or --resize-at; temporal: --taa or --no-taa
 };
 
 // The options and what the command line gave of them.

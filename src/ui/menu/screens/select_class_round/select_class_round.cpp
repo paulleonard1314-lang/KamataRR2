@@ -1,6 +1,8 @@
 #include "ui/menu/screens/select_class_round/select_class_round.h"
 
 #include "assets/rr2_tours.h"
+#include "assets/team_career.h"
+#include "ui/menu/screens/team_career/team_career.h"
 
 #include "ui/menu/screens/select_class_round/select_class_round_parts.h"
 
@@ -70,10 +72,21 @@ MenuResult stepByFlag(MenuKit& kit, ClassRound& s, int classRow) {
   const career::Record& record = kit.record();
   std::uint32_t& flag = kit.word(word::kFlag);
   MenuResult result;
+  if (assets::team::racing() && flag < 4) {   // RR2 project: a championship of the team career has its page and no lists before it; the page's cancel (flag 2) goes back to the team
+    if (flag == 2) {
+      kit.enterScreen(kEnterModeList, kTeamCareerScreen, kTeamCareerGroup, 1);
+      return result;
+    }
+    constexpr std::uint32_t kPageStart = 400;   // the counter the round list hands over at
+    kit.word(word::kCounter) = kPageStart;
+    kit.word(word::kPrelude) = kPreludeProfileAndHelp;
+    flag = 4;
+  }
   switch (flag) {
     case 0:
     case 1:
-      if (runner::classMilestones(record) < 1) {
+      if (record.gp_milestones < 1) {
+        if (!assets::rr2ToursFor(false).empty()) kit.word(word::kTimer18) = s.pending = 0;   // RR2 project: STANDARD's list from its first row
         kit.word(word::kTextId) = asWord(record.difficulty + 6);
         kit.word(word::kPrelude) = kPreludeProfile;
         kit.word(word::kTimer24) = 0x12;

@@ -148,10 +148,9 @@ core::Status addRayTracingInstances(CommandStream& stream, const Scene& scene, c
     if (auto s = addScenery(out, scene, drawn.scenery.objects[i]); !s.ok()) return s;
     if (shade) {   // one constants entry for each part, as the draws make them (each part's own place)
       const view::SceneryObjectFacts& object = drawn.scenery.objects[i];
-      for (std::size_t part = 0; part < object.partCount; ++part) {
-        const std::size_t at = first + part;
+      for (std::size_t at = first; at < out.instances.size(); ++at) {   // (the parts a ray can hit: `addScenery` leaves out the others)
         out.instances[at].unique = object.slot;
-        out.instances[at].lit = pushLit(stream, detail::sceneryConstantsOf(drawn.camera, object.light, object.parts[part], scene.reflection.sky, stream.frame, detail::EnvironmentMatrix::Race));
+        out.instances[at].lit = pushLit(stream, detail::sceneryConstantsOf(drawn.camera, object.light, object.parts[out.instances[at].part], scene.reflection.sky, stream.frame, detail::EnvironmentMatrix::Race));
       }
     }
   }

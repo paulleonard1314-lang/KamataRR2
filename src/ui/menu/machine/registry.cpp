@@ -24,6 +24,9 @@
 #include "ui/menu/screens/runner_duel/runner_duel.h"
 #include "ui/menu/screens/runner_time_attack/runner_time_attack.h"
 #include "ui/menu/screens/mode_slot_empty/mode_slot_empty.h"
+#include "ui/menu/screens/free_race/free_race.h"
+#include "ui/menu/screens/online/online.h"
+#include "ui/menu/screens/team_career/team_career.h"
 #include "ui/menu/screens/runner_free_run/runner_free_run.h"
 #include "ui/menu/screens/runner_99_trial/runner_99_trial.h"
 #include "ui/menu/screens/runner_eat_it/runner_eat_it.h"
@@ -129,6 +132,9 @@ constexpr ScreenEntry kRegistry[] = {
     {255, 255, stepEndingSetup, ScreenKind::Ending, "ending_setup", 0},
     {255, 255, stepEndingCredits, ScreenKind::Ending, "ending_credits", 0},
     {255, 255, stepMusicRoomScreen, ScreenKind::RaceSide, "music_room", 0},
+    {kTeamCareerGroup, kTeamCareerScreen, stepTeamCareer, ScreenKind::Dispatcher, "team_career", 0, kPreludeProfileAndHelp},   // RR2 project: no screen of the game's, so after its rows
+    {kOnlineGroup, kOnlineScreen, stepOnline, ScreenKind::Dispatcher, "online", 0, kPreludeProfileAndHelp},   // ours too
+    {kFreeRaceGroup, kFreeRaceScreen, stepFreeRace, ScreenKind::Dispatcher, "free_race", 0, kPreludeProfileAndHelp},   // RR2 project, and this
 };
 
 }  // namespace

@@ -5,6 +5,7 @@
 
 #include "sim/car_sound_calls.h"
 #include "sim/car_sound_tick.h"
+#include "sim/heard_player.h"
 #include "sim/pad_vibration_stage.h"
 #include "sim/race_calls.h"
 #include "sim/sound_channel_stage.h"
@@ -109,17 +110,30 @@ void stepCarSoundTick(SimState& state, const SimData& data, const CarSoundInput&
   const std::int32_t nodes = data.course.count();
 
   // The listeners: the first is the camera's (the pose its store left); whether the second view is on is the byte 0x1E373D0, which is also the byte that keeps the effects off.
-  std::array<EffectListener, 2> listeners{effectListenerOf(sound.listeners[0], state.playerSeconds[0]), effectListenerOf(sound.listeners[1], state.playerSeconds[1])};
+  // OURS: in an online race the first listener is the player at this PC and there is no second view (heard_player.h); the second player's record has no listener before the countdown, when the first's is the flyover's.
+  const std::int32_t heard = input.heardPlayer;
+  const bool online = heard >= 0;
+  const std::size_t first = heard == 1 && state.playerSeconds[1].listenerSet != 0 ? 1 : 0;
+  const bool secondViewOn = !online && state.playerSeconds[1].listenerSet != 0;
+  std::array<EffectListener, 2> listeners{effectListenerOf(sound.listeners[0], state.playerSeconds[first]), effectListenerOf(sound.listeners[1], state.playerSeconds[1])};
+  if (online) {
+    listeners[1].active = false;
+    if (listeners[0].noted < 2) listeners[0].noted = static_cast<decltype(listeners[0].noted)>(soundSlotOfCar(static_cast<std::int32_t>(listeners[0].noted), heard));
+  }
   listeners[0].position = input.listener.position;
   listeners[0].velocity = input.listener.velocity;
   listeners[0].elevationAngle = input.listener.direction.x;
   listeners[0].angle = input.listener.direction.y;
 
   std::array<EffectCar, kEngineCars> cars;
-  for (std::size_t i = 0; i < cars.size(); ++i) cars[i] = effectCarOf(i < state.playerSounds.size() ? &state.playerSounds[i] : nullptr, sound.carRecords[i]);
+  for (std::size_t i = 0; i < cars.size(); ++i) {
+    const auto car = static_cast<std::size_t>(carOfSoundSlot(static_cast<std::int32_t>(i), heard));
+    cars[i] = effectCarOf(car < state.playerSounds.size() ? &state.playerSounds[car] : nullptr, sound.carRecords[car]);
+  }
+  if (online) cars[1].active = 0;
 
   StateSoundTables tables(sound, data.sound);
-  StateSoundCourse soundCourse(sound.course, state.playerSeconds[1].listenerSet != 0, data.sound, state.race.reverse, nodes);
+  StateSoundCourse soundCourse(sound.course, secondViewOn, data.sound, state.race.reverse, nodes);
   LibraryRandomView random(state.libraryRandom);
   const auto panTable = [&data](std::uint32_t weight) { return data.sound.panWeight(weight); };
   const auto channelSink = [&](const ChannelCall& call) { applyChannelCall(tables, call, [&](const SoundEvent& event) { events.sound.push_back(event); }); };
@@ -127,6 +141,7 @@ void stepCarSoundTick(SimState& state, const SimData& data, const CarSoundInput&
   const auto startRequest = [&](std::int32_t id, std::uint32_t volume, std::int32_t ramp) { requestSoundStart(tables, soundCourse, id, volume, ramp, random, panTable, channelSink); };
   const auto askPad = [&](std::int32_t player, std::int64_t kind, std::uint32_t level) {
     if (player < 0 || static_cast<std::size_t>(player) >= state.pads.size()) throw SimFault("car sound: a request for the pad of a player outside the pads");
+    if (online && player == 0) player = heard;
     askPadChannel(state.pads[static_cast<std::size_t>(player)], static_cast<std::uint32_t>(state.race.gameMode), static_cast<std::int32_t>(state.race.silence), kind, level);
   };
   const auto start = [&](std::int32_t group, std::int32_t pitch, std::int32_t volume, std::int32_t pan, std::int32_t flag, HandleRef handle, std::int32_t ramp) {
@@ -135,12 +150,12 @@ void stepCarSoundTick(SimState& state, const SimData& data, const CarSoundInput&
   const auto nodeWord = [&](std::int32_t node) { return CourseView(data.course).flagWord(node); };
 
   const CarSoundData& k = data.sound.cars;
-  CarSoundWorld world{cars, listeners, sound.carEffects, sound.engineVoices, {sound.course.soundMode, state.playerSeconds[1].listenerSet != 0}, k.cone, nodes};
+  CarSoundWorld world{cars, listeners, sound.carEffects, sound.engineVoices, {sound.course.soundMode, secondViewOn}, k.cone, nodes};
   EngineMix mix;
   mix.mode = sound.course.soundMode;
   mix.optionIsOne = input.chaseCamera;
   mix.ceilings = k.engineCeilings;
-  const CarSoundEnvironment environment{data.sound, data.course, mix, sound.carSound.marksEverywhere != 0};
+  const CarSoundEnvironment environment{data.sound, data.course, mix, sound.carSound.marksEverywhere != 0, heard};
   VoiceServices services{tables, random, panTable, start};
   CarSoundCalls calls(services, world, environment, askPad, queuedRequest);
   static_assert(CarCalls<decltype(calls)>);
@@ -160,8 +175,14 @@ void stepCarSoundTick(SimState& state, const SimData& data, const CarSoundInput&
 
   stepCarSound(services, calls, world, sound.carSound, constants, handles, soundLevelOptionsOf(data.sound.rampLevels), nodeWord, startRequest);
 
-  for (std::size_t i = 0; i < cars.size(); ++i) storeEffectCar(cars[i], i < state.playerSounds.size() ? &state.playerSounds[i] : nullptr, sound.carRecords[i]);
-  for (std::size_t i = 0; i < listeners.size(); ++i) storeEffectListener(listeners[i], sound.listeners[i], state.playerSeconds[i]);
+  for (std::size_t i = 0; i < cars.size(); ++i) {
+    if (online && i == 1) continue;   // (nobody's place: its record is the player's in one of the other two)
+    const auto car = static_cast<std::size_t>(carOfSoundSlot(static_cast<std::int32_t>(i), heard));
+    storeEffectCar(cars[i], car < state.playerSounds.size() ? &state.playerSounds[car] : nullptr, sound.carRecords[car]);
+  }
+  if (online && listeners[0].noted == kOtherPlayerSlot) listeners[0].noted = static_cast<decltype(listeners[0].noted)>(1 - heard);
+  storeEffectListener(listeners[0], sound.listeners[0], state.playerSeconds[first]);
+  if (!online) storeEffectListener(listeners[1], sound.listeners[1], state.playerSeconds[1]);
 }
 
 }  // namespace kamata::sim

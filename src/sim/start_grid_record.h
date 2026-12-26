@@ -8,7 +8,7 @@
 namespace kamata::sim {
 
 // The start-line block (hub +0x370, installed by 0x215CA8 from the disc): two words that start the segment of the first slot, the halfwords that move it on
-// from slot to slot, and a record a slot (x, z and a heading offset). Slots are the grid places of the pool's cars (at most the 14 of the pool).
+// from slot to slot, and a record a slot (x, z and a heading offset). Slots are the grid places of the pool's cars (the game's 14; RR2 project: up to the pool's, load/close_grid.h).
 struct StartSlot {
   float x, z, heading;
 };

@@ -145,7 +145,7 @@ void testSettingsRows() {
     CHECK_WHY(row != fileOnly, std::string(key.key));
   }
   const auto fileOnly = [](std::string_view key) { return std::any_of(fileOnlySettings().begin(), fileOnlySettings().end(), [&](const FileOnlyKey& f) { return f.key == key; }); };
-  CHECK(fileOnly("disc") && fileOnly("career") && fileOnly("settings_shown") && fileOnly("check_updates") && fileOnly("update_notified") && fileOnlySettings().size() == 5);
+  CHECK(fileOnly("disc") && fileOnly("career") && fileOnly("bindings") && fileOnly("settings_shown") && fileOnly("check_updates") && fileOnly("update_notified") && fileOnlySettings().size() == 6);
 
   // The values written for a choice are what the setting reads.
   const auto rowOf = [](std::string_view key) -> const SettingsRow& {

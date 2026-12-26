@@ -17,7 +17,9 @@ void applyPlayerSettings(RaceOptions& o, const PlayerSettings& settings, const G
   if (!given.sound) o.sound = settings.sound;
   if (!given.rumble) o.rumble = settings.rumble;
   if (!given.padLayout) o.padLayout = settings.padLayout;
+  o.bindings = settings.bindings;
   if (!given.extraChaseCamera) o.extraChaseCamera = settings.extraChaseCamera;
+  if (!given.lookBackCar) o.lookBackCar = settings.lookBackCar;
   if (!given.drawDistance) o.view.drawDistance = settings.view.drawDistance;
   // K9's options: only here, so a run nobody plays (the early return above) never has them from the ini.
   if (!o.fastForward) {   // a fast-forward run is nobody's to look at: the K9 keys are not the ini's there, as in a run nobody plays

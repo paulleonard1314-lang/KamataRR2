@@ -20,6 +20,6 @@ RumbleLevels roadRumble(const sim::Car& car, const sim::Course& course, std::int
 
 // `game`, what the race itself asks, with the first player's road added: the stronger of the two for the large motor, and the road's own level for the small one. As the game's rumble it is there only while
 // the race is driven, and not for a player who turned the vibration off (`pad`) or has a digital pad.
-RumbleLevels withRoad(RumbleLevels game, const sim::SimState& state, const sim::Course& course, const sim::PadSetup& pad, std::int32_t percent);
+RumbleLevels withRoad(RumbleLevels game, const sim::SimState& state, const sim::Course& course, const sim::PadSetup& pad, std::int32_t percent, std::size_t player = 0);   // `player`: whose controller this is (1 at the second PC of an online race)
 
 }  // namespace kamata::host

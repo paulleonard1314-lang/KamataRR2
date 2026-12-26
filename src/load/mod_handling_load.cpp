@@ -13,6 +13,23 @@ namespace {
 
 constexpr float kRevsPerPoint = 500.0f;  // the torque curve has a point every 500 revs
 constexpr std::int32_t kLastVariant = 2;
+constexpr float kDrivetrainWeight = 0.7f;   // of what two cars differ in weight: the engine, the gearbox and what the body needs to carry them
+constexpr float kHeavyNose = 0.5f;          // how much of the weight gained, in proportion, the steering is slower by
+
+const assets::ModHandling* handlingOf(const assets::ModCarPack* mod) { return assets::modHandlingOn() && mod != nullptr && mod->handling ? &*mod->handling : nullptr; }
+
+// A car as it leaves its maker: the specification of the class it drives as, with its pack's numbers.
+core::Outcome<Specification> ownSpecification(const assets::ExecutableImage& image, std::int32_t carClass, std::int32_t variant, const assets::ModCarPack* mod, const EntryReader& readEntry) {
+  using Result = core::Outcome<Specification>;
+  const assets::ModHandling* own = handlingOf(mod);
+  const auto number = playerSpecEntry(image, {own != nullptr ? own->carClass : carClass, own != nullptr ? std::clamp(variant, 0, kLastVariant) : variant});
+  if (!number.ok()) return Result::failure(number.error);
+  const auto entry = readEntry(number.value);
+  if (!entry.ok()) return Result::failure(entry.error);
+  auto specification = loadPlayerSpecification(entry.value);
+  if (specification.ok() && own != nullptr) applyModHandling(*own, specification.value);
+  return specification;
+}
 
 }  // namespace
 
@@ -34,20 +51,37 @@ void applyModHandling(const assets::ModHandling& handling, Specification& specif
   engine.brakeGain *= handling.brakes;
 }
 
+void swapEngine(const assets::ModCarPack* carPack, const Specification& donor, const assets::ModCarPack* donorPack, Specification& car) {
+  const float brakes = car.engine.brakeGain;
+  const float dialRedline = carPack != nullptr && carPack->redline > 0.0f ? carPack->redline : car.engine.redline;   // the car's own HUD's (load/disc_game.cpp)
+  const float dialScale = car.engine.outputScale;
+  car.engine = donor.engine;
+  car.engine.brakeGain = brakes;
+  if (car.engine.redline > 0.0f) car.engine.outputScale = dialScale * dialRedline / car.engine.redline;
+  if (donorPack != nullptr && donorPack->power > 0.0f)
+    for (float& torque : car.engine.torqueCurve) torque *= donorPack->power;
+  car.spec.steeringMode = donor.spec.steeringMode;   // which wheels are driven (sim/steering_angle.h)
+  const float before = car.spec.mass;
+  car.spec.mass += kDrivetrainWeight * (donor.spec.mass - before);
+  if (before > 0.0f) car.handling.timeConstant *= 1.0f + kHeavyNose * (car.spec.mass / before - 1.0f);
+}
+
 core::Status placeModHandlings(const assets::ExecutableImage& image, const RaceSelection& selection, const GridEntries& entries, const EntryReader& readEntry, sim::SimData& data) {
-  if (!assets::modHandlingOn()) return core::done();
   bool placed = false;
   for (std::size_t p = 0; p < sim::kPlayerSpecCount && static_cast<std::int32_t>(p) < selection.playerCount; ++p) {
     const assets::ModCarPack* mod = assets::modCar(drawnModCarOf(selection, entries, p));
-    if (mod == nullptr || !mod->handling) continue;
-    const std::string who = "the handling of " + mod->name + ": ";
-    const auto number = playerSpecEntry(image, {mod->handling->carClass, std::clamp(selection.players[p].variant, 0, kLastVariant)});
-    if (!number.ok()) return core::failed(who + number.error);
-    const auto entry = readEntry(number.value);
-    if (!entry.ok()) return core::failed(who + entry.error);
-    auto specification = loadPlayerSpecification(entry.value);
+    const load::PlayerMenu& player = selection.players[p];
+    if (handlingOf(mod) == nullptr && !player.tuning && !player.engine) continue;
+    const std::string who = "the handling of " + (mod != nullptr ? mod->name : "player " + std::to_string(p)) + ": ";
+    auto specification = ownSpecification(image, player.carClass, player.variant, mod, readEntry);
     if (!specification.ok()) return core::failed(who + specification.error);
-    applyModHandling(*mod->handling, specification.value);
+    if (player.engine) {
+      const assets::ModCarPack* donorPack = assets::modCar(player.engine->modCar);
+      const auto donor = ownSpecification(image, player.engine->carClass, player.engine->variant, donorPack, readEntry);
+      if (!donor.ok()) return core::failed(who + "its engine: " + donor.error);
+      swapEngine(mod, donor.value, donorPack, specification.value);
+    }
+    if (player.tuning) applyModHandling(*player.tuning, specification.value);
     placeSpecification(data, sim::kClassSpecCount + p, specification.value);
     placed = true;
   }

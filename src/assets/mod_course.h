@@ -84,11 +84,14 @@ struct ModMovingObject {
   bool placed = false;               // it stands (or turns) at `place`, a frame as `ModMotion`'s; without it a still object is in the course's own frame
   std::array<float, 12> place{};
   std::int32_t turnTicks = 0;        // a placed object that turns about its axis `spinAxis`: the ticks a turn takes
-  // where on the road the camera car sees it: the nodes from `firstNode` up to `lastNode` (past the end: round to the start); the same: everywhere
+  // where on the road the player's car calls it up (it then stays until it is passed, sim/mod_mover_path.h): the nodes from `firstNode` up to `lastNode` (past the end: round to the start); the same: everywhere
   std::int32_t firstNode = 0, lastNode = 0;
-  bool once = false;                 // it runs its path once, from when the car comes to `firstNode`..`lastNode`; else its path is a loop of the course's clock
+  bool once = false;                 // it runs its path once, from when the car comes to `firstNode`..`lastNode`; else its path is a loop
+  float ticksPerFrame = 0.0f;        // its own speed on the path; 0: the path's
   std::int32_t firstFrame = 0;       // of its path
   std::int32_t lap = 0;              // the lap it is there on; negative: on every lap but that one; 0: always
+  bool fliesOn = false;              // an aeroplane by sounds.txt: past the end of its path it flies on
+  std::int32_t sound = -1;           // sounds.txt: the game's sound word it is heard with (sim/scenery_types.h), or none
 };
 
 // light.txt (tools/rr2_tracks/light.py): the light, the fog and the share of the painted light a mod course has of its own, in place of the chosen RR5 course's.
@@ -107,11 +110,12 @@ struct ModCourseLight {
   float pictures = 0, paint = 0;     // `colours`: what the scenery's pictures and the light painted on it are times to stand at the RR5's levels, their colours held to the RR5's (0: all as in the files)
 };
 
-// A line of lamps.txt (tools/rr2_tracks/lamps.py): a street lamp, which has the RR5 lamps' halo and light, or a panel's own light (`halo` false: with RT lighting only).
+// A line of lamps.txt (tools/rr2_tracks/lamps.py): a street lamp, which has the RR5 lamps' halo and light, or a panel's own light (`halo` false: with RT lighting only): a sign's, a screen's, a tunnel's lamp's.
 struct ModLamp {
   std::array<float, 3> position{};
   std::array<std::uint8_t, 3> colour{};
   bool halo = true;
+  float range = 0.0f;   // how far a panel's light reaches, in world units (0: as far as a street lamp's)
 };
 
 struct ModCourse {
@@ -146,7 +150,7 @@ bool readRoughLine(const std::string& line, std::vector<sim::RoughRow>& rows);
 bool readUntileLine(const std::string& line, std::vector<geometry::Untile>& untile);
 // What a range of KCS `flags` has of its picture's: none for glass, for what is blended or cut out, and no move along an axis whose picture is held at its edge.
 geometry::Untile untileOf(const ModCourse& course, const ModCourseRange& range);
-// A line of lamps.txt: `lamp <x y z> <r g b>` or `panel <x y z> <r g b>` (the colour 0 to 255), or `lit <part> ...`, the parts of props.kcs that shine by themselves (KCS flag 32). False: it does not read.
+// A line of lamps.txt: `lamp <x y z> <r g b>` or `panel <x y z> <r g b> [reach]` (the colour 0 to 255), or `lit <part> ...`, the parts of props.kcs that shine by themselves (KCS flag 32). False: it does not read.
 bool readLampLine(const std::string& line, std::vector<ModLamp>& lamps, std::vector<ModCourseBlock>& parts);
 
 // Reads mods/options.txt `test_course` under `modsFolder` and that course's files (a course that does not read is reported and left out).

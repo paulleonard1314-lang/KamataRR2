@@ -6,6 +6,7 @@
 // Included after rt_layout.h. Called from rt_dynamic.hlsl's pixel shader; the caller picks the normals.
 #include "rhi/shaders/rhi_heap.hlsli"
 #include "render/raytrace/rt_layout.h"
+#include "render/raytrace/shaders/rt_finite.hlsli"
 
 struct RtLightGpu
 {
@@ -35,6 +36,8 @@ float rtCarLightReach(RtLightGpu l, float3 unit, float d)
 // Whether anything of `mask`'s instances is between `origin + direction * skip` and `origin + direction * length_`.
 bool rtBlockedBy(RaytracingAccelerationStructure tlas, uint mask, float3 origin, float3 direction, float length_, float skip = 0.0)
 {
+    if (!rtFinite(origin, direction, length_))
+        return false;
     RayDesc ray;
     ray.Origin = origin;
     ray.Direction = direction;
@@ -132,7 +135,7 @@ float rtLampShadowKeep(uint rtBase, float ambient, float4 grid, uint4 gridDim, f
 {
     StructuredBuffer<uint> cellStart = KAMATA_HEAP(StructUint, rtBase + RT_SLOT_LAMP_CELLS);
     StructuredBuffer<uint> lampOfCell = KAMATA_HEAP(StructUint, rtBase + RT_SLOT_LAMP_INDEX);
-    StructuredBuffer<float4> lampData = KAMATA_HEAP(StructFloat4, rtBase + RT_SLOT_LAMP_DATA);   // two a lamp: (position, range), (colour x exposure, 0)
+    StructuredBuffer<float4> lampData = KAMATA_HEAP(StructFloat4, rtBase + RT_SLOT_LAMP_DATA);   // two a lamp: (position, range), (colour x exposure, 1 for a panel)
     float bestWeight[RT_LAMP_SHADOW_LAMPS];
     uint bestLamp[RT_LAMP_SHADOW_LAMPS];
     uint found = 0;
@@ -164,10 +167,10 @@ float rtLampShadowKeep(uint rtBase, float ambient, float4 grid, uint4 gridDim, f
                         continue;
                     float reach = saturate(1.0 - d / head.w);
                     reach *= reach;
-                    const float3 colour = lampData[lamp * 2u + 1u].xyz;
+                    const float4 colour = lampData[lamp * 2u + 1u];
                     const float w = reach * facing * max(colour.r, max(colour.g, colour.b));
                     all += w;
-                    if (w <= RT_LAMP_SHADOW_MIN_WEIGHT)
+                    if (w <= RT_LAMP_SHADOW_MIN_WEIGHT || colour.w != 0.0)   // (a panel's light is in the sum, and costs no ray)
                         continue;
                     uint at;
                     if (found < RT_LAMP_SHADOW_LAMPS)

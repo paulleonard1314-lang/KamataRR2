@@ -287,7 +287,7 @@ static void underWineAMultipleOfSixtyKeepsTheDisplaysTiming() {
   CHECK(slow.ok() && slow.value.pacing.catchUp && slow.value.description.find("below 60 Hz") != std::string::npos);
 }
 
-// The frame latency (K10 demo race, owner 2026-11-30): auto is 2 under Wine or Proton and 1 on Windows; the ini's 1 or 2 and the command line's win over it, the command line over the ini; the words say where it came from.
+// The frame latency (K10 demo race, owner 2026-11-30): auto is 2 everywhere, Windows included (2026-12-24); the ini's 1 or 2 and the command line's win over it, the command line over the ini; the words say where it came from.
 static void theFrameLatencyIsDecidedByWhereTheProgramRuns() {
   using host::FrameLatencyRequest;
   using host::FrameLatencySetting;
@@ -295,11 +295,10 @@ static void theFrameLatencyIsDecidedByWhereTheProgramRuns() {
   const FrameLatencyRequest automatic;
   CHECK(automatic.setting == FrameLatencySetting::Auto && automatic.source == FrameLatencySource::Default);
   using rhi::Backend;
-  CHECK(host::live::frameLatencyFor(automatic, true, Backend::D3D12).pictures == 2 && host::live::frameLatencyFor(automatic, false, Backend::D3D12).pictures == 1);
-  CHECK(host::live::frameLatencyFor(automatic, true, Backend::D3D12).description == "frame latency 2 (auto: under Wine or Proton)" && host::live::frameLatencyFor(automatic, false, Backend::D3D12).description == "frame latency 1 (auto)");
+  CHECK(host::live::frameLatencyFor(automatic, true, Backend::D3D12).pictures == 2 && host::live::frameLatencyFor(automatic, false, Backend::D3D12).pictures == 2);
+  CHECK(host::live::frameLatencyFor(automatic, true, Backend::D3D12).description == "frame latency 2 (auto: under Wine or Proton)" && host::live::frameLatencyFor(automatic, false, Backend::D3D12).description == "frame latency 2 (auto)");
   CHECK(host::live::frameLatencyFor(automatic, false, Backend::Metal).pictures == 2 && host::live::frameLatencyFor(automatic, true, Backend::Metal).pictures == 2);   // the Mac (Metal): 2
   CHECK(host::live::frameLatencyFor(automatic, false, Backend::Metal).description == "frame latency 2 (auto: the Apple GPU's clock governor)");
-  CHECK(host::live::frameLatencyFor(automatic, false, Backend::D3D12).pictures == 1);   // Windows (D3D12) is unchanged
   CHECK(host::live::ladderProbesFor(Backend::Metal) && !host::live::ladderProbesFor(Backend::D3D12));   // the rate ladder probes its way up on the Mac only (render-present.md 5g)
   CHECK(host::live::frameLatencyFor({FrameLatencySetting::One, FrameLatencySource::Ini}, false, Backend::Metal).pictures == 1);   // the ini's 1 still wins on the Mac
   CHECK(host::live::frameLatencyFor({FrameLatencySetting::Two, FrameLatencySource::CommandLine}, false, Backend::D3D12).pictures == 2);

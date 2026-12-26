@@ -23,6 +23,8 @@ class RaceLoads {
   // The career's team name (the record's `name_long`, the buffer 0x1E2D160 the lap and gain signs draw: issue #29), told before a load begins: the races loaded from now on show it. A load that ignores it, or an
   // empty name, shows the executable's default (0x32E6F8).
   virtual void useTeamName(const std::string& name) { (void)name; }
+  // Whether this PC's player looks back at their car (OURS, kamata.ini `look_back_car`): an online race's start takes it from each PC (online_match.h).
+  virtual bool lookBackCar() const { return false; }
   // Starts loading the race `start` names, to be swapped in by `finish`. Nothing to load when the race in place is that one and has not run (the first race of a run, which was prepared at the start).
   virtual void load(const RaceStart& start) = 0;
   // Starts loading a fresh race of the same start as the one in place, with the game's music word as its track (music_word.h; the pause menu's retire: never a reset in place). Fails, saying why, when this run cannot load another race (the one race of a tool or a test).

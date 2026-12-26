@@ -1,5 +1,6 @@
 #include "load/race_tables_load.h"
 
+#include <span>
 #include <string>
 
 #include "core/byte_io.h"
@@ -24,12 +25,12 @@ std::optional<std::uint32_t> lineUpEntry(const assets::EntryNumbers& entries, co
 
 core::Outcome<std::array<sim::LineUpLimits, sim::kClassSpecCount>> loadLineUp(std::span<const std::uint8_t> entry) {
   using Result = core::Outcome<std::array<sim::LineUpLimits, sim::kClassSpecCount>>;
-  if (entry.size() < kLineUpRecordBytes * sim::kClassSpecCount) {
-    return Result::failure("the line-up table is " + std::to_string(entry.size()) + " bytes, shorter than " + std::to_string(sim::kClassSpecCount) + " records of 8");
+  if (entry.size() < kLineUpRecordBytes * sim::kTableSpecCount) {
+    return Result::failure("the line-up table is " + std::to_string(entry.size()) + " bytes, shorter than " + std::to_string(sim::kTableSpecCount) + " records of 8");
   }
   core::ByteReader reader(entry);
   std::array<sim::LineUpLimits, sim::kClassSpecCount> limits{};
-  for (sim::LineUpLimits& record : limits) {
+  for (sim::LineUpLimits& record : std::span(limits).first(sim::kTableSpecCount)) {
     record.leading = static_cast<std::int32_t>(reader.u32());
     record.trailing = static_cast<std::int32_t>(reader.u32());
   }

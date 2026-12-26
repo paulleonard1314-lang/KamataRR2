@@ -9,6 +9,7 @@
 #include <iterator>
 #include <optional>
 #include <map>
+#include <set>
 
 namespace kamata::assets {
 namespace {
@@ -413,6 +414,8 @@ std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, 
   if (std::ifstream anim{dir / "anim.txt"}) {
     std::string line;
     ModMotion* current = nullptr;
+    constexpr float kFarthestPlace = 1.0e6f;   // (a course is some tens of thousands of units wide; NaN fails the test as well)
+    std::set<std::int32_t> spoilt;   // the motions with a frame that does not read
     while (std::getline(anim, line)) {
       if (line.empty() || line[0] == ';') continue;
       std::istringstream in{line};
@@ -433,7 +436,9 @@ std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, 
         std::int32_t once = 0;
         in >> o.motion >> o.part >> o.second >> o.spinAxis >> o.pivot[0] >> o.pivot[1] >> o.pivot[2] >> o.firstNode >> o.lastNode >> o.lap >> once >> o.firstFrame;
         o.once = once != 0;
-        if (in && o.part >= 0 && static_cast<std::size_t>(o.part) < course.propParts.size()) course.movers.push_back(o);
+        const bool read = static_cast<bool>(in);
+        if (float ticks = 0.0f; in >> ticks && ticks > 0.0f) o.ticksPerFrame = ticks;   // (a file of before the objects had their own speeds ends here)
+        if (read && o.part >= 0 && static_cast<std::size_t>(o.part) < course.propParts.size()) course.movers.push_back(o);
         current = nullptr;
       } else if (word == "still") {   // an object that stands and shows its parts in turn (flags, screens, signs), or turns (a windmill)
         ModMovingObject o;
@@ -466,8 +471,41 @@ std::optional<ModCourse> loadModCourse(const std::filesystem::path& modsFolder, 
         std::istringstream all{line};
         std::array<float, 12> f{};
         bool ok = true;
-        for (float& v : f) ok = ok && static_cast<bool>(all >> v);
-        if (ok) current->frames.push_back(f);
+        for (float& v : f) ok = ok && static_cast<bool>(all >> v) && std::abs(v) < kFarthestPlace;
+        if (ok) {
+          current->frames.push_back(f);
+        } else {   // one frame that is no place spoils the path: its objects are left out (a place like 1e36 in the ray-traced world hangs the graphics card)
+          spoilt.insert(current->id);
+        }
+      }
+    }
+    for (ModMotion& m : course.motions) {
+      if (!spoilt.contains(m.id)) continue;
+      m.frames.clear();
+      std::fprintf(stderr, "kamata: mod course %s: anim.txt: motion %d has a frame that is no place on a course: its objects are left out\n", folder.c_str(), static_cast<int>(m.id));
+    }
+  }
+  // sounds.txt (tools/rr2_tracks/sounds.py): which of the paths' objects are heard, and with which of the game's sounds: a kind and the number of a path a line
+  if (std::ifstream sounds{dir / "sounds.txt"}) {
+    std::string line;
+    while (std::getline(sounds, line)) {
+      line = trimmed(line);
+      if (line.empty() || line[0] == ';') continue;
+      std::istringstream in{line};
+      std::string kind;
+      std::int32_t motion = -1;
+      in >> kind >> motion;
+      const std::int32_t word = kind == "helicopter" ? 0 : kind == "aeroplane" ? 1 : kind == "train" ? 2 : -1;
+      if (!in || word < 0 || motion < 0) {
+        std::fprintf(stderr, "kamata: mod course %s: sounds.txt: a line that does not read: %s\n", folder.c_str(), line.c_str());
+        continue;
+      }
+      bool found = false;
+      for (ModMovingObject& o : course.movers) {
+        if (o.motion != motion || !o.cycle.empty()) continue;
+        o.fliesOn = word == 1;
+        if (!found) o.sound = word;   // the other parts of the same object ride the same path
+        found = true;
       }
     }
   }
@@ -572,6 +610,7 @@ bool readLampLine(const std::string& line, std::vector<ModLamp>& lamps, std::vec
     c = static_cast<std::uint8_t>(value);
   }
   if (!in || !std::isfinite(lamp.position[0] + lamp.position[1] + lamp.position[2])) return false;
+  if (!lamp.halo && !(in >> std::ws).eof() && (!(in >> lamp.range) || !(lamp.range > 0.0f) || !std::isfinite(lamp.range))) return false;
   lamps.push_back(lamp);
   return true;
 }

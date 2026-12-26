@@ -32,10 +32,17 @@ void addItems(CommandStream& stream, PassKind pass, const MeshDraws& mesh, std::
   for (const MeshItem& item : mesh.items) appendDraw(stream, pass, mesh, item, transform, tint, constants);
 }
 
+// RR2 project: a mod car's tail and brake lamps, which are drawn after the shadows (`PassKind::CarTailLamps`): the blocks of type 11 whose material writes no depth, which only a mod car's do
+// (`convertCarMaterial`).
+bool isModTailLamp(const Scene& scene, const MeshItem& item) {
+  constexpr std::uint8_t kTailLampType = 11;
+  return item.tableType == kTailLampType && !scene.materials[static_cast<std::size_t>(item.material)].state.output.depth.write;
+}
+
 // The part's own draws, each with the tint its blocks take, in the pass the part names.
 void addCarItems(CommandStream& stream, const Scene& scene, const view::CarFacts& car, const SceneCarPart& part, std::uint32_t transform, std::uint32_t carIndex) {
   const PassKind pass = part.pass == SceneCarPartPass::Glass ? PassKind::CarGlass : PassKind::CarBodies;
-  for (const MeshItem& item : part.draws.items) appendDraw(stream, pass, part.draws, item, transform, tintOf(scene, car, item), carIndex);
+  for (const MeshItem& item : part.draws.items) appendDraw(stream, isModTailLamp(scene, item) ? PassKind::CarTailLamps : pass, part.draws, item, transform, tintOf(scene, car, item), carIndex);
 }
 
 core::Status addCar(CommandStream& stream, const Scene& scene, const view::CameraFacts& camera, const view::CarFacts& car, const view::CarFacts& before, unsigned index, bool mirrored = false) {

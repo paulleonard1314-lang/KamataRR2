@@ -62,11 +62,13 @@ std::vector<SettingsRow> makeRows() {
   SettingsRow vrr = listRow(Page::Display, "display", "vrr", "VRR", "For a G-Sync or FreeSync display: pictures come as fast as the computer draws them, below the display's top rate.", onOff("On", "Off", true), SettingWhen::Restart);
   vrr.madeNowBy = LiveCapability::DisplayPacing;
   rows.push_back(std::move(vrr));
-  rows.push_back(listRow(Page::Display, "display", "frame_latency", "Frame latency", "How many pictures the computer may prepare ahead. Auto picks 2 on the Steam Deck and on the Mac, and 1 on Windows.",
+  rows.push_back(listRow(Page::Display, "display", "frame_latency", "Frame latency", "How many pictures the computer may prepare ahead. Auto is 2, the smoothest; 1 answers the controls sooner but may stutter.",
                          {{"auto", "Auto"}, {"1", "1"}, {"2", "2"}}, SettingWhen::Restart));
   rows.push_back(rangeRow(Page::Display, "display", "draw_distance", "Draw distance", "How far the course is drawn. 0 is the game's own; more sections show buildings and trees sooner and cost more time. A course of the mod with its own lists keeps to them.", 0, 16, "Game's", {},
                           SettingWhen::NextRace));
   rows.push_back(listRow(Page::Display, "display", "extra_chase_camera", "Far chase camera", "On adds a chase camera from farther back to the view button: car, chase, far chase, car.", onOff("On", "Off", true),
+                         SettingWhen::NextRace));
+  rows.push_back(listRow(Page::Display, "display", "look_back_car", "Car in look back", "On shows your car when you look back, from in front of it. Off is the game's look back, from inside the car.", onOff("On", "Off", true),
                          SettingWhen::NextRace));
   // Graphics
   rows.push_back(listRow(Page::Graphics, "graphics", "anti_aliasing", "Anti-aliasing", "Off is the sharpest, with jagged edges. TAA is Kamata's own. DLAA needs an NVIDIA RTX card; FSR runs on any card.", {{"off", "Off"}, {"taa", "TAA"}, {"dlaa", "DLAA", true}, {"fsr", "FSR"}},
@@ -169,7 +171,7 @@ SettingWhen effectiveWhen(const SettingsRow& row, const LiveCapabilities& live) 
 }
 
 const std::vector<FileOnlyKey>& fileOnlySettings() {
-  static const std::vector<FileOnlyKey> keys = {{"game", "disc"}, {"game", "career"}, {"kamata", "settings_shown"}, {"kamata", "check_updates"}, {"kamata", "update_notified"}};
+  static const std::vector<FileOnlyKey> keys = {{"game", "disc"}, {"game", "career"}, {"controls", "bindings"}, {"kamata", "settings_shown"}, {"kamata", "check_updates"}, {"kamata", "update_notified"}};
   return keys;
 }
 

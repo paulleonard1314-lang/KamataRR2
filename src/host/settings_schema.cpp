@@ -109,6 +109,17 @@ Key textureCompressionKey() {
           "; (--texture-compression on and --texture-compression off win over it.)", "on"};
 }
 
+// The race's own keys and buttons, apart so that `keys()` stays short.
+Key bindingsKey() {
+  return {"controls", "bindings",
+          [](const std::string& v, PlayerSettings& s, std::string& why) {
+            const auto bindings = ControlBindings::parse(lowerAscii(v), why);
+            if (bindings) s.bindings = *bindings;
+            return bindings.has_value();
+          },
+          "; The keys and buttons of the race that you changed on the settings menu's Buttons page (Select, or F1), for example keyboard.accelerate=space, gamepad.brake=l2 (keyboard2 and gamepad2: the second player's). Empty: the defaults.", ""};
+}
+
 const std::vector<Key>& keys() {
   static const std::vector<Key> table = {
       {"game", "disc", [](const std::string& v, PlayerSettings& s, std::string&) { s.disc = v; return true; },
@@ -148,8 +159,8 @@ const std::vector<Key>& keys() {
          s.frameLatency = *setting;
          return true;
        },
-       "; How many pictures the computer may prepare ahead of the display. auto: 2 under Proton or Wine (the Steam Deck), 1 on Windows. 1: the lowest input latency, the processor waits for the graphics card.\n"
-       "; 2: smoother on the Steam Deck, whose graphics clock idles between pictures, at up to one picture more input latency (--frame-latency wins over it).", "auto"},
+       "; How many pictures the computer may prepare ahead of the display. auto: 2. 1: the lowest input latency, but the processor waits for the graphics card and heavy moments can stutter.\n"
+       "; 2: smoother, the processor and the graphics card work at the same time, at up to one picture more input latency (--frame-latency wins over it).", "auto"},
       {"display", "draw_distance",
        [](const std::string& v, PlayerSettings& s, std::string& why) {
          why = "draw_distance is 0 (the game's) to 16";
@@ -162,6 +173,8 @@ const std::vector<Key>& keys() {
       {"display", "extra_chase_camera", [](const std::string& v, PlayerSettings& s, std::string& why) { why = "extra_chase_camera is true or false"; return readBool(v, s.extraChaseCamera); },
        "; true: the race's view button has a third camera, the chase camera from farther back: view from the car, chase camera, far chase camera, view from the car. false: the game's two (changes at the next race;\n"
        "; --extra-chase-camera and --no-extra-chase-camera win over it).", "false"},
+      {"display", "look_back_car", [](const std::string& v, PlayerSettings& s, std::string& why) { why = "look_back_car is true or false"; return readBool(v, s.lookBackCar); },
+       "; true: the look-back button shows your car, from in front of it, with the road behind. false: the game's look back, from inside the car (changes at the next race; --look-back-car and --no-look-back-car win over it).", "false"},
       textureFilteringKey(), textureCompressionKey(),
       {"graphics", "ray_shadows", [](const std::string& v, PlayerSettings& s, std::string& why) { why = "ray_shadows is off or on"; return readBool(v, s.rayShadows); },
        "; on: ray-traced sun shadows (needs a graphics card with ray queries; changes at the next race). Off: the game's own shadows alone. (--ray-shadows and --no-ray-shadows win over it.)", "off"},
@@ -183,6 +196,7 @@ const std::vector<Key>& keys() {
        },
        "; game: a gamepad as the game's DualShock (Cross and Square the pedals, L2 and R2 look back, Triangle the view in a race and back in the menus); analog: the triggers are analog pedals (R2 the throttle, L2 the brake) and Circle looks back (--pad-layout wins over it).",
        "game"},
+      bindingsKey(),
       {"performance", "threads",
        [](const std::string& v, PlayerSettings& s, std::string& why) {
          why = "threads is auto or a count from 1 to 64";

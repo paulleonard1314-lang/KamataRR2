@@ -14,7 +14,7 @@ namespace {
 
 // The loops below copy the pack's arrays into the simulation's: the sizes are the same by construction, and a change on either side fails here, not in a loop.
 static_assert(sim::kLanePoints == assets::kCourseLanePoints, "a node has the same lane points in the pack and in the simulation");
-static_assert(sim::kMaxRaceCars <= assets::kCourseStartSlots, "the pack's start line holds a slot for every car of the pool");
+static_assert(sim::kGameRaceCars <= assets::kCourseStartSlots, "the pack's start line holds a slot for every car of the pool");
 static_assert(std::tuple_size_v<decltype(sim::LanePointData::offset)> == std::tuple_size_v<decltype(assets::CourseLanePoint::offset)>, "three offsets a lane point");
 static_assert(std::tuple_size_v<decltype(sim::CourseLane::shift)> == std::tuple_size_v<decltype(assets::CourseLane::shift)>, "three shifts a lane");
 
@@ -44,8 +44,8 @@ sim::StartGrid startGridOf(const assets::CourseStartGrid& in) {
   grid.firstWord = in.words[0];
   grid.gates = {in.words[1], in.words[2]};
   grid.secondWord = in.words[3];
-  for (std::size_t i = 0; i < grid.gaps.size(); ++i) grid.gaps[i] = in.gaps[i];
-  for (std::size_t i = 0; i < grid.slots.size(); ++i) grid.slots[i] = {in.slots[i].x, in.slots[i].z, in.slots[i].heading};
+  for (std::size_t i = 0; i < in.gaps.size() && i < grid.gaps.size(); ++i) grid.gaps[i] = in.gaps[i];
+  for (std::size_t i = 0; i < in.slots.size() && i < grid.slots.size(); ++i) grid.slots[i] = {in.slots[i].x, in.slots[i].z, in.slots[i].heading};
   return grid;
 }
 

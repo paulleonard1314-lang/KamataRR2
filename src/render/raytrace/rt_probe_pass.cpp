@@ -68,6 +68,7 @@ void RtProbePass::record(rhi::CommandList& cl, RayTraceScene& scene, unsigned un
   words.tunnel[0] = kRtTunnelProbeLow;
   words.tunnel[1] = kRtTunnelProbeHigh;
   words.tunnel[2] = kRtTunnelProbeGain;
+  words.tunnel[3] = p.modCourse ? kRtTunnelProbeReturn : 0.0f;
   for (int k = 0; k < 3; ++k) words.fill[k] = p.fill[k];
   cl.beginScope(kRtProbePassName);
   cl.use(&lightStream, rhi::UseVertex | rhi::UseShaderRead);

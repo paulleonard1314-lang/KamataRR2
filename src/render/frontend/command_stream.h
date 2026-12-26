@@ -37,6 +37,8 @@ constexpr std::uint32_t kCommandStreamVersion = 22;  // 22: the scenery objects'
 //                the object stands at and the picture of the type's own chain; the game sends them before the cars (observed in the oracle's capture)
 //  CarBodies     every car's parts, all cars before any shadow
 //  Shadows       the car's shadow volume, after all the bodies and props so that a shadow falls on a neighbour; each draw is the car's prisms, which the executor draws in three steps
+//  CarTailLamps  (RR2 project) a mod car's lit tail and brake lamps: light added to the picture, so no shadow may darken it. A mod car's lamps lie behind a lens in a recess, where the shadow volume, the ray-traced
+//                shadow and the shaded lens over them put them out; the game's own lie flat on the body and stay in its pass. Empty (and not hashed) with no mod car
 //  CarGlass      the window glass proper (the underbody's later call), every car's, after all the shadows: the game's GS stream draws it after each car's shadow volume and before the reflection passes, so every body is in the picture
 //                before a window is blended over it (docs/behaviour/car-draw-passes.md 9.3; ours: all the shadows, then all the glass, where the game interleaves them per car)
 //  CarEnvironment   each car's reflection
@@ -59,7 +61,7 @@ constexpr std::uint32_t kCommandStreamVersion = 22;  // 22: the scenery objects'
 //                makes of each vertex's place (`PassShading::Sweep`) and its black laid over the picture by its alpha; only a status report's frame has any, and an empty pass does not enter the stream's hash
 // The game's sun flare (draws nothing in a race), the depth of field (the intro and the demo only) and the HUD are not passes of the scene: the first never draws, the other two run after it
 // (`post`, `hud_pass`; the 2D layer is `CommandStream::layer`). The entries with no producer yet are the slots the plan's packages fill; they draw nothing while their list is empty.
-enum class PassKind : std::uint8_t { Sky, Course0, Course1, CourseGlow2, CourseHalo3, CourseStrips3, Props, SceneObjects, CarBodies, Shadows, CarGlass, CarEnvironment, SceneObjectEnvironment, LightTrails, LampGlow, Smoke, Sparks, Character, MenuFloor, TurntableSweep };
+enum class PassKind : std::uint8_t { Sky, Course0, Course1, CourseGlow2, CourseHalo3, CourseStrips3, Props, SceneObjects, CarBodies, Shadows, CarTailLamps, CarGlass, CarEnvironment, SceneObjectEnvironment, LightTrails, LampGlow, Smoke, Sparks, Character, MenuFloor, TurntableSweep };
 constexpr std::size_t kPassCount = static_cast<std::size_t>(PassKind::TurntableSweep) + 1;
 
 // How the shader treats a pass's draws: `World` the draw's transform, the material's state alone; `Sky` the sky's own matrices (no translation of the eye, depth at the far plane); `Car` a car
@@ -107,6 +109,7 @@ constexpr std::array<PassInfo, kPassCount> kPassInfo = {{
     {"scene-objects", PassShading::Car, true},
     {"car-bodies", PassShading::Car, true},
     {"shadows", PassShading::Shadow, false},
+    {"car-tail-lamps", PassShading::Car, true},
     {"car-glass", PassShading::Car, true},
     {"car-environment", PassShading::Reflection, true},
     {"scene-object-environment", PassShading::Reflection, true},

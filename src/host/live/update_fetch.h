@@ -34,7 +34,7 @@ struct UpdateEndpoints {
 };
 UpdateEndpoints updateEndpoints();
 
-// GET https://api.github.com/repos/danisandoval/Kamata/releases/latest with `User-Agent: Kamata/<userAgentVersion>` and `Accept: application/vnd.github+json`. Redirects are not followed (a host that is not GitHub's API is
+// GET https://api.github.com/repos/paulleonard1314-lang/kamatarr2/releases/latest with `User-Agent: Kamata/<userAgentVersion>` and `Accept: application/vnd.github+json`. Redirects are not followed (a host that is not GitHub's API is
 // never reached), the proxy is the system's, and every failure comes back as ok = false with its reason.
 UpdateAnswer fetchLatestRelease(const UpdateEndpoints& endpoints, const std::string& userAgentVersion);
 

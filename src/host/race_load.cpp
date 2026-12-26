@@ -42,7 +42,8 @@ core::Outcome<sim::SoundData> soundTablesOf(load::DiscGame& game, const RaceStar
       const std::int32_t at = car < sim::kSoundPlayerRecords ? static_cast<std::int32_t>(car) : selection.playerCount + static_cast<std::int32_t>(car - sim::kSoundPlayerRecords);
       if (car < sim::kSoundPlayerRecords && static_cast<std::int32_t>(car) >= selection.playerCount) continue;
       if (at < 0 || static_cast<std::size_t>(at) >= entries.size() || static_cast<std::size_t>(at) >= data->carBodies.size()) continue;
-      const std::int32_t mod = load::drawnModCarOf(selection, entries, static_cast<std::size_t>(at));
+      const load::PlayerMenu* player = car < sim::kSoundPlayerRecords ? &selection.players[car] : nullptr;
+      const std::int32_t mod = player != nullptr && player->engine ? player->engine->modCar : load::drawnModCarOf(selection, entries, static_cast<std::size_t>(at));   // another car's engine is heard as in that car
       const assets::ModCarPack* pack = assets::modCar(mod);
       const std::int32_t sound = pack == nullptr ? -1 : car >= sim::kSoundPlayerRecords && pack->engineSoundAi >= 0 ? pack->engineSoundAi : pack->engineSound;
       if (sound < 0) continue;

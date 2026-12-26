@@ -97,7 +97,8 @@ constexpr void walk_slot(Io& io, Record& r) {
   field_at(io,0x020, r.career_distance);
   field_at(io,0x024, r.race_count);
   field_at(io,0x026, r.gp_wins);
-  field_at(io,0x02C, r.reserved.after_gp_wins);
+  field_at(io,0x02C, r.extreme);
+  field_at(io,0x02D, r.reserved.after_extreme);
   field_at(io,0x02E, r.gp_perfect);
   field_at(io,0x034, r.reserved.after_gp_perfect);
   field_at(io,0x036, r.challenge_wins);

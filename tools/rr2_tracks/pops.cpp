@@ -20,6 +20,8 @@ constexpr float kGrows = 1.6f;             // drawn from farther back, a block m
 constexpr int kFarthestBack = 15;          // sections
 constexpr std::size_t kMostSeen = 254;     // a list holds 255 blocks
 constexpr int kNothing = -1;
+constexpr float kTurns[] = {0.0f, -0.6f, 0.6f};   // where the camera looks, off the road's way: a car in a drift shows its sides
+constexpr float kBehind = 1.2f;            // what is seen in a block's place is this much farther, or the block stands for a likeness of itself
 
 struct Triangle { float p[9], t[6], block, picture, flags; };
 struct Alpha { int width = 0, height = 0; std::vector<unsigned char> texels; };
@@ -63,10 +65,10 @@ void load(const char* path) {
 }
 
 // The camera behind a car at the node, which drives towards the lower ones (y down).
-Eye eyeAt(int node) {
+Eye eyeAt(int node, float turn = 0) {
   const auto point = [](int k) { return &road[3 * std::size_t((k % nodes + nodes) % nodes)]; };
   const float *a = point(node + 5), *b = point(node - 6);
-  const float dx = b[0] - a[0], dz = b[2] - a[2], slope = (b[1] - a[1]) / std::hypot(dx, dz), way = std::atan2(dx, dz), level = 1 / std::sqrt(1 + slope * slope);
+  const float dx = b[0] - a[0], dz = b[2] - a[2], slope = (b[1] - a[1]) / std::hypot(dx, dz), way = std::atan2(dx, dz) + turn, level = 1 / std::sqrt(1 + slope * slope);
   Eye e;
   e.at = {a[0], a[1] - kEyeHeight, a[2]};
   e.ahead = {std::sin(way) * level, slope * level, std::cos(way) * level};
@@ -206,7 +208,7 @@ int takeOut() {
 // How a block shows from three places of a section, drawn with the section's list.
 struct Look { float most = 0; int pixels = 0, hangs = 0, more = 0; };   // more: the scenery with sky right under it, over what there is without the block
 
-Look lookAt(int section, int block, std::vector<char> on) {
+Look lookAt(int section, int block, float turn, std::vector<char> on) {
   Look look;
   Picture picture;
   const auto overSky = [&] {
@@ -216,7 +218,7 @@ Look lookAt(int section, int block, std::vector<char> on) {
   };
   for (const int place : {19, 10, 0}) {
     const int node = nodeOf(section, place);
-    const Eye eye = eyeAt(node);
+    const Eye eye = eyeAt(node, turn);
     const Clear clear(node);
     on[block] = 1;
     draw(eye, on, picture);
@@ -247,30 +249,32 @@ int drawLonger(int back) {
   eachSection([&](int section) {
     const int last = around(section + 1), from = back > 0 ? last : section, to = back > 0 ? section : last;
     const int node = nodeOf(section, kSection - 1);
-    const Eye eye = eyeAt(node);
     const Clear clear(node);
-    const auto there = shown(before[from]);
+    const auto there = shown(before[from]), then = shown(before[to]);
     Picture without, with;
-    draw(eye, there, without);
-    draw(eye, shown(before[to]), with);
-    std::map<int, std::pair<float, float>> changes;   // the block's pixels, and those of them against the sky
-    for (int at = 0; at < kWidth * kHeight; ++at) {
-      const int block = with.block[at];
-      if (block == kNothing || there[block]) continue;
-      const float shows = clear.of(with.near[at]);
-      changes[block].first += shows;
-      if (without.block[at] == kNothing) changes[block].second += shows;
-    }
-    for (const auto& [block, change] : changes) {
-      if (change.second < kShows || change.second <= change.first * 0.5f) continue;   // else it stands for something else that goes: a building for its far likeness
-      int place = from;
-      for (int step = 0; step < kFarthestBack && !has(before[place], block) && before[place].size() < kMostSeen; ++step, place = around(place + back)) {
-        const Look look = lookAt(place, block, shown(before[place]));
-        if (look.most < kShows) break;
-        if (look.hangs > std::max(6, look.pixels / 12) && look.more > 4) break;
-        if (look.most > kGrows * change.first + 20 && look.more > -8) break;
-        const std::lock_guard<std::mutex> lock(guard);
-        more.emplace_back(place, block);
+    for (const float turn : kTurns) {
+      const Eye eye = eyeAt(node, turn);
+      draw(eye, there, without);
+      draw(eye, then, with);
+      std::map<int, std::pair<float, float>> changes;   // the block's pixels, and those of them against the sky or what stands well behind
+      for (int at = 0; at < kWidth * kHeight; ++at) {
+        const int block = with.block[at];
+        if (block == kNothing || there[block]) continue;
+        const float shows = clear.of(with.near[at]);
+        changes[block].first += shows;
+        if (without.block[at] == kNothing || with.near[at] > without.near[at] * kBehind) changes[block].second += shows;
+      }
+      for (const auto& [block, change] : changes) {
+        if (change.second < kShows || change.second <= change.first * 0.5f) continue;   // else it stands for something else that goes: a building for its far likeness
+        int place = from;
+        for (int step = 0; step < kFarthestBack && !has(before[place], block) && before[place].size() < kMostSeen; ++step, place = around(place + back)) {
+          const Look look = lookAt(place, block, turn, shown(before[place]));
+          if (look.most < kShows) break;
+          if (look.hangs > std::max(6, look.pixels / 12) && look.more > 4) break;
+          if (look.most > kGrows * change.first + 20 && look.more > -8) break;
+          const std::lock_guard<std::mutex> lock(guard);
+          more.emplace_back(place, block);
+        }
       }
     }
   });
@@ -289,6 +293,29 @@ int drawLonger(int back) {
 int main(int count, char** words) {
   if (count != 2) { std::fputs("usage: pops <the file that pops.py writes>\n", stderr); return 1; }
   load(words[1]);
+  const auto changed = [] {   // the pixels that come or go at the sections' starts, over the three ways to look
+    std::vector<float> most(lists.size(), 0);
+    eachSection([&](int section) {
+      const int node = nodeOf(section, kSection - 1);
+      const Clear clear(node);
+      Picture a, b;
+      for (const float turn : kTurns) {
+        draw(eyeAt(node, turn), shown(lists[section]), a);
+        draw(eyeAt(node, turn), shown(lists[around(section + 1)]), b);
+        float n = 0;
+        for (int at = 0; at < kWidth * kHeight; ++at) {
+          const float low = std::min(a.near[at], b.near[at]), high = std::max(a.near[at], b.near[at]);
+          if (high > low * kBehind) n += clear.of(high);
+        }
+        most[section] = std::max(most[section], n);
+      }
+    });
+    int places = 0;
+    float sum = 0;
+    for (const float n : most) { places += n > 100; sum += n; }
+    return std::pair(places, sum);
+  };
+  const auto [placesBefore, sumBefore] = changed();
   const int taken = takeOut();
   int added = 0;
   for (const int back : {1, 1, -1, -1}) added += drawLonger(back);
@@ -297,5 +324,6 @@ int main(int count, char** words) {
     for (const int block : lists[s]) std::printf(" %d", block);
     std::puts("");
   }
-  std::fprintf(stderr, "%d taken out, %d drawn longer\n", taken, added);
+  const auto [places, sum] = changed();
+  std::fprintf(stderr, "%d taken out, %d drawn longer; scenery comes or goes in %d places of %zu (%d before), %.0f pixels (%.0f before)\n", taken, added, places, lists.size(), placesBefore, sum, sumBefore);
 }
