@@ -11,6 +11,7 @@ Always start from the original pack: a pack made by `improve.py` must not go thr
 
 - `refine.py` curves the near shell and the near wheels. Lamps, lenses, glass, exhaust tips, tow hooks and cut-out pictures keep their triangles bit for bit; thin plates (wings) stay flat.
 - `pictures.py` doubles the pictures. Around texels that are not opaque, and for every alpha, it is only the linear filter. The last picture (glass, lamps, wipers) is left alone.
+- `in_pieces.py` runs that network with a quarter of the memory and the same result, from the two files `python network.py RealESRGAN_x4plus.pth x4plus.onnx x4plus-end.onnx` writes; the disc's setup uses it.
 - `check.py` fails if any of that changed, or if a hole or a lost lamp pixel shows from 16 sides. It draws with `view.py`, which needs `g++ -O2 -shared -fPIC -o ras.so ras.cpp`.
 
 The Himmel EO, the Fatalita and the Esperanza have their tail lamps painted on the bodywork's own surface. After `improve.py` and `check.py`, `finish.py` makes lamps of them:

@@ -30,7 +30,7 @@ Python 3 with numpy and Pillow; the cars' last step also needs what `tools/rr2_c
 
 ## The setup
 
-`install.py` does all of it into a game's `mods` folder, on every processor, and draws the larger pictures with the networks (Real-ESRGAN x4plus and general-x4v3): on the graphics card through DirectML where
+`install.py` does all of it into a game's `mods` folder, on as many processors as half of the free memory allows, and draws the larger pictures with the networks (Real-ESRGAN x4plus and general-x4v3): on the graphics card through DirectML where
 there is one, else on the processor. It can be stopped, and goes on where it was. `window.py` is its window. `.github/workflows/rr2-setup.yml` makes `rr2_setup.exe` of it.
 
 The game (`src/host/live/rr2_setup_launch.cpp`) runs `rr2_setup\rr2_setup.exe <game folder> <disc folder>` at a start while `mods/rr2_ready.txt` is not there. A release holds:
