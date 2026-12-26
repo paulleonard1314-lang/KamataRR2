@@ -325,6 +325,13 @@ void testLights() {
   CHECK(out.lights[0].position[0] == 8.0f && out.lights[1].position[0] == -8.0f && out.lights[0].cosOuter == kRtHeadlightOuterCos);   // spots
   CHECK(out.lights[0].direction[2] == 1.0f && out.lights[0].colour[0] == kRtHeadlightStrength * kRtBakeExposure);
   CHECK(out.lights[2].cosOuter < -1.0f && std::fabs(out.lights[2].colour[0] - kRtRearLightStrength * (200.0f / 255.0f) * kRtBakeExposure) < 1e-5f && out.lights[2].colour[1] == 0.0f);   // a point, red
+  {   // RR2 project: a ribbon whose bright end is its second one (the game's, on the side of x above 0) gives the same light
+    Scene other = scene;
+    std::swap(other.cars[0].trails[1].colourA, other.cars[0].trails[1].colourB);
+    RayTracingFrame turned;
+    addRayLights(turned, other, facts, 1.0f);
+    CHECK(turned.lights.size() == 3 && turned.lights[2].colour[0] == out.lights[2].colour[0] && turned.lights[2].colour[0] > 0.0f);
+  }
   car.glow.level = 0;
   car.trail.level[0][1] = 0;
   RayTracingFrame dark;

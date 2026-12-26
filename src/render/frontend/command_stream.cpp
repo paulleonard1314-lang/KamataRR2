@@ -176,6 +176,7 @@ std::uint64_t hashCommandStream(const CommandStream& stream) {
     if (p == static_cast<std::size_t>(PassKind::Character) && draws.empty()) continue;   // a frame with no character hashes as it did before the cinematic's (no version moved)
     if (p == static_cast<std::size_t>(PassKind::MenuFloor) && draws.empty()) continue;   // a frame with no menu floor (every race's and cinematic's) hashes as it did before the menus' scenes (no version moved)
     if (p == static_cast<std::size_t>(PassKind::TurntableSweep) && draws.empty()) continue;   // nor one with no turntable sweep (every frame but a status report's)
+    if (p == static_cast<std::size_t>(PassKind::CarTailLamps) && draws.empty()) continue;   // nor one with no mod car's tail lamps
     h = mixValue(h, static_cast<std::uint64_t>(draws.size()));
     for (const Draw& draw : draws) h = mixDraw(h, draw);
   }

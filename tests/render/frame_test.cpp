@@ -1018,6 +1018,26 @@ int runFrameUnit() {
     CHECK(reflected.ok() && countOf(reflected.value.stream, PassKind::CarBodies) == 1 && countOf(reflected.value.stream, PassKind::CarEnvironment) == 1);
   }
   {
+    // RR2 project: a mod car's tail lamps (type 11, a material that writes no depth) are drawn after the shadows, the game's own with the body.
+    Rig lamps;
+    SceneCarPart lamp = lamps.scene.cars[1].levels[0].back();
+    lamp.draws.items[0].indexCount = 55;
+    lamp.draws.items[0].tableType = 11;
+    lamps.scene.cars[1].levels[0].push_back(lamp);
+    const auto count55 = [](const Rig& rig, PassKind pass) {
+      const auto made = rig.build({}, 1.0f, 0);
+      CHECK(made.ok());
+      const std::vector<Draw>& list = made.value.stream.draws[static_cast<std::size_t>(pass)];
+      return std::count_if(list.begin(), list.end(), [](const Draw& d) { return d.indexCount == 55; });
+    };
+    CHECK(count55(lamps, PassKind::CarBodies) == 1 && count55(lamps, PassKind::CarTailLamps) == 0);
+    Material glow = lamps.scene.materials[static_cast<std::size_t>(lamp.draws.items[0].material)];
+    glow.state.output.depth.write = false;
+    lamps.scene.cars[1].levels[0].back().draws.items[0].material = static_cast<MaterialId>(lamps.scene.materials.size());
+    lamps.scene.materials.push_back(glow);
+    CHECK(count55(lamps, PassKind::CarBodies) == 0 && count55(lamps, PassKind::CarTailLamps) == 1);
+  }
+  {
     // The window glass proper (a part that names the glass pass) is drawn in the car-glass pass and nowhere in the bodies pass; its own car's constants go with it (D523).
     Rig glassy;
     SceneCarPart glass = glassy.scene.cars[1].levels[0].back();
@@ -1039,7 +1059,7 @@ int runFrameUnit() {
   // the order of the list.
   // The passes are the game's call order: the sky first, the shadows after every car body and before the cars' environment, the light trails after the cars' environment (the GS stream's order, D499), the lamp glow after them, the smoke (the exhaust flames) after them, the sparks' lines last: the game's GS stream draws the smoke after the cars (D437) and the sparks after the smoke (observed in the oracle's captures, D456).
   CHECK(PassKind::Sky < PassKind::Course0 && PassKind::Course0 < PassKind::Course1 && PassKind::Course1 < PassKind::CarBodies && PassKind::CarBodies < PassKind::Shadows &&
-        PassKind::Shadows < PassKind::CarGlass && PassKind::CarGlass < PassKind::CarEnvironment && PassKind::CarEnvironment < PassKind::LightTrails && PassKind::LightTrails < PassKind::LampGlow && PassKind::LampGlow < PassKind::Smoke && PassKind::Smoke < PassKind::Sparks);
+        PassKind::Shadows < PassKind::CarTailLamps && PassKind::CarTailLamps < PassKind::CarGlass && PassKind::CarGlass < PassKind::CarEnvironment && PassKind::CarEnvironment < PassKind::LightTrails && PassKind::LightTrails < PassKind::LampGlow && PassKind::LampGlow < PassKind::Smoke && PassKind::Smoke < PassKind::Sparks);
   static_assert(kPassCount == static_cast<std::size_t>(PassKind::TurntableSweep) + 1 && PassKind::Sparks < PassKind::Character && PassKind::Character < PassKind::MenuFloor && PassKind::MenuFloor < PassKind::TurntableSweep);   // the turntable sweep is the last pass, the menus' floor the one before (an empty one of either is not hashed), the cinematic's character before them, the sparks' lines before it
   CHECK(std::string(kPassInfo[static_cast<std::size_t>(PassKind::Smoke)].name) == "smoke" && std::string(kPassInfo[static_cast<std::size_t>(PassKind::Sparks)].name) == "sparks");
   CHECK(std::string(kPassInfo[kShadows].name) == "shadows" && std::string(kPassInfo[static_cast<std::size_t>(PassKind::CarGlass)].name) == "car-glass" && std::string(kPassInfo[kSky].name) == "sky" && std::string(kPassInfo[static_cast<std::size_t>(PassKind::CarEnvironment)].name) == "car-environment");
