@@ -1,6 +1,6 @@
 #pragma once
 // RR2 project: the engine swap. A car takes the whole drivetrain of another one: the engine with its gearbox, the wheels it drives, part of the weight that goes with them, and its sound. The rest stays its own:
-// the body, the steering, the grip and the brakes. The team career sells the engines (assets/team_career.h) and the free race lends them (assets/free_race.h); the loader fits them (load/mod_handling_load.h).
+// the body, the grip, the brakes, and the steering but for what the weight does to it. The team career sells the engines (assets/team_career.h) and the free race lends them (assets/free_race.h); the loader fits them (load/mod_handling_load.h).
 // An engine goes into a car of its own column alone, STANDARD, EXTRA or the oval's, so a swap never brings a class's speed into another. The game's special cars neither give nor take one.
 #include <cstdint>
 #include <span>

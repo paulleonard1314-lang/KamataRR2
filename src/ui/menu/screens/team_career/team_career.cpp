@@ -414,7 +414,7 @@ void stepEngineCard(MenuKit& kit, Local& local) {
   if (const std::string title = assets::engineTitle(donor); !title.empty()) lines.push_back({"engine :", title});
   lines.push_back({"top speed :", engine_words::topSpeed(kit, donor)});
   lines.push_back({"drivetrain :", engine_words::drive(donor)});
-  lines.push_back({"your car keeps :", "its grip, steering and brakes"});
+  lines.push_back({"your car keeps :", "its grip and brakes"});
   lines.push_back({"price :", owned ? "yours" : rules::moneyText(rules::enginePrice(donor))});
   career_pages::drawCard(kit, "ENGINE SWAP", name, lines, false);
   if (answer == Answer::None) return;
