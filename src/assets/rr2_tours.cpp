@@ -112,7 +112,8 @@ void makeTourTexts() {
   g_tourTexts.clear();
   for (const Rr2Tour& tour : g_tours) {
     const std::int32_t level = hardWinOf(tour.name);
-    g_tourTexts.push_back(tour.text + (level < kCountingLevel ? "" : level == kCountingLevel ? " Won on HARD." : " Won on EXTREME."));
+    const std::string car = tourCarName(tour.name);
+    g_tourTexts.push_back(tour.text + (car.empty() ? "" : " Win this tour to get the " + car + ".") + (level < kCountingLevel ? "" : level == kCountingLevel ? " Won on HARD." : " Won on EXTREME."));
   }
 }
 
@@ -197,6 +198,7 @@ void configureRr2Tours(const std::filesystem::path& modsFolder) {
   g_active = g_free = -1;
   g_courseTexts.clear();
   g_tourTexts.clear();
+  setOpeningTours({});
   readHardWins(modsFolder / "hard_wins.txt");
   const std::string option = optionOf(modsFolder);
   g_allOpen = option == "open";
@@ -212,6 +214,9 @@ void configureRr2Tours(const std::filesystem::path& modsFolder) {
     std::fprintf(stderr, "kamata: the tour %s is left out: %s\n", g_tours[t].name.c_str(), reader.missing[t].empty() ? "it has no races" : ("the course " + reader.missing[t] + " is not in mods/courses").c_str());
     g_tours.erase(g_tours.begin() + static_cast<std::ptrdiff_t>(t));
   }
+  std::vector<std::string> names;
+  for (const Rr2Tour& tour : g_tours) names.push_back(tour.name);
+  setOpeningTours(names);
   g_won.assign(g_tours.size(), false);
   g_wonFile = modsFolder / "rr2_tours_won.txt";
   std::ifstream won(g_wonFile);
@@ -220,8 +225,11 @@ void configureRr2Tours(const std::filesystem::path& modsFolder) {
     for (std::size_t t = 0; t < g_tours.size(); ++t)
       if (g_tours[t].name == text) g_won[t] = true;
   }
-  for (std::size_t t = 0; t < g_tours.size(); ++t)
-    if (g_won[t] && !g_tours[t].duel.empty()) claimDuelWin(g_tours[t].duel);
+  for (std::size_t t = 0; t < g_tours.size(); ++t) {
+    if (!g_won[t]) continue;
+    if (!g_tours[t].duel.empty()) claimDuelWin(g_tours[t].duel);
+    claimTourWin(g_tours[t].name);
+  }
   for (std::size_t c = 0; c < g_courses.size(); ++c) {
     static constexpr std::array<const char*, 3> kTime = {"by day", "in the evening", "at night"};
     g_courseTexts.push_back(rr2CourseTitle(c) + ", a course of Ridge Racers 2, " + kTime[static_cast<std::size_t>(g_courses[c].timeOfDay)] + (rr2CourseReversed(c) ? " and in reverse." : "."));
@@ -324,8 +332,9 @@ std::int32_t winActiveRr2Tour(std::int32_t level) {
     writeHardWins();
     makeTourTexts();
   }
-  const std::string& duel = g_tours[static_cast<std::size_t>(g_active)].duel;
-  return duel.empty() ? -1 : claimDuelWin(duel);
+  const Rr2Tour& tour = g_tours[static_cast<std::size_t>(g_active)];
+  const std::int32_t opened = claimTourWin(tour.name), rival = tour.duel.empty() ? -1 : claimDuelWin(tour.duel);
+  return rival >= 0 ? rival : opened;
 }
 
 void winStandardGrandPrix(std::int32_t level) {

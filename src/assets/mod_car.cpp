@@ -293,6 +293,7 @@ void groupPaints() {
 
 constexpr const char* kOnlyHere = "only_here";   // cars.txt's word (`ModCarPack::onlyHere`)
 constexpr const char* kOpenedBy = "opened_by";   // cars.txt's key (`ModFamily::openedBy`)
+constexpr const char* kOpenedByTour = "opened_by_tour";   // the same of `ModFamily::openedByTour`
 
 void checkOpeners() {
   for (const ModFamily& family : g_families) {
@@ -526,6 +527,12 @@ void configureModCars(const std::filesystem::path& modsFolder) {
       line = trimmed(line);
       if (line.empty() || line[0] == ';' || line[0] == '#') continue;
       ModFamily family;
+      const bool onlyHere = line.find(kOnlyHere) != std::string::npos;
+      if (const std::size_t at = line.find(kOpenedByTour); at != std::string::npos) {   // to the line's end: read and cut off before the other keys
+        const std::string tour = line.substr(at, line.find(kOnlyHere, at) - at);
+        if (const std::size_t eq = tour.find('='); eq != std::string::npos) family.openedByTour = trimmed(tour.substr(eq + 1));
+        line.resize(at);
+      }
       std::vector<std::string> names;
       std::string word;
       std::istringstream words(line.substr(0, std::min({line.find("after"), line.find("class"), line.find(kOpenedBy), line.find(kOnlyHere)})));
@@ -548,7 +555,7 @@ void configureModCars(const std::filesystem::path& modsFolder) {
       for (std::size_t c = 1; c < 3; ++c) if (family.packs[c] < 0) family.packs[c] = family.packs[0];
       if (family.openedBy == kOpenedByDuel)
         for (const std::int32_t pack : family.packs) g_cars[static_cast<std::size_t>(pack)].duelOnly = true;
-      if (line.find(kOnlyHere) != std::string::npos)
+      if (onlyHere)
         for (const std::int32_t pack : family.packs) g_cars[static_cast<std::size_t>(pack)].onlyHere = true;
       g_families.push_back(family);
     }
@@ -645,7 +652,7 @@ std::int32_t openCarsOf(std::string_view name, std::size_t paint) {
   std::int32_t first = -1;
   for (std::size_t f = 0; f < g_families.size(); ++f) {
     const std::int32_t row = modRowOf(static_cast<std::int32_t>(f), 0);
-    if (g_families[f].openedBy != name || modRowState(row) > 0) continue;   // (a car's other paints share the state: open already)
+    if (g_families[f].byTour || g_families[f].openedBy != name || modRowState(row) > 0) continue;   // (a car's other paints share the state: open already)
     const std::vector<std::int32_t> paints = modPaintRows(row);
     const std::int32_t opened = paints[std::min(paint, paints.size() - 1)];
     g_rowStates[static_cast<std::size_t>(opened - kFirstModCarRow)] = 1;
@@ -688,7 +695,7 @@ std::int32_t claimModWin(std::int32_t row) {
   for (std::size_t g = 0; g < f; ++g) place += g_families[g].rr2Class == g_families[f].rr2Class ? 1 : 0;
   for (std::size_t g = 0, n = 0; g < g_families.size(); ++g) {
     if (g_families[g].rr2Class != g_families[f].rr2Class + 1) continue;
-    if (n++ != place || !g_families[g].openedBy.empty()) continue;
+    if (n++ != place || !g_families[g].openedBy.empty() || g_families[g].byTour) continue;
     if (const std::int32_t next = modRowOf(static_cast<std::int32_t>(g), 0); modRowState(next) < 1) {
       g_rowStates[g * 3] = 1;
       opened = next;
@@ -710,6 +717,36 @@ std::int32_t claimDuelWin(std::string_view pack) {
     return row;
   }
   return -1;
+}
+
+void setOpeningTours(const std::vector<std::string>& tours) {
+  for (ModFamily& family : g_families) {
+    family.byTour = !family.openedByTour.empty() && std::find(tours.begin(), tours.end(), family.openedByTour) != tours.end();
+    if (!family.byTour && !family.openedByTour.empty() && !tours.empty())
+      std::fprintf(stderr, "kamata: mods/cars.txt: opened_by_tour = %s is no World Tour here: %s opens as if it named none\n", family.openedByTour.c_str(), g_cars[static_cast<std::size_t>(family.packs[0])].name.c_str());
+  }
+}
+
+std::int32_t claimTourWin(std::string_view tour) {
+  std::int32_t first = -1;
+  bool changed = false;
+  for (std::size_t f = 0; f < g_families.size(); ++f) {
+    const std::int32_t row = modRowOf(static_cast<std::int32_t>(f), 0);
+    if (!g_families[f].byTour || g_families[f].openedByTour != tour) continue;
+    const std::int32_t before = modRowState(row);   // (the paints share it: only the car's first one is given)
+    if (before > 1) continue;
+    g_rowStates[f * 3] = 2;
+    changed = true;
+    if (before < 1 && first < 0) first = row;
+  }
+  if (changed) saveProgress();
+  return first;
+}
+
+std::string tourCarName(std::string_view tour) {
+  for (const ModFamily& family : g_families)
+    if (family.byTour && family.openedByTour == tour) return g_cars[static_cast<std::size_t>(family.packs[0])].displayName;
+  return {};
 }
 
 std::string modMakerName(const ModCarPack& pack) {

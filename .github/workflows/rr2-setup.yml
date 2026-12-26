@@ -28,7 +28,8 @@ jobs:
           echo "4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1 *x4plus.pth" > sums
           echo "8dc7edb9ac80ccdc30c3a5dca6616509367f05fbc184ad95b731f05bece96292 *general-x4v3.pth" >> sums
           sha256sum -c sums
-          for n in x4plus general-x4v3; do python tools/rr2_cars/network.py $n.pth networks/$n.onnx; done
+          python tools/rr2_cars/network.py x4plus.pth networks/x4plus.onnx networks/x4plus-end.onnx
+          python tools/rr2_cars/network.py general-x4v3.pth networks/general-x4v3.onnx
           curl -fsSL -o networks/LICENSE-Real-ESRGAN.txt https://raw.githubusercontent.com/xinntao/Real-ESRGAN/master/LICENSE
       - name: rocks.exe
         run: g++ -O3 -std=c++20 -static -pthread tools/rr2_tracks/rocks.cpp -o rocks.exe

@@ -22,6 +22,7 @@ VERSION = "1"
 READY, NOTES = "rr2_ready.txt", "rr2_setup.json"
 DAY_SKIES, NIGHT_SKIES, BALLOONS = ("overpasscity", "lakesidegate", "mythicalcoast", "theextremeoval"), ("edgeoftheearth",), ("brightestnite", "shootinghoops")
 FREE_SPACE = 5 << 30
+COURSE_MEMORY = 700 << 20    # what a process takes at most while it makes a course
 
 
 class Stopped(Exception):
@@ -39,7 +40,49 @@ def session(path):
             return onnxruntime.InferenceSession(path, options, providers=["DmlExecutionProvider", "CPUExecutionProvider"])
         except Exception as why:   # a card or a driver that will not
             print("no DirectML:", why, file=sys.stderr)
-    return onnxruntime.InferenceSession(path, options, providers=["CPUExecutionProvider"])
+    return OnProcessor(onnxruntime.InferenceSession(path, options, providers=["CPUExecutionProvider"]))
+
+
+class OnProcessor:
+    """A session that gives its memory back after every picture: it would keep the most that any size has taken."""
+    def __init__(self, opened):
+        import onnxruntime
+        self.opened, self.how = opened, onnxruntime.RunOptions()
+        self.how.add_run_config_entry("memory.enable_memory_arena_shrinkage", "cpu:0")
+
+    def run(self, wanted, given):
+        return self.opened.run(wanted, given, self.how)
+
+
+def free_memory():
+    """Bytes, or None where the system does not say."""
+    if sys.platform != "win32":
+        try:
+            return os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+        except (ValueError, OSError):
+            return None
+    import ctypes
+
+    class Status(ctypes.Structure):
+        _fields_ = [("length", ctypes.c_uint32), ("load", ctypes.c_uint32)] + [(n, ctypes.c_uint64) for n in ("total", "free", "page_total", "page_free", "virtual_total", "virtual_free", "extended")]
+    status = Status(length=ctypes.sizeof(Status))
+    return status.free if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)) else None
+
+
+def workers():
+    """As many processes as there are processors, but no more than half of the free memory holds."""
+    free = free_memory()
+    fit = 8 if free is None else free // 2 // COURSE_MEMORY
+    return int(max(1, min(8, (os.cpu_count() or 2) - 1, fit)))
+
+
+def network(path):
+    """The network of that name: in two pieces where it is given so (x4plus, in_pieces.py)."""
+    end = path.removesuffix(".onnx") + "-end.onnx"
+    if not os.path.exists(end):
+        return session(path)
+    import in_pieces
+    return in_pieces.InPieces(session(path), session(end))
 
 
 # ---- the processes' work: each leaves its result in the work folder or in mods
@@ -169,7 +212,7 @@ class Setup:
         if not work:
             return
         os.environ["OMP_NUM_THREADS"] = "1"   # of each process
-        with ProcessPoolExecutor(max(1, min(8, (os.cpu_count() or 2) - 1))) as pool:
+        with ProcessPoolExecutor(workers()) as pool:
             going = {pool.submit(*job): name for name, job in work.items()}
             whole = len(going)
             try:
@@ -198,7 +241,7 @@ class Setup:
 
         def once(path):
             if path not in opened:
-                opened[path] = session(path)
+                opened[path] = network(path)
             return opened[path]
         large, quick = (os.path.join(self.networks, n) for n in ("x4plus.onnx", "general-x4v3.onnx"))
         for_courses, for_cars = sharpen.Sharpener(large, quick, cache, session=once), pictures.Sharpener(large, cache, once)
@@ -234,8 +277,9 @@ def check(own):
             courses.step(name)        # with no words it only says how it is used
         except (SystemExit, IndexError):
             pass
+    assert 1 <= workers() <= 8 and free_memory()
     for name in ("x4plus.onnx", "general-x4v3.onnx"):
-        drawn, = session(os.path.join(own, "networks", name)).run(None, {"in": np.zeros((1, 3, 16, 16), np.float32)})
+        drawn, = network(os.path.join(own, "networks", name)).run(None, {"in": np.zeros((1, 3, 16, 16), np.float32)})
         assert drawn.shape == (1, 3, 64, 64)
 
 

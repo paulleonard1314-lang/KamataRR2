@@ -183,7 +183,7 @@ void configureModCars(const std::filesystem::path& modsFolder);
 const std::vector<ModCarPack>& modCars();
 const ModCarPack* modCar(std::int32_t k);
 
-// The menus' families (mods/cars.txt, a line each: `standard extra oval [after = N] [class = N] [opened_by = CAR]`, three packs; one name: the same pack for the three): as the game's cars, three rows each, the
+// The menus' families (mods/cars.txt, a line each: `standard extra oval [after = N] [class = N] [opened_by = CAR] [opened_by_tour = NAME]`, three packs; one name: the same pack for the three): as the game's cars, three rows each, the
 // Standard, Extra and Oval classes. Family f stands in the menus as the rows kFirstModCarRow + 3f + column; a row races as the standard pack's base row plus its column (the game's
 // Standard, Extra and Oval engines) and is drawn as its column's pack. `after = N`: the family opens once the game's Grand Prix class N (1 to 6) has been won (record.gp_wins).
 struct ModFamily {
@@ -192,6 +192,8 @@ struct ModFamily {
   std::int32_t rr2Class = 1;   // `class = N`: the family's RR2 class (1 to 3): a Grand Prix won with a class N car opens the class N + 1 family in its place (mods/progress.txt)
   std::string openedBy;        // `opened_by = CAR`: locked until a Grand Prix is won with that car, in place of the class rule: a car of the game's (`gameCarName`) or a mod car's Standard pack, its paint left out;
                                // `duel` (`kOpenedByDuel`): one of RR2's special cars, an EXTRA car won in the World Tour whose rival it is (`claimDuelWin`)
+  std::string openedByTour;    // `opened_by_tour = NAME`, the line's last key (the name has spaces): the World Tour (`Rr2Tour::name`) whose winner is given the car, in place of what `opened_by` says, which holds
+  bool byTour = false;         // only when that tour is not raced here (`rr2_tours = off`, a course missing); whether it is (`setOpeningTours`)
 };
 inline constexpr std::string_view kOpenedByDuel = "duel";
 // A line's last word `only_here`: a car the released game does not have. The online rooms neither compare it nor race it (host/online_match.cpp, load/grid_order.cpp), so a PC with it still
@@ -208,6 +210,12 @@ std::int32_t claimGameWin(std::int32_t row);
 // The duel against the car `pack` (its Standard pack's name) won: the car is the player's, its Extra and Oval rows won; it has no Standard one. Saved. Returns the row to show as the new car, or -1: it was his already, or is no
 // such car.
 std::int32_t claimDuelWin(std::string_view pack);
+// The World Tours raced here, by name: a family whose `opened_by_tour` is one of them is opened by it alone.
+void setOpeningTours(const std::vector<std::string>& tours);
+// The World Tour `tour` won: the cars it opens are the player's, their Standard rows won (the Extra opens as ever, with a Grand Prix won in the Standard one). Saved. Returns the row to show as the new car, or -1: none, or
+// they were open already.
+std::int32_t claimTourWin(std::string_view tour);
+std::string tourCarName(std::string_view tour);   // the car the tour's winner is given, as the menus write it; empty: none
 // The game's car of a row as `opened_by` names it: fiaro, toreador, solare, fortune, mercurio or eo; empty for any other row.
 std::string_view gameCarName(std::int32_t row);
 // The maker's name of a mod car (its logo's, or the game's nameplate's maker), for the turntable's heading.

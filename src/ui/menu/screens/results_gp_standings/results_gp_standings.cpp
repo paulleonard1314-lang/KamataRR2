@@ -206,7 +206,7 @@ int listNextOrRetry(MenuKit& kit, Words& w, const Round& r) {
   const bool tour = assets::activeRr2Tour() != nullptr;
   if (!tour) runner::setPrefixHalf(kit, 0x1E2D150 + static_cast<std::uint32_t>(r.round) * 2, static_cast<std::uint32_t>(r.place));
   if (r.round == runner::lastRound(r.classWord)) {
-    if (tour) {   // RR2 project: a tour is kept in the mod's own file, not in the career; a duel's gives its rival's car, which the status report shows as a class's new car
+    if (tour) {   // RR2 project: a tour is kept in the mod's own file, not in the career; a duel's gives its rival's car and some give a STANDARD one (mods/cars.txt `opened_by_tour`), which the status report shows as a class's new car
       const bool wasOpen = assets::extremeOpen();
       const std::int32_t given = assets::winActiveRr2Tour(career::levelOf(kit.record()));
       tellExtreme(kit, wasOpen);
