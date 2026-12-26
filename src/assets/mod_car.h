@@ -70,6 +70,8 @@ struct ModCarPack {
   std::string engineName;
   // `engine_code = AS-60V12`: the engine's code in the game's style (KA-18FT), which the colour, gearbox and engine pages show in place of the base car's engine.
   std::string engineCode;
+  // The information line's text for its engine, made of its names when the cars are read ("RC410's STANDARD class 4.0 liter V6 TURBO engine.", as the game words its own); empty: the base car's.
+  std::string engineText;
   // `exhaust = x y z, x y z, ...`: the exhaust tips (metres, the body's frame: y down, +z forward, origin at the rear axle), which the exhaust flames come from (moved into the car's frame by its centre offset, load/disc_game.cpp) in place of
   // the class's spots (RR2 project; empty: the class's)
   std::vector<std::array<float, 3>> exhausts;
@@ -185,7 +187,10 @@ std::int32_t modRoadRumble();
 
 // The information line's text ids of the mod cars' descriptions: this plus the car's index (ui/menu/kit/info_line.cpp expands them from `modCarText`).
 inline constexpr std::uint32_t kModCarTextFirst = 0x7000;
-// The description of the text id `id` (kModCarTextFirst + k), or null: not a mod car's, or the car has none.
+// And of their engines: this plus the car's index.
+inline constexpr std::uint32_t kModEngineTextFirst = kModCarTextFirst + 0x200;
+static_assert(kMostModCars <= kModEngineTextFirst - kModCarTextFirst);
+// The description of the text id `id` (kModCarTextFirst + k) or its engine's (kModEngineTextFirst + k), or null: not a mod car's, or the car has none.
 const std::string* modCarText(std::uint32_t id);
 
 core::Outcome<ModCarPack> readModCarPack(const std::filesystem::path& file);

@@ -112,6 +112,49 @@ void aTourGivesItsCar() {
   fs::remove_all(mods, ignored);
 }
 
+// The information line's text for a car's engine, in the game's words.
+void anEngineHasItsText() {
+  const fs::path mods = modsFolder();
+  const auto car = [&](const char* folder, const char* facts) {
+    writePack(mods, folder);
+    std::ofstream(mods / "cars" / folder / "car.txt") << facts;
+  };
+  car("one_0_s", "name = ONE S\nbase_row = 0\nengine = V6 4.0 TURBO\n");
+  car("one_0_r", "name = ONE R\nbase_row = 0\nengine = V6 4.0 TURBO\n");
+  car("one_1_s", "name = ONE S+\nbase_row = 1\nengine = I4 2.0 TURBO EVO\n");
+  car("one_1_r", "name = ONE R+\nbase_row = 1\nengine = FLAT6 3.6 AIR COOLED\n");
+  car("kid_x", "name = KID\nbase_row = 1\nengine = FLAT 2 0.6\n");
+  car("pac_x", "name = PAC\nbase_row = 1\nengine = V8 FRUIT INJECTION\n");
+  std::ofstream(mods / "cars.txt") << "one_0_s one_1_s class = 1\none_0_r one_1_r class = 1\nkid_x class = 4 opened_by = duel\npac_x class = 4 opened_by = duel\nnear_0_s class = 1\n";
+  assets::configureModCars(mods);
+  const auto textOf = [](std::int32_t family, std::int32_t column) { return assets::modCarText(assets::kModEngineTextFirst + static_cast<std::uint32_t>(assets::modPackOfRow(rowOf(family, column)))); };
+  CHECK(*textOf(0, 0) == "ONE's STANDARD class 4.0 liter V6 TURBO engine.");
+  CHECK(*textOf(0, 1) == "ONE's EXTRA class 2.0 liter inline 4 cylinder TURBO EVO engine.");
+  CHECK(*textOf(1, 1) == "ONE's EXTRA class 3.6 liter flat 6 AIR COOLED engine.");
+  CHECK(*textOf(2, 0) == "KID's 0.6 liter flat 2 engine.");
+  CHECK(*textOf(3, 0) == "PAC's V8 FRUIT INJECTION engine.");
+  CHECK(textOf(4, 0) == nullptr);   // names no engine: the game's text
+  std::error_code ignored;
+  fs::remove_all(mods, ignored);
+}
+
+// Every car of a long list is read (80 were once the most, and the list grew past them); one past the most is left out.
+void aLongListIsReadWhole() {
+  const fs::path mods = modsFolder();
+  std::ofstream list(mods / "cars.txt");
+  for (std::size_t k = 0; k <= assets::kMostModCars; ++k) {
+    const std::string name = "car" + std::to_string(k);
+    writePack(mods, name);
+    list << name << " class = 1\n";
+  }
+  list.close();
+  assets::configureModCars(mods);
+  CHECK(assets::modCars().size() == assets::kMostModCars && assets::modFamilies().size() == assets::kMostModCars);
+  CHECK(assets::modCars().back().name == "car" + std::to_string(assets::kMostModCars - 1));
+  std::error_code ignored;
+  fs::remove_all(mods, ignored);
+}
+
 }  // namespace
 
 int main() {
@@ -124,6 +167,8 @@ int main() {
   theClassRuleStaysForTheRest();
   aDuelGivesItsCar(mods);
   aTourGivesItsCar();
+  anEngineHasItsText();
+  aLongListIsReadWhole();
   std::error_code ignored;
   fs::remove_all(mods, ignored);
   if (g_failures != 0) return 1;

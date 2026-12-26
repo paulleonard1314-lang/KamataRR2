@@ -268,6 +268,32 @@ std::string unpaintedTitle(const std::string& name) {
   return n > 2 && name[n - 2] == ' ' && std::string_view("SRZ").find(name[n - 1]) != std::string_view::npos ? name.substr(0, n - 2) : name;
 }
 
+// "V6 4.0 TURBO" is "4.0 liter V6 TURBO", "I4 1.0" "1.0 liter inline 4 cylinder" and "FLAT 2 0.6" "0.6 liter flat 2".
+std::string engineWords(const std::string& name) {
+  std::istringstream words(name);
+  std::string layout, size, rest, word;
+  words >> layout;
+  const bool digits = layout.size() > 1 && layout.find_first_not_of("0123456789", 1) == std::string::npos;
+  if (digits && (layout[0] == 'I' || layout[0] == 'L')) layout = "inline " + layout.substr(1) + " cylinder";
+  else if (layout == "FLAT" && words >> word) layout = "flat " + word;
+  else if (layout.starts_with("FLAT")) layout = "flat " + layout.substr(4);
+  while (words >> word) {
+    if (size.empty() && word.find('.') != std::string::npos && word.find_first_not_of("0123456789.") == std::string::npos) size = word + " liter ";
+    else rest += " " + word;
+  }
+  return size + layout + rest;
+}
+
+// Each car's text for its engine, in the game's words. A duel's car is of no class.
+void wordEngines() {
+  for (ModCarPack& car : g_cars) {
+    if (car.engineName.empty()) continue;
+    std::string name = car.displayName;
+    if (name.ends_with('+')) name.pop_back();   // ("FIERA R+", an EXTRA car's)
+    car.engineText = unpaintedTitle(name) + "'s " + (car.duelOnly ? "" : car.baseRow % 3 == 0 ? "STANDARD class " : "EXTRA class ") + engineWords(car.engineName) + " engine.";
+  }
+}
+
 // Which families are one car, and one name and one power for its paints (the powers' mean): the paint is a choice of looks.
 void groupPaints() {
   g_models.clear();
@@ -633,6 +659,7 @@ void configureModCars(const std::filesystem::path& modsFolder) {
     }
   }
   groupPaints();
+  wordEngines();
   checkOpeners();
   loadProgress(modsFolder / "progress.txt");
   if (std::ifstream test{modsFolder / "test_car.txt"}) {
@@ -849,6 +876,10 @@ core::Mat4 modLowered(core::Mat4 pose, float lower) {
 
 const std::string* modCarText(std::uint32_t id) {
   if (id < kModCarTextFirst) return nullptr;
+  if (id >= kModEngineTextFirst) {
+    const ModCarPack* engine = modCar(static_cast<std::int32_t>(id - kModEngineTextFirst));
+    return engine != nullptr && !engine->engineText.empty() ? &engine->engineText : nullptr;
+  }
   const ModCarPack* pack = modCar(static_cast<std::int32_t>(id - kModCarTextFirst));
   return pack != nullptr && !pack->description.empty() ? &pack->description : nullptr;
 }

@@ -384,7 +384,9 @@ void colourStep(MenuKit& kit, CarState& s, const CarLists& lists) {
   const int chosen = lists.a[place] + asInt(s.colourSel);
   assets::setChosenModRow(chosen);
   record.selected_car = static_cast<std::int16_t>(baseRowOf(chosen));
-  kit.word(word::kTextId) = asWord(baseRowOf(shown) + 0x16);
+  // RR2 project: a mod car's engine has its own text.
+  const std::uint32_t engineText = assets::kModEngineTextFirst + asWord(assets::modPackOfRow(shown));
+  kit.word(word::kTextId) = assets::isModCarRow(shown) && assets::modCarText(engineText) != nullptr ? engineText : asWord(baseRowOf(shown) + 0x16);
   // RR2 project: a mod car never claims the game's car it races as (-1: `claimNewCar` claims nothing); its own win is the results' (assets::claimModWin).
   record.new_car_notice = assets::isModCarRow(chosen) ? std::int8_t{-1} : static_cast<std::int8_t>(static_cast<std::int8_t>(record.car_state[static_cast<std::size_t>(baseRowOf(lists.a[place + asInt(s.colourSel)]))]) < 2 ? 0 : -1);
   if (!(atDealer() && sub == 2) && kit.listCancel(kColourCancel, 0) != 0) {
