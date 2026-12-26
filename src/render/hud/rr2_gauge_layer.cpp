@@ -121,7 +121,7 @@ void appendRr2Gauge(Layer2d& layer, const assets::HudArt& art, const view::HudFa
   if (revs >= gauge.redline) paint.piece({32, 48, 16, 16}, {gauge.lamp[0] - 4.0f, gauge.lamp[1] - 4.0f});   // the light around the 8 x 8 lamp
   const std::size_t box = hud.manual != 0 ? 0 : 1;
   paint.piece({16.0f * static_cast<float>(box), 48, 16, 8}, gauge.shift[box]);
-  const std::int32_t gear = std::clamp(hud.gear, 1, static_cast<std::int32_t>(gauge.gears.size())) - 1;
+  const std::int32_t gear = std::clamp(hud.gear, 0, static_cast<std::int32_t>(gauge.gears.size()) - 1);   // the car's gear counts from 0: first is 0, as in the game's own HUDs
   paint.piece({16.0f * static_cast<float>(gear), 32, gauge.gearCell, gauge.gearCell}, gauge.gears[static_cast<std::size_t>(gear)]);
   const std::int32_t speed = std::clamp(art.kmh ? hud.shownSpeed : static_cast<std::int32_t>(static_cast<float>(hud.shownSpeed) * kMphInKmh), 0, kMostSpeed);
   const std::array<std::int32_t, 3> digits{speed / 100, speed / 10 % 10, speed % 10};

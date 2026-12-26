@@ -387,13 +387,13 @@ std::int32_t rowOfKey(const std::string& key) {
 }
 
 // What the STANDARD version of a car of the RR2 pack costs, by the start of its folder's name. A price goes by the kind of road car the model is drawn after: a hatchback, a coupe, a grand tourer, a
-// supercar. A car this list does not know goes by its RR2 class.
+// supercar. A car this list does not know goes by its RR2 class. The road WILD GANG is named with its column, which leaves the secret one (wild_gang_x) out.
 struct PackPrice {
   std::string_view name;
   std::int32_t price;
 };
-constexpr std::array<PackPrice, 13> kPackPrices = {{{"abeille", 14000}, {"fiera", 28000}, {"prophetie", 34000}, {"esperanza", 46000}, {"bayonet", 62000},
-                                                    {"bisonte", 88000}, {"rc410", 90000}, {"meltfire", 95000}, {"tramonto", 110000}, {"eo", 125000}, {"fatalita_vita", 140000}, {"fatalita", 130000}, {"raggio", 150000}}};   // the longer of two names that start alike first
+constexpr std::array<PackPrice, 17> kPackPrices = {{{"abeille", 14000}, {"wild_gang_0", 22000}, {"fiera", 28000}, {"prophetie", 34000}, {"esperanza", 46000}, {"bayonet", 62000},
+                                                    {"magnifico", 68000}, {"dignistar", 76000}, {"promessa", 82000}, {"bisonte", 88000}, {"rc410", 90000}, {"meltfire", 95000}, {"tramonto", 110000}, {"eo", 125000}, {"fatalita_vita", 140000}, {"fatalita", 130000}, {"raggio", 150000}}};   // the longer of two names that start alike first
 
 static std::int32_t packPrice(std::int32_t row) {
   static constexpr std::array<std::int32_t, 3> kClass = {30000, 75000, 130000};
