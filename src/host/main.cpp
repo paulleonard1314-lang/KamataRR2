@@ -98,6 +98,7 @@ RunEnd run(int argc, char** argv, kamata::host::live::LaunchFiles& files) {
   if (policy.showDialogs) {
     if (const std::string said = live::offerRr2Setup(files.root.folder, kamata::host::pathFromUtf8(run.disc)); !said.empty()) std::printf("%s\n", said.c_str());   // it fills the mods folder, which is read next
   }
+  if (policy.playerFiles) kamata::assets::makeSongFolder(files.root.folder / "mods");   // RR2 project: the player's own music goes in it
   kamata::assets::configureModCars(files.root.folder / "mods");   // RR2 project: mod cars beside the exe (assets/mod_car.h)
   if (std::filesystem::is_directory(files.root.folder / "mods")) kamata::assets::loadSpeedUnit(files.root.folder / "mods");   // RR2 project: km/h or mph (assets/speed_unit.h)
   kamata::assets::configureModCourses(files.root.folder / "mods");   // RR2 project: a mod course raced in place of every course (assets/mod_course.h)

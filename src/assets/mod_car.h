@@ -6,10 +6,12 @@
 // Test hook (milestone M1): `mods/test_car.txt` names one pack; the first player's car of every race is drawn with it (its physics stay those of the car chosen in the menu).
 // No original car is changed or removed.
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -148,8 +150,20 @@ struct ModTrack {
   std::string artist;   // empty: none said
   std::filesystem::path file;
   std::uint64_t bytes = 0;
+  // One of the player's own songs (mods/custom_music): an MP3, Ogg Vorbis, FLAC or WAV (assets/sound/song_file.h), not a stream in the game's format.
+  bool song = false;
+  std::shared_ptr<std::atomic<float>> gain;   // a song's: how loud to play it, 0 until `measureSong` has been asked
 };
+// The tracks of music.txt, then the player's songs in the order of their folders' and files' names (so that a song added changes no number of music.txt's: the online rooms name a course's track by it).
 const std::vector<ModTrack>& modTracks();
+inline constexpr const char* kSongFolder = "custom_music";
+// How many tracks the game takes: a pause's choice of one is a byte of the replay (sim/pause_choice.h).
+inline constexpr std::size_t kMaxModTracks = 190;
+int modSongCount();   // the songs among them, which are its last
+// Works out how loud to play a song from its bytes, once: up to a second or so, so not on the thread that plays.
+void measureSong(const ModTrack& track, std::span<const std::uint8_t> bytes);
+// Makes the player's folder for songs in `modsFolder`, with a text that says how to use it, when it is not there. Nothing without a mods folder, or where it cannot be written.
+void makeSongFolder(const std::filesystem::path& modsFolder);
 inline constexpr std::int32_t kModStreamIdFirst = 0x800;
 // The track of a stream entry (id - 1), or null.
 const ModTrack* modTrackOfEntry(std::uint32_t entry);

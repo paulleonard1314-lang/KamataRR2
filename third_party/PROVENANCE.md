@@ -51,6 +51,13 @@ Generated from it: `src/render/execute/shaders/bc7_tables.hlsli` (the GPU encode
 |---|---|---|---|---|---|
 | The outlines of 0 to 9 of the font Anton | SIL Open Font License 1.1 (Copyright 2020 The Anton Project Authors, https://github.com/googlefonts/AntonFont) | npm package `@fontsource/anton` 5.3.1, `files/anton-latin-400-normal.woff2` | https://registry.npmjs.org/@fontsource/anton | `src/assets` (`car_number.cpp`: the number on a mod car's plates) | `src/assets/car_number_glyphs.h`, written by `tools/rr2_numbers/glyphs.py`; the font file is not committed. The licence is `third_party/notices/anton-OFL.txt` |
 
+## The decoders of the player's own songs (RR2 project)
+
+| Component | Licence | Revision | Source | Used by | How it gets here |
+|---|---|---|---|---|---|
+| dr_mp3 0.7.5 (from minimp3), dr_flac 0.13.5, dr_wav 0.14.7 (David Reid) | public domain or MIT-0; minimp3 is CC0 | commit `dfbebc36e7a17a0f9511798c1bd77d96f0e74413` of https://github.com/mackron/dr_libs | three files copied byte for byte: `dr_mp3.h` `bd539c0cafee96a73b6075607aa3caae375ca1eda7eeb8479b87b33b16212570`, `dr_flac.h` `bd569c910a7c465e481fd50af84e2871e81e2154e30ac510d98f953cc0d5a546`, `dr_wav.h` `b5e762adf507b1d7ed02bc479475b5520a80522f32fa8e25701c4279e50f5969` (SHA-256) | `src/assets/sound/song_codecs.cpp` (the songs in mods/custom_music) | Committed in `third_party/dr_libs`; compiled into that one file, with their names kept to it (libchdr has a dr_flac of its own) |
+| stb_vorbis (Sean Barrett) | MIT or public domain; MIT relied on | commit `21866938dc8288aec83f31bb02e655a0d3847cd7` of https://github.com/nothings/stb | one file copied byte for byte: `stb_vorbis.c` `97a8febc738e6a29fafc8d8bc557c7f17ad3db7ba6544485f59395cc6008b764` (SHA-256) | the same | Committed in `third_party/stb_vorbis` |
+
 ## Our own code
 
 GPL-3.0 (owner, 2026-11-01; the repository is private). `LICENSE` is the unmodified GPL-3.0 text, the same file as in `rrv-recomp`. The owner has not said whether they hold all the copyright in GS-X, so the import audit lists the authors of every imported file before anything is copied.
