@@ -12,6 +12,7 @@
 #include "assets/geometry/car_draw_parts.h"
 #include "assets/geometry/course_redraw_texture.h"
 #include "assets/geometry/course_texture_requests.h"
+#include "assets/geometry/units.h"
 #include "assets/mod_car.h"
 #include "assets/mod_course.h"
 #include "assets/mod_trails.h"
@@ -1229,7 +1230,14 @@ core::Outcome<RenderAssets> buildRenderAssets(GameFiles& game, const ExecutableI
   const std::uint32_t courseKey = release.geometry.courseEntries[courseEntryIndex] - release.entries.courseFileFirst;
   const auto sun = readCourseSun(image, release.light, courseGroup, courseKey % release.entries.coursesPerGroup);
   if (!sun.ok()) return failure("the course sun", sun.error);
-  if (modCourse == nullptr || modCourse->sky.empty()) assets.course.sun = sun.value;   // RR2 project: a mod course's own sky has its sun elsewhere, or none: no glare of the game's over it
+  if (modCourse == nullptr || modCourse->sky.empty()) {
+    assets.course.sun = sun.value;
+  } else if (const auto own = modCourseSun(modCourse->folder)) {   // RR2 project: a mod course's own sky has its sun elsewhere, or none
+    constexpr float kSunDistance = 30000.0f / geometry::kPositionUnit;   // as far as the skies' domes
+    for (std::size_t axis = 0; axis < 3; ++axis) assets.course.sun.position[axis] = own->direction[axis] * kSunDistance;
+    assets.course.sun.colour = own->colour;
+    assets.course.sun.enabled = true;
+  }
   const auto reflection = loadReflectionSources(game, image, courseKey);
   if (!reflection.ok()) return failure("the reflection pictures", reflection.error);
   assets.reflection = reflectionPicturesOf(reflection.value);
