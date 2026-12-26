@@ -47,6 +47,7 @@ struct PaintChoice {
   std::int32_t level = -1;                 // or the marks of the workshop: this many of `levels` are lit
   std::int32_t levels = 0;
   bool open = true;                        // false: drawn dim, and without the arrows
+  bool turns = true;                       // false: the row leads to a page of its own, so it has no arrows
 };
 void drawPaintShop(MenuKit& kit, const std::string& title, const std::vector<PaintChoice>& choices, std::int32_t row, const Corner& corner = std::nullopt);
 

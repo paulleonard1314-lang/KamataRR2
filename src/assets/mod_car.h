@@ -121,7 +121,6 @@ struct ModLogo {
 inline constexpr std::int32_t kModMakerFirst = 0x40;
 const std::vector<ModLogo>& modLogos();
 void setModMakerSpriteBase(std::int32_t firstSprite);
-std::int32_t readModLogo(const std::filesystem::path& modsFolder, const std::string& name);   // the maker number of mods/logos/<name>.klg, read once; -1: no such file
 std::int32_t modMakerSprite(std::int32_t maker);   // the menus' sprite of a mod maker (kModMakerFirst + k), or -1
 
 // A mod car's own engine sound (mods/engines/<name>.kme: 'KME1'): its samples (PCM at the mixer's rate, looped) and the layers RR5's engine sound plays them by (sim/engine_bank.h): for each,

@@ -45,12 +45,18 @@ struct Rr2Tour {
   std::string name, text;
   std::string series;            // what the tour's page and caption say in place of the grade and the class; empty: those
   std::int32_t extras = -1;      // of the rivals of each race, how many drive EXTRA cars, the others STANDARD ones, whatever the player drives; -1: all of the player's sort
-  float closeRivals = 0.0f;      // how much harder the rivals push beside the player's car; 0: as the game's
+  float closeRivals = 0.0f;      // how much harder the rivals push beside the player's car; 0: as the game's or the EXTREME field's; below 0: not at all
   float gridGap = 0.0f;          // metres between the cars on the start grid; 0: the course's
   std::int32_t finishPlace = 0;  // the place (from 1) the finish's voice and the first-lap sign ask for, where it is not the race's own `place`; 0: that
   std::string duel;              // the pack of the mod car the tour's one rival drives, which the tour's winner is given (assets/mod_car.h, `claimDuelWin`); empty: none
   std::int32_t duelModel = -1;   // or the model of one of the game's own special cars, which the tour does not give: it is won as in the game; -1: none
   std::string goal;              // what the tour's page says a race asks for, in place of the race's own; empty: that
+  // The free race's own (assets/free_race.h); every other tour leaves them.
+  std::string caption;               // the whole of its caption; empty: the grade, the rounds and the class
+  std::int32_t difficulty = -1;      // the race's, 0 to 2; -1: the career's
+  std::int32_t rivalVariant = -1;    // the rivals' cars, 0 STANDARD, 1 EXTRA; -1: of the player's sort
+  std::int32_t startPlace = -1;      // the player's place on the grid, from 0, the front; -1: the last
+  std::int32_t minutes = 0;          // the race's time limit where the game's ten minutes are too few; 0: those
   std::vector<Rr2TourRace> races;
 };
 

@@ -2,7 +2,10 @@
 
 #include <algorithm>
 #include <array>
+#include <vector>
 
+#include "assets/free_race.h"
+#include "assets/menu/menu_mode_picture.h"
 #include "assets/team_career.h"
 #include "career/rules/mode_gate.h"
 #include "online/room.h"
@@ -10,6 +13,7 @@
 #include "ui/menu/kit/ext/runner_support.h"
 #include "ui/menu/kit/ext/u1b_primitives.h"
 #include "ui/menu/kit/text_ref.h"
+#include "ui/menu/screens/free_race/free_race.h"
 #include "ui/menu/screens/mode_carousel/mode_carousel.h"
 #include "ui/menu/screens/online/online.h"
 #include "ui/menu/screens/team_career/team_career.h"
@@ -66,9 +70,10 @@ constexpr std::size_t kWord58 = blockIndex(0x1E30858);       // cleared every ti
 int asInt(std::uint32_t v) { return static_cast<std::int32_t>(v); }
 std::uint32_t asWord(int v) { return static_cast<std::uint32_t>(v); }
 
-// Our own rows, which stand in the list after the first mode, the Grand Prix: the team career (RR2 project, assets/team_career.h) when its courses are installed, and the online races (src/online) when the run has a network. The
-// game's own rules keep reading the list without them.
+// Our own rows: after the Grand Prix, the team career (RR2 project, assets/team_career.h) when its courses are installed, and the online races (src/online) when the run has a network; after the Time Attack, the free race
+// (RR2 project, assets/free_race.h). The game's own rules keep reading the list without them.
 struct OwnRow {
+  int after;               // the mode whose row it follows
   bool (*listed)();
   int screen;
   const char* name;
@@ -76,26 +81,40 @@ struct OwnRow {
   const char* lineB;
   const char* text;        // the information line's
   std::size_t textSlot;    // of assets::team::setText
-  int picture;             // the mode whose picture it borrows
+  int picture;             // the mode whose picture it borrows without one of its own
+  std::int32_t (*ownPicture)();   // the picture set of its own (assets/menu/menu_mode_picture.h), or -1
 };
-constexpr std::array<OwnRow, 2> kOwnRows = {{
-    {[] { return !assets::team::championships().empty(); }, kTeamCareerScreen, "TEAM CAREER", "Build a team of your own,", "from the first car to the city's title.",
-     "Found a team, buy its cars, sign its sponsors and race for the championships.", 0xD0, 0},
-    {[] { return online::room().usable(); }, kOnlineScreen, "ONLINE", "Race a friend over the internet,", "against each other or as one team.",
-     "Make a room and give its code to a friend, or type the code of a friend's room.", 0xD1, 1},
+constexpr int kGrandPrixMode = 0, kTimeAttackMode = 2;
+constexpr std::array<OwnRow, 3> kOwnRows = {{
+    {kGrandPrixMode, [] { return !assets::team::championships().empty(); }, kTeamCareerScreen, "TEAM CAREER", "Build a team of your own,", "from the first car to the city's title.",
+     "Found a team, buy its cars, sign its sponsors and race for the championships.", 0xD0, 0, [] { return assets::ownModePictureItem(assets::OwnModePicture::TeamCareer); }},
+    {kGrandPrixMode, [] { return online::room().usable(); }, kOnlineScreen, "ONLINE", "Race a friend over the internet,", "against each other or as one team.",
+     "Make a room and give its code to a friend, or type the code of a friend's room.", 0xD1, 1, [] { return -1; }},
+    {kTimeAttackMode, [] { return true; }, kFreeRaceScreen, "FREE RACE", "Race against as many rivals as you like,", "on the course and for the laps you choose.",
+     "Choose the course, the laps, the rivals and how they drive, and race them.", 0xD2, 4, [] { return assets::ownModePictureItem(assets::OwnModePicture::FreeRace); }},
 }};
-constexpr int kFirstOwnRow = 1;
 constexpr std::int32_t kOwnCue = 2;   // the menus' decision: no voice of the game's names them
 
-int ownRowCount() { return static_cast<int>(std::count_if(kOwnRows.begin(), kOwnRows.end(), [](const OwnRow& own) { return own.listed(); })); }
-// The row of the list when it is one of ours, or null.
-const OwnRow* ownRowAt(int row) {
-  int at = kFirstOwnRow;
-  for (const OwnRow& own : kOwnRows)
-    if (own.listed() && at++ == row) return &own;
-  return nullptr;
+// The list, row by row: one of ours, or the game's (its row in the list without ours). The last row is the exit.
+struct Row {
+  const OwnRow* own = nullptr;
+  int game = 0;
+};
+std::vector<Row> rowsOf(const career::Record& record) {
+  std::vector<Row> rows;
+  int game = 0;
+  for (int mode = 0; mode < kModes; ++mode) {
+    if (record.mode_unlocked[static_cast<std::size_t>(mode)] != 0) rows.push_back({nullptr, game++});
+    for (const OwnRow& own : kOwnRows)
+      if (own.after == mode && own.listed()) rows.push_back({&own, 0});
+  }
+  rows.push_back({nullptr, game});
+  return rows;
 }
-int gameRow(int row) { return row >= kFirstOwnRow + ownRowCount() ? row - ownRowCount() : row; }
+Row rowAt(const career::Record& record, int row) {
+  const std::vector<Row> rows = rowsOf(record);
+  return rows[static_cast<std::size_t>(std::clamp(row, 0, static_cast<int>(rows.size()) - 1))];
+}
 std::uint32_t itemOf(const OwnRow& own) { return static_cast<std::uint32_t>(own.screen) + 0xD; }   // the item the list enters a runner by
 
 // 0x2750B0: the unlocked modes in order (the row's mode), the title, the mode's name and two lines, the picture, the backdrop.
@@ -106,8 +125,9 @@ void drawModeList(MenuKit& kit) {
   int found = 0;
   for (int i = 0; i < kModes; ++i)
     if (record.mode_unlocked[static_cast<std::size_t>(i)] != 0) modes[static_cast<std::size_t>(found++)] = i;
-  const OwnRow* own = ownRowAt(asInt(kit.word(word::kSelH)));
-  const int entry = own != nullptr ? own->picture : modes[asWord(gameRow(asInt(kit.word(word::kSelH)))) & 7];   // -1: the exit row
+  const Row at = rowAt(record, asInt(kit.word(word::kSelH)));
+  const OwnRow* own = at.own;
+  const int entry = own != nullptr ? own->picture : modes[asWord(at.game) & 7];   // -1: the exit row
 
   arrow(kit, kArrowLeft, 0x56, 0xC2, 0x1C, 2, 0x80000000u);
   arrow(kit, kArrowRight, 0x237, 0xC2, 0x1C, 3, 0x80000000u);
@@ -131,17 +151,11 @@ void drawModeList(MenuKit& kit) {
   line(5, 0x134, own != nullptr ? runtimeText(frame, own->lineA) : exeText(kLineATable + slot * 56), kLineAWidth, kLineAColour, kLineAText);
   line(5, 0x142, own != nullptr ? runtimeText(frame, own->lineB) : exeText(kLineBTable + slot * 44), kLineBWidth, kLineBColour, kLineBText);
 
-  if (own != nullptr && own->screen == kTeamCareerScreen && assets::team::emblemSprite() >= 0) {   // RR2 project: the career's emblem, still, on the pictures' white band
-    constexpr int kBandY = 0x70, kBandWidth = 0x280, kBandHeight = 0xA0, kEmblemX = 0xCC, kEmblemY = 0x76;
-    kit.sprite(kit::ext::runner::kSiteAddition, assets::team::emblemSprite(), kEmblemX, kEmblemY, 0xFFFFFF, 1, 0x80808080u);
-    kit.fill(kit::ext::runner::kSiteAddition, kRectangleBlock, 0, kBandY, kBandWidth, kBandHeight, 0x80E4E4E4u, 0xFFFFFF, 1);
-    u1b::menuBackdrop(kit);
-    return;
-  }
   kit.directPacket(kPacketKick, 2, {0xE, 1, 0x3F, 0});
   kit.sprite(kPictureSprite, 0x2A, 0, 0x70, 0xFFFFFF, 1, 0x80808080u);
   // 0x220100 (a wait on the GPU) is not modelled; 0x274428 decodes picture set entry + 7 (the exit row's is set 6), frame counter / 2.
-  u1b::pictureRequest(kit, u1b::kScenePicture, kPicture, static_cast<std::uint32_t>(entry + 7), counter / 2);
+  const std::int32_t ownPicture = own != nullptr ? own->ownPicture() : -1;
+  u1b::pictureRequest(kit, u1b::kScenePicture, kPicture, static_cast<std::uint32_t>(ownPicture >= 0 ? ownPicture : entry + 7), counter / 2);
   if (entry == -1) u1b::pictureRequest(kit, u1b::kScenePictureSwizzle, kPictureSwizzle, 0, 0);
   u1b::menuBackdrop(kit);
 }
@@ -150,6 +164,7 @@ void drawModeList(MenuKit& kit) {
 
 MenuResult stepRaceModeList(MenuKit& kit, std::size_t row) {
   (void)row;   // the screen keeps no state of its own: its words are the block's
+  assets::free_race::end();   // whatever led out of it
   const career::Record& record = kit.record();
   std::uint32_t& subMode = kit.word(word::kSubMode);
   std::uint32_t& selection = kit.word(word::kSelH);
@@ -157,7 +172,7 @@ MenuResult stepRaceModeList(MenuKit& kit, std::size_t row) {
   std::uint32_t& timer = kit.word(word::kTimer18);
   std::uint32_t& textId = kit.word(word::kTextId);
   std::uint32_t& flag = kit.word(word::kFlag);
-  const int count = record.mode_unlocked_count + ownRowCount();
+  const int count = static_cast<int>(rowsOf(record).size());
 
   hintSet(kit, kHintSet, 1);
   kit.sound(kModeSound, SoundFn::Fn2A0898, {});
@@ -169,8 +184,9 @@ MenuResult stepRaceModeList(MenuKit& kit, std::size_t row) {
     counter = 0;
   }
   timer += 1;
-  const OwnRow* own = ownRowAt(asInt(selection));
-  if (asInt(timer) > 0) textId = own != nullptr ? assets::team::setText(own->textSlot, own->text) : career::mode_list_item(record, gameRow(asInt(selection)));
+  const Row at = rowAt(record, asInt(selection));
+  const OwnRow* own = at.own;
+  if (asInt(timer) > 0) textId = own != nullptr ? assets::team::setText(own->textSlot, own->text) : career::mode_list_item(record, at.game);
 
   const bool confirmed = subMode == kSubModeLeaving || (subMode == kSubModeWait && kit.pads().pad[0].decision != 0);
   if (confirmed) {
@@ -225,6 +241,19 @@ MenuResult stepRaceModeList(MenuKit& kit, std::size_t row) {
     counter = 0;
   }
   return MenuResult{};
+}
+
+std::uint32_t raceModeListRow(const career::Record& record, std::uint32_t gameRow) {
+  const std::vector<Row> rows = rowsOf(record);
+  for (std::size_t k = 0; k < rows.size(); ++k)
+    if (rows[k].own == nullptr && asWord(rows[k].game) == gameRow) return static_cast<std::uint32_t>(k);
+  return 0;
+}
+std::uint32_t raceModeListRowOfScreen(const career::Record& record, int screen) {
+  const std::vector<Row> rows = rowsOf(record);
+  for (std::size_t k = 0; k < rows.size(); ++k)
+    if (rows[k].own != nullptr && rows[k].own->screen == screen) return static_cast<std::uint32_t>(k);
+  return 0;
 }
 
 MenuResult tailRaceModeList(MenuKit& kit) { return stepRaceModeList(kit, static_cast<std::size_t>(findScreenByName("race_mode_list"))); }

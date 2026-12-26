@@ -57,6 +57,15 @@ class PlacementCallees {
 static_assert(std::tuple_size_v<decltype(SimState::cars)> == std::tuple_size_v<decltype(SimData::carBodies)>, "a body for each car of the pool");
 
 // Everything the steps of the set-up share: the state being built, the data and configuration, and the tree and the placement that the creation binds to.
+constexpr std::int32_t kTicksPerMinuteOfRace = 3600;
+
+// RR2 project: the slot a car starts from when the player has a place of its own on the grid (`SimData::startPlace`): the player's car leaves the last slot for it, and the cars from that place on stand one further back.
+std::int32_t slotOnGrid(const SimData& data, const Race& race, std::int32_t slot) {
+  const std::int32_t last = gridSlots(race.carCount) - 1, place = last - race.carCount + 1 + data.startPlace;
+  if (data.startPlace < 0 || race.playerCount != 1 || place >= last) return slot;
+  return slot == last ? place : slot >= place ? slot + 1 : slot;
+}
+
 struct Setup {
   SimState& state;
   const SimData& data;
@@ -106,6 +115,7 @@ void startRace(SimState& state, const SimData& data, const RaceConfig& config) {
   race.trackChoice = config.trackChoice;
   race.slipstreamStrength = slipstreamStrengthFor(config.mode, config.difficulty, data.constants.slipstreamFirst, data.constants.slipstreamSecond, data.constants.slipstreamOther);
   race.timeLimit = raceTimeLimit(config.mode, config.classWord, data.timeLimitMinutes);
+  if (data.raceMinutes > 0) race.timeLimit = std::max(race.timeLimit, data.raceMinutes * kTicksPerMinuteOfRace);   // RR2 project: a long free race
   race.bonusIndex = raceTimeFromTable(config.mode, config.classWord) ? 1 : 0;   // 0x213D58 counts it up after taking the table's first byte
   state.libraryRandom = config.libraryRandom;
   startWorldRecord(race, config.mode);
@@ -200,7 +210,7 @@ void createPlayers(Setup& s) {
     Car& car = s.carOfNumber(race.playerList[at], i, "list of players", body);
     if (body->player != static_cast<std::uint32_t>(i) || body->spec != specRef(kClassSpecCount + at)) refuse("the body of a player's car is not the one the loader made for it");
     RandomStream stream{s.state.words.randomFirst, s.data.constants.streamDrawDivisor};
-    const CarOrder order{i, gridSlots(race.carCount) - race.playerCount + i};
+    const CarOrder order{i, slotOnGrid(s.data, race, gridSlots(race.carCount) - race.playerCount + i)};
     const bool built = createPlayerCar(
         car, order, *body, s.data.carModels[at], stream,
         [&s](Car& placed, const CarBody& placing, std::int32_t slot) { return s.place(placed, placing, slot); }, [&s](std::int32_t node) { return s.nodeBits(node); });
@@ -228,7 +238,7 @@ void createComputers(Setup& s) {
     Car& car = s.carOfNumber(race.computerList[at], static_cast<std::int32_t>(index), "list of computer-driven cars", body);
     if (body->player != static_cast<std::uint32_t>(index) || body->launchTuning != specRef(static_cast<std::size_t>(plan.places[at].specIndex))) refuse("the body of a computer-driven car is not the one the loader made for it");
     RandomStream stream{words.randomSecond, s.data.constants.streamDrawDivisor};
-    const CarOrder order{static_cast<std::int32_t>(index), plan.places[at].slot};
+    const CarOrder order{static_cast<std::int32_t>(index), slotOnGrid(s.data, race, plan.places[at].slot)};
     const bool built = createComputerCar(
         car, order, *body, s.data.carModels[index], s.data, race, creation, stream,
         [&s](Car& placed, const CarBody& placing, std::int32_t slot) { return s.place(placed, placing, slot); }, [&s](std::int32_t node) { return s.nodeBits(node); });

@@ -77,7 +77,7 @@ core::Status mixClasses(const assets::ExecutableImage& image, const RaceSelectio
 // The class table of the mode (its fifteen specifications and class count) and the tables the mode hangs on it (line-up limits, time limit). `classTable`
 // is left empty for a mode that has none.
 core::Status loadClassTables(const assets::ExecutableImage& image, const assets::EntryNumbers& entries, const RaceSelection& selection, const EntryReader& readEntry, Bytes& classTable, sim::SimData& data) {
-  const auto number = classTableEntry(image, {selection.mode, selection.difficulty, selection.classWord, selection.group});
+  const auto number = classTableEntry(image, {selection.mode, selection.difficulty, selection.classWord, selection.classTableGroup >= 0 ? selection.classTableGroup : selection.group});
   if (!number.ok()) return named("the class table's entry", number.error);
   if (number.value) {
     auto table = readNamed(readEntry, *number.value, "the class table");
@@ -172,7 +172,9 @@ core::Status loadCourseAndStart(const assets::ExecutableImage& image, const asse
   }
   data.startGrid = course.value.startGrid;
   const bool extreme = extremeField(selection);
-  data.closeRivals = extreme ? kExtremePush : selection.closeRivals;
+  data.closeRivals = extreme && selection.closeRivals == 0.0f ? kExtremePush : std::max(selection.closeRivals, 0.0f);
+  data.startPlace = selection.startPlace;
+  data.raceMinutes = selection.minutes;
   if (const float gap = extreme ? kExtremeGridGap : selection.gridGap; gap > 0.0f) data.startGrid = closeGrid(data.startGrid, sim::gridSlots(selection.carCount), gap);
   auto rules = loadRulesData(pack.value, selection, image);
   if (!rules.ok()) return named("the rules' data", rules.error);

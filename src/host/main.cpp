@@ -12,6 +12,7 @@
 #include "assets/mod_course.h"
 #include "assets/rr2_tours.h"
 #include "assets/speed_unit.h"
+#include "assets/free_race.h"
 #include "assets/team_career.h"
 #include "career/rr2_times.h"
 #include "host/apply_settings.h"
@@ -101,6 +102,7 @@ RunEnd run(int argc, char** argv, kamata::host::live::LaunchFiles& files) {
   if (std::filesystem::is_directory(files.root.folder / "mods")) kamata::assets::loadSpeedUnit(files.root.folder / "mods");   // RR2 project: km/h or mph (assets/speed_unit.h)
   kamata::assets::configureModCourses(files.root.folder / "mods");   // RR2 project: a mod course raced in place of every course (assets/mod_course.h)
   kamata::assets::configureRr2Tours(files.root.folder / "mods");   // RR2 project: the World Tours of Ridge Racers 2 in the EXTRA class (assets/rr2_tours.h)
+  kamata::assets::free_race::configure(files.root.folder / "mods");   // RR2 project: the free race's settings (assets/free_race.h)
   kamata::assets::team::configure(files.root.folder / "mods");   // RR2 project: the team career, on their courses (assets/team_career.h)
   kamata::career::configureRr2Times(files.root.folder / "mods" / "rr2_times.txt");   // RR2 project: the best times on its courses (career/rr2_times.h)
   if (policy.playerFiles && !run.headless) run.settingsMenu = settingsMenuSetupOf(files.root.folder / kSettingsFileName, files.settings.settingsShown, line.value.given);   // the in-game settings menu (Select or F1), over the ini beside the exe

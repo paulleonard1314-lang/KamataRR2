@@ -1,9 +1,11 @@
 #include "assets/mod_car.h"
 #include "assets/rr2_tours.h"
+#include "assets/free_race.h"
 #include "assets/team_career.h"
 #include "ui/menu/screens/results_gp_standings/results_gp_standings.h"
 
 #include <algorithm>
+#include <array>
 
 #include "career/new_record.h"
 #include "career/rules/awards.h"
@@ -21,6 +23,7 @@
 #include "ui/menu/screens/results_gp_round/results_gp_round.h"
 #include "ui/menu/screens/results_gp_standings/standings_page.h"
 #include "ui/menu/kit/ext/prelude.h"
+#include "ui/menu/screens/free_race/free_race.h"
 #include "ui/menu/screens/team_career/team_career.h"
 
 namespace kamata::ui::menu {
@@ -450,6 +453,42 @@ int stepSaveAsk(MenuKit& kit, Words& w) {
   return kResultLeave;
 }
 
+// RR2 project: state 0xB of a free race: RETRY, REPLAY of a race that was finished, and the way back to its page. It has no place to pass, no chances and no record.
+int stepFreeRaceList(MenuKit& kit, Words& w, const Round& r) {
+  constexpr std::size_t kTexts = 0x310;   // of assets::team::setText, after the free race's page
+  constexpr std::array<const char*, 3> kLines = {"Race again with the same settings.", "Watch the replay of the race.", "Go back to the settings of the free race."};
+  const std::uint32_t items = r.finished ? 3 : 2;
+  const auto lineAt = [&](std::uint32_t row) { return row == 0 ? 0u : row + 1 == items ? 2u : 1u; };
+  if (w.sub == 0) {
+    const int fade = kit.fadeInStep(0x26C1AC);
+    if (fade == 1) {
+      w.counter = 0x14;
+      w.sub = 1;
+    } else if (fade == 2) {
+      w.selV = 0;
+      w.timer20 = 0;
+      w.selH = 0;
+    }
+  }
+  if (w.sub == 1) {
+    w.timer18 = 0;
+    w.timer20 = 0;
+    if (kit.listNav(0x26C360, static_cast<int>(items), 0, 0, 0)) w.counter = 0;
+  }
+  const std::uint32_t line = lineAt(w.selV);
+  w.textId = assets::team::setText(kTexts + line, kLines[line]);
+  if (!(w.sub == 2 || (w.sub == 1 && kit.listConfirm(0x26C390, 0) != 0))) return kResultStay;
+  if (line == 1) return replayOfFinish(kit, w);
+  if (!kit.fadeOutStep(0x26C50C)) {
+    w.sub = 2;
+    return kResultStay;
+  }
+  w.sub = 0;
+  if (line == 0) return kResultRetry;
+  leaveFreeRace(kit);
+  return kResultLeave;
+}
+
 MenuResult resultOf(int result) {
   MenuResult out;
   out.kind = result == kResultStay ? MenuResultKind::Stay : MenuResultKind::Exit;
@@ -477,6 +516,11 @@ MenuResult stepResultsGpStandings(MenuKit& kit, std::size_t row) {
   int result = kResultStay;
   switch (w.state) {
     case kStateResult: {
+      if (assets::free_race::racing()) {
+        result = stepFreeRaceList(kit, w, r);
+        if (result == kResultLeave) return resultOf(result);
+        break;
+      }
       const Step step = stepList(kit, w, r);
       if (step.notWalked != 0) return unportedScreen(255, 255, w.state, step.notWalked);
       result = step.result;

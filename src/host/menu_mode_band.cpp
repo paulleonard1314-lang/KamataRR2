@@ -37,7 +37,7 @@ std::optional<ModeBandRequest> MenuModeBand::requestOf(const view::MenuCallFrame
 
 core::Outcome<assets::RgbaSheet> MenuModeBand::picture(const ModeBandRequest& request) const {
   using Result = core::Outcome<assets::RgbaSheet>;
-  const auto decoded = assets::decodeModePicture(pack_, request.item, request.frame);
+  const auto decoded = request.item < assets::kModePictureItems ? assets::decodeModePicture(pack_, request.item, request.frame) : assets::decodeOwnModePicture(request.item, request.frame);
   if (!decoded.ok()) return Result::failure(decoded.error);
   return Result::success(assets::modePictureSheet(decoded.value, request.swapped));
 }

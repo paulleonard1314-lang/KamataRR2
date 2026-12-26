@@ -10,6 +10,7 @@
 #include <sstream>
 #include <string_view>
 
+#include "assets/menu/menu_mode_picture.h"
 #include "assets/mod_car.h"
 #include "assets/texture/car_chain_bundle.h"
 
@@ -34,7 +35,6 @@ struct State {
   std::filesystem::path file;
   std::map<std::string, Team> teams;
   std::string selected;
-  std::int32_t emblem = -1;       // of modMakerSprite
   std::vector<LiverySticker> stickers;   // by sponsor; one with no picture is empty. Read once, before any car is made
   std::vector<LiverySticker> suppliers;   // of `kSuppliers`
   bool showsLivery = false;
@@ -423,7 +423,7 @@ void configure(const std::filesystem::path& modsFolder) {
   s.push = std::clamp(optionOf(modsFolder / "options.txt", "rival_push", kRivalPush), 0, kMostPush);
   if (championships().empty()) return;
   read();
-  s.emblem = readModLogo(modsFolder, "TEAM_CAREER");
+  readOwnModePicture(OwnModePicture::TeamCareer, modsFolder / "logos" / "TEAM_CAREER.kma");
   s.stickers.clear();
   const auto stickerOf = [&](const char* name) { return stickerIn(modsFolder / "stickers" / (fileNameOf(name) + ".klg")); };
   for (const Sponsor& sponsor : sponsors()) s.stickers.push_back(stickerOf(sponsor.name));
@@ -470,7 +470,6 @@ std::optional<CarLivery> liveryOf(const LiveryPick& pick) {
   return out;
 }
 
-std::int32_t emblemSprite() { return modMakerSprite(state().emblem); }
 
 namespace {
 // The events the team is offered: each slot's first, and a new one for one that has been left far behind. None changes during a season.

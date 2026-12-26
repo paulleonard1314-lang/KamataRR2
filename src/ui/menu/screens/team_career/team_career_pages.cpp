@@ -151,7 +151,7 @@ void drawPaintShop(MenuKit& kit, const std::string& title, const std::vector<Pai
   const PaintChoice& choice = choices[static_cast<std::size_t>(chosen)];
   const int y = kFirstY + chosen * kRowHeight;
   const int width = static_cast<int>(kit.gauge(kSite, t, kGrow, static_cast<float>(widthOf(kit, kLineFont, choice.label))));
-  if (choice.open && (choice.colour >= 0 || !choice.value.empty())) {   // the two arrows of what left and right change
+  if (choice.open && choice.turns && (choice.colour >= 0 || !choice.value.empty())) {   // the two arrows of what left and right change
     constexpr int kArrowSize = 6, kLeftArrow = 2, kRightArrow = 3;
     const std::uint32_t light = kit.colour(kSite, kRule);
     const bool swatch = choice.colour >= 0;

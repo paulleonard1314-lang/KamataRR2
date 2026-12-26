@@ -171,7 +171,7 @@ void MenuLayers::useModePictures(std::uint32_t sprite, std::int32_t sheet) {
   const render::TextureId band{static_cast<std::uint32_t>(render::kFirstHudTexture) + static_cast<std::uint32_t>(sheet)};
   render::menu::MenuModePicturesArt art;
   art.sprite = sprite;
-  art.items = assets::kModePictureItems;
+  art.items = assets::kModePictureItems + assets::kOwnModePictures;
   art.frames = assets::kModePictureFrames;
   art.textures.assign(std::size_t{art.items} * art.frames, band);   // every picture is the one sheet: the host writes the one the frame asks for over it before the draw
   art.swapped = art.textures;

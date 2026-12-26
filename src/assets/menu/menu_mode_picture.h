@@ -4,6 +4,7 @@
 // into the section of its item. Plain data, read from the user's disc, never stored in the program.
 #include <array>
 #include <cstdint>
+#include <filesystem>
 #include <span>
 #include <vector>
 
@@ -28,6 +29,14 @@ core::Outcome<std::vector<std::uint8_t>> readModePicturePack(GameFiles& game);
 
 // Decodes the picture of `item` at `frame` from `pack` (the entry's bytes). Fails, saying what is wrong, for an item or frame out of range, a pointer outside its section or a stream that ends early.
 core::Outcome<ModePicture> decodeModePicture(std::span<const std::uint8_t> pack, std::uint32_t item, std::uint32_t frame);
+
+// Our own rows' pictures (RR2 project): files of 60 frames in the game's own run-length form, made by tools/team_career/mode_icons.py, answered as the items after the game's.
+enum class OwnModePicture : std::uint32_t { FreeRace, TeamCareer };
+inline constexpr std::uint32_t kOwnModePictures = 2;
+// Reads `file` for `which`; a file that is missing or not whole leaves it without one.
+void readOwnModePicture(OwnModePicture which, const std::filesystem::path& file);
+std::int32_t ownModePictureItem(OwnModePicture which);   // the item a picture request names it by; -1: it has no file
+core::Outcome<ModePicture> decodeOwnModePicture(std::uint32_t item, std::uint32_t frame);
 
 // The picture as RGBA8 (the palette through the game's colour expansion, alpha 0x80 opaque). `swapRedGreen` is `0x274528`, which the race mode list's exit row runs after the decode: it exchanges the first two
 // bytes of each palette word [observed @ 0x274528].
