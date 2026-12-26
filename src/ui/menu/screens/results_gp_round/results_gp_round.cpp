@@ -32,6 +32,7 @@ namespace {
 // holds: NEXT, an empty slot, REPLAY, QUIT GP; YES, NO and two empty slots.
 constexpr std::uint32_t kListTable = 0x32C6F8, kConfirmTexts = 0x32C740;
 constexpr std::array<std::uint32_t, 4> kListTexts = {0x32C718, 0x32C722, 0x32C72C, 0x32C736};
+constexpr std::uint32_t kFormatString = 0x333DB0;   // "%s"
 constexpr std::uint32_t kTextRetry = 0x333F60, kTextNextRound = 0x32C768, kTextRound = 0x32C790, kTextResult = 0x333F70, kTextRetire = 0x333F78, kTextQuit = 0x32C848;
 constexpr std::uint32_t kTextTotalNone = 0x32C820, kTextTotal = 0x32C7F8;
 constexpr std::uint32_t kHandlerMenus = 0x50001;
@@ -179,7 +180,9 @@ void drawPlaceAndRound(MenuKit& kit, const RoundInfo& info) {
     const std::uint32_t suffix = place == 0 ? kTextFirst : place == 1 ? kTextSecond : place == 2 ? kTextThird : kTextOther;
     letters3d(kit, 0x26BA84, u1b::bufferText(kit.context().frame, suffix, {u1b::FormatArg::number(placeShown)}), 0xB300, advance() * kit.exeReal(0x333668) + 360.0f, 131.0f, kit.exeReal(0x33366C), false);
   }
-  const std::uint32_t roundText = u1b::bufferText(kit.context().frame, kTextRound, {u1b::FormatArg::number(round + 1), u1b::FormatArg::text(runner::roundCourseName(kit, race.course))});
+  const auto courseName = u1b::FormatArg::text(runner::roundCourseName(kit, race.course));
+  const std::uint32_t roundText = assets::free_race::racing() ? u1b::bufferText(kit.context().frame, kFormatString, {courseName})   // RR2 project: a free race has no rounds
+                                                              : u1b::bufferText(kit.context().frame, kTextRound, {u1b::FormatArg::number(round + 1), courseName});
   kit.text(0x26BB14, 0xF, 0xC9, 0x54, roundText, 0x80E0E0E0);
   race::send(kit, 0x26BB34, race::kSendPacket0 + 4 * 1);
 }

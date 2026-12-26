@@ -15,6 +15,10 @@ std::uint32_t byteOf(int v) { return asWord(v) & 0xFF; }
 
 constexpr std::uint32_t kHelperRetireResult = 0x29A370;   // the result helper a retire's end calls
 constexpr int kRetireFadeEnd = 0xB5;                      // the counter from which a retire that still works ends with result 9
+constexpr int kResultY = 0xA8, kResultOverNameY = 0xA2, kTourNameY = 0xB4;   // "result"; RR2 project: higher over a tour's name, which is taller than the game's plate
+
+// The line of "result", over the plate or over a tour's name.
+int resultY(const Pause& p) { return p.is(RaceMode::GrandPrix) && assets::activeRr2Tour() != nullptr ? kResultOverNameY : kResultY; }
 
 void retireTimeout(Pause& p) {
   if (p.count() >= kRetireFadeEnd && p.result == 1) p.result = 9;
@@ -49,7 +53,7 @@ void stateRetireFade(Pause& p) {
   kit.colourFade(0x25DF00, 0xEB, asInt(byteOf(f2i(127.0f - kit.gauge(0x25DEE8, c - 0x3C, 0x28, 0x7F)))));
   const std::uint32_t result = exeText(0x333E20);
   const int width = kit.textWidth(0x25DF14, 5, result);
-  kit.text(0x25DF48, 0x11, 0x140 - width / 2, 0xA8, result, kit.colour(0x25DF30, 0xEB));
+  kit.text(0x25DF48, 0x11, 0x140 - width / 2, resultY(p), result, kit.colour(0x25DF30, 0xEB));
   kit.colourRestore(0x25DF54, 0, 0xEB);
 
   kit.colourSave(0x25DF84, 0, 0xE3);
@@ -179,7 +183,7 @@ void drawRetireTitle(Pause& p, int c) {
   kit.colourSave(0x25E3F4, 0, 0xEB);
   kit.colourFade(0x25E420, 0xEB, asInt(byteOf(f2i(kit.gauge(0x25E408, c - 1000, 0x3C, 0x7F)))));
   const std::uint32_t resultColour = kit.colour(0x25E428, 0xEB);
-  kit.text(0x25E440, 0x11, 0x140 - resultWidth / 2, 0xA8, resultText, resultColour);
+  kit.text(0x25E440, 0x11, 0x140 - resultWidth / 2, resultY(p), resultText, resultColour);
   kit.colourRestore(0x25E44C, 0, 0xEB);
   kit.colourSave(0x25E458, 0, 0xE3);
   kit.colourFade(0x25E484, 0xE3, asInt(byteOf(f2i(kit.gauge(0x25E46C, c - 1000, 0x3C, 0x7F)))));
@@ -198,7 +202,7 @@ void drawRetireClassAndLaps(Pause& p, int c) {
   kit.colourFade(0x25E5BC, 0xEB, asInt(byteOf(f2i(127.0f - kit.gaugeEased(0x25E598, c, 0x3C, 1000, kRetireDecision, 0x7F)))));
   const std::uint32_t boxColour = kit.colour(0x25E5C4, 0xEB);
   const assets::Rr2Tour* tour = p.is(RaceMode::GrandPrix) ? assets::activeRr2Tour() : nullptr;   // RR2 project: an RR2 tour has its name for the plate
-  if (tour != nullptr) kit::ext::tourTitle(kit, 0x25E5E0, *tour, 0xAE, boxColour);
+  if (tour != nullptr) kit::ext::tourTitle(kit, 0x25E5E0, *tour, kTourNameY, boxColour);
   else race::helper(kit, 0x25E5E0, kHelperBox, {0x10F, 0x78, 0xAE, 0, 0, boxColour}).extra[0] = race::titlePlate(kit) + 1;   // the box behind the class line: it writes its packet inline and is not logged (site: its kick's);
                                                                                                                        // K8 R7: `extra[0]` the race's title plate + 1, which the box shows
   race::send(kit, 0x25E5F8, race::kSendPlate, race::titlePlate(kit) + 1);   // K8 F1: the send of the title plate that closes the box's batch (not logged; with the send below the page's batches are exact, D1882)
