@@ -74,7 +74,7 @@ inline constexpr std::size_t eventIndex(std::size_t kind, std::size_t slot) { re
 const Championship& championshipAt(std::size_t championship);
 
 inline constexpr std::int32_t kExtraPay = 160;   // the money of a race in an EXTRA car, in percent of a STANDARD one's
-inline constexpr std::int32_t kExtraFame = 175;   // the dealer sells EXTRA cars to a team of this fame: half way to the last championship's, and where the RAGGIO Trial's own opens
+inline constexpr std::int32_t kExtraFame = 240;   // the dealer sells EXTRA cars to a team of this fame: some 35 races for a team that wins most of them, and where the Grand Touring League opens
 inline constexpr std::int32_t kTargetPay = 30;   // the race's target met, in percent of the winner's money
 
 // The places are of the player's class.
