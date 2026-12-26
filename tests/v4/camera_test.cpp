@@ -395,7 +395,7 @@ void testTheDebugCycleOfTheViewButton() {
   }
 }
 
-// The extra chase camera (ours): presses go chase, far chase (the mode word stays 1 and the filter goes on), the view from the car, chase. The far framing is the Chase Cam Fix patch's (the rear corner times the distance behind, at the game's height); the game's
+// The extra chase camera (ours): presses go chase, far chase (the mode word stays 1 and the filter goes on), the view from the car, chase. The far framing is the Chase Cam Fix patch's of the stock car (at the game's height), as far behind every car; the game's
 // toggle and the debug cycle never set it.
 void testTheExtraChaseCamera() {
   const Ring ring = makeRing();
@@ -422,7 +422,7 @@ void testTheExtraChaseCamera() {
   CHECK(camera.mode == sim::kChaseCamera && modes.extraChase && camera.cut > cuts);
   CHECK(near(modes.chase.y, 0.5f + 0.4f * 0.166f, 1e-5f));   // the filter stepped, it did not start again at the car's angles
   CHECK(near(camera.eye.y, 16.0f * ring.spot.y - 1.2f * 16.0f, 1e-3f));   // at the game's height
-  CHECK(near(behind(camera), 2.271f * 2.7f / (2.271f + 2.7f) * gameBehind, 1e-2f * gameBehind));   // farther back: the corner times the distance instead of their sum
+  CHECK(near(behind(camera), (2.271f + 2.3f * 1.7f) / (2.271f + 2.7f) * gameBehind, 1e-2f * gameBehind));   // farther back
   press(camera, modes, turned, sim::ViewButtonRule::ExtraChaseCycle);
   CHECK(camera.mode == sim::kDriverCamera && !modes.extraChase);
   press(camera, modes, in, sim::ViewButtonRule::ExtraChaseCycle);
@@ -434,6 +434,32 @@ void testTheExtraChaseCamera() {
     press(other, plain, in, rule);
     press(other, plain, in, rule);
     CHECK(other.mode != sim::kChaseCamera && !plain.extraChase);
+  }
+}
+
+// The extra chase camera stands as far behind the rear corner of a short car (RR2's) as of a long one, and the look back at the car as far before the front corner.
+void testTheFarChaseGapIsEveryCars() {
+  const Ring ring = makeRing();
+  sim::CameraConstants k = modeConstants();
+  k.modes.chaseDepthPull = 0.0f;   // the ground pulls nothing in
+  const sim::RaceCameraGround ground = ringGround(ring);
+  const auto along = [&](sim::CameraInput in, bool lookBack) {
+    in.car.angles = {0.0f, 0.5f, 0.0f, 1.0f};
+    in.lookBackCar = in.pad.lookBack = lookBack;
+    sim::RaceCameraModeState modes = sim::makeRaceCameraModeState(k.modes);
+    modes.extraChase = true;
+    sim::startChaseFilter(modes.chase, in.car.angles);
+    sim::CameraState camera;
+    camera.mode = sim::kChaseCamera;
+    stage(camera, in, k, modes, ground);
+    return ((camera.eye.x - in.car.bodyPosition.x) * -std::sin(0.5f) + (camera.eye.z - in.car.bodyPosition.z) * std::cos(0.5f)) / in.positionScale;
+  };
+  for (const float corner : {1.892f, 2.069f, 2.113f, 2.271f, 2.3f, 2.5f}) {
+    sim::CameraInput in = chaseRace(ring);
+    in.car.footprintFront = corner;
+    in.car.footprintRear = -corner;
+    CHECK(near(-along(in, false) - corner, 2.3f * 1.7f, 1e-3f));
+    CHECK(near(along(in, true) - corner, 2.3f * 1.7f, 1e-3f));
   }
 }
 
@@ -589,6 +615,7 @@ int main() {
   testTheMirrorView();
   testTheDebugCycleOfTheViewButton();
   testTheExtraChaseCamera();
+  testTheFarChaseGapIsEveryCars();
   testTheLookBackAtTheCar();
   testTheIntroAndTheFirstPose();
   testListener();

@@ -33,7 +33,7 @@ std::uint64_t hashValue(const T& value, std::uint64_t seed) {
 }
 
 std::uint32_t readGame() {
-  std::uint64_t h = hashText(KAMATA_VERSION_STRING " online 2", core::kFnvOffset);
+  std::uint64_t h = hashText(KAMATA_VERSION_STRING " online 3", core::kFnvOffset);
   h = hashValue(assets::modHandlingOn(), h);
   h = hashValue(assets::modRivals(), h);
   for (const assets::ModCarPack& car : assets::modCars()) {
