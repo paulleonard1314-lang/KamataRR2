@@ -119,6 +119,7 @@ struct SimData {
     bool autodrive = false;  // the oracle's RRV_ORACLE_AUTODRIVE and the developer's --autodrive: the player's car is driven by the autopilot with full throttle in game modes 2 to 4 (PlayerStepWorld::autodrive)
   } testing;
   float closeRivals = 0.0f;                               // RR2 project: what the engine of a computer-driven car gains beside the player's car (close_rival.h); 0: nothing
+  float rivalPace = 1.0f;                                 // RR2 project: what the drive of every computer-driven car is times on this course (load/rival_pace.h); 1: as the game's
   std::int32_t startPlace = -1;                           // RR2 project: the player's place on the grid, from 0, the front; -1: the last, as the game's
   std::int32_t raceMinutes = 0;                           // RR2 project: the minutes a long race may take, where the game gives its Grand Prix ten; 0: the game's
   std::uint8_t timeLimitMinutes = 0;                      // the first byte of the table hub +0x384 names: the minutes of the races that are timed (assumed)

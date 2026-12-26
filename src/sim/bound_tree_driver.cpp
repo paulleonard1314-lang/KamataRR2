@@ -51,6 +51,7 @@ void BoundTree::clutchLoad(std::uint32_t car) {
     return LaunchTuning{spec.aiFactor, spec.launchShare};
   });
   if (read == GearTableRead::GearOutsideTables) fail("clutchLoad", "a gear is not one of the engine data's gears");
+  if (data_.rivalPace != 1.0f && bodyAt(car).playerFlag != 0 && c.sideForce.z > 0.0f) c.sideForce.z *= data_.rivalPace;
   const std::uint32_t player = state_.race.playerList[0];
   if (data_.closeRivals > 0.0f && player != 0 && bodyAt(car).playerFlag != 0 && c.brakeRamp <= 0.0f && c.sideForce.z > 0.0f) {
     const Car& other = carAt(player);

@@ -17,6 +17,7 @@
 #include "load/intro_path_load.h"
 #include "load/race_rules_load.h"
 #include "load/race_tables_load.h"
+#include "load/rival_pace.h"
 #include "load/specification_load.h"
 #include "sim/computer_plan.h"
 
@@ -173,6 +174,7 @@ core::Status loadCourseAndStart(const assets::ExecutableImage& image, const asse
   data.startGrid = course.value.startGrid;
   const bool extreme = extremeField(selection);
   data.closeRivals = extreme && selection.closeRivals == 0.0f ? kExtremePush : std::max(selection.closeRivals, 0.0f);
+  if (const assets::ModCourse* mod = assets::activeModCourse(); mod != nullptr) data.rivalPace = racePaceOf(selection, mod->folder);
   data.startPlace = selection.startPlace;
   data.raceMinutes = selection.minutes;
   if (const float gap = extreme ? kExtremeGridGap : selection.gridGap; gap > 0.0f) data.startGrid = closeGrid(data.startGrid, sim::gridSlots(selection.carCount), gap);

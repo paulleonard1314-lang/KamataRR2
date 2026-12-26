@@ -13,6 +13,7 @@
 #include "host/file_bytes.h"
 #include "host/kamata_version.h"
 #include "host/race_modes.h"
+#include "load/rival_pace.h"
 #include "online/room.h"
 
 namespace kamata::host {
@@ -36,6 +37,7 @@ std::uint32_t readGame() {
   std::uint64_t h = hashText(KAMATA_VERSION_STRING " online 3", core::kFnvOffset);
   h = hashValue(assets::modHandlingOn(), h);
   h = hashValue(assets::modRivals(), h);
+  for (const load::RivalPace& row : load::kRivalPaces) h = hashValue(row.pace, hashText(row.course, h));
   for (const assets::ModCarPack& car : assets::modCars()) {
     if (car.onlyHere) continue;   // (never in a room's race)
     h = hashText(car.name, h);
