@@ -113,7 +113,10 @@ void makeTourTexts() {
   for (const Rr2Tour& tour : g_tours) {
     const std::int32_t level = hardWinOf(tour.name);
     const std::string car = tourCarName(tour.name);
-    g_tourTexts.push_back(tour.text + (car.empty() ? "" : " Win this tour to get the " + car + ".") + (level < kCountingLevel ? "" : level == kCountingLevel ? " Won on HARD." : " Won on EXTREME."));
+    std::string text = tour.text;
+    constexpr std::string_view kNoPrize = "There are no prizes. ";   // RR2's words for its MAX tours: not so of one that gives a car here
+    if (const std::size_t at = text.find(kNoPrize); !car.empty() && at != std::string::npos) text.erase(at, kNoPrize.size());
+    g_tourTexts.push_back(text + (car.empty() ? "" : " Win this tour to get the " + car + ".") + (level < kCountingLevel ? "" : level == kCountingLevel ? " Won on HARD." : " Won on EXTREME."));
   }
 }
 

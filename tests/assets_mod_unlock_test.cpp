@@ -89,13 +89,14 @@ void aTourGivesItsCar() {
   const fs::path mods = modsFolder();
   std::ofstream(mods / "cars.txt") << "near_0_s class = 1 opened_by = fiaro opened_by_tour = Drift Time\nnear_0_r class = 1 opened_by = fiaro opened_by_tour = Drift Time\n"
                                       "far_0_r class = 2 opened_by = near_0 opened_by_tour = Opus 1 only_here\neo_0_s class = 2 opened_by = eo opened_by_tour = Nowhere\n";
-  std::ofstream(mods / "rr2_tours.txt") << "game short 0 0 0 -\ntour 0 1 Drift Time\ntext A series.\nrace short 3 1 11\ntour 3 1 Opus 1\nrace short 3 1 3\n";
+  std::ofstream(mods / "rr2_tours.txt") << "game short 0 0 0 -\ntour 0 1 Drift Time\ntext A series.\nrace short 3 1 11\ntour 3 1 Opus 1\ntext The first. There are no prizes. Race!\nrace short 3 1 3\n";
   const auto start = [&] { assets::configureModCars(mods), assets::configureRr2Tours(mods); };
   start();
   CHECK(assets::modFamilies().size() == 4 && assets::modFamilies()[2].openedBy == "near_0" && assets::modFamilies()[2].openedByTour == "Opus 1" && assets::modCarOfRow(rowOf(2))->onlyHere);
   CHECK(assets::claimGameWin(kFiaro) == -1 && assets::modRowState(rowOf(0)) == 0);
   CHECK(assets::claimGameWin(kEo) == rowOf(3));   // its tour is not here: as if it named none
   CHECK(assets::rr2TourText(assets::kRr2TourTextFirst)->starts_with("A series. Win this tour to get the near_0"));
+  CHECK(assets::rr2TourText(assets::kRr2TourTextFirst + 1)->starts_with("The first. Race! Win this tour to get the far_0"));
   assets::chooseRr2Tour(0);
   CHECK(assets::winActiveRr2Tour() == rowOf(0));
   CHECK(assets::modRowState(rowOf(0)) == 2 && assets::modRowState(rowOf(1)) == 2 && assets::modRowState(rowOf(0, 1)) == 0);
