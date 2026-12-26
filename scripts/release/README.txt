@@ -28,6 +28,7 @@ Everything is kept in the folder of kamata.exe, so the folder can be moved or co
 - last_race.krpl  the last race you played
 - kamata.log and kamata.prev.log   what the program says; look here first if something is wrong
 - disc\        the unpacked game files
+- mods\custom_music\   your own songs: copy MP3, OGG, FLAC or WAV files there and start the game again (README.txt in it)
 - mods\        the cars, courses, music and options of this version (options.txt), and its team career
 - rr2_setup\   the Ridge Racer 2 setup
 If that folder cannot be written (for example under Program Files), these go to %APPDATA%\Kamata\Kamata instead.

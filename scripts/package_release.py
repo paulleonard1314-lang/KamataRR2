@@ -214,6 +214,8 @@ def notice_sections(deps):
         ("miniz 3.1.2 (inside libchdr)", "CHD deflate decoding, and the unpacking of the DLAA download", "MIT", between(os.path.join(miniz_dir, "miniz.c"), "/**", "*/")),
         ("zstd 1.5.7 (inside libchdr)", "CHD zstd decoding", "BSD-3-Clause (the BSD option of BSD and GPLv2)", whole(os.path.join(tp, "notices", "zstd-LICENSE.txt"))),
         ("dr_flac 0.13.4 (inside libchdr)", "CHD FLAC decoding", "public domain or MIT-0", tail_from(flac_h, "=" * 79 + "\nALTERNATIVE 1")),
+        ("dr_mp3, dr_flac and dr_wav (dr_libs)", "the player's own songs: MP3, FLAC and WAV", "public domain or MIT-0; minimp3, inside dr_mp3, is CC0", tail_from(os.path.join(tp, "dr_libs", "dr_mp3.h"), "=" * 79 + "\nALTERNATIVE 1")),
+        ("stb_vorbis", "the player's own songs: Ogg Vorbis", "MIT or public domain", tail_from(os.path.join(tp, "stb_vorbis", "stb_vorbis.c"), "-" * 78 + "\nThis software is available under 2 licenses")),
         ("AMD FidelityFX Super Resolution 2.2.1", "the FSR 2 upscaler option", "MIT", whole(os.path.join(tp, "fsr2", "LICENSE.txt"))),
         ("d3dx12.h (inside FSR 2)", "Direct3D 12 helper code of the FSR 2 backend", "MIT", whole(os.path.join(tp, "fsr2", "src", "ffx-fsr2-api", "dx12", "license.txt"))),
         ("NVIDIA Streamline 2.14.16 headers", "the DLAA option; headers only, no NVIDIA file is in this download", "MIT", whole(os.path.join(tp, "streamline", "LICENSE.txt"))),

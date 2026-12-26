@@ -155,7 +155,7 @@ GamePause::Answer GamePause::step(const Facts& facts) {
 void GamePause::readAhead(std::int32_t word) {
   const assets::ModTrack* track = assets::modTrackOfEntry(static_cast<std::uint32_t>(word + kFirstRaceTrackEntry));
   if (track == nullptr) return;
-  reading_ = std::jthread([copy = *track] { assets::readModTrack(copy); });
+  reading_ = std::jthread([copy = *track] { assets::measureSong(copy, assets::readModTrack(copy)); });
 }
 
 std::uint32_t GamePause::poolWord(std::size_t word) const { return state_->screen[row_][word]; }

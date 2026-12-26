@@ -28,7 +28,7 @@ endblock()
 add_library(kamata_assets STATIC
   camera_path.cpp camera_path_selector.cpp camera_path_survey.cpp logo_file.cpp executable_image.cpp effect_words.cpp logo_words.cpp title_words.cpp demo_words.cpp picture_run.cpp title_art.cpp loading_art.cpp prop_placements.cpp scenery_events.cpp scenery_models.cpp menu_engine.cpp turntable_path.cpp scenery_crop.cpp scenery_pack.cpp render_assets.cpp car_extra_hinges.cpp vs_camera_rows.cpp image_string.cpp inline_label.cpp sprite_sheet.cpp
   archive_survey.cpp chd_sector_reader.cpp course_pack.cpp course_survey.cpp directory_file_system.cpp disc_volume.cpp file_system.cpp game_files.cpp iso9660.cpp
-  sound/engine_table.cpp sound/sample_block.cpp sound/sound_bank.cpp sound/sound_sample.cpp sound/sound_survey.cpp sound/sound_table.cpp sound/sound_stream.cpp sound/sound_clip.cpp sound/dj_package.cpp sound/reverb_modes.cpp sound/sound_stream_survey.cpp
+  sound/engine_table.cpp sound/sample_block.cpp sound/sound_bank.cpp sound/sound_sample.cpp sound/sound_survey.cpp sound/sound_table.cpp sound/sound_stream.cpp sound/sound_clip.cpp sound/dj_package.cpp sound/reverb_modes.cpp sound/sound_stream_survey.cpp sound/song_file.cpp sound/song_codecs.cpp
   layered_file_system.cpp mod_car.cpp car_livery.cpp car_number.cpp mod_course.cpp mod_engine_model.cpp mod_handling.cpp mod_trails.cpp engine_swap.cpp speed_unit.cpp rr2_tours.cpp free_race.cpp team_career.cpp team_career_drivers.cpp team_career_rivalry.cpp team_career_tuning.cpp team_career_events.cpp team_career_world.cpp path.cpp r5_archive.cpp r5_compression.cpp r5_pack.cpp r5_table.cpp release.cpp code_constants.cpp record_initialiser.cpp
   hud/rr2_gauge.cpp hud/kmh_label.cpp hud/hud_files.cpp hud/hud_sweep.cpp hud/hud_sheets.cpp hud/hud_mesh.cpp hud/hud_message.cpp hud/hud_fade_table.cpp hud/needle_file.cpp hud/map_marker_row.cpp hud/hud_font.cpp hud/hud_sign_panel.cpp hud/hud_art_build.cpp menu/menu_colours.cpp menu/menu_font.cpp menu/menu_art.cpp menu/menu_info_tables.cpp menu/menu_blocks.cpp menu/menu_lattice_art.cpp menu/menu_text.cpp menu/menu_letters.cpp menu/menu_models.cpp menu/menu_mode_picture.cpp menu/packed_picture.cpp menu/menu_intro.cpp menu/menu_intro_tables.cpp menu/ending_pictures.cpp menu/ending_textures.cpp menu/ending_art.cpp menu/ending_cards.cpp menu/menu_tables.cpp menu/menu_race_tables.cpp menu/course_card.cpp menu/rr2_course_art.cpp menu/menu_figure.cpp
   geometry/car_draw_parts.cpp geometry/car_lod_tables.cpp geometry/car_model.cpp geometry/car_part.cpp geometry/command_stream.cpp geometry/course_geometry.cpp
@@ -41,6 +41,8 @@ add_library(kamata_assets STATIC
   texture/reflection_sources.cpp texture/chain_file_picture.cpp texture/smoke_pictures.cpp texture/register_texture.cpp texture/gs_image_memory.cpp texture/host_transfer.cpp texture/transfer_log.cpp texture/sprite_fill.cpp texture/texture_digest.cpp
   cinematic_character_shots.cpp cinematic_character_draw.cpp)
 target_include_directories(kamata_assets PUBLIC ${CMAKE_SOURCE_DIR}/src)
+# The decoders of the player's own songs (third_party/dr_libs and stb_vorbis) are compiled into this one file: outside code, so its warnings are off.
+set_source_files_properties(sound/song_codecs.cpp PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/third_party COMPILE_OPTIONS $<IF:$<CXX_COMPILER_ID:MSVC>,/w,-w>)
 target_link_libraries(kamata_assets PUBLIC kamata_core PRIVATE chdr-static)
 kamata_sim_target(kamata_assets)
 kamata_warnings(kamata_assets)

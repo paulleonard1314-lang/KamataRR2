@@ -1,8 +1,10 @@
 #include <algorithm>
 #include "assets/mod_car.h"
 #include "assets/mod_engine_model.h"
+#include "assets/sound/song_file.h"
 
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -452,6 +454,64 @@ void readMenuFacts(const std::filesystem::path& file, ModCarPack& pack) {
   }
 }
 
+constexpr const char* kSongReadme =
+    "YOUR OWN MUSIC\n"
+    "==============\n"
+    "\n"
+    "1. Copy your songs into this folder: .mp3, .ogg (Vorbis), .flac or .wav. Folders inside it are fine.\n"
+    "2. Start the game again.\n"
+    "\n"
+    "They come after the game's own tracks, wherever you choose the music: on the course screen before a race (left and right)\n"
+    "and on the sound page of the pause menu. RANDOM plays them too.\n"
+    "\n"
+    "- The title and the artist come from the song's tags. Without tags, name the file \"Artist - Title.mp3\".\n"
+    "- The game's letters have no Japanese, Cyrillic and so on: such a title is taken from the file's name instead.\n"
+    "- The volume is evened out with the game's music, and a song starts over when it ends.\n"
+    "- Up to 148 songs beside the music of Ridge Racers 2.\n"
+    "- A song is missing? kamata.log, beside kamata.exe, says why (look for \"custom music\").\n"
+    "- Online, each player hears the music of their own game.\n"
+    "\n"
+    "\n"
+    "SUAS MUSICAS\n"
+    "============\n"
+    "\n"
+    "1. Copie as suas musicas para esta pasta: .mp3, .ogg (Vorbis), .flac ou .wav. Pode usar subpastas.\n"
+    "2. Abra o jogo de novo.\n"
+    "\n"
+    "Elas aparecem depois das musicas do jogo: na tela da pista, antes da corrida (esquerda e direita), e na pagina de som da pausa.\n"
+    "O titulo e o artista vem das tags do arquivo. Sem tags, use o nome \"Artista - Titulo.mp3\".\n"
+    "Faltou alguma? O kamata.log diz o motivo (procure \"custom music\").\n";
+
+// The player's songs, wherever they lie under `folder`. One that would not play is left out, and said.
+void readSongs(const std::filesystem::path& folder) {
+  std::error_code error;
+  std::vector<std::pair<std::string, std::filesystem::path>> files;   // by the name in small letters, the same order on every PC
+  for (auto at = std::filesystem::recursive_directory_iterator(folder, std::filesystem::directory_options::skip_permission_denied, error); !error && at != std::filesystem::recursive_directory_iterator(); at.increment(error)) {
+    std::error_code unread;
+    if (!at->is_regular_file(unread) || !isSongFile(at->path())) continue;
+    std::string key;
+    for (const char8_t c : at->path().lexically_relative(folder).generic_u8string()) key.push_back(static_cast<char>(c < 0x80 ? std::tolower(static_cast<int>(c)) : c));
+    files.emplace_back(std::move(key), at->path());
+  }
+  std::sort(files.begin(), files.end());
+  std::size_t taken = 0;
+  for (const auto& [name, file] : files) {
+    if (g_tracks.size() >= kMaxModTracks) {
+      std::fprintf(stderr, "kamata: custom music: only %zu songs are taken; %s and those after it are left out\n", taken, name.c_str());
+      break;
+    }
+    const auto tags = inspectSong(file);
+    if (!tags.ok()) {
+      std::fprintf(stderr, "kamata: custom music: %s is left out: %s\n", name.c_str(), tags.error.c_str());
+      continue;
+    }
+    const SongTags names = songNames(tags.value, file);
+    g_tracks.push_back({.title = names.title, .artist = names.artist, .file = file, .song = true, .gain = std::make_shared<std::atomic<float>>(0.0f)});
+    std::printf("custom music: %s is \"%s\" by \"%s\"\n", name.c_str(), names.title.c_str(), names.artist.c_str());
+    ++taken;
+  }
+}
+
 std::int32_t loadPack(const std::filesystem::path& modsFolder, const std::string& name) {
   for (std::size_t k = 0; k < g_cars.size(); ++k)
     if (g_cars[k].name == name) return static_cast<std::int32_t>(k);
@@ -470,6 +530,17 @@ std::int32_t loadPack(const std::filesystem::path& modsFolder, const std::string
 }
 
 }  // namespace
+
+void measureSong(const ModTrack& track, std::span<const std::uint8_t> bytes) {
+  if (track.song && track.gain->load() == 0) track.gain->store(songGain(bytes));
+}
+
+void makeSongFolder(const std::filesystem::path& modsFolder) {
+  std::error_code error;
+  const std::filesystem::path folder = modsFolder / kSongFolder;
+  if (!std::filesystem::is_directory(modsFolder, error) || std::filesystem::exists(folder, error) || !std::filesystem::create_directory(folder, error)) return;
+  std::ofstream(folder / "README.txt") << kSongReadme;
+}
 
 void configureModCars(const std::filesystem::path& modsFolder) {
   g_cars.clear();
@@ -502,6 +573,7 @@ void configureModCars(const std::filesystem::path& modsFolder) {
       if (const auto artist = artists.find(track.file.stem().string()); artist != artists.end()) track.artist = artist->second;
     std::printf("mods: %zu music tracks\n", g_tracks.size());
   }
+  readSongs(modsFolder / kSongFolder);
   g_logos.clear();
   g_chosenRow = -1;
   g_rivals = 1;
@@ -582,7 +654,9 @@ const ModTrack* modTrackOfEntry(std::uint32_t entry) {
   const std::uint32_t first = static_cast<std::uint32_t>(kModStreamIdFirst - 1);
   return entry >= first && entry - first < g_tracks.size() ? &g_tracks[entry - first] : nullptr;
 }
+int modSongCount() { return static_cast<int>(std::count_if(g_tracks.begin(), g_tracks.end(), [](const ModTrack& track) { return track.song; })); }
 std::vector<std::uint8_t> readModTrack(const ModTrack& track) {
+  if (track.song) return readSongFile(track.file);
   std::ifstream in(track.file, std::ios::binary);
   return std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), {});
 }

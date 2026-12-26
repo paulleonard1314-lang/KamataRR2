@@ -146,7 +146,9 @@ void musicChoice(MenuKit& kit, CourseCard& card) {
   int number;
   if (selection == 1) {
     const std::uint32_t r = runner::gameRandom(kit, kMusicRandom);
-    number = unlocked == 0 ? 1 : static_cast<int>(r % static_cast<std::uint32_t>(unlocked)) + 1;
+    const int songs = assets::modSongCount();   // RR2 project: RANDOM draws among the player's own songs too, the last of the list
+    number = unlocked + songs == 0 ? 1 : static_cast<int>(r % static_cast<std::uint32_t>(unlocked + songs)) + 1;
+    if (number > unlocked) number += modTrackCount() - songs;
   } else {
     number = asInt(selection) - 1;
     if (selection == 0) {
@@ -167,8 +169,14 @@ std::uint32_t trackText(MenuKit& kit, std::uint32_t choice) {
   if (choice == 1) return exeText(kTextRandom);
   const int n = asInt(choice) - 1;
   const int unlocked = static_cast<int>(kit.record().list_unlock_level);
-  if (n > unlocked && n - unlocked - 1 < modTrackCount())
-    return runtimeText(kit.context().frame, std::to_string(n) + ". " + assets::modTracks()[static_cast<std::size_t>(n - unlocked - 1)].title);
+  if (n > unlocked && n - unlocked - 1 < modTrackCount()) {
+    const assets::ModTrack& track = assets::modTracks()[static_cast<std::size_t>(n - unlocked - 1)];
+    constexpr std::size_t kLongest = 48;   // the game's own longest is 47 letters
+    std::string name = track.title;
+    if (track.song && !track.artist.empty()) name = track.artist + " / \"" + track.title + "\"";   // as the game's own say it
+    if (name.size() > kLongest) name = track.title.substr(0, kLongest);
+    return runtimeText(kit.context().frame, std::to_string(n) + ". " + name);
+  }
   return u1b::bufferText(kit.context().frame, kFormatTrack, {u1b::FormatArg::number(n), u1b::FormatArg::text(exeText(soundTitle(kit, n)))});
 }
 

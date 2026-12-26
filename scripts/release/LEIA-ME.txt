@@ -20,6 +20,7 @@ Primeira vez
 Bom saber
 - Select no controle ou F1 no teclado abre as configurações em qualquer tela. A página Buttons troca os botões.
 - As opções dos carros e pistas novos ficam em mods\options.txt.
+- Suas músicas: copie arquivos MP3, OGG, FLAC ou WAV para mods\custom_music e abra o jogo de novo. Elas aparecem na escolha de música antes da corrida e na página de som da pausa.
 - Online: os dois jogadores precisam desta mesma versão, com a preparação terminada. Um vê o endereço de internet do outro, então só passe o código da sala para quem você conhece.
 - Se algo der errado, veja primeiro o kamata.log.
 
