@@ -17,6 +17,7 @@
 
 #include "host/gamepad_mapping.h"
 #include "host/pad_press_latch.h"
+#include "host/live/wheel_devices.h"
 #include "host/rumble_sender.h"
 #include "online/typing.h"
 
@@ -102,6 +103,7 @@ struct Window::Impl {
   std::vector<OverlayKey> overlayKeys;   // seen by `pump`, taken by `takeOverlayKeys`
   bool browserOwnsF1 = false;            // `--browse`: F1 is the screen browser's, not the settings menu's
   std::array<int, 2> stick{};            // the left stick's pushes past the threshold (x, y: -1, 0 or 1), to tell a push from a hold
+  WheelDevices wheels;                   // the steering wheels (made after SDL's start: nothing is asked of SDL before `setBindings` or an event)
   PadPressLatch latch;                   // the gamepads' button presses `pump` saw since the last `controls` (issue #30: a tap between two samples counts)
   void noteOverlayKeys(const SDL_Event& event);   // `pump`: into `overlayKeys`, or `captured` while the menu waits for a press
   static_assert(PadPressLatch::kPads == std::tuple_size_v<decltype(pads)>, "the latch has a place for each gamepad place");
@@ -184,7 +186,9 @@ Window::~Window() {
   if (impl_->metalView != nullptr) SDL_Metal_DestroyView(impl_->metalView);
 #endif
   if (impl_->window != nullptr) SDL_DestroyWindow(impl_->window);
-  if (impl_->videoStarted) SDL_Quit();
+  const bool started = impl_->videoStarted;
+  impl_.reset();   // the wheels are closed while SDL still runs
+  if (started) SDL_Quit();
 }
 
 // Shown and given the focus: the launch window (launch_splash.h) held it until now, and when it closes the system would pass it to whatever window is next, often another program's.
@@ -275,7 +279,7 @@ void Window::fillGamepadPlaces(std::uint32_t added) {
     return std::any_of(impl_->pads.begin(), impl_->pads.end(), [&](SDL_Gamepad* pad) { return pad != nullptr && SDL_GetGamepadID(pad) == id; });
   };
   const auto open = [&](SDL_JoystickID id) {
-    if (id == 0 || held(id)) return;
+    if (id == 0 || held(id) || impl_->wheels.owns(id)) return;   // a wheel SDL could play as a gamepad is the wheel the player bound
     for (SDL_Gamepad*& place : impl_->pads) {
       if (place == nullptr) {
         place = SDL_OpenGamepad(id);
@@ -289,6 +293,17 @@ void Window::fillGamepadPlaces(std::uint32_t added) {
   for (int i = 0; all != nullptr && i < count; ++i) open(all[i]);
   SDL_free(all);
   bindRumblePad();
+}
+
+void Window::closeGamepad(std::size_t place) {
+  SDL_Gamepad*& pad = impl_->pads[place];
+  if (place == 0) {   // the rumble is the first player's: the sender's thread lets go of the handle (waiting for a call in flight) before it is closed
+    impl_->boundPad = nullptr;
+    impl_->motors.use(nullptr);
+  }
+  SDL_CloseGamepad(pad);
+  pad = nullptr;
+  impl_->latch.forget(place);   // its presses are not the next gamepad's in the place
 }
 
 // The sender's thread reaches the first player's gamepad only through `motors`; a controller newly in that place is at rest, so what the race wants is sent to it again.
@@ -524,6 +539,10 @@ void Window::Impl::noteOverlayKeys(const SDL_Event& event) {
   // The settings menu is the first player's: only the first place's gamepad works it. A remapper (DS4Windows, Steam) shows one controller as two gamepads, and a press read from both would count twice
   // (Select opening and closing the menu at once, a direction moving two rows).
   const bool firstPad = padEvent(event, pads[0]);
+  if (wheels.capturing()) {   // the Wheel page waits: a wheel SDL plays as a gamepad would work the menu with what it is asked for
+    if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE) overlayKeys.push_back(OverlayKey::Back);
+    return;
+  }
   if (capture) {
     const Capture seen = captureOf(event, *capture, firstPad, padEvent(event, pads[1]));
     if (seen.cancel) overlayKeys.push_back(OverlayKey::Back);
@@ -548,6 +567,7 @@ bool Window::pump(bool escapeQuits) {
   while (SDL_PollEvent(&event)) {
     typeCode(event);
     impl_->noteOverlayKeys(event);
+    impl_->wheels.note(event, impl_->overlayKeys);
     if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {   // noted for the next sample if it comes from one of the two places' gamepads (a tap released before the sample is still a press: pad_press_latch.h)
       const auto button = padButtonOf(event.gbutton.button);
       for (std::size_t place = 0; button && place < impl_->pads.size(); ++place) {
@@ -566,19 +586,11 @@ bool Window::pump(bool escapeQuits) {
     if (event.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN) SDL_HideCursor();   // no pointer over the game in full screen
     if (event.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN) SDL_ShowCursor();
     if (const auto display = displayEventOf(event, impl_->window, *impl_->displayFilter)) impl_->displayEvents.push_back(*display);
-    if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST || event.type == SDL_EVENT_WINDOW_FOCUS_GAINED) applyRumble();   // the focus is looked at in one place
+    if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST || event.type == SDL_EVENT_WINDOW_FOCUS_GAINED) applyMotors();   // the focus is looked at in one place
     if (event.type == SDL_EVENT_GAMEPAD_ADDED) fillGamepadPlaces(event.gdevice.which);
     if (event.type == SDL_EVENT_GAMEPAD_REMOVED) {
       for (std::size_t place = 0; place < impl_->pads.size(); ++place) {
-        SDL_Gamepad*& pad = impl_->pads[place];
-        if (pad == nullptr || SDL_GetGamepadID(pad) != event.gdevice.which) continue;
-        if (&pad == &impl_->pads[0]) {   // the rumble is the first player's: the sender's thread lets go of the handle (waiting for a call in flight) before it is closed
-          impl_->boundPad = nullptr;
-          impl_->motors.use(nullptr);
-        }
-        SDL_CloseGamepad(pad);
-        pad = nullptr;
-        impl_->latch.forget(place);   // its presses are not the next gamepad's in the place
+        if (impl_->pads[place] != nullptr && SDL_GetGamepadID(impl_->pads[place]) == event.gdevice.which) closeGamepad(place);
       }
       fillGamepadPlaces(0);   // another one still plugged in takes the place
     }
@@ -622,6 +634,24 @@ GamepadReading readingOf(SDL_Gamepad* pad) {
 void Window::setPadLayout(PadLayout layout) { impl_->padLayout = layout; }
 
 void Window::setBindings(const ControlBindings& bindings) { impl_->bindings = bindings; }
+
+void Window::setWheel(const WheelBindings& bindings) {
+  impl_->wheels.setBindings(bindings);
+  for (std::size_t place = 0; place < impl_->pads.size(); ++place) {
+    if (impl_->pads[place] != nullptr && impl_->wheels.owns(SDL_GetGamepadID(impl_->pads[place]))) closeGamepad(place);
+  }
+  fillGamepadPlaces(0);
+}
+
+void Window::setWheelLock(int percent) { impl_->wheels.setLock(percent); }
+
+void Window::setWheelForce(int percent) { impl_->wheels.setForce(percent); }
+
+void Window::captureWheel(std::optional<WheelAction> action) { impl_->wheels.capture(action); }
+
+std::optional<WheelInput> Window::takeCapturedWheel() { return impl_->wheels.takeCaptured(); }
+
+std::string Window::wheelName() const { return impl_->wheels.name(); }
 
 std::string Window::keyLabel(InputCode key) const {
   const SDL_Keycode code = SDL_GetKeyFromScancode(static_cast<SDL_Scancode>(key), SDL_KMOD_NONE, false);
@@ -695,17 +725,23 @@ ControlState Window::controls() {
     applySecondGamepad(impl_->latch.take(1, readingOf(pad), now), impl_->padLayout, second, impl_->bindings);
   }
   if (SDL_Gamepad* pad = impl_->pads[0]) applyFirstGamepad(impl_->latch.take(0, readingOf(pad), now), impl_->padLayout, state, impl_->bindings);   // the player's layout (gamepad_mapping.h): by default the game's, L2 and R2 the look back
+  impl_->wheels.apply(state);
   return state;
 }
 
 void Window::rumble(const RumbleLevels& wanted) {
   impl_->wanted = wanted;
-  applyRumble();
+  applyMotors();
 }
 
-void Window::applyRumble() {
-  const bool focused = (SDL_GetWindowFlags(impl_->window) & SDL_WINDOW_INPUT_FOCUS) != 0;   // a window nobody looks at (hidden, behind another) never vibrates the controller
+void Window::wheelForce(const WheelForce& wanted) {
+  impl_->wheels.force(hasFocus() ? wanted : WheelForce{});
+}
+
+void Window::applyMotors() {
+  const bool focused = hasFocus();   // a window nobody looks at (hidden, behind another) never vibrates the controller
   impl_->sender.post(focused ? impl_->wanted : RumbleLevels{});   // only a change is sent, and by the sender's thread: the tick does not wait for the platform
+  if (!focused) impl_->wheels.force({});   // the next tick after the focus is back asks again
 }
 
 }  // namespace kamata::host::live

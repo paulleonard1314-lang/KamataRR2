@@ -65,6 +65,18 @@ class FakeLive final : public LiveSettings {
     calls.push_back("bindings " + bindings.text());
     return result("bindings");
   }
+  kamata::core::Status setWheel(const WheelBindings& bindings) override {
+    calls.push_back("wheel " + bindings.text());
+    return result("wheel");
+  }
+  kamata::core::Status setWheelLock(int percent) override {
+    calls.push_back("wheel lock " + std::to_string(percent));
+    return result("wheellock");
+  }
+  kamata::core::Status setWheelForce(int percent) override {
+    calls.push_back("wheel force " + std::to_string(percent));
+    return result("wheelforce");
+  }
   std::string setFullScreenMode(FullScreenMode) override {
     calls.push_back("mode");
     return {};
@@ -93,7 +105,7 @@ class FakeLive final : public LiveSettings {
 // Puts the menu's cursor on the row with `key` and returns its index, or -1.
 int cursorTo(SettingsMenu& menu, std::string_view key) {
   menu.home();
-  for (int page = 0; page < 5; ++page) {
+  for (int page = 0; page < 6; ++page) {
     const std::size_t rows = menu.view().rows.size();
     for (std::size_t i = 0; i < rows; ++i) {
       for (std::size_t row = 0; row < menu.rowCount(); ++row) {
@@ -156,10 +168,54 @@ void testButtonsPage() {
   fs::remove(file);
 }
 
+// The Wheel page (RR2 project, host/wheel_page.h): a row waits for a part of the wheel only when there is a wheel, the part is bound and lives at once, Back while it waits does not close the menu, Clear forgets the
+// wheel, and what was bound is written; the lock and the force are rows of the Controls page.
+void testWheelPage() {
+  FakeLive live;
+  std::string wheel;
+  SettingsOverlayInit init;
+  init.menu = plainInit();
+  init.menu.wheelName = [&] { return wheel; };
+  init.live = &live;
+  const fs::path file = fs::temp_directory_path() / "kamata_wheel_page_test.ini";
+  writeAll(file, defaultSettingsText());
+  init.iniFile = file;
+  SettingsOverlay overlay(std::move(init));
+  overlay.openNow();
+  for (int i = 0; i < 4; ++i) overlay.press(OverlayKey::PageNext);
+  CHECK(overlay.view().columns.size() == 1 && overlay.view().rows.size() == 9 && overlay.view().rows[0].label == "Steering" && overlay.view().rows[0].choices[0] == "---");
+  overlay.press(OverlayKey::Confirm);
+  CHECK(!overlay.wheelCapturing() && overlay.view().info == "No steering wheel is plugged in.");
+  wheel = "Test wheel";
+  overlay.press(OverlayKey::Confirm);
+  CHECK(overlay.wheelCapturing() == WheelAction::Steer && overlay.view().rows[0].choices[0] == "Waiting...");
+  overlay.press(OverlayKey::Back);
+  CHECK(overlay.open() && !overlay.wheelCapturing() && live.calls.empty());
+  overlay.press(OverlayKey::Confirm);
+  overlay.captured(WheelInput{WheelInput::Kind::Axis, {0x046d, 0xc24f}, 0, 0, 0, 32767});
+  CHECK(!overlay.wheelCapturing() && overlay.view().rows[0].choices[0] == "Axis 1" && live.calls.size() == 1 && live.calls[0] == "wheel steer=046d:c24f/a0/0/32767");
+  overlay.press(OverlayKey::Back);
+  CHECK(!overlay.open() && readAll(file).find("\nwheel = steer=046d:c24f/a0/0/32767") != std::string::npos);
+  overlay.openNow();
+  for (int i = 0; i < 4; ++i) overlay.press(OverlayKey::PageNext);
+  overlay.press(OverlayKey::Up);
+  overlay.press(OverlayKey::Confirm);
+  CHECK(live.calls.back() == "wheel " && overlay.view().rows[0].choices[0] == "---");
+  overlay.press(OverlayKey::Select);
+  fs::remove(file);
+
+  SettingsMenu menu(plainInit());
+  RunPacing pacing;
+  std::string report;
+  const int force = cursorTo(menu, "wheel_force");
+  CHECK(force >= 0 && menu.press(OverlayKey::Left).action == SettingsMenu::Action::Changed);
+  CHECK(applyChange(&live, menu.rowAt(static_cast<std::size_t>(force)), menu.textOf(static_cast<std::size_t>(force)), false, pacing, report) == Applied::Now && live.calls.back() == "wheel force 20");
+}
+
 void testMenuStateMachine() {
   SettingsMenu menu(plainInit());
   const auto first = menu.view();
-  CHECK(first.title == "PC SETTINGS" && first.tabs.size() == 5 && first.tab == 0 && first.selected == 0 && !first.rows.empty() && !first.info.empty());
+  CHECK(first.title == "PC SETTINGS" && first.tabs.size() == 6 && first.tab == 0 && first.selected == 0 && !first.rows.empty() && !first.info.empty());
   const std::uint64_t before = menu.revision();
   menu.press(OverlayKey::Down);
   CHECK(menu.view().selected == 1 && menu.revision() > before);
@@ -170,7 +226,7 @@ void testMenuStateMachine() {
   CHECK(menu.view().tab == 1 && menu.view().selected == 0);
   menu.press(OverlayKey::PagePrevious);
   menu.press(OverlayKey::PagePrevious);
-  CHECK(menu.view().tab == 4);   // the pages wrap
+  CHECK(menu.view().tab == 5);   // the pages wrap
 
   CHECK(menu.press(OverlayKey::Back).action == SettingsMenu::Action::Close);
   CHECK(menu.press(OverlayKey::Select).action == SettingsMenu::Action::Close);
@@ -481,6 +537,7 @@ int main(int argc, char** argv) {
   fs::create_directories(work);
   testMenuStateMachine();
   testButtonsPage();
+  testWheelPage();
   testMenuNotesAndOddValues();
   testApplyChange();
   testOverlayOpensHoldsAndWrites(work);

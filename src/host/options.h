@@ -99,6 +99,8 @@ struct RaceOptions {
   bool sound = kDefaultSound;             // --no-sound: the windowed run opens no audio device (the mixer still runs: the simulation reads what it says, so the replay hash is one)
   bool rumble = kDefaultRumble;            // --no-rumble: the race plays with the game's vibration switch off and the controller is never told to vibrate (every test launch has it)
   PadLayout padLayout = kDefaultPadLayout;  // --pad-layout game|analog: the gamepads' layout (host/pad_layout.h)
+  WheelBindings wheel;                     // kamata.ini alone, as the bindings: the steering wheel (host/wheel_bindings.h), its lock and its motor's strength in percent
+  int wheelLock = kDefaultWheelLock, wheelForce = kDefaultWheelForce;
   ControlBindings bindings;                // kamata.ini `bindings` alone: the player's own keys and buttons (host/control_bindings.h)
   bool extraChaseCamera = false;            // --extra-chase-camera / --no-extra-chase-camera (kamata.ini extra_chase_camera; ours): the view button has a farther chase camera after the game's (`RaceStart::extraChaseCamera`)
   bool lookBackCar = false;                 // --look-back-car / --no-look-back-car (kamata.ini look_back_car; ours): the look back shows the car, from in front of it (`RaceStart::lookBackCar`)

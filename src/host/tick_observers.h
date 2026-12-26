@@ -32,12 +32,18 @@ class SessionRecorder final : public TickObserver {
   std::optional<ReplayRecorder> recorder_;
 };
 
-// Hands each tick's motor levels to the controller, and none when the loop stops.
+// Hands each tick's motor levels to the controller and its force to the wheel, and none when the loop stops.
 class RumbleObserver final : public TickObserver {
  public:
   explicit RumbleObserver(RumbleSink& sink) : sink_(sink) {}
-  void afterRaceTick(const TickResult& tick) override { sink_.set(tick.rumble); }
-  void stopped() override { sink_.set({}); }
+  void afterRaceTick(const TickResult& tick) override {
+    sink_.set(tick.rumble);
+    sink_.setWheel(tick.wheel);
+  }
+  void stopped() override {
+    sink_.set({});
+    sink_.setWheel({});
+  }
 
  private:
   RumbleSink& sink_;

@@ -12,6 +12,7 @@
 #include "host/pad_layout.h"
 #include "host/rate_choice.h"
 #include "host/view_choices.h"
+#include "host/wheel_bindings.h"
 #include "render/frontend/settings.h"
 
 namespace kamata::host {
@@ -41,6 +42,8 @@ inline constexpr unsigned kAutomaticThreads = 0, kMaxAutomaticThreads = 8;
 constexpr unsigned automaticThreads(unsigned hardware) { return hardware == 0 ? kDefaultThreads : (hardware < kMaxAutomaticThreads ? hardware : kMaxAutomaticThreads); }
 inline constexpr std::uint32_t kDefaultWindowWidth = 1280, kDefaultWindowHeight = 720;
 inline constexpr bool kDefaultVrr = false, kDefaultSound = true, kDefaultRumble = true;
+inline constexpr int kDefaultWheelLock = 30;    // percent of the steering wheel's own turn to one side that steers fully: 135 degrees of a 900 degree wheel
+inline constexpr int kDefaultWheelForce = 40;   // percent of what the wheel's motor can do: a strong wheel must not surprise the hands on it
 
 struct PlayerSettings {
   // [game]
@@ -70,6 +73,9 @@ struct PlayerSettings {
   bool rumble = kDefaultRumble;
   PadLayout padLayout = kDefaultPadLayout;   // the gamepads' layout: the game's, or analog pedals on the triggers
   ControlBindings bindings;            // RR2 project: which key or button does what in a race, as the settings menu's Buttons page left it
+  WheelBindings wheel;                 // RR2 project: the steering wheel's parts and what they do, as the menu's Wheel page left them
+  int wheelLock = kDefaultWheelLock;   // percent of the wheel's turn that steers fully
+  int wheelForce = kDefaultWheelForce; // percent of the strength of the wheel's motor (0: off)
   unsigned threads = kAutomaticThreads;   // kAutomaticThreads: `automaticThreads` of this computer's processor (`applyPlayerSettings`)
   bool logFile = true;                 // a run with no terminal writes kamata.log
   // [kamata]

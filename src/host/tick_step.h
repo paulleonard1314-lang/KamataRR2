@@ -11,6 +11,7 @@
 #include "host/race_sound.h"
 #include "host/race_source.h"
 #include "host/rumble.h"
+#include "host/wheel_force.h"
 #include "sim/pad_sample.h"
 #include "sim/race_pause_stage.h"
 
@@ -36,6 +37,7 @@ struct TickResult {
   sim::RaceOutcome outcome = sim::RaceOutcome::Running;   // with `Ended`: how the race ended
   sim::PadSamples pads;       // the pad samples the tick consumed, whatever the source (a replay's records, the controllers'): what a recording of the run holds
   RumbleLevels rumble;        // what the first player's pad record asks of the motors after the tick (`rumbleOf`); none in a paused tick: the controller is quiet from the first one
+  WheelForce wheel;           // and what the race asks of a steering wheel (`wheelForceOf`), none in a paused tick
   sim::PauseInput pause = sim::PauseChoice::None;   // the pause choice the tick was given (what a recording of the run writes: the replay format's per-tick pause byte, `ReplayRecorder::add`)
   std::optional<core::LiveSoundSteps> soundSteps;   // the options' volume steps the tick put in force (the pause's sound page, or a replay's record), none when it changed nothing: what a recording writes beside the pause byte
   bool paused = false;        // the race was paused after the tick (`sim::raceIsPaused`)
