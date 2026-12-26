@@ -101,7 +101,7 @@ void drawRules(MenuKit& kit, const Run& run) {
     kit::ext::rr2::namePlate(kit, 0x26E390, static_cast<std::size_t>(run.rr2Course), 0xFB, 0);
   } else {
     kit.sprite(0x26E390, 0x2F, 0xD0, 0x6B, 0xFFFFFF, 1, kit.colour(0x26E370, 0xFB));
-    race::send(kit, 0x26E3A8, 0x1E307A0);
+    race::sendCourseName(kit, 0x26E3A8);
   }
   if (run.rr2Course >= 0 ? assets::rr2CourseReversed(static_cast<std::size_t>(run.rr2Course)) : kit.state().race.direction == 1) line(kit, 0x26E3C8, 0xFA, 0x26E3E0, 0x11, 0x223, 0x8B, exeText(0x333FD0));   // the reverse course's mark
   line(kit, 0x26E3F4, 0xFB, 0x26E410, 0x11, 0xDD, 0x98, exeText(0x333F70));
