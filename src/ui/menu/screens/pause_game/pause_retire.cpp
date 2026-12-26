@@ -1,8 +1,10 @@
 // The pause's retire: the confirmation's fade (state 2), the results of a retire, the RETRY / QUIT GP page (state 3) and the leave (state 4).
 #include "ui/menu/screens/pause_game/pause_game_parts.h"
 
+#include "assets/free_race.h"
 #include "assets/rr2_tours.h"
 #include "ui/menu/kit/ext/tour_pieces.h"
+#include "ui/menu/screens/free_race/free_race.h"
 
 namespace kamata::ui::menu::pause_game {
 
@@ -121,7 +123,10 @@ constexpr std::uint32_t kRetireDelay = 1000, kRetireDecision = 0x424;   // the p
 constexpr std::uint32_t kLeaveWords = 18;   // the stack table of the 3D arrows at the page's lower right (`0x32BF10`, 16 words, two more the frame holds)
 
 // The chances left, as the page reads it (-1: the Grand Prix is over).
-int chancesLeft(Pause& p) { return static_cast<std::int16_t>(p.chancesWord()); }
+int chancesLeft(Pause& p) {
+  constexpr int kAlways = 1;
+  return assets::free_race::racing() ? kAlways : static_cast<std::int16_t>(p.chancesWord());
+}
 
 // The line of the table of class names (0x305558) the page shows for the mode: the Grand Prix's class, the duel's opponent after six lines, the Time Attack's class after eleven, then one line a mode.
 int retireClassLine(Pause& p) {
@@ -212,7 +217,7 @@ void drawRetireClassAndLaps(Pause& p, int c) {
 // The Grand Prix's chances line.
 void drawRetireChances(Pause& p, int c, int chances) {
   MenuKit& kit = p.kit;
-  if (-1 < chances && p.is(RaceMode::GrandPrix)) {
+  if (-1 < chances && p.is(RaceMode::GrandPrix) && !assets::free_race::racing()) {
     const std::uint32_t line = chances == 0 ? u1b::bufferText(kit.context().frame, 0x32BF58, {u1b::FormatArg::number(1)})
                                             : u1b::bufferText(kit.context().frame, 0x32BF80, {u1b::FormatArg::number(chances + 1)});
     const int width = kit.textWidth(0x25E720, 6, line);
@@ -246,7 +251,7 @@ void drawRetireChoice(Pause& p, int c) {
   const int labelX = f2i(kit.gauge(0x25E920, c - 0x28, 0x3C, 0x3C) + 400.0f);
   const std::uint32_t retryColour = kit.colour(0x25E944, 0xEB);
   kit.text(0x25E95C, 0x12, labelX, 0x18B, exeText(0x333E28), retryColour);
-  const bool grandPrix = p.is(RaceMode::GrandPrix);
+  const bool grandPrix = p.is(RaceMode::GrandPrix) && !assets::free_race::racing();
   const std::uint32_t quitColour = kit.colour(grandPrix ? 0x25E97C : 0x25E9A8, 0xEB);
   kit.text(grandPrix ? 0x25E994 : 0x25E9C0, 0x12, labelX, 0x19F, exeText(grandPrix ? 0x333E30 : 0x333E38), quitColour);   // QUIT GP in the Grand Prix, the other modes' second item otherwise
   const int ruleLength = f2i(kit.gauge(0x25E9D4, c - 0x28, 0x3C, 200));
@@ -261,7 +266,7 @@ void drawRetireChoice(Pause& p, int c) {
 // QUIT GP's notice above the page.
 void drawRetireNotice(Pause& p, int c) {
   MenuKit& kit = p.kit;
-  if (p.cur() == 1 && p.is(RaceMode::GrandPrix)) {   // QUIT GP: the "Retired from Grand Prix" line settles above the page
+  if (p.cur() == 1 && p.is(RaceMode::GrandPrix) && !assets::free_race::racing()) {   // QUIT GP: the "Retired from Grand Prix" line settles above the page
     kit.colourSave(0x25EA60, 0, 0xEB);
     kit.colourFade(0x25EA94, 0xEB, asInt(byteOf(f2i(127.0f - kit.gauge(0x25EA74, c - 1000, 0x3C, 0x7F)))));
     const std::uint32_t retired = exeText(0x32BCB0);
@@ -356,6 +361,12 @@ void stepRetireInput(Pause& p, int chances) {
         p.result = 2;
         p.state() = kStateOpening;
         race::animationRelease(kit, 0x25F064, p.anim);
+      } else if (assets::free_race::racing()) {   // RR2 project: back to the free race's own page
+        race::animationRelease(kit, 0x25F08C, p.anim);
+        p.state() = kStateOpening;
+        kit.word(word::kSubMode) = 0;
+        leaveFreeRace(kit);
+        p.result = 4;
       } else if (p.is(RaceMode::GrandPrix)) {   // QUIT GP: the leave
         p.counter() = 0;
         p.state() = kStateLeave;

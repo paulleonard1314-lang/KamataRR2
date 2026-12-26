@@ -233,6 +233,8 @@ kamata_add_test(assets_mod_engine_model_unit kamata_assets_mod_engine_model_test
 kamata_add_test(assets_mod_paint_unit kamata_assets_mod_paint_tests SOURCES assets_mod_paint_test.cpp LIBS kamata_core kamata_assets)
 kamata_add_test(assets_mod_unlock_unit kamata_assets_mod_unlock_tests SOURCES assets_mod_unlock_test.cpp LIBS kamata_core kamata_assets)
 kamata_add_test(assets_team_career_unit kamata_assets_team_career_tests SOURCES assets_team_career_test.cpp LIBS kamata_core kamata_assets)
+# RR2 project: the free race the player puts together.
+kamata_add_test(assets_free_race_unit kamata_assets_free_race_tests SOURCES assets_free_race_test.cpp LIBS kamata_core kamata_assets)
 # RR2 project: the start grid with the cars closer together
 kamata_add_test(load_close_grid_unit kamata_load_close_grid_tests SOURCES load_close_grid_test.cpp LIBS kamata_core kamata_assets kamata_load)
 kamata_add_test(sim_close_rival_unit kamata_sim_close_rival_tests SOURCES sim_close_rival_test.cpp LIBS kamata_core)

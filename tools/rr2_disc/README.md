@@ -36,5 +36,5 @@ there is one, else on the processor. It can be stopped, and goes on where it was
 The game (`src/host/live/rr2_setup_launch.cpp`) runs `rr2_setup\rr2_setup.exe <game folder> <disc folder>` at a start while `mods/rr2_ready.txt` is not there. A release holds:
 
     kamata.exe and what comes with it
-    mods/          our own files: cars.txt, cars/<car>/car.txt, engine_models, stickers, rr2_gauges (tools/rr2_gauges), number_plates.txt, options.txt, music.txt, logos/TEAM_CAREER.klg
+    mods/          our own files: cars.txt, cars/<car>/car.txt, engine_models, stickers, rr2_gauges (tools/rr2_gauges), number_plates.txt, options.txt, music.txt, logos/TEAM_CAREER.klg, logos/FREE_RACE.klg
     rr2_setup/     the workflow's folder, and patch/ (*.r2p, *.r2c, own_textures.txt)

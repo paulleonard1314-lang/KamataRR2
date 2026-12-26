@@ -1,6 +1,7 @@
 #include "ui/menu/screens/runner_grand_prix/runner_grand_prix.h"
 
 #include "assets/mod_car.h"
+#include "assets/free_race.h"
 #include "assets/team_career.h"
 #include "ui/menu/kit/ext/runner_support.h"
 #include "ui/menu/kit/ext/runner_tables.h"
@@ -9,6 +10,7 @@
 #include "ui/menu/screens/select_class_round/select_class_round.h"
 #include "ui/menu/screens/select_car/select_car.h"
 #include "ui/menu/screens/select_course/select_course.h"
+#include "ui/menu/screens/free_race/free_race.h"
 #include "ui/menu/screens/team_career/team_career.h"
 #include "ui/menu/kit/ext/prelude.h"
 
@@ -84,6 +86,10 @@ bool stepAfterResults(MenuKit& kit, RunnerState& s, std::uint32_t& state, MenuRe
   kit.loaderResets();
   runner::restoreMenuMusic(kit, kMusicQuery, kMusicStart);
   s.resultOfClass2 = 0;
+  if (assets::free_race::racing()) {   // RR2 project: the free race goes back to its page
+    openFreeRace(kit);
+    return true;
+  }
   if (assets::team::racing()) {   // RR2 project: the season of the team career was given up
     leaveCareerSeason(kit);
     return true;

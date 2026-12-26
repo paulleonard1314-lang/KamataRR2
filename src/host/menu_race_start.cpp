@@ -2,6 +2,7 @@
 #include "host/menu_race_start.h"
 
 #include "assets/mod_car.h"
+#include "assets/free_race.h"
 #include "assets/team_career.h"
 #include "assets/rr2_tours.h"
 
@@ -57,7 +58,7 @@ core::Outcome<RaceStart> tourStart(const MenuRaceChoice& choice, const assets::R
   const assets::Rr2TourRace& race = *assets::activeRr2Race(round);
   const bool game = race.gameCourse >= 0;   // a course of the game, with its own light and slots
   assets::forceModCourse(game ? std::string() : assets::activeRr2Course(round)->folder);
-  auto start = startAt("grand-prix", {.classWord = assets::rr2TourRivalClass(tour, variant), .group = game ? race.gameCourse : 2, .sub = assets::roadOf(race).timeOfDay, .reverse = game && race.reversed, .laps = race.laps});
+  auto start = startAt("grand-prix", {.classWord = assets::rr2TourRivalClass(tour, tour.rivalVariant >= 0 ? tour.rivalVariant : variant), .group = game ? race.gameCourse : 2, .sub = assets::roadOf(race).timeOfDay, .reverse = game && race.reversed, .laps = race.laps});
   if (!start.ok()) return start;
   load::RaceSelection& s = start.value.selection;
   s.menuClass = 0;
@@ -75,6 +76,10 @@ core::Outcome<RaceStart> tourStart(const MenuRaceChoice& choice, const assets::R
   s.gridGap = tour.gridGap;
   s.closeRivals = tour.closeRivals;
   s.finishPlace = tour.finishPlace;
+  s.startPlace = tour.startPlace;
+  s.minutes = tour.minutes;
+  constexpr std::int32_t kOval = 6;
+  if (tour.rivalVariant >= 0 && tour.extras < 0 && s.group == kOval) s.classTableGroup = static_cast<std::int32_t>(assets::kRr2LendingCourse);
   sim::RaceConfig& c = start.value.config;
   c.carCount = sim::fieldCount(core::RaceMode::GrandPrix, s.carCount);
   c.rampWord = round + 1 == static_cast<std::int32_t>(tour.races.size()) ? 1u : 0u;
@@ -167,7 +172,7 @@ void applyRecord(RaceStart& start, const career::Record& record) {
 // RR2 project: a Grand Prix or a World Tour of an EXTREME career is raced by 22 cars (load/extreme_field.h). A duel stays one, and the team career has grids of its own.
 void applyExtreme(RaceStart& start, const career::Record& record) {
   load::RaceSelection& s = start.selection;
-  if (record.extreme == 0 || s.mode != core::RaceMode::GrandPrix || s.computerCars < 2 || assets::team::racing()) return;
+  if (record.extreme == 0 || s.mode != core::RaceMode::GrandPrix || s.computerCars < 2 || assets::team::racing() || assets::free_race::racing()) return;
   s.computerCars = load::kExtremeRivals;
   s.carCount = s.playerCount + s.computerCars;
   start.config.carCount = sim::fieldCount(core::RaceMode::GrandPrix, s.carCount);
@@ -253,6 +258,10 @@ core::Outcome<RaceStart> raceStartOfMenus(const MenuRaceChoice& choice, const ca
   auto start = *mode == core::RaceMode::GrandPrix ? grandPrixStart(choice, chosenVariant) : otherModeStart(*mode, choice);
   if (!start.ok()) return start;
   applyRecord(start.value, record);
+  if (const assets::Rr2Tour* tour = assets::activeRr2Tour(); *mode == core::RaceMode::GrandPrix && tour != nullptr && tour->difficulty >= 0) {   // RR2 project: the free race has a difficulty of its own
+    start.value.selection.difficulty = std::clamp(tour->difficulty, 0, 2);
+    start.value.config.difficulty = start.value.selection.difficulty;
+  }
   applyExtreme(start.value, record);
   if (*mode != core::RaceMode::GrandPrix || assets::activeRr2Tour() == nullptr) applyRecordedStart(start.value, *mode, choice, record);
   if (const core::Status car = applyChosenCar(start.value.selection, record, cars); !car.ok()) return Result::failure("the menus' race: " + car.error);

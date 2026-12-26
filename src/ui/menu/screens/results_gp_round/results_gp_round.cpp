@@ -7,6 +7,7 @@
 #include <string>
 
 #include "assets/menu/rr2_course_art.h"
+#include "assets/free_race.h"
 #include "assets/rr2_tours.h"
 #include "core/convert.h"
 #include "ui/menu/kit/ext/draw_primitives.h"
@@ -100,7 +101,16 @@ void fillRoundLists(MenuKit& kit, const RoundInfo& info, RoundLists& lists) {
     texts[i] = stackSlotText(kListTexts[i], i * 10);
     textsConfirm[i] = stackSlotText(kConfirmTexts + i * 10, i * 10);
   }
-  if (limit < placeShown) {
+  if (assets::free_race::racing()) {   // RR2 project: RETRY, REPLAY of a race that was finished, and the other modes' word for leaving
+    constexpr std::uint32_t kTextLeave = 0x333E38;
+    texts[0] = stackSlotText(kTextRetry, 0);
+    texts[3] = stackSlotText(kTextLeave, 30);
+    if (!info.finished) {
+      texts[2] = stackSlotText(kExeTextSpace, 20);
+      ids[2] = -1;
+      ids[3] = 1;
+    }
+  } else if (limit < placeShown) {
     if (chances < 1) {
       texts[3] = stackSlotText(kExeTextSpace, 30);
       ids[3] = -1;
@@ -185,7 +195,10 @@ void drawLapTable(MenuKit& kit, const RoundInfo& info) {
   const std::int32_t length = runner::roundCourseFeet(kit, race.course);
   // The lap rows (K8 R8, walk W16): one a lap of the race, 15 rows apart, the block centred on the lap count (`15 i - (3 laps - 0xBB)`). A lap run shows its time in minutes, seconds and thousandths and its
   // speed (the course's length in feet by the time, per hour: "%3.3f"); a lap not run, its number alone (0x32C7D0).
-  std::int32_t rows = 0;
+  // RR2 project: a free race may have more laps than the page has room for: its last ones are shown.
+  constexpr std::int32_t kMostRows = 10;
+  const std::int32_t hidden = std::max(lapCount - kMostRows, 0), shownLaps = lapCount - hidden;
+  std::int32_t rows = hidden;
   for (; rows < lapCount; ++rows) {
     std::uint32_t text;
     if (rows < modeLaps) {
@@ -199,7 +212,7 @@ void drawLapTable(MenuKit& kit, const RoundInfo& info) {
       text = u1b::bufferText(kit.context().frame, kTextLapNone, {u1b::FormatArg::number(rows + 1)});
     }
     const std::uint32_t colour = kit.colour(0x26BD08, 0xF3);
-    kit.text(0x26BD24, 0x12, 0xF3, rows * 0xF - (lapCount * 3 - 0xBB), text, colour);
+    kit.text(0x26BD24, 0x12, 0xF3, (rows - hidden) * 0xF - (shownLaps * 3 - 0xBB), text, colour);
   }
   {
     std::uint32_t total;
@@ -213,7 +226,7 @@ void drawLapTable(MenuKit& kit, const RoundInfo& info) {
       total = exeText(kTextTotalNone);
     }
     const std::uint32_t colour = kit.colour(0x26BEDC, 0xF3);
-    kit.text(0x26BEF4, 0x12, 0xF6, (rows + 1) * 0xF - (lapCount * 3 - 0xB5), total, colour);
+    kit.text(0x26BEF4, 0x12, 0xF6, (rows - hidden + 1) * 0xF - (shownLaps * 3 - 0xB5), total, colour);
   }
   kit.colourRestore(0x26BF00, 0, 0xF3);
 }
