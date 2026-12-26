@@ -186,6 +186,7 @@ core::Status applyTeamsSecondCar(load::RaceSelection& selection, const MenuCarRo
   const load::PlayerMenu& player = selection.players[0];
   load::PlayerMenu& mate = selection.mate;
   mate = player;
+  mate.engine.reset();
   mate.carClass = cars[static_cast<std::size_t>(base)][ui::menu::kit::ext::exe::kCarRowClass];
   mate.variant = cars[static_cast<std::size_t>(base)][ui::menu::kit::ext::exe::kCarRowVariant];
   mate.modCar = assets::modPackOfRow(row);
@@ -229,6 +230,9 @@ core::Status applyChosenCar(load::RaceSelection& selection, const career::Record
     selection.players[0].livery = assets::team::livery();
     selection.players[0].tuning = assets::team::raceTuning();
   }
+  const std::int32_t chosen = selection.players[0].modCar >= 0 ? assets::chosenModRow() : row;
+  const std::int32_t donor = assets::team::racing() ? assets::team::raceEngine() : assets::free_race::racing() ? assets::free_race::raceEngine(chosen) : -1;
+  if (donor >= 0) selection.players[0].engine = assets::engineDonorOf(donor);
   if (row < 0 || static_cast<std::size_t>(row) >= cars.size()) return core::failed("the record's car " + std::to_string(row) + " is no row of the car table");
   load::PlayerMenu& player = selection.players[0];
   player.carClass = cars[static_cast<std::size_t>(row)][ui::menu::kit::ext::exe::kCarRowClass];

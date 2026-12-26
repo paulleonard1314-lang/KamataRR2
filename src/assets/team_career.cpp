@@ -10,6 +10,7 @@
 #include <sstream>
 #include <string_view>
 
+#include "assets/engine_swap.h"
 #include "assets/menu/menu_mode_picture.h"
 #include "assets/mod_car.h"
 #include "assets/texture/car_chain_bundle.h"
@@ -180,6 +181,12 @@ void readLine(Team& t, const std::string& line) {
     }
     if (!words.fail()) t.tuned[restOf(words)] = levels;
   }
+  else if (word == "engine") t.engines.push_back(restOf(words));
+  else if (word == "swap") {
+    std::string donor, column;
+    words >> donor >> column;
+    if (!words.fail()) t.fitted[restOf(words)] = donor + " " + column;
+  }
   else if (word == "driver") t.driver = driverNamed(restOf(words));
   else if (word == "roads") t.season.gameRoads = t.season.championship >= 0;   // stands after the season's line
   else if (word == "halves") t.season.halves = t.season.championship >= 0;   // stands after the season's line
@@ -228,6 +235,8 @@ void writeTeam(std::ostream& out, const std::string& name, const Team& t) {
     for (const std::int32_t level : levels) out << " " << level;
     out << " " << car << "\n";
   }
+  for (const std::string& engine : t.engines) out << "engine " << engine << "\n";
+  for (const auto& [car, donor] : t.fitted) out << "swap " << donor << " " << car << "\n";
   out << "rivalry";
   for (const std::int32_t r : t.rivalry) out << " " << r;
   out << "\n";
@@ -623,7 +632,8 @@ std::int32_t targetPlace() {
   const std::int32_t row = raceCar(), championship = team().season.championship;
   if (row < 0 || championship < 0) return fieldCars();
   const bool extra = isExtra(row);
-  const std::int32_t price = standardPrice(row);
+  // A car with a dearer one's engine is good for more: it counts with what the engine is worth above its own.
+  const std::int32_t engine = raceEngine(), price = standardPrice(row) + (engine < 0 ? 0 : std::max(standardPrice(engine) - standardPrice(row), 0) / 100 * kEnginePrice);
   constexpr std::int32_t kMiddle = 28000, kTop = 70000;
   const std::int32_t inClass = price < kMiddle ? 4 : price < kTop ? 3 : 2;
   return inClass + (extra ? 0 : fieldExtras());
@@ -741,13 +751,52 @@ bool tune(std::int32_t row, std::size_t part) {
   save();
   return true;
 }
+
+// The workshop's work goes with the team's own cars alone.
+static bool racesOwnCar() {
+  const std::int32_t championship = team().season.championship;
+  return raceCar() >= 0 && (championship < 0 || championshipAt(static_cast<std::size_t>(championship)).loan < 0);
+}
 std::optional<ModHandling> raceTuning() {
-  const std::int32_t row = raceCar(), championship = team().season.championship;
-  if (row < 0 || (championship >= 0 && championshipAt(static_cast<std::size_t>(championship)).loan >= 0)) return std::nullopt;
+  if (!racesOwnCar()) return std::nullopt;
+  const std::int32_t row = raceCar();
   const TuningLevels levels = tuningLevels(row);
   if (levels == TuningLevels{}) return std::nullopt;
   return tuningOf(row, levels);
 }
+
+std::vector<std::int32_t> engineRows(std::int32_t row) { return engineDonors(row, dealerRows()); }
+std::int32_t enginePrice(std::int32_t donor) { return carPrice(donor) / 100 * kEnginePrice; }
+bool ownsEngine(std::int32_t donor) {
+  const auto& engines = team().engines;
+  return donor >= 0 && std::any_of(engines.begin(), engines.end(), [&](const std::string& key) { return modModelRow(rowOfKey(key)) == modModelRow(donor); });
+}
+bool canBuyEngine(std::int32_t donor) { return donor >= 0 && !ownsEngine(donor) && team().fame >= fameToBuy(donor) && team().money >= enginePrice(donor); }
+bool buyEngine(std::int32_t donor) {
+  if (!canBuyEngine(donor)) return false;
+  Team& t = mine();
+  t.money -= enginePrice(donor);
+  t.engines.push_back(carKey(modModelRow(donor)));
+  save();
+  return true;
+}
+bool fitEngine(std::int32_t row, std::int32_t donor) {
+  if (!owns(row) || (donor >= 0 && (!ownsEngine(donor) || !takesEngineOf(row, donor)))) return false;
+  Team& t = mine();
+  const std::string car = carKey(modModelRow(row));
+  if (donor < 0) t.fitted.erase(car);
+  else t.fitted[car] = carKey(modModelRow(donor));
+  save();
+  return true;
+}
+std::int32_t fittedEngine(std::int32_t row) {
+  if (row < 0) return -1;
+  const auto& fitted = team().fitted;
+  const auto at = fitted.find(carKey(modModelRow(row)));
+  const std::int32_t donor = at != fitted.end() ? rowOfKey(at->second) : -1;   // an engine whose car is not installed stays in the file
+  return ownsEngine(donor) && takesEngineOf(row, donor) ? donor : -1;
+}
+std::int32_t raceEngine() { return racesOwnCar() ? fittedEngine(raceCar()) : -1; }
 
 bool canHire(std::size_t driver) {
   const Team& t = team();

@@ -52,4 +52,7 @@ std::vector<int> heldRows(const int* listA, int countA, int first);
 // The engine page `0x268BD8(place, model, class, gearbox)`: the car's name, its engine and gearbox, the camera and the car as requests. `slot`: the car's in the host's scene (its place in the game's own lists).
 void drawEnginePage(MenuKit& kit, CarState& s, int slot, int model, int cls, int gear, const assets::ModCarPack* mod = nullptr);
 
+// RR2 project: the top speed on a car's data page, in miles an hour. `cls`: the game's class and column, column * 6 + class.
+int sheetSpeed(MenuKit& kit, const assets::ModCarPack* mod, int cls);
+
 }  // namespace kamata::ui::menu::select_car

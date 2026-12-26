@@ -70,6 +70,15 @@ void kept(const fs::path& mods) {
   CHECK(free_race::racing() && kamata::assets::activeRr2Tour() != nullptr && kamata::assets::activeRr2Tour()->name == "FREE RACE");
   free_race::end();
   CHECK(!free_race::racing() && kamata::assets::activeRr2Tour() == nullptr);
+  // The engine: kept by its car's name, and only for a car that takes it.
+  Settings swapped = free_race::settings();
+  swapped.engine = 6;
+  free_race::set(swapped);
+  free_race::configure(mods);
+  CHECK(free_race::settings().engine == 6 && free_race::raceEngine(0) == 6 && free_race::raceEngine(1) == -1 && free_race::raceEngine(6) == -1 && free_race::raceEngine(20) == -1);
+  std::ofstream(mods / "free_race.txt") << "engine gone_car_0_s:0\nlaps 5\n";
+  free_race::configure(mods);
+  CHECK(free_race::settings().engine == -1 && free_race::settings().laps == 5 && free_race::raceEngine(0) == -1);
 }
 
 // The class of the game's own cars: rows of three columns, STANDARD first, then the special cars, all EXTRA.

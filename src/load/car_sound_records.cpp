@@ -16,7 +16,8 @@ core::Outcome<CarSoundRecords> carSoundRecordsOf(const RaceSelection& selection,
   std::vector<sim::CarSoundPlayer> players;
   for (std::int32_t p = 0; p < selection.playerCount; ++p) {
     const PlayerMenu& menu = selection.players[static_cast<std::size_t>(p)];
-    players.push_back({static_cast<std::uint8_t>(menu.carClass), static_cast<std::uint8_t>(menu.variant)});
+    const std::int32_t carClass = menu.engine ? menu.engine->carClass : menu.carClass, variant = menu.engine ? menu.engine->variant : menu.variant;   // RR2 project: a swapped engine sounds as in its own car
+    players.push_back({static_cast<std::uint8_t>(carClass), static_cast<std::uint8_t>(variant)});
   }
   std::vector<std::int32_t> models;
   for (std::int32_t c = 0; c < selection.computerCars; ++c) {

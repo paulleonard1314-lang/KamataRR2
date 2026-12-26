@@ -78,7 +78,8 @@ core::Outcome<LoadedRace> DiscGame::raceData(const RaceSelection& selection) {
     for (const auto& tip : mod->exhausts) race.value.data->exhaustSpots[p].push_back(core::Vec4{tip[0] - centre.x, tip[1] - centre.y, tip[2] - centre.z, 1.0f});
     // RR2 project: a player's mod car runs its own engine (its pack's `power` and `redline`) on its base engine's data: the torque times the power; the revs the HUD shows (the output revs) reach the
     // pack's redline at the base's (the physics' revs stay the base engine's). The computer cars keep their class's engine.
-    if (p < sim::kPlayerSpecCount && static_cast<std::int32_t>(p) < selection.playerCount) {
+    // One with another car's engine has all of it already (`swapEngine`).
+    if (p < sim::kPlayerSpecCount && static_cast<std::int32_t>(p) < selection.playerCount && !selection.players[p].engine) {
       sim::EngineData& engine = race.value.data->engines[sim::kClassSpecCount + p];
       if (mod->power > 0.0f && mod->power != 1.0f)
         for (float& t : engine.torqueCurve) t *= mod->power;

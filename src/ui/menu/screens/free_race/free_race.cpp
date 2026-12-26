@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "assets/engine_swap.h"
 #include "assets/free_race.h"
 #include "assets/mod_car.h"
 #include "assets/rr2_tours.h"
@@ -22,6 +23,7 @@
 #include "ui/menu/screens/race_mode_list/race_mode_list.h"
 #include "ui/menu/screens/select_car/select_car.h"
 #include "ui/menu/screens/select_course/select_course.h"
+#include "ui/menu/screens/team_career/engine_words.h"
 #include "ui/menu/screens/team_career/team_career_pages.h"
 
 namespace kamata::ui::menu {
@@ -42,8 +44,8 @@ namespace courses = kit::ext::course_list;
 // The state word: the pages. The car select counts it up when a car is chosen and down when it is left, so its three stand together; the time of day's page counts it too, from the course list to what follows.
 enum State : std::uint32_t { kEnter = 0, kPage = 101, kRivalsPage = 102, kCarLeft = 110, kCar = 111, kCarChosen = 112, kCard = 120, kCourses = 130, kTimes = 131, kTimeChosen = 132 };
 enum Sub : std::uint32_t { kFadingIn = 0, kOpen = 1, kLeaving = 2, kCancelling = 3 };
-enum class Choice : std::size_t { Course, Laps, Class, Car, Rivals, Start, Number, Level, Push, Grid };
-constexpr std::array kRaceChoices = {Choice::Course, Choice::Laps, Choice::Class, Choice::Car, Choice::Rivals, Choice::Start};
+enum class Choice : std::size_t { Course, Laps, Class, Car, Rivals, Start, Number, Level, Push, Grid, Engine };
+constexpr std::array kRaceChoices = {Choice::Course, Choice::Laps, Choice::Class, Choice::Car, Choice::Engine, Choice::Rivals, Choice::Start};
 constexpr std::array kRivalChoices = {Choice::Number, Choice::Level, Choice::Push, Choice::Grid};
 
 constexpr int kModeListScreen = 0x1A, kModeListGroup = 4, kGrandPrixScreen = 0x1B, kGrandPrixGroup = 5;
@@ -89,12 +91,11 @@ std::int32_t chosenCar(MenuKit& kit) {
   return assets::isModCarRow(mod) && assets::modBaseRowOfRow(mod) == kit.record().selected_car ? mod : kit.record().selected_car;
 }
 
-std::string carName(MenuKit& kit) {
-  online::PlayerCard card;
-  card.row = kit.record().selected_car;
-  if (const std::int32_t row = chosenCar(kit); assets::isModCarRow(row))
-    if (const assets::ModCarPack* pack = assets::modCarOfRow(row); pack != nullptr) card.car = pack->displayName;
-  return words::carName(kit, card);
+std::string carName(MenuKit& kit) { return engine_words::carName(kit, chosenCar(kit)); }
+
+std::string engineName(MenuKit& kit) {
+  const std::int32_t donor = rules::raceEngine(chosenCar(kit));
+  return donor < 0 ? "OWN" : engine_words::carName(kit, donor) + " / " + engine_words::topSpeed(kit, donor);
 }
 
 PaintChoice choiceOf(MenuKit& kit, const rules::Settings& s, Choice choice) {
@@ -106,6 +107,7 @@ PaintChoice choiceOf(MenuKit& kit, const rules::Settings& s, Choice choice) {
     case Choice::Class: return {.label = "CLASS", .value = named(kCars, s.cars)};
     case Choice::Rivals: return {.label = "RIVALS", .value = std::to_string(s.rivals) + " / " + named(kLevels, s.difficulty), .turns = false};
     case Choice::Car: return {.label = "CAR", .value = carName(kit), .turns = false};
+    case Choice::Engine: return {.label = "ENGINE", .value = engineName(kit)};
     case Choice::Start: return {.label = "START", .value = "", .turns = false};
     case Choice::Number: return {.label = "NUMBER", .value = std::to_string(s.rivals)};
     case Choice::Grid: return {.label = "START FROM", .value = named(kGrids, s.grid)};
@@ -122,6 +124,7 @@ std::string lineOf(Choice choice) {
     case Choice::Grid: return "Choose your place on the starting grid.";
     case Choice::Rivals: return "Choose how many rivals you have, how they drive and where you start.";
     case Choice::Car: return "Choose the car you race.";
+    case Choice::Engine: return "Put another car's engine in yours, with its gearbox, its driven wheels and its sound.";
     case Choice::Start: return "Start the race.";
     case Choice::Number: return "Left and right change the number of rivals, up to " + std::to_string(rules::kMostRivals) + ".";
     case Choice::Class: return "Choose the class of the race: your car and the rivals' cars.";
@@ -165,6 +168,15 @@ void turn(T& value, int step) {
   value = static_cast<T>((static_cast<std::int32_t>(value) + step + rules::kChoices) % rules::kChoices);
 }
 
+// The car's own engine, then those of the cars the player has open that go into it.
+std::int32_t engineBeside(MenuKit& kit, int step) {
+  const std::int32_t car = chosenCar(kit);
+  std::vector<std::int32_t> engines = assets::engineDonors(car, carsOf(kit, rules::Cars::Mixed));
+  engines.insert(engines.begin(), -1);
+  const int count = static_cast<int>(engines.size()), at = static_cast<int>(std::find(engines.begin(), engines.end(), rules::raceEngine(car)) - engines.begin());
+  return engines[static_cast<std::size_t>((at % count + step + count) % count)];
+}
+
 void change(MenuKit& kit, rules::Settings& s, Choice choice, int step) {
   switch (choice) {
     case Choice::Laps: s.laps = (s.laps - 1 + step + rules::kMostLaps) % rules::kMostLaps + 1; break;
@@ -176,6 +188,7 @@ void change(MenuKit& kit, rules::Settings& s, Choice choice, int step) {
       break;
     case Choice::Level: turn(s.difficulty, step); break;
     case Choice::Push: turn(s.push, step); break;
+    case Choice::Engine: s.engine = engineBeside(kit, step); break;
     default: return;
   }
   cue(kit, kPageCue);

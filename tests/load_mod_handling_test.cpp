@@ -117,6 +117,36 @@ void findsTheTopSpeed() {
   CHECK(std::fabs(load::topSpeedOf(engine, drag) - 5000.0f / (29.9f * 3.0f)) < 0.05f);   // the red line does
 }
 
+// Another car's drivetrain: all of its engine but the brakes, its driven wheels, and part of the difference in weight; what steers and grips stays.
+void takesAnEngine() {
+  load::Specification car = madeUp(), donor = madeUp();
+  car.spec.steeringMode = 1;
+  car.engine.outputScale = 1.0f;
+  donor.spec.steeringMode = 2;
+  donor.spec.mass = 600.0f;
+  donor.spec.steerBlend = 9.0f;
+  donor.handling.base = 1.0f;
+  donor.engine.redline = 10000.0f;
+  donor.engine.driveScale = 4.0f;
+  donor.engine.gearCount = 5;
+  donor.engine.gearRatios.fill(1.5f);
+  donor.engine.outputScale = 3.0f;
+  donor.engine.brakeGain = 20.0f;
+  assets::ModCarPack carPack, donorPack;
+  carPack.redline = 9000.0f;
+  carPack.power = 5.0f;   // its own engine's, which is gone
+  donorPack.power = 1.1f;
+  load::swapEngine(&carPack, donor, &donorPack, car);
+  CHECK(near(car.engine.torqueCurve[4], 110.0f) && car.engine.redline == 10000.0f && car.engine.driveScale == 4.0f && car.engine.gearCount == 5 && car.engine.gearRatios == donor.engine.gearRatios);
+  CHECK(car.engine.brakeGain == 10.0f && car.spec.steeringMode == 2 && near(car.spec.mass, 720.0f));
+  CHECK(car.spec.steerBlend == 5.0f && car.handling.base == 6.0f && car.handling.lateralGain == 7.0f && near(car.handling.timeConstant, 8.0f * 0.86f));   // a lighter nose
+  CHECK(near(car.engine.outputScale * car.engine.redline, 9000.0f));   // the needle is at the dial's red line there
+  load::Specification game = madeUp();
+  game.engine.outputScale = 1.0f;
+  load::swapEngine(nullptr, donor, nullptr, game);
+  CHECK(near(game.engine.outputScale * game.engine.redline, 8000.0f) && game.engine.torqueCurve == donor.engine.torqueCurve);
+}
+
 }  // namespace
 
 int main() {
@@ -125,5 +155,6 @@ int main() {
   changesOnlyWhatItNames();
   namesTheSheetsRow();
   findsTheTopSpeed();
+  takesAnEngine();
   return g_failures == 0 ? 0 : 1;
 }

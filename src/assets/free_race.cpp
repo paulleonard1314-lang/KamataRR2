@@ -5,8 +5,10 @@
 #include <fstream>
 #include <string>
 
+#include "assets/engine_swap.h"
 #include "assets/menu/menu_mode_picture.h"
 #include "assets/mod_car.h"
+#include "assets/team_career.h"
 
 namespace kamata::assets::free_race {
 
@@ -16,6 +18,7 @@ constexpr std::int32_t kGameCourseCount = static_cast<std::int32_t>(kGameCourses
 constexpr std::int32_t kGameField = 13;          // the rivals the game's own grid has room for
 constexpr float kMixedGap = 14.0f;               // metres between the cars of a larger grid of two classes: the team career's
 constexpr std::array<float, kChoices> kPushes = {-1.0f, 0.10f, 0.20f};   // of the engine; below 0: none, whatever the size of the field
+constexpr char kKeyGap = ':';
 constexpr std::int32_t kGameRows = 27, kFirstSpecialRow = 18, kColumns = 3;
 
 struct State {
@@ -43,6 +46,11 @@ void save() {
   else out << "course " << v.course << "\n";
   out << "time " << v.timeOfDay << "\nlaps " << v.laps << "\nrivals " << v.rivals << "\ncars " << static_cast<std::int32_t>(v.cars) << "\nlevel " << v.difficulty << "\npush " << static_cast<std::int32_t>(v.push)
       << "\ngrid " << static_cast<std::int32_t>(v.grid) << "\n";
+  if (v.engine >= 0) {
+    std::string car = team::carKey(v.engine);   // two words: one here
+    std::replace(car.begin(), car.end(), ' ', kKeyGap);
+    out << "engine " << car << "\n";
+  }
 }
 
 std::int32_t courseNamed(const std::string& word) {
@@ -122,6 +130,11 @@ void configure(const std::filesystem::path& modsFolder) {
       v.course = courseNamed(word);
       continue;
     }
+    if (key == "engine") {
+      std::replace(word.begin(), word.end(), kKeyGap, ' ');
+      v.engine = team::rowOfKey(word);
+      continue;
+    }
     std::int32_t number = 0;
     try {
       number = std::stoi(word);
@@ -159,6 +172,7 @@ void end() {
   setCareerTour(nullptr);
 }
 bool racing() { return state().racing; }
+std::int32_t raceEngine(std::int32_t car) { return takesEngineOf(car, state().settings.engine) ? state().settings.engine : -1; }
 
 bool inClass(std::int32_t row, Cars cars) {
   const bool standard = isModCarRow(row) ? modColumnOfRow(row) == 0 : row < kFirstSpecialRow && row % kColumns == 0;

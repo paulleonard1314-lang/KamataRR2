@@ -25,6 +25,7 @@ struct Settings {
   std::int32_t difficulty = 1;                                      // 0 easy, 1 normal, 2 hard: the game's own, for this race
   Push push = Push::Normal;
   Grid grid = Grid::Back;
+  std::int32_t engine = -1;                                         // the row of the car whose engine the player's has (assets/engine_swap.h); -1: its own
   bool operator==(const Settings&) const = default;
 };
 
@@ -41,7 +42,7 @@ void set(const Settings& settings);                                 // put right
 void begin();                                                       // the settings' race is the active tour
 void end();
 bool racing();
-
+std::int32_t raceEngine(std::int32_t car);                          // the settings' engine if that car takes it; -1: its own
 
 // The rows of the cars the player may choose from, of every class: those of the Grand Prix, each mod car once a class. `gameCarOpen`: of a row of the game's own table.
 bool inClass(std::int32_t row, Cars cars);                          // whether a car may race in the class: STANDARD, or EXTRA with the oval's and the special cars; every car in both

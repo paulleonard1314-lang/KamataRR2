@@ -95,6 +95,8 @@ void statBars(MenuKit& kit, std::uint32_t row, const Site (&colours)[3], const S
   }
 }
 
+}  // namespace
+
 // RR2 project: a mod car's data come from the row of the car it drives as (assets::modSheetRow), with its own top speed and the speed bar moved by the difference.
 int sheetSpeed(MenuKit& kit, const assets::ModCarPack* mod, int cls) {
   const int row = assets::modSheetRow(mod, cls), speed = asInt(kit.exeHalf(0x304DB0 + asWord(row) * 0x2E));
@@ -102,6 +104,8 @@ int sheetSpeed(MenuKit& kit, const assets::ModCarPack* mod, int cls) {
   if (mod == nullptr || cls < 0 || cls >= kColumns * kClasses) return speed;
   return static_cast<int>(static_cast<float>(speed) * mod->topSpeedShare[static_cast<std::size_t>(cls / kClasses)] + 0.5f);
 }
+
+namespace {
 
 int moreSpeedBar(MenuKit& kit, const assets::ModCarPack* mod, int cls) {
   constexpr float kSpeedPerStep = 15.0f;   // mph: about what a step of the bar is worth in the game's own table

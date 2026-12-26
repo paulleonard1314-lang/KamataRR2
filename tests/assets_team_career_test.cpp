@@ -144,6 +144,39 @@ void extraCarsAskForFame() {
   fs::remove_all(mods);
 }
 
+// The engines: bought with the team's money, of the car's class alone, kept when they are taken out, and counted in what the race asks for.
+void engineSwap() {
+  const fs::path mods = fs::temp_directory_path() / "kamata_team_engine_test";
+  fs::create_directories(mods);
+  const auto career = [&](const std::string& lines) {
+    std::ofstream(mods / "team_career.txt") << "[Test]\n" << lines;
+    team::configure(mods);
+    team::select("Test");
+  };
+  constexpr std::int32_t kFortune = 9, kSolare = 6, kSolareExtra = 7;
+  career("money 100000\nfame 0\ncar rr5 0\ncar rr5 1\n");
+  const std::vector<std::int32_t> engines = team::engineRows(kFiaro);
+  CHECK(!engines.empty() && std::find(engines.begin(), engines.end(), kFiaro) == engines.end() && std::none_of(engines.begin(), engines.end(), team::isExtra));
+  CHECK(team::fittedEngine(kFiaro) == -1 && team::raceEngine() == -1);
+  CHECK(!team::fitEngine(kFiaro, kSolare));   // not bought
+  CHECK(team::enginePrice(kSolare) < team::carPrice(kSolare) && team::buyEngine(kSolare) && !team::buyEngine(kSolare));
+  CHECK(team::team().money == 100000 - team::enginePrice(kSolare) && !team::canBuyEngine(kSolareExtra));
+  CHECK(!team::fitEngine(kFiaroExtra, kSolare) && !team::fitEngine(kFortune, kSolare));   // another class; not the team's car
+  CHECK(team::enter(0));
+  team::setRaceCar(kFiaro);
+  const std::int32_t asked = team::targetPlace();
+  CHECK(team::fitEngine(kFiaro, kSolare) && team::raceEngine() == kSolare && team::targetPlace() < asked);
+  team::configure(mods);
+  team::select("Test");
+  CHECK(team::ownsEngine(kSolare) && team::fittedEngine(kFiaro) == kSolare && team::fittedEngine(kFiaroExtra) == -1);
+  CHECK(team::fitEngine(kFiaro, -1) && team::raceEngine() == -1 && team::ownsEngine(kSolare) && team::targetPlace() == asked);
+  career("money 9000000\nfame 0\ncar rr5 1\n");
+  CHECK(!team::buyEngine(kSolareExtra));   // the fame an EXTRA car asks for
+  career("money 9000000\nfame " + std::to_string(team::kExtraFame) + "\ncar rr5 1\nengine gone_car_0_s 1\nswap gone_car_0_s 1 rr5 1\n");
+  CHECK(team::fittedEngine(kFiaroExtra) == -1 && team::buyEngine(kSolareExtra) && team::fitEngine(kFiaroExtra, kSolareExtra));
+  fs::remove_all(mods);
+}
+
 void seasonInTheStandardClass() {
   CHECK(team::championships().size() == 2);
   const std::int32_t unsignedMoney = team::team().money;   // a contract ended by the team gives the signing fee back
@@ -563,6 +596,7 @@ int main() {
   liveryPaint();
   printsWithSoftRims();
   extraCarsAskForFame();
+  engineSwap();
   fs::remove_all(mods);
   if (g_failures == 0) std::printf("team career: ok\n");
   return g_failures == 0 ? 0 : 1;

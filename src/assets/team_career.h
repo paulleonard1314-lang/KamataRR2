@@ -128,6 +128,9 @@ const TuningPart& tuningPart(std::size_t part);
 std::size_t weakPoint(std::int32_t row);
 ModHandling tuningOf(std::int32_t row, const TuningLevels& levels);   // multipliers over the car's own handling
 
+// The engines the dealer sells apart (assets/engine_swap.h): the whole drivetrain of a car, for a car of the same class. The team keeps the ones it has bought and puts them in and takes them out for nothing.
+inline constexpr std::int32_t kEnginePrice = 70;   // of the price of the car it comes from, in percent
+
 // ---- The team ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 struct Contract {
   std::int32_t sponsor = 0;      // of `sponsors`
@@ -157,6 +160,8 @@ struct Team {
   EventSlots events{};
   Rivalries rivalry{};              // 0 to 100
   std::map<std::string, TuningLevels> tuned;   // by `carKey`
+  std::vector<std::string> engines;            // bought apart, by the `carKey` of the car each comes from
+  std::map<std::string, std::string> fitted;   // the car, and the one its engine comes from; a car that is not here has its own
   LiveryPick livery;                // its scheme and colours; the stickers are the contracts'
 };
 
@@ -234,6 +239,16 @@ std::int32_t tuningPrice(std::int32_t row, std::size_t part);   // of the next l
 bool canTune(std::int32_t row, std::size_t part);
 bool tune(std::int32_t row, std::size_t part);
 std::optional<ModHandling> raceTuning();   // of the car of the next race; none: a stock car, or a lent one
+
+// The engines, each named by the row of the car it comes from.
+std::vector<std::int32_t> engineRows(std::int32_t row);   // those on sale that the car takes, cheapest first
+std::int32_t enginePrice(std::int32_t donor);
+bool ownsEngine(std::int32_t donor);
+bool canBuyEngine(std::int32_t donor);   // an EXTRA one asks for the fame of its car
+bool buyEngine(std::int32_t donor);
+bool fitEngine(std::int32_t row, std::int32_t donor);   // one the team has; -1: the car's own
+std::int32_t fittedEngine(std::int32_t row);            // -1: the car's own
+std::int32_t raceEngine();                              // of the car of the next race; -1: its own, and in a lent one
 
 bool canHire(std::size_t driver);
 bool hire(std::size_t driver);   // in the place of the one on contract; races from the next championship on

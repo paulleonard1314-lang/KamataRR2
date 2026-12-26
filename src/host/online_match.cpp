@@ -149,6 +149,7 @@ void showOnlineCard(const career::Record& record, const MenuCarRows& cars, const
   load::PlayerMenu& entry = selection.players[0];
   entry.livery = {};
   entry.tuning.reset();
+  entry.engine.reset();
   entry.number = record.team_number;
   card.game = onlineGame().value_or(0);
   card.name = textOf(record.name_long);
