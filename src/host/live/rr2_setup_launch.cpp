@@ -1,5 +1,8 @@
 #include "host/live/rr2_setup_launch.h"
 
+#include <cstdlib>
+#include <fstream>
+#include <string>
 #include <system_error>
 #include <vector>
 
@@ -25,6 +28,16 @@ namespace {
 
 fs::path setupProgram(const fs::path& root) { return root / "rr2_setup" / "rr2_setup.exe"; }
 
+// The number in a file's "version = N" line, or its first number; 0 without one.
+int versionIn(const fs::path& path) {
+  std::ifstream file(path);
+  for (std::string line; std::getline(file, line);) {
+    if (line.empty() || line[0] == ';') continue;
+    if (const std::size_t at = line.find_first_of("0123456789"); at != std::string::npos) return std::atoi(line.c_str() + at);
+  }
+  return 0;
+}
+
 // Runs `program` until it ends; false when it could not start.
 bool runAndWait(const fs::path& program, const std::vector<std::string>& args) {
 #ifdef _WIN32
@@ -47,7 +60,9 @@ bool runAndWait(const fs::path& program, const std::vector<std::string>& args) {
 
 bool wantsRr2Setup(const fs::path& root) {
   std::error_code ec;
-  return fs::is_regular_file(setupProgram(root), ec) && !fs::exists(root / "mods" / "rr2_ready.txt", ec);
+  if (!fs::is_regular_file(setupProgram(root), ec)) return false;
+  const fs::path ready = root / "mods" / "rr2_ready.txt";
+  return !fs::exists(ready, ec) || versionIn(ready) < versionIn(root / "rr2_setup" / "version.txt");
 }
 
 std::string offerRr2Setup(const fs::path& root, const fs::path& disc) {
@@ -58,7 +73,7 @@ std::string offerRr2Setup(const fs::path& root, const fs::path& disc) {
     return "the Ridge Racer 2 setup was not run: the disc is not an unpacked one";
   }
   if (!runAndWait(setupProgram(root), {utf8Of(fs::absolute(root, ec)), utf8Of(fs::absolute(disc, ec))})) return "the Ridge Racer 2 setup could not be started";   // (it starts in its own folder)
-  return wantsRr2Setup(root) ? "the Ridge Racer 2 setup was closed before its end: this run has Ridge Racer V alone" : "Ridge Racer 2 is set up";
+  return wantsRr2Setup(root) ? "the Ridge Racer 2 setup was closed before its end: this run goes without what it had left to make" : "Ridge Racer 2 is set up";
 }
 
 }  // namespace kamata::host::live

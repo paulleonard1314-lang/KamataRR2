@@ -14,6 +14,7 @@ TITLE = "Kamata: Ridge Racer 2"
 WELCOME = """This version of Kamata adds the cars, courses and music of Ridge Racer 2 for the PSP. They come from your own disc: the European release (UCES-00422), as an ISO or CSO image.
 
 It is done once. It takes about an hour with a recent graphics card and several hours without one. You can close this window and go on later."""
+UPDATE = """This version of Kamata has new cars. The setup makes what is missing out of what it has already made: it takes a few seconds and needs no disc."""
 OWN = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
 
 
@@ -25,7 +26,8 @@ class Window:
         root.resizable(False, False)
         frame = ttk.Frame(root, padding=20)
         frame.grid()
-        ttk.Label(frame, text=WELCOME, wraplength=460, justify="left").grid(columnspan=2, sticky="w")
+        update = not install.Setup(None, game, disc, OWN, None).needs_disc()
+        ttk.Label(frame, text=UPDATE if update else WELCOME, wraplength=460, justify="left").grid(columnspan=2, sticky="w")
         self.words = tkinter.StringVar(value="")
         self.bar = ttk.Progressbar(frame, length=460, maximum=1)
         self.bar.grid(columnspan=2, pady=(16, 4))
@@ -35,15 +37,21 @@ class Window:
         self.later = ttk.Button(frame, text="Not now", command=self.close)
         self.later.grid(row=3, column=1, sticky="e", pady=(16, 0))
         root.protocol("WM_DELETE_WINDOW", self.close)
+        if update:
+            self.choose.config(text="Try again", command=lambda: self.start(None))
+            self.start(None)
 
     def begin(self):
         given = filedialog.askopenfilename(parent=self.root, title="Your Ridge Racer 2 (Europe) disc image", filetypes=[("PSP disc image", "*.iso *.cso"), ("All files", "*.*")])
         if given:
-            self.choose.state(["disabled"])
-            self.later.config(text="Stop")
-            self.worker = threading.Thread(target=self.work, args=(given,), daemon=True)
-            self.worker.start()
-            self.root.after(100, self.look)
+            self.start(given)
+
+    def start(self, given):
+        self.choose.state(["disabled"])
+        self.later.config(text="Stop")
+        self.worker = threading.Thread(target=self.work, args=(given,), daemon=True)
+        self.worker.start()
+        self.root.after(100, self.look)
 
     def work(self, given):
         try:

@@ -99,14 +99,22 @@ def drawn(name, cars, car, picture, box, turns, how, plate, ink):
     return out.resize((WIDTH, HEIGHT), Image.LANCZOS)
 
 
-if __name__ == '__main__':
-    cars, folder = sys.argv[1:3]
+def make(cars, folder):
+    """Writes the marks and gives them back, (name, picture)."""
     os.makedirs(folder, exist_ok=True)
-    sheet = Image.new('RGBA', (4 * (WIDTH + 12), 4 * (HEIGHT + 12)), (90, 110, 130, 255))
-    for k, (name, mark) in enumerate(MARKS.items()):
+    out = []
+    for name, mark in MARKS.items():
         picture = drawn(name, cars, *mark)
-        with open(os.path.join(folder, name + '.klg'), 'wb') as out:
-            out.write(b'KLG1' + struct.pack('<4i', picture.width, picture.height, 0, 0) + picture.tobytes())
-        sheet.alpha_composite(picture, (6 + k % 4 * (WIDTH + 12), 6 + k // 4 * (HEIGHT + 12)))
+        with open(os.path.join(folder, name + '.klg'), 'wb') as f:
+            f.write(b'KLG1' + struct.pack('<4i', picture.width, picture.height, 0, 0) + picture.tobytes())
+        out.append((name, picture))
+    return out
+
+
+if __name__ == '__main__':
+    made = make(*sys.argv[1:3])
     if len(sys.argv) > 3:
+        sheet = Image.new('RGBA', (4 * (WIDTH + 12), 4 * (HEIGHT + 12)), (90, 110, 130, 255))
+        for k, (_, picture) in enumerate(made):
+            sheet.alpha_composite(picture, (6 + k % 4 * (WIDTH + 12), 6 + k // 4 * (HEIGHT + 12)))
         sheet.save(sys.argv[3])

@@ -17,6 +17,10 @@ Primeira vez
    placa de vídeo recente, várias horas sem ela. Você pode fechar e continuar em outra abertura. Até terminar, o jogo fica só com o Ridge Racer V.
 4. O jogo começa. Nas próximas vezes ele abre direto.
 
+Quem já tem uma versão anterior desta
+1. Extraia a versão nova e copie tudo o que está dentro da pasta dela por cima da sua pasta antiga, substituindo os arquivos. O disco extraído, as configurações, a carreira e os replays ficam; o mods\options.txt volta aos valores iniciais.
+2. Abra o kamata.exe. A preparação do Ridge Racer 2 abre por alguns segundos e faz o que é novo a partir do que já estava pronto. Ela não pede o disco, a não ser que a primeira preparação não tenha terminado.
+
 Bom saber
 - Select no controle ou F1 no teclado abre as configurações em qualquer tela. A página Buttons troca os botões.
 - As opções dos carros e pistas novos ficam em mods\options.txt.

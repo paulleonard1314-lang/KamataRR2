@@ -21,6 +21,10 @@ First start
    You can close it and go on at a later start. Until it is done the game has Ridge Racer V alone.
 4. The game starts. Later starts go straight in.
 
+Coming from an older version of this one
+1. Unzip the new version and copy everything inside its folder over your old folder, replacing the files. Your disc folder, settings, career and replays stay; mods\options.txt goes back to its first values.
+2. Start kamata.exe. The Ridge Racer 2 setup opens for a few seconds and makes what is new out of what it made before. It needs no disc, unless the first setup was never finished.
+
 Where things live
 Everything is kept in the folder of kamata.exe, so the folder can be moved or copied:
 - kamata.ini   your settings (display, sound, rumble, graphics), made with a comment on every key at the first start; the settings menu (Select or F1) changes them for you

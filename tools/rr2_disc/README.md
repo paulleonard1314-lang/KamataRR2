@@ -23,6 +23,7 @@ Python 3 with numpy and Pillow; the cars' last step also needs what `tools/rr2_c
 
 - `bodies.py`: those cars through the steps of `tools/rr2_cars`, as the mod has them. Shape, measures and corners are checked against their SHA-256; the pictures a network draws are not.
 - `courses.py`: the 38 courses, by the steps of `tools/rr2_tracks` and a small patch each: the scene, the road, the lists, the background picture.
+- `closed_cars.py`: the WILD GANG with its engine under a lid (ours, begun from the secret one) and the sponsors' marks traced from the games' art, both out of the secret car's finished pack and a patch, `own.r2b`.
 - `model.py`: RR2's models and pictures. `discs.py`: the files of an ISO, a CSO or a PSP_GAME folder, and of the unpacked Ridge Racer V disc.
 - `steady.py`: the same numbers on every processor and system, bit by bit, without which no patch would fit. The workflow compares `steady.txt` with what Windows gives.
 
@@ -30,11 +31,13 @@ Python 3 with numpy and Pillow; the cars' last step also needs what `tools/rr2_c
 
 ## The setup
 
+A game that an older setup finished gets only what is new, in a few seconds and without the disc: `RELEASE` in `install.py`, which the workflow writes into `rr2_setup/version.txt`, goes up when the setup makes something more.
+
 `install.py` does all of it into a game's `mods` folder, on as many processors as half of the free memory allows, and draws the larger pictures with the networks (Real-ESRGAN x4plus and general-x4v3): on the graphics card through DirectML where
 there is one, else on the processor. It can be stopped, and goes on where it was. `window.py` is its window. `.github/workflows/rr2-setup.yml` makes `rr2_setup.exe` of it.
 
-The game (`src/host/live/rr2_setup_launch.cpp`) runs `rr2_setup\rr2_setup.exe <game folder> <disc folder>` at a start while `mods/rr2_ready.txt` is not there. A release holds:
+The game (`src/host/live/rr2_setup_launch.cpp`) runs `rr2_setup\rr2_setup.exe <game folder> <disc folder>` at a start while `mods/rr2_ready.txt` is not there or has a lower number than `rr2_setup/version.txt`. A release holds:
 
     kamata.exe and what comes with it
     mods/          our own files: cars.txt, cars/<car>/car.txt, engine_models, stickers, rr2_gauges (tools/rr2_gauges), number_plates.txt, options.txt, music.txt, logos/TEAM_CAREER.kma, logos/FREE_RACE.kma (tools/team_career/mode_icons.py)
-    rr2_setup/     the workflow's folder, and patch/ (*.r2p, *.r2c, own_textures.txt)
+    rr2_setup/     the workflow's folder, and patch/ (*.r2p, *.r2c, own.r2b, own_textures.txt)
