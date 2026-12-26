@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -36,22 +37,30 @@ using career_pages::PaintChoice;
 constexpr Site kSite = runner::kSiteAddition;
 static_assert(rules::kFirstRr2Course == online::kRr2Course);   // the names of the courses are the online room's
 
-// The state word: the pages. The car select counts it up when a car is chosen and down when it is left, so its three stand together.
-enum State : std::uint32_t { kEnter = 0, kPage = 101, kCarLeft = 110, kCar = 111, kCarChosen = 112, kCard = 120 };
+namespace courses = kit::ext::course_list;
+
+// The state word: the pages. The car select counts it up when a car is chosen and down when it is left, so its three stand together; the time of day's page counts it too, from the course list to what follows.
+enum State : std::uint32_t { kEnter = 0, kPage = 101, kRivalsPage = 102, kCarLeft = 110, kCar = 111, kCarChosen = 112, kCard = 120, kCourses = 130, kTimes = 131, kTimeChosen = 132 };
 enum Sub : std::uint32_t { kFadingIn = 0, kOpen = 1, kLeaving = 2, kCancelling = 3 };
-enum class Choice : std::size_t { Course, Time, Laps, Rivals, Cars, Level, Push, Grid, Car, Start };
-constexpr std::size_t kChoiceCount = 10;
+enum class Choice : std::size_t { Course, Laps, Class, Car, Rivals, Start, Number, Level, Push, Grid };
+constexpr std::array kRaceChoices = {Choice::Course, Choice::Laps, Choice::Class, Choice::Car, Choice::Rivals, Choice::Start};
+constexpr std::array kRivalChoices = {Choice::Number, Choice::Level, Choice::Push, Choice::Grid};
 
 constexpr int kModeListScreen = 0x1A, kModeListGroup = 4, kGrandPrixScreen = 0x1B, kGrandPrixGroup = 5;
 constexpr std::uint32_t kLeaveState = 0x11;   // the Grand Prix runner's
+constexpr std::uint32_t kFreeRunMode = 3;
 constexpr int kHintList = 2;
 constexpr std::int32_t kRefusedCue = 0x235, kPageCue = 2;
 constexpr std::size_t kTexts = 0x300;         // of the information line's (assets::team::setText), after the online screens'
 constexpr std::uint32_t kClassAddress = 0x1E2D14A, kClassSideAddress = 0x1E2D14C, kRoundAddress = 0x1E2D14E;
 
 struct Local {
-  std::uint32_t row = 0;   // the row the page comes back to
+  std::uint32_t row = 0;         // the row the page comes back to
+  std::int32_t course = 0;       // the course chosen in the list, while its time of day is
+  courses::CourseWords words;
 };
+
+std::uint32_t rowOf(Choice choice) { return static_cast<std::uint32_t>(std::find(kRaceChoices.begin(), kRaceChoices.end(), choice) - kRaceChoices.begin()); }
 
 void openPage(MenuKit& kit, std::uint32_t state, std::uint32_t row = 0) {
   kit.word(word::kState) = state;
@@ -92,34 +101,63 @@ PaintChoice choiceOf(MenuKit& kit, const rules::Settings& s, Choice choice) {
   constexpr std::array<const char*, 3> kCars = {"STANDARD", "EXTRA", "STANDARD + EXTRA"}, kLevels = {"EASY", "NORMAL", "HARD"}, kPushes = {"OFF", "NORMAL", "HIGH"}, kGrids = {"BACK", "MIDDLE", "FRONT"};
   const auto named = [](const std::array<const char*, 3>& names, auto value) { return std::string(names[static_cast<std::size_t>(value)]); };
   switch (choice) {
-    case Choice::Course: return {.label = "COURSE", .value = words::courseName(kit, s.course)};
-    case Choice::Time: return {.label = "TIME", .value = words::courseHasTimes(s.course) ? words::timeName(s.timeOfDay) : "OF THE COURSE", .open = words::courseHasTimes(s.course)};
+    case Choice::Course: return {.label = "COURSE", .value = words::courseName(kit, s.course) + (words::courseHasTimes(s.course) ? std::string(" / ") + words::timeName(s.timeOfDay) : std::string()), .turns = false};
     case Choice::Laps: return {.label = "LAPS", .value = std::to_string(s.laps)};
-    case Choice::Rivals: return {.label = "RIVALS", .value = std::to_string(s.rivals)};
-    case Choice::Cars: return {.label = "RIVAL CARS", .value = named(kCars, s.cars)};
+    case Choice::Class: return {.label = "CLASS", .value = named(kCars, s.cars)};
+    case Choice::Rivals: return {.label = "RIVALS", .value = std::to_string(s.rivals) + " / " + named(kLevels, s.difficulty), .turns = false};
+    case Choice::Car: return {.label = "CAR", .value = carName(kit), .turns = false};
+    case Choice::Start: return {.label = "START", .value = "", .turns = false};
+    case Choice::Number: return {.label = "NUMBER", .value = std::to_string(s.rivals)};
+    case Choice::Grid: return {.label = "START FROM", .value = named(kGrids, s.grid)};
     case Choice::Level: return {.label = "LEVEL", .value = named(kLevels, s.difficulty)};
     case Choice::Push: return {.label = "PRESSURE", .value = named(kPushes, s.push)};
-    case Choice::Grid: return {.label = "START FROM", .value = named(kGrids, s.grid)};
-    case Choice::Car: return {.label = "CAR", .value = ""};
-    case Choice::Start: return {.label = "START", .value = ""};
   }
   return {};
 }
 
-std::string lineOf(MenuKit& kit, const rules::Settings& s, Choice choice) {
+std::string lineOf(Choice choice) {
   switch (choice) {
-    case Choice::Course: return "Left and right change the course.";
-    case Choice::Time: return words::courseHasTimes(s.course) ? "Left and right change the time of day." : "This course has a time of day of its own.";
+    case Choice::Course: return "Choose the course and its time of day.";
     case Choice::Laps: return "Left and right change the number of laps, up to " + std::to_string(rules::kMostLaps) + ".";
-    case Choice::Rivals: return "Left and right change the number of rivals, up to " + std::to_string(rules::kMostRivals) + ".";
-    case Choice::Cars: return "Choose the class of the rivals' cars, whatever the class of yours.";
+    case Choice::Grid: return "Choose your place on the starting grid.";
+    case Choice::Rivals: return "Choose how many rivals you have, how they drive and where you start.";
+    case Choice::Car: return "Choose the car you race.";
+    case Choice::Start: return "Start the race.";
+    case Choice::Number: return "Left and right change the number of rivals, up to " + std::to_string(rules::kMostRivals) + ".";
+    case Choice::Class: return "Choose the class of the race: your car and the rivals' cars.";
     case Choice::Level: return "Choose how fast the rivals are. Your career keeps its own difficulty.";
     case Choice::Push: return "Choose how much harder the rivals drive when they are close to you.";
-    case Choice::Grid: return "Choose your place on the starting grid.";
-    case Choice::Car: return "Choose the car you race. Now: " + carName(kit) + ".";
-    case Choice::Start: return "Start the race.";
   }
   return "";
+}
+
+// The cars the player may race in a class.
+std::vector<std::int32_t> carsOf(MenuKit& kit, rules::Cars cars) {
+  constexpr std::int32_t kFirstSpecialRow = 18;
+  const career::Record& record = kit.record();
+  std::vector<std::int32_t> rows = rules::carRows([&](std::int32_t row) {
+    const int state = static_cast<int>(static_cast<std::int8_t>(record.car_state[static_cast<std::size_t>(row)]));
+    return row < kFirstSpecialRow ? row % 3 == 0 || state > 0 : state > 1;   // the Grand Prix's rules, and the special cars once they are won
+  });
+  std::erase_if(rows, [&](std::int32_t row) { return !rules::inClass(row, cars); });
+  return rows;
+}
+
+// The car chosen last may be of another class than the race's: the same car of the race's class takes its place, or the first one of it.
+void keepCarOfClass(MenuKit& kit) {
+  const std::int32_t car = chosenCar(kit);
+  rules::Settings s = rules::settings();
+  if (rules::inClass(car, s.cars)) return;
+  std::vector<std::int32_t> rows = carsOf(kit, s.cars);
+  if (rows.empty()) {   // a choice kept from a career with more cars
+    s.cars = rules::Cars::Mixed;
+    rules::set(s);
+    return;
+  }
+  const auto same = std::find_if(rows.begin(), rows.end(), [car](std::int32_t row) { return rules::sameCar(row, car); });
+  const std::int32_t row = same != rows.end() ? *same : rows.front();
+  assets::setChosenModRow(row);
+  kit.record().selected_car = static_cast<std::int16_t>(assets::isModCarRow(row) ? assets::modBaseRowOfRow(row) : row);
 }
 
 template <class T>
@@ -129,24 +167,16 @@ void turn(T& value, int step) {
 
 void change(MenuKit& kit, rules::Settings& s, Choice choice, int step) {
   switch (choice) {
-    case Choice::Course: {
-      const std::vector<int> list = kit::ext::course_list::listedCourses(runner::SlotBytes(kit));
-      const int count = static_cast<int>(list.size()), at = static_cast<int>(std::find(list.begin(), list.end(), s.course) - list.begin()) % count;
-      s.course = list[static_cast<std::size_t>((at + step + count) % count)];
-      break;
-    }
-    case Choice::Time:
-      do turn(s.timeOfDay, step);
-      while (!rules::hasTime(s.course, s.timeOfDay));
-      break;
     case Choice::Laps: s.laps = (s.laps - 1 + step + rules::kMostLaps) % rules::kMostLaps + 1; break;
-    case Choice::Rivals: s.rivals = (s.rivals - 1 + step + rules::kMostRivals) % rules::kMostRivals + 1; break;
-    case Choice::Cars: turn(s.cars, step); break;
+    case Choice::Grid: turn(s.grid, step); break;
+    case Choice::Number: s.rivals = (s.rivals - 1 + step + rules::kMostRivals) % rules::kMostRivals + 1; break;
+    case Choice::Class:
+      do turn(s.cars, step);
+      while (carsOf(kit, s.cars).empty());
+      break;
     case Choice::Level: turn(s.difficulty, step); break;
     case Choice::Push: turn(s.push, step); break;
-    case Choice::Grid: turn(s.grid, step); break;
-    case Choice::Car:
-    case Choice::Start: return;
+    default: return;
   }
   cue(kit, kPageCue);
 }
@@ -161,12 +191,7 @@ void keepListedCourse(MenuKit& kit) {
 }
 
 void openCarSelect(MenuKit& kit, Local& local) {
-  constexpr std::int32_t kFirstSpecialRow = 18;
-  const career::Record& record = kit.record();
-  std::vector<std::int32_t> rows = rules::carRows([&](std::int32_t row) {
-    const int state = static_cast<int>(static_cast<std::int8_t>(record.car_state[static_cast<std::size_t>(row)]));
-    return row < kFirstSpecialRow ? row % 3 == 0 || state > 0 : state > 1;   // the Grand Prix's rules, and the special cars once they are won
-  });
+  std::vector<std::int32_t> rows = carsOf(kit, rules::settings().cars);
   if (const auto last = std::find_if(rows.begin(), rows.end(), [car = assets::modModelRow(chosenCar(kit))](std::int32_t row) { return assets::modModelRow(row) == car; }); last != rows.end())
     std::rotate(rows.begin(), last, last + 1);   // the car it raced last stands first
   local.row = kit.word(word::kSelV);
@@ -196,35 +221,102 @@ void leavePage(MenuKit& kit) {
   kit.word(word::kSelH) = raceModeListRowOfScreen(kit.record(), kFreeRaceScreen);
 }
 
-void stepPage(MenuKit& kit, Local& local) {
+// A page of rows: left and right change what a row holds. Its way out, once it has faded: `kLeaving` by a row that leads on, `kCancelling` by the cancel.
+Sub stepRows(MenuKit& kit, const std::string& title, std::span<const Choice> rows) {
   std::uint32_t& sub = kit.word(word::kSubMode);
   hintSet(kit, kSite, kHintList);
   ++kit.word(word::kCounter);
   ++kit.word(word::kTimer20);
   if (sub == kFadingIn && kit.fadeInStep(kSite) == 1) sub = kOpen;
-  if (sub == kOpen && kit.listNav(kSite, static_cast<int>(kChoiceCount), 0, 0, 0)) kit.word(word::kTimer20) = 0;
-  const auto choice = static_cast<Choice>(kit.word(word::kSelV) % kChoiceCount);
-  const bool acts = choice == Choice::Car || choice == Choice::Start;
+  if (sub == kOpen && kit.listNav(kSite, static_cast<int>(rows.size()), 0, 0, 0)) kit.word(word::kTimer20) = 0;
+  const Choice choice = rows[kit.word(word::kSelV) % rows.size()];
   rules::Settings s = rules::settings();
-  if (const std::uint16_t pad = kit.pads().pad[0].repeat; sub == kOpen && (pad & (kPadLeft | kPadRight)) != 0 && choiceOf(kit, s, choice).open) {
+  const bool leads = !choiceOf(kit, s, choice).turns;
+  if (const std::uint16_t pad = kit.pads().pad[0].repeat; sub == kOpen && (pad & (kPadLeft | kPadRight)) != 0 && !leads) {
     change(kit, s, choice, (pad & kPadRight) != 0 ? 1 : -1);
     rules::set(s);
+    keepCarOfClass(kit);
     s = rules::settings();
   }
-  kit.word(word::kTextId) = setText(kTexts + static_cast<std::size_t>(choice), lineOf(kit, s, choice));
+  kit.word(word::kTextId) = setText(kTexts + static_cast<std::size_t>(choice), lineOf(choice));
   std::vector<PaintChoice> choices;
-  for (std::size_t k = 0; k < kChoiceCount; ++k) choices.push_back(choiceOf(kit, s, static_cast<Choice>(k)));
-  career_pages::drawPaintShop(kit, "FREE RACE", choices, chosenCar(kit), carName(kit));
+  for (const Choice each : rows) choices.push_back(choiceOf(kit, s, each));
+  career_pages::drawPaintShop(kit, title, choices, chosenCar(kit), carName(kit));
 
   if (sub == kOpen) {
-    if (!acts && kit.pads().pad[0].decision != 0) cue(kit, kRefusedCue);
-    else if (acts && kit.listConfirm(kSite, 0) != 0) sub = kLeaving;
+    if (!leads && kit.pads().pad[0].decision != 0) cue(kit, kRefusedCue);
+    else if (leads && kit.listConfirm(kSite, 0) != 0) sub = kLeaving;
     else if (kit.listCancel(kSite, 0) != 0) sub = kCancelling;
   }
-  if ((sub != kLeaving && sub != kCancelling) || !kit.fadeOutStep(kSite)) return;
-  if (sub == kCancelling) leavePage(kit);
-  else if (choice == Choice::Car) openCarSelect(kit, local);
-  else openCard(kit);
+  const Sub way = static_cast<Sub>(sub);
+  return (way == kLeaving || way == kCancelling) && kit.fadeOutStep(kSite) ? way : kOpen;
+}
+
+// ---- The course ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+// The Free Run's own course list, each course's photograph behind it, and its time of day's page. The list keeps the RR2 course it chose for the Free Run and the Time Attack: that word is put back.
+void openCourses(MenuKit& kit, std::int32_t course) {
+  const std::vector<int> list = courses::listedCourses(runner::SlotBytes(kit));
+  const auto at = std::find(list.begin(), list.end(), course);
+  kit.layoutBlock(kSite, kit.state().outside[outside_word::kLayoutFreeRun]);
+  openPage(kit, kCourses, at != list.end() ? static_cast<std::uint32_t>(at - list.begin()) : 0);
+  kit.word(word::kSelVPrev) = kit.word(word::kSelV);
+}
+
+void closeCourses(MenuKit& kit) {
+  kit.layoutBlock(kSite, kit.state().outside[outside_word::kLayoutPage]);
+  openPage(kit, kPage, rowOf(Choice::Course));
+}
+
+void stepCourses(MenuKit& kit, Local& local) {
+  constexpr std::uint32_t kListLeft = 0, kListToTimes = 2;   // the states the list leads to in the Free Run's runner
+  std::uint32_t& state = kit.word(word::kState);
+  const std::vector<int> list = courses::listedCourses(runner::SlotBytes(kit));
+  local.course = list[kit.word(word::kSelV) % list.size()];
+  const std::int32_t kept = assets::freeRr2CourseIndex();
+  courses::courseListControl(kit, kFreeRunMode, local.words);
+  assets::chooseRr2FreeCourse(kept);
+  if (state == kCourses) local.course = list[kit.word(word::kSelV) % list.size()];
+  const std::uint32_t row = static_cast<std::uint32_t>(std::find(list.begin(), list.end(), local.course) - list.begin()), selected = kit.word(word::kSelV);
+  kit.word(word::kSelV) = row;   // the list of an RR2 course has gone back to its first row by now: the last picture stays on the course
+  courses::courseLengthText(kit);
+  courses::courseListDraw(kit);
+  kit.word(word::kSelV) = selected;
+  if (state == kCourses) return;
+  if (state == kListLeft) return closeCourses(kit);
+  rules::Settings s = rules::settings();
+  if (state != kListToTimes) {
+    s.course = local.course;
+    rules::set(s);
+    return closeCourses(kit);
+  }
+  openPage(kit, kTimes);
+  std::uint32_t place = 0;
+  for (std::int32_t time = 0; time < s.timeOfDay; ++time) place += rules::hasTime(local.course, time) ? 1u : 0u;
+  if (rules::hasTime(local.course, s.timeOfDay)) kit.word(word::kSelH) = kit.word(word::kSelHPrev) = place;
+}
+
+void stepTimes(MenuKit& kit, Local& local) {
+  courses::timeOfDayControl(kit, kFreeRunMode, local.words);
+  courses::timeOfDayDraw(kit, local.words);
+  if (kit.word(word::kState) == kCourses) return openCourses(kit, local.course);
+  if (kit.word(word::kState) != kTimeChosen) return;
+  rules::Settings s = rules::settings();
+  s.course = local.course;
+  s.timeOfDay = static_cast<std::int32_t>(local.words.timeOfDay);
+  rules::set(s);
+  closeCourses(kit);
+}
+
+void stepPage(MenuKit& kit, Local& local) {
+  const Sub way = stepRows(kit, "FREE RACE", kRaceChoices);
+  if (way == kCancelling) return leavePage(kit);
+  if (way != kLeaving) return;
+  switch (kRaceChoices[kit.word(word::kSelV) % kRaceChoices.size()]) {
+    case Choice::Course: return openCourses(kit, rules::settings().course);
+    case Choice::Rivals: return openPage(kit, kRivalsPage);
+    case Choice::Car: return openCarSelect(kit, local);
+    default: return openCard(kit);
+  }
 }
 
 // ---- The car and the card ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -266,7 +358,7 @@ void leaveFreeRace(MenuKit& kit) {
 void openFreeRace(MenuKit& kit) {
   rules::end();
   kit.enterScreen(kSite, kFreeRaceScreen, kFreeRaceGroup, 1);
-  openPage(kit, kPage, static_cast<std::uint32_t>(Choice::Start));
+  openPage(kit, kPage, rowOf(Choice::Start));
   kit.word(word::kPrelude) = kPreludeProfileAndHelp;
 }
 
@@ -275,6 +367,11 @@ MenuResult stepFreeRace(MenuKit& kit, std::size_t row) {
   MenuResult result;
   switch (kit.word(word::kState)) {
     case kPage: stepPage(kit, local); break;
+    case kRivalsPage:
+      if (stepRows(kit, "RIVALS", kRivalChoices) == kCancelling) openPage(kit, kPage, rowOf(Choice::Rivals));
+      break;
+    case kCourses: stepCourses(kit, local); break;
+    case kTimes: stepTimes(kit, local); break;
     case kCar: stepCar(kit, local); break;
     case kCard: result = stepCard(kit); break;
     default:   // the way in
@@ -282,6 +379,7 @@ MenuResult stepFreeRace(MenuKit& kit, std::size_t row) {
       rules::end();
       assets::team::closeShowroom();
       keepListedCourse(kit);
+      keepCarOfClass(kit);
       openLit(kit, 0);
       stepPage(kit, local);
       break;

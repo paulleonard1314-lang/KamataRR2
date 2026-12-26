@@ -180,6 +180,11 @@ TimeRow timeRow(const view::HudFacts& hud, std::int32_t row) {
     }
   } else if (row < 3) {
     g[0] = g[1] = g[2] = kGlyphBlank;
+    if (row == 1 && hud.total >= kTensOfMinutesMilliseconds) g[2] = (hud.total / kTensOfMinutesMilliseconds) % 6;   // RR2 project: a free race of many laps lasts longer than the game's races, whose row has one digit of minutes
+    if (row == 1 && hud.total >= kHoursMilliseconds) {   // as the 99 trial's
+      g[0] = hud.total / kHoursMilliseconds;
+      g[1] = kGlyphColon;
+    }
   } else {
     const std::int32_t rows = hud.lapRowCount;
     std::int32_t lap = hud.lap == 0 ? 1 : hud.lap;

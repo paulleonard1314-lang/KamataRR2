@@ -127,14 +127,7 @@ void drawPaintShop(MenuKit& kit, const std::string& title, const std::vector<Pai
   constexpr std::size_t kFewChoices = 6;
   const bool tight = choices.size() > kFewChoices;   // the online room's
   const bool full = choices.size() > kFewChoices + 1;
-  const bool most = choices.size() > kFewChoices + 2;   // the free race's
-  const int kFirstY = most ? 0x62 : tight ? 0x64 : 0x7C, kRowHeight = most ? 0x19 : full ? 0x1A : tight ? 0x1D : 0x24, kValueDown = tight ? 0x0C : 0x0F;
-  const int kPlainHeight = most ? 0x15 : kRowHeight;   // a row without a value takes less room
-  const auto topOf = [&](int row) {
-    int top = kFirstY;
-    for (int i = 0; i < row; ++i) top += choices[static_cast<std::size_t>(i)].value.empty() ? kPlainHeight : kRowHeight;
-    return top;
-  };
+  const int kFirstY = tight ? 0x64 : 0x7C, kRowHeight = full ? 0x1A : tight ? 0x1D : 0x24, kValueDown = tight ? 0x0C : 0x0F;
   constexpr int kLabelX = 0x2E, kEnds = 0x0C;
   constexpr int kSwatchX = 0x94, kSwatchWidth = 0x34, kSwatchHeight = 0x0C;
   constexpr int kCorner = 0x5F, kBar = 0x52, kBarEnd = 0x56, kShade = 0x53, kShadeEnd = 0x57, kGrow = 0x12;   // the factory's cursor
@@ -143,7 +136,7 @@ void drawPaintShop(MenuKit& kit, const std::string& title, const std::vector<Pai
   header(kit, title, corner);
   for (int i = 0; i < static_cast<int>(choices.size()); ++i) {
     const PaintChoice& choice = choices[static_cast<std::size_t>(i)];
-    const int y = topOf(i);
+    const int y = kFirstY + i * kRowHeight;
     write(kit, kLineFont, kLabelX, y, choice.label, i == chosen ? kPicked : kText, choice.open || i == chosen ? kFull : kClosed);
     if (choice.colour >= 0) {
       kit.fill(kSite, kRectangleBlock, kSwatchX, y, kSwatchWidth, kSwatchHeight, asWord(choice.colour) | 0x80000000u, 0xFFFFFF, 1);
@@ -156,9 +149,9 @@ void drawPaintShop(MenuKit& kit, const std::string& title, const std::vector<Pai
     if (!choice.value.empty()) write(kit, kHintFont, kLabelX + 8, y + kValueDown, choice.value, i == chosen ? kPicked : kText, choice.open ? kFull : kClosed);
   }
   const PaintChoice& choice = choices[static_cast<std::size_t>(chosen)];
-  const int y = topOf(chosen);
+  const int y = kFirstY + chosen * kRowHeight;
   const int width = static_cast<int>(kit.gauge(kSite, t, kGrow, static_cast<float>(widthOf(kit, kLineFont, choice.label))));
-  if (choice.open && (choice.colour >= 0 || !choice.value.empty())) {   // the two arrows of what left and right change
+  if (choice.open && choice.turns && (choice.colour >= 0 || !choice.value.empty())) {   // the two arrows of what left and right change
     constexpr int kArrowSize = 6, kLeftArrow = 2, kRightArrow = 3;
     const std::uint32_t light = kit.colour(kSite, kRule);
     const bool swatch = choice.colour >= 0;

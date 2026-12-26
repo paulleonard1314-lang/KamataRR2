@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "assets/free_race.h"
+#include "assets/menu/menu_mode_picture.h"
 #include "assets/team_career.h"
 #include "career/rules/mode_gate.h"
 #include "online/room.h"
@@ -80,17 +81,17 @@ struct OwnRow {
   const char* lineB;
   const char* text;        // the information line's
   std::size_t textSlot;    // of assets::team::setText
-  int picture;             // the mode whose picture it borrows without an emblem of its own
-  std::int32_t (*emblem)();   // its emblem's sprite, or -1
+  int picture;             // the mode whose picture it borrows without one of its own
+  std::int32_t (*ownPicture)();   // the picture set of its own (assets/menu/menu_mode_picture.h), or -1
 };
 constexpr int kGrandPrixMode = 0, kTimeAttackMode = 2;
 constexpr std::array<OwnRow, 3> kOwnRows = {{
     {kGrandPrixMode, [] { return !assets::team::championships().empty(); }, kTeamCareerScreen, "TEAM CAREER", "Build a team of your own,", "from the first car to the city's title.",
-     "Found a team, buy its cars, sign its sponsors and race for the championships.", 0xD0, 0, assets::team::emblemSprite},
+     "Found a team, buy its cars, sign its sponsors and race for the championships.", 0xD0, 0, [] { return assets::ownModePictureItem(assets::OwnModePicture::TeamCareer); }},
     {kGrandPrixMode, [] { return online::room().usable(); }, kOnlineScreen, "ONLINE", "Race a friend over the internet,", "against each other or as one team.",
      "Make a room and give its code to a friend, or type the code of a friend's room.", 0xD1, 1, [] { return -1; }},
     {kTimeAttackMode, [] { return true; }, kFreeRaceScreen, "FREE RACE", "Race against as many rivals as you like,", "on the course and for the laps you choose.",
-     "Choose the course, the laps, the rivals and how they drive, and race them.", 0xD2, 4, assets::free_race::emblemSprite},
+     "Choose the course, the laps, the rivals and how they drive, and race them.", 0xD2, 4, [] { return assets::ownModePictureItem(assets::OwnModePicture::FreeRace); }},
 }};
 constexpr std::int32_t kOwnCue = 2;   // the menus' decision: no voice of the game's names them
 
@@ -150,17 +151,11 @@ void drawModeList(MenuKit& kit) {
   line(5, 0x134, own != nullptr ? runtimeText(frame, own->lineA) : exeText(kLineATable + slot * 56), kLineAWidth, kLineAColour, kLineAText);
   line(5, 0x142, own != nullptr ? runtimeText(frame, own->lineB) : exeText(kLineBTable + slot * 44), kLineBWidth, kLineBColour, kLineBText);
 
-  if (const std::int32_t emblem = own != nullptr ? own->emblem() : -1; emblem >= 0) {   // RR2 project: our row's emblem, still, on the pictures' white band
-    constexpr int kBandY = 0x70, kBandWidth = 0x280, kBandHeight = 0xA0, kEmblemX = 0xCC, kEmblemY = 0x76;
-    kit.sprite(kit::ext::runner::kSiteAddition, emblem, kEmblemX, kEmblemY, 0xFFFFFF, 1, 0x80808080u);
-    kit.fill(kit::ext::runner::kSiteAddition, kRectangleBlock, 0, kBandY, kBandWidth, kBandHeight, 0x80E4E4E4u, 0xFFFFFF, 1);
-    u1b::menuBackdrop(kit);
-    return;
-  }
   kit.directPacket(kPacketKick, 2, {0xE, 1, 0x3F, 0});
   kit.sprite(kPictureSprite, 0x2A, 0, 0x70, 0xFFFFFF, 1, 0x80808080u);
   // 0x220100 (a wait on the GPU) is not modelled; 0x274428 decodes picture set entry + 7 (the exit row's is set 6), frame counter / 2.
-  u1b::pictureRequest(kit, u1b::kScenePicture, kPicture, static_cast<std::uint32_t>(entry + 7), counter / 2);
+  const std::int32_t ownPicture = own != nullptr ? own->ownPicture() : -1;
+  u1b::pictureRequest(kit, u1b::kScenePicture, kPicture, static_cast<std::uint32_t>(ownPicture >= 0 ? ownPicture : entry + 7), counter / 2);
   if (entry == -1) u1b::pictureRequest(kit, u1b::kScenePictureSwizzle, kPictureSwizzle, 0, 0);
   u1b::menuBackdrop(kit);
 }

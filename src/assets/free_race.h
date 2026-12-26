@@ -10,12 +10,12 @@
 
 namespace kamata::assets::free_race {
 
-enum class Cars : std::int32_t { Standard, Extra, Mixed };          // the rivals' machines
+enum class Cars : std::int32_t { Standard, Extra, Mixed };          // the machines of the race, the player's too
 enum class Push : std::int32_t { Off, Normal, High };               // how much harder they drive beside the player's car (sim/close_rival.h)
 enum class Grid : std::int32_t { Back, Middle, Front };             // the player's place at the start
 inline constexpr std::int32_t kChoices = 3;                         // of each of the three, of the difficulty and of the time of day
 
-inline constexpr std::int32_t kMostLaps = 20, kMostRivals = 21;
+inline constexpr std::int32_t kMostLaps = 99, kMostRivals = 21;
 inline constexpr std::int32_t kFirstRr2Course = 14;                 // the course list's entries: the game's courses, course + 7 * reversed; from here on `rr2TourCourses`
 
 struct Settings {
@@ -42,9 +42,10 @@ void begin();                                                       // the setti
 void end();
 bool racing();
 
-std::int32_t emblemSprite();                                        // the race mode list's emblem (mods/logos/FREE_RACE.klg, made by tools/team_career/free_race_emblem.py); -1: none
 
 // The rows of the cars the player may choose from, of every class: those of the Grand Prix, each mod car once a class. `gameCarOpen`: of a row of the game's own table.
+bool inClass(std::int32_t row, Cars cars);                          // whether a car may race in the class: STANDARD, or EXTRA with the oval's and the special cars; every car in both
+bool sameCar(std::int32_t a, std::int32_t b);                       // whether two rows are one car of different classes
 std::vector<std::int32_t> carRows(const std::function<bool(std::int32_t row)>& gameCarOpen);
 
 }  // namespace kamata::assets::free_race

@@ -170,7 +170,6 @@ std::vector<std::int32_t> dealerRows();
 
 // Reads the careers and the championships (after `configureRr2Tours` and `configureModCars`).
 void configure(const std::filesystem::path& modsFolder);
-std::int32_t emblemSprite();   // the menus' sprite of the career's emblem (mods/logos/TEAM_CAREER.klg), -1 without it
 // The career of the team of this name is the one the functions below read and change (a new one is not founded yet).
 void select(std::string_view teamName);
 const Team& team();

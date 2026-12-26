@@ -5,6 +5,7 @@
 #include <fstream>
 #include <string>
 
+#include "assets/menu/menu_mode_picture.h"
 #include "assets/mod_car.h"
 
 namespace kamata::assets::free_race {
@@ -22,7 +23,6 @@ struct State {
   Settings settings;
   Rr2Tour tour;
   bool racing = false;
-  std::int32_t emblem = -1;
 };
 State& state() {
   static State s;
@@ -111,9 +111,8 @@ void configure(const std::filesystem::path& modsFolder) {
   end();
   s.settings = {};
   s.file.clear();
-  s.emblem = -1;
   if (!std::filesystem::is_directory(modsFolder)) return;
-  s.emblem = readModLogo(modsFolder, "FREE_RACE");
+  readOwnModePicture(OwnModePicture::FreeRace, modsFolder / "logos" / "FREE_RACE.kma");
   s.file = modsFolder / "free_race.txt";
   std::ifstream in(s.file);
   std::string key, word;
@@ -160,7 +159,16 @@ void end() {
   setCareerTour(nullptr);
 }
 bool racing() { return state().racing; }
-std::int32_t emblemSprite() { return modMakerSprite(state().emblem); }
+
+bool inClass(std::int32_t row, Cars cars) {
+  const bool standard = isModCarRow(row) ? modColumnOfRow(row) == 0 : row < kFirstSpecialRow && row % kColumns == 0;
+  return cars == Cars::Mixed || standard == (cars == Cars::Standard);
+}
+
+bool sameCar(std::int32_t a, std::int32_t b) {
+  if (isModCarRow(a) || isModCarRow(b)) return isModCarRow(a) && isModCarRow(b) && modModelRow(modRowOf(modFamilyOfRow(a), 0)) == modModelRow(modRowOf(modFamilyOfRow(b), 0));
+  return a < kFirstSpecialRow && b < kFirstSpecialRow && a / kColumns == b / kColumns;
+}
 
 std::vector<std::int32_t> carRows(const std::function<bool(std::int32_t row)>& gameCarOpen) {
   std::vector<std::int32_t> rows;

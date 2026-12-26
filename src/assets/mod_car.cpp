@@ -600,7 +600,6 @@ void setModTopSpeedShare(std::size_t pack, std::size_t column, float share) {
 }
 std::int32_t modRoadRumble() { return g_roadRumble; }
 void setModMakerSpriteBase(std::int32_t firstSprite) { g_logoSprite = firstSprite; }
-std::int32_t readModLogo(const std::filesystem::path& modsFolder, const std::string& name) { return makerOf(modsFolder, name); }
 std::int32_t modMakerSprite(std::int32_t maker) {
   const std::int32_t k = maker - kModMakerFirst;
   return g_logoSprite >= 0 && k >= 0 && static_cast<std::size_t>(k) < g_logos.size() ? g_logoSprite + k : -1;
