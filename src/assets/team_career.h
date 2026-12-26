@@ -74,6 +74,7 @@ inline constexpr std::size_t eventIndex(std::size_t kind, std::size_t slot) { re
 const Championship& championshipAt(std::size_t championship);
 
 inline constexpr std::int32_t kExtraPay = 160;   // the money of a race in an EXTRA car, in percent of a STANDARD one's
+inline constexpr std::int32_t kExtraFame = 175;   // the dealer sells EXTRA cars to a team of this fame: half way to the last championship's, and where the RAGGIO Trial's own opens
 inline constexpr std::int32_t kTargetPay = 30;   // the race's target met, in percent of the winner's money
 
 // The places are of the player's class.
@@ -175,8 +176,9 @@ void select(std::string_view teamName);
 const Team& team();
 void found();
 bool owns(std::int32_t row);
+std::int32_t fameToBuy(std::int32_t row);   // what the dealer asks for: `kExtraFame` for an EXTRA car, 0 for a STANDARD one. One the team has, bought before or won, stays its own
 bool canBuy(std::int32_t row);
-bool buy(std::int32_t row);   // false: not enough money, or the team has it
+bool buy(std::int32_t row);   // false: not enough money or fame, or the team has it
 std::vector<std::int32_t> garageRows();
 void setRaceCar(std::int32_t row);
 

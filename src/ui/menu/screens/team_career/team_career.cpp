@@ -181,7 +181,8 @@ void setMenuTexts() {
   const rules::Team& team = rules::team();
   const std::string record = "Fame " + std::to_string(team.fame) + ". " + count(static_cast<std::size_t>(team.races), "race") + ", " + count(static_cast<std::size_t>(team.wins), "win") + ", " + count(team.titles.size(), "title") + ".";
   rules::setText(kMenuTexts + kRace, team.season.championship >= 0 ? "Head out to the next round of your championship. " + record : "Pick a championship for your team. " + record);
-  rules::setText(kMenuTexts + kDealer, "Browse the cars on sale. A new car joins your garage as soon as you pay for it.");
+  rules::setText(kMenuTexts + kDealer, team.fame < rules::kExtraFame ? "Browse the cars on sale. EXTRA cars are for teams of fame " + std::to_string(rules::kExtraFame) + " or more."
+                                                                     : "Browse the cars on sale. A new car joins your garage as soon as you pay for it.");
   rules::setText(kMenuTexts + kGarage, "View the cars your team owns and pick the one to drive.");
   rules::setText(kMenuTexts + kPaintRow, "Choose the paint scheme and the colors your team races in. Your sponsors' stickers go on by themselves.");
   rules::setText(kMenuTexts + kTuningRow, "Mend the weak point of the car you last raced or picked in the garage. The gains are small and last for good.");

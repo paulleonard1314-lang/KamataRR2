@@ -532,7 +532,8 @@ std::size_t placeOfCar(const Team& t, std::int32_t row) {
 }  // namespace
 
 bool owns(std::int32_t row) { return row >= 0 && placeOfCar(team(), row) < team().cars.size(); }
-bool canBuy(std::int32_t row) { return !owns(row) && team().money >= carPrice(row); }
+std::int32_t fameToBuy(std::int32_t row) { return isExtra(row) ? kExtraFame : 0; }
+bool canBuy(std::int32_t row) { return !owns(row) && team().fame >= fameToBuy(row) && team().money >= carPrice(row); }
 
 bool buy(std::int32_t row) {
   if (!canBuy(row)) return false;

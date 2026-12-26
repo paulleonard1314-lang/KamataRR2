@@ -123,6 +123,27 @@ void startAndDealer() {
   CHECK(team::carPrice(9) < team::kStartMoney && team::carPrice(1) > 2 * team::kStartMoney);
 }
 
+// An EXTRA car asks for fame besides its price; a STANDARD one does not, and an EXTRA one the team already has stays in the garage whatever its fame.
+void extraCarsAskForFame() {
+  const fs::path mods = fs::temp_directory_path() / "kamata_team_fame_test";
+  fs::create_directories(mods);
+  const auto career = [&](std::int32_t fame, const std::string& cars) {
+    std::ofstream(mods / "team_career.txt") << "[Test]\nmoney 9000000\nfame " << fame << "\n" << cars;
+    team::configure(mods);
+    team::select("Test");
+  };
+  CHECK(team::fameToBuy(kFiaro) == 0 && team::fameToBuy(kFiaroExtra) == team::kExtraFame);
+  career(team::kExtraFame - 1, "car rr5 3\n");
+  CHECK(!team::canBuy(kFiaroExtra) && !team::buy(kFiaroExtra) && team::team().money == 9000000 && team::buy(kFiaro));
+  career(team::kExtraFame, "car rr5 3\n");
+  CHECK(team::canBuy(kFiaroExtra) && team::buy(kFiaroExtra) && team::owns(kFiaroExtra));
+  career(0, "car rr5 1\n");
+  CHECK(team::owns(kFiaroExtra) && team::garageRows() == std::vector<std::int32_t>{kFiaroExtra});
+  team::setRaceCar(kFiaroExtra);
+  CHECK(team::raceCar() == kFiaroExtra);
+  fs::remove_all(mods);
+}
+
 void seasonInTheStandardClass() {
   CHECK(team::championships().size() == 2);
   const std::int32_t unsignedMoney = team::team().money;   // a contract ended by the team gives the signing fee back
@@ -541,6 +562,7 @@ int main() {
   largeGrid();
   liveryPaint();
   printsWithSoftRims();
+  extraCarsAskForFame();
   fs::remove_all(mods);
   if (g_failures == 0) std::printf("team career: ok\n");
   return g_failures == 0 ? 0 : 1;

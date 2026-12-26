@@ -477,8 +477,10 @@ void enginePageStep(MenuKit& kit, CarState& s, const CarLists& lists) {
   kit.word(word::kTextId) = 0x41;
   if (!dealer) return;
   const std::string price = assets::team::moneyText(assets::team::carPrice(lists.a[place])), money = assets::team::moneyText(assets::team::team().money);
-  kit.word(word::kTextId) = afforded ? assets::team::setText(kDealerTexts, "Buy this car for " + price + "? Your team has " + money + ".")
-                                     : assets::team::setText(kDealerTexts + 1, "This car costs " + price + ". Your team has only " + money + ".");
+  const std::int32_t asked = assets::team::fameToBuy(lists.a[place]), fame = assets::team::team().fame;
+  kit.word(word::kTextId) = fame < asked ? assets::team::setText(kDealerTexts + 2, "EXTRA cars are for well known teams. This one needs fame " + std::to_string(asked) + ", your team has " + std::to_string(fame) + ".")
+                            : afforded ? assets::team::setText(kDealerTexts, "Buy this car for " + price + "? Your team has " + money + ".")
+                                       : assets::team::setText(kDealerTexts + 1, "This car costs " + price + ". Your team has only " + money + ".");
 }
 
 // A row that starts inside the screen: the hand-over is what the Grand Prix runner writes when the class screen ends (the course of the class's first round, the direction of class 3).

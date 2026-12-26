@@ -250,12 +250,14 @@ void paintLine(MenuKit& kit, std::uint32_t colour, int row) {
   arrow(kit, kSiteAddition, end + 22, kY + 3, kArrow, 1, lit);
 }
 
-// RR2 project: the price of a car of the team career's dealer, under its data, and the team's money across from it. Nothing outside the dealer.
+// RR2 project: the price of a car of the team career's dealer, under its data, with the fame it asks for while the team's is short of it, and the team's money across from it. Nothing outside the dealer.
 void dealerPrice(MenuKit& kit, int row) {
   if (assets::team::showroom() == nullptr || !assets::team::showroom()->dealer) return;
-  constexpr int kPriceFont = 7, kMoneyFont = 5, kPriceX = 0xB4, kPriceY = 0x74, kMoneyRight = 0x262, kMoneyY = 0x44;
+  constexpr int kPriceFont = 7, kMoneyFont = 5, kPriceX = 0xB4, kPriceY = 0x74, kMoneyRight = 0x262, kMoneyY = 0x44, kFameY = 0x88;
   view::MenuCallFrame& frame = kit.context().frame;
   kit.text(kSiteAddition, kPriceFont, kPriceX, kPriceY, runtimeText(frame, assets::team::moneyText(assets::team::carPrice(row))), kit.colour(kSiteAddition, 0xFC));
+  if (const std::int32_t asked = assets::team::fameToBuy(row); assets::team::team().fame < asked)
+    kit.text(kSiteAddition, kMoneyFont, kPriceX, kFameY, runtimeText(frame, "needs fame " + std::to_string(asked)), kit.colour(kSiteAddition, 0xFB));
   const std::uint32_t money = runtimeText(frame, "funds : " + assets::team::moneyText(assets::team::team().money));
   kit.text(kSiteAddition, kMoneyFont, kMoneyRight - kit.textWidth(kSiteAddition, kMoneyFont, money), kMoneyY, money, kit.colour(kSiteAddition, 0xFB));
 }
