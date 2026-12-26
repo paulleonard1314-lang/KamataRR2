@@ -54,7 +54,7 @@ struct Rr2Tour {
   std::vector<Rr2TourRace> races;
 };
 
-// Reads mods/rr2_tours.txt and the tours won so far, after `configureModCars`: the cars of duels won before they were installed are given now. A tour that names a course that is not installed is left out, and said so.
+// Reads mods/rr2_tours.txt and the tours won so far, after `configureModCars`: the cars of the tours won before they were installed are given now. A tour that names a course that is not installed is left out, and said so.
 void configureRr2Tours(const std::filesystem::path& modsFolder);
 const std::vector<Rr2Tour>& rr2Tours();   // empty: no file, or `rr2_tours = off`
 const std::vector<Rr2TourCourse>& rr2TourCourses();
@@ -95,8 +95,8 @@ std::string rr2CourseTitle(std::size_t course);
 // The courses in the order the course list shows them: the forward ones, then the reversed ones.
 std::vector<std::size_t> rr2CourseListOrder();
 
-// Its last race was passed, in a career of the difficulty `level` (career::levelOf): kept in mods/rr2_tours_won.txt and, from HARD on, in mods/hard_wins.txt. Returns the menu row of the mod car its duel gives, or -1: no duel, or
-// the player has the car.
+// Its last race was passed, in a career of the difficulty `level` (career::levelOf): kept in mods/rr2_tours_won.txt and, from HARD on, in mods/hard_wins.txt. Returns the menu row of the mod car it gives, by its duel or by
+// `opened_by_tour` (mods/cars.txt), or -1: none, or the player has the car.
 std::int32_t winActiveRr2Tour(std::int32_t level = 0);
 
 // The EXTREME difficulty: open once the whole of STANDARD, its Grand Prix and its tours, has been won on HARD (or on EXTREME), by whichever careers. The wins on the lower difficulties do not count, nor do the tours won before the

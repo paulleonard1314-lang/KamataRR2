@@ -6,6 +6,7 @@
 #include <string>
 
 #include "assets/mod_car.h"
+#include "assets/rr2_tours.h"
 #include "check.h"
 
 int g_failures = 0;
@@ -83,6 +84,34 @@ void aDuelGivesItsCar(const fs::path& mods) {
   CHECK(assets::modRowState(rowOf(kSpecial)) == 0 && assets::modRowState(rowOf(kSpecial, 1)) == 2 && assets::modRowState(rowOf(kSpecial, 2)) == 2 && assets::modRowState(rowOf(kSpecialNext, 1)) == 0);
 }
 
+// `opened_by_tour`: the World Tour gives the car, and the car that `opened_by` names no longer opens it, unless that tour is not raced here.
+void aTourGivesItsCar() {
+  const fs::path mods = modsFolder();
+  std::ofstream(mods / "cars.txt") << "near_0_s class = 1 opened_by = fiaro opened_by_tour = Drift Time\nnear_0_r class = 1 opened_by = fiaro opened_by_tour = Drift Time\n"
+                                      "far_0_r class = 2 opened_by = near_0 opened_by_tour = Opus 1 only_here\neo_0_s class = 2 opened_by = eo opened_by_tour = Nowhere\n";
+  std::ofstream(mods / "rr2_tours.txt") << "game short 0 0 0 -\ntour 0 1 Drift Time\ntext A series.\nrace short 3 1 11\ntour 3 1 Opus 1\nrace short 3 1 3\n";
+  const auto start = [&] { assets::configureModCars(mods), assets::configureRr2Tours(mods); };
+  start();
+  CHECK(assets::modFamilies().size() == 4 && assets::modFamilies()[2].openedBy == "near_0" && assets::modFamilies()[2].openedByTour == "Opus 1" && assets::modCarOfRow(rowOf(2))->onlyHere);
+  CHECK(assets::claimGameWin(kFiaro) == -1 && assets::modRowState(rowOf(0)) == 0);
+  CHECK(assets::claimGameWin(kEo) == rowOf(3));   // its tour is not here: as if it named none
+  CHECK(assets::rr2TourText(assets::kRr2TourTextFirst)->starts_with("A series. Win this tour to get the near_0"));
+  assets::chooseRr2Tour(0);
+  CHECK(assets::winActiveRr2Tour() == rowOf(0));
+  CHECK(assets::modRowState(rowOf(0)) == 2 && assets::modRowState(rowOf(1)) == 2 && assets::modRowState(rowOf(0, 1)) == 0);
+  CHECK(assets::winActiveRr2Tour() == -1);   // the player has it
+  CHECK(assets::claimModWin(rowOf(0)) == rowOf(0, 1) && assets::modRowState(rowOf(2)) == 0);   // a Grand Prix with it opens its Extra, not the next car
+  std::ofstream(mods / "rr2_tours_won.txt") << "Drift Time\nOpus 1\n";
+  start();   // a tour won before the car was in the list gives it now
+  CHECK(assets::modRowState(rowOf(2)) == 2 && assets::modRowState(rowOf(0, 1)) == 1);
+  fs::remove(mods / "progress.txt");
+  std::ofstream(mods / "options.txt") << "rr2_tours = off\n";
+  start();
+  CHECK(assets::claimGameWin(kFiaro) == rowOf(0));   // no tours: by the cars, as before
+  std::error_code ignored;
+  fs::remove_all(mods, ignored);
+}
+
 }  // namespace
 
 int main() {
@@ -94,6 +123,7 @@ int main() {
   aModCarOpensTheNextAndItsExtra(mods);
   theClassRuleStaysForTheRest();
   aDuelGivesItsCar(mods);
+  aTourGivesItsCar();
   std::error_code ignored;
   fs::remove_all(mods, ignored);
   if (g_failures != 0) return 1;
