@@ -515,8 +515,8 @@ void readSongs(const std::filesystem::path& folder) {
 std::int32_t loadPack(const std::filesystem::path& modsFolder, const std::string& name) {
   for (std::size_t k = 0; k < g_cars.size(); ++k)
     if (g_cars[k].name == name) return static_cast<std::int32_t>(k);
-  if (g_cars.size() >= 80) {   // the car select list holds 64: the game's six and these
-    std::fprintf(stderr, "kamata: mod car %s: only 80 mod cars are taken\n", name.c_str());
+  if (g_cars.size() >= kMostModCars) {
+    std::fprintf(stderr, "kamata: mod car %s: only %zu mod cars are taken\n", name.c_str(), kMostModCars);
     return -1;
   }
   auto pack = readModCarPack(modsFolder / "cars" / name / "car.kmc");
