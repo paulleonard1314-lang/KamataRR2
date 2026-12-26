@@ -28,9 +28,12 @@ def corners(pack):
 
 
 def digest(pack):
-    """Of all but the pictures' texels."""
-    h = hashlib.sha256(cars.head(dict(pack, pics=[(a[:, :, :0], m, f) for a, m, f in pack["pics"]])))
+    """Of all but the pictures' texels, the same on every system (a .npz is not: its zip names the system)."""
+    h = hashlib.sha256(pack["magic"] + np.array([pack["base"]], "<i4").tobytes())
+    h.update(np.array([*pack["anch"], *pack["ext"], *(x for hinge in pack["hinges"] for x in hinge)], "<f4").tobytes())
+    h.update(np.array([(*a.shape, f) for a, _, f in pack["pics"]], "<i4").tobytes())
     for p in pack["parts"]:
+        h.update(np.array([p["ws"], p["kind"], p["index"]], "<i4").tobytes())
         h.update(p["v"].tobytes() + p["i"].tobytes() + np.array(p["r"], "<i4").tobytes())
     return np.frombuffer(h.digest(), np.uint8)
 
