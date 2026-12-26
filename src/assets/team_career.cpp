@@ -91,7 +91,11 @@ std::int32_t seasonNamed(const std::string& name) {
   return !words.fail() && kind < kEventKinds && slot < kEventSlots ? static_cast<std::int32_t>(eventIndex(kind, slot)) : -1;
 }
 
-std::int32_t sponsorNamed(const std::string& name) {
+std::int32_t sponsorNamed(std::string name) {
+  // The names that the small contracts had before they took those of the game's own cars: a file may still have them.
+  constexpr std::array<std::array<std::string_view, 2>, 8> kRenamed = {{{"TOKI RAMEN", "TOYPOP"}, {"NIGHT OWL TAXI", "DIG DUG"}, {"SUNRISE COFFEE", "GAPLUS"}, {"HARBOR TOWING", "SHOOTAWAY"},
+                                                                        {"PIXEL PALACE", "GROBDA"}, {"BLUE WHALE ICE", "PHELIOS"}, {"ORBIT RECORDS", "NEBULASRAY"}, {"CLOVER INSURANCE", "BACURA"}}};
+  for (const auto& [before, now] : kRenamed) if (name == before) name = now;
   const auto all = sponsors();
   const auto at = std::find_if(all.begin(), all.end(), [&](const Sponsor& s) { return name == s.name; });
   return at == all.end() ? -1 : static_cast<std::int32_t>(at - all.begin());
@@ -105,7 +109,7 @@ std::int32_t driverNamed(const std::string& name) {
 
 // RIDGE CITY FM -> RIDGE_CITY_FM
 // The technical suppliers, whose small marks every car of a team carries: no contract and no money. The small contracts' marks come before them.
-constexpr std::array<const char*, 8> kSuppliers = {"ROADHOLD", "LUMEN OIL", "STOPWELL", "ZAPPER", "KEELSON", "COLDLINE", "HEXGEAR", "BREEZEWAY"};
+constexpr std::array<const char*, 8> kSuppliers = {"ANDORGENESIS WHEELS", "SHEONITE", "WARPMAN", "HYPERKNIGHT", "QUOXS", "TOROID", "GELDRA", "BAKUTOTSU"};
 
 std::string fileNameOf(std::string name) {
   std::replace(name.begin(), name.end(), ' ', '_');

@@ -40,7 +40,7 @@ struct CarLivery {
 };
 
 std::span<const std::string_view> liverySchemes();   // their names
-// The last schemes are the car's own designs, as the factory offers them (CAR DESIGN) and in four colours, their prints kept; on an RR2 car its S, R and Z. -1 for a scheme that is none.
+// Three of the schemes are the car's own designs, as the factory offers them (CAR DESIGN) and in four colours, their prints kept; on an RR2 car its S, R and Z. -1 for a scheme that is none.
 inline constexpr std::int32_t kLiveryDesigns = 3;
 std::int32_t liveryDesign(std::int32_t scheme);
 

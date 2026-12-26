@@ -8,8 +8,11 @@
 namespace kamata::assets {
 namespace {
 
-constexpr std::array<std::string_view, 12 + kLiveryDesigns> kSchemes = {"PLAIN",     "TWIN STRIPES", "CENTER STRIPE", "OFFSET STRIPE", "TWO TONE", "SIDE WEDGE",
-                                                       "SLASH", "HALF AND HALF", "ARROW NOSE", "CHECKERS", "WAVE", "LEFT AND RIGHT", "CAR DESIGN 1", "CAR DESIGN 2", "CAR DESIGN 3"};
+// The teams' files keep a scheme by its place here: new ones go at the end.
+constexpr std::int32_t kFirstDesign = 12;
+constexpr std::array<std::string_view, 24> kSchemes = {"PLAIN", "TWIN STRIPES", "CENTER STRIPE", "OFFSET STRIPE", "TWO TONE", "SIDE WEDGE", "SLASH", "HALF AND HALF", "ARROW NOSE", "CHECKERS", "WAVE", "LEFT AND RIGHT",
+                                                       "CAR DESIGN 1", "CAR DESIGN 2", "CAR DESIGN 3",
+                                                       "FLAMES", "BRUSH STROKES", "CITY MAP", "FADE", "DOOR PANEL", "TAIL CUT", "HOOD AND ROOF", "ARCS", "CHECKER FADE"};
 
 using Vec = std::array<float, 3>;
 using Paint = std::array<float, 3>;
@@ -90,6 +93,131 @@ struct Spot { float x, z, h, l, side, unit; };
 float cover(float distance, float texel) { return std::clamp(distance / std::max(texel, 0.02f) + 0.5f, 0.0f, 1.0f); }
 float band(float at, float from, float to, float texel) { return std::min(cover(at - from, texel), cover(to - at, texel)); }
 
+// A number from 0 to 1 that is always the same for the same place.
+float chance(std::int32_t a, std::int32_t b, std::uint32_t kind) {
+  std::uint32_t v = static_cast<std::uint32_t>(a) * 0x9E3779B1u ^ static_cast<std::uint32_t>(b) * 0x85EBCA77u ^ kind * 0xC2B2AE3Du;
+  v = (v ^ (v >> 15)) * 0x2C1B3C6Du;
+  v = (v ^ (v >> 12)) * 0x297A2D39u;
+  return static_cast<float>((v ^ (v >> 15)) & 0xFFFFu) / 65535.0f;
+}
+float smooth(float v) {
+  v = std::clamp(v, 0.0f, 1.0f);
+  return v * v * (3 - 2 * v);
+}
+
+// The schemes after those of the printed designs of the RRV and RR2 cars. `girth`: from the middle of the top out to the shoulder and down the flank.
+std::array<float, 2> printedSchemeAt(std::int32_t scheme, const Spot& p, float half, float length, float height) {
+  const float t = p.unit, ax = std::abs(p.x), up = p.h * height, along = p.l * length;
+  const float girth = ax * (1 - p.side) + p.side * (half + std::max(0.0f, height * 0.62f - up));
+  const float sided = p.x < 0 ? -girth : girth;
+  switch (scheme) {
+    case 15: {   // flames from the nose, each tongue bent and with its own length
+      const float back = length - along;
+      const float bent = girth + 0.9f * std::sin(back * 0.22f) + back * 0.06f;
+      constexpr float kTongue = 3.4f, kLine = 0.45f;
+      const auto reach = [&](float at) {
+        const float cell = std::floor(at / kTongue), f = at / kTongue - cell;
+        const float tip = 1 - std::abs(2 * f - 1);
+        return length * (0.13f + (0.16f + 0.24f * chance(static_cast<std::int32_t>(cell), 0, 1)) * std::pow(tip, 1.35f));
+      };
+      const float in = reach(bent) - back;
+      // the line follows the tongue's side, which runs almost along the car
+      const float slope = std::abs(reach(bent + 0.05f) - reach(bent - 0.05f)) / 0.1f;
+      const float off = in / std::sqrt(1 + slope * slope);
+      return {cover(off, t), band(off, -kLine, 0.0f, t)};
+    }
+    case 16: {   // strokes of a dry brush over the rear quarter and the bonnet
+      const float lean = p.side > 0.5f ? up : p.x + half + height * 0.3f;   // (over the top they all lean one way)
+      const float run = along + lean * 1.1f, across = lean - along * 0.42f;
+      constexpr float kWide = 1.15f;
+      const std::int32_t row = static_cast<std::int32_t>(std::floor(across / kWide));
+      const float inside = kWide * 0.5f - std::abs(across - (static_cast<float>(row) + 0.5f) * kWide);
+      std::array<float, 2> out{};
+      const std::array<std::array<float, 2>, 2> places = {{{0.22f, 0.66f}, {1.02f, 1.38f}}};
+      for (std::size_t k = 0; k < places.size(); ++k) {
+        const std::uint32_t kind = static_cast<std::uint32_t>(k) * 4 + 2;
+        const float from = length * (places[k][0] + 0.16f * chance(row, 0, kind)), to = length * (places[k][1] - 0.18f * chance(row, 0, kind + 1));
+        const float ends = std::min(run - from, to - run);   // drawn to a round point at both ends
+        if (ends <= 0) continue;
+        const float share = cover(std::min(inside + kWide * 0.08f, std::sqrt(ends * kWide * 0.3f) - kWide * 0.5f + inside + kWide * 0.08f), t);
+        out[chance(row, 0, kind + 2) > 0.78f ? 1 : 0] = std::max(out[chance(row, 0, kind + 2) > 0.78f ? 1 : 0], share);
+      }
+      return out;
+    }
+    case 17: {   // the streets of a map: lines on a crooked grid, each piece there or not, a few of them the main roads
+      constexpr float kBlock = 4.0f, kStreet = 0.17f, kRoad = 0.34f;
+      std::array<float, 2> out{};
+      const float x = along + 1.3f * std::sin(sided * 0.21f + 0.5f), y = sided + 1.5f * std::sin(along * 0.13f) + 100 * kBlock;   // (the streets are not straight)
+      const auto place = [&](std::int32_t line, std::uint32_t kind) { return (static_cast<float>(line) + 0.55f * (chance(line, 0, kind) - 0.5f)) * kBlock; };
+      const auto lines = [&](float at, float beside, std::uint32_t kind, std::uint32_t other) {
+        const std::int32_t near = static_cast<std::int32_t>(std::lround(at / kBlock));
+        std::int32_t piece = static_cast<std::int32_t>(std::floor(beside / kBlock));
+        if (beside < place(piece, other)) --piece;
+        else if (beside >= place(piece + 1, other)) ++piece;
+        for (std::int32_t line = near - 1; line <= near + 1; ++line) {
+          const bool road = chance(line, 0, kind + 1) > 0.80f;
+          if (chance(line, road ? piece / 4 : piece, kind + 2) > (road ? 0.85f : 0.62f)) continue;
+          const float share = cover((road ? kRoad : kStreet) - std::abs(at - place(line, kind)), t);
+          out[road ? 1 : 0] = std::max(out[road ? 1 : 0], share);
+        }
+      };
+      lines(x, y, 11, 21);
+      lines(y, x, 21, 11);
+      return out;
+    }
+    case 18: return {smooth((0.78f - 0.62f * p.l - 0.62f * p.h) / 0.42f), 0};   // one colour into the other, from the tail's foot up
+    case 19: {   // a panel on the doors, round at the front wheel and pointed over the rear one
+      const float l = (p.l - 0.20f) / 0.56f;   // 0 its point, 1 its round front
+      const float top = height * (0.30f + 0.24f * smooth(l * 1.5f)) - height * 0.20f * smooth((l - 0.80f) / 0.24f), foot = height * 0.30f * (1 - smooth(l * 2.2f)) - 1.0f * smooth(l * 2.2f);
+      const float in = std::min({top - up, up - foot, (p.l - 0.20f) * length, (0.77f - p.l) * length});
+      const float tail = cover(length * 0.05f - along, t);
+      return {std::max(p.side * cover(in, t), tail), p.side * band(in, -0.5f, 0.0f, t)};
+    }
+    case 20: {   // the tail in another colour, that runs forward in points
+      const auto point = [&](float at, float wide, float far) { return far * std::max(0.0f, 1 - std::abs(p.h - at) / wide); };
+      const float flank = std::max(point(0.62f, 0.13f, 0.30f), point(0.34f, 0.09f, 0.16f)), top = 0.14f * std::max(0.0f, 1 - std::abs(ax / half - 0.72f) / 0.22f);
+      const float edge = length * (0.25f + p.side * flank + (1 - p.side) * top) - along;
+      const float in = edge * 0.30f;   // (the points' sides run along the car)
+      return {cover(in, t), band(in, -0.55f, -0.15f, t)};
+    }
+    case 21: {   // the bonnet, the roof and the boot, narrower towards the nose
+      const float in = half * (0.70f - 0.16f * smooth((p.l - 0.60f) / 0.40f)) - ax;
+      const float on = std::clamp((0.5f - p.side) * 6 + 0.5f, 0.0f, 1.0f);
+      return {on * cover(in, t), on * band(in, -0.85f, -0.35f, t)};
+    }
+    case 22: {   // crescents that sweep from the nose over the car's length
+      const float y = p.side > 0.5f ? up : half * 1.15f - ax;
+      std::array<float, 2> out{};
+      struct Arc { float l, y, radius; std::size_t colour; float wide; };
+      const std::array<Arc, 3> arcs = {{{0.62f, 1.75f, 1.62f, 0, 0.14f}, {0.52f, 2.15f, 1.78f, 1, 0.08f}, {0.18f, -1.05f, 1.42f, 0, 0.12f}}};
+      const float size = p.side > 0.5f ? height : half * 1.15f;
+      for (const Arc& arc : arcs) {
+        const float dx = (along - arc.l * length) * 0.55f, dy = y - arc.y * size, far = std::sqrt(dx * dx + dy * dy);
+        const float taper = std::max(0.0f, 1 - std::abs(dx) / (arc.radius * size * 1.02f));
+        out[arc.colour] = std::max(out[arc.colour], cover(arc.wide * size * std::sqrt(taper) - std::abs(far - arc.radius * size), t));
+      }
+      return out;
+    }
+    case 23: {   // a band along the flanks and the middle that breaks up into squares towards the nose
+      const float cell = height * 0.115f;
+      const float across = p.side > 0.5f ? up - height * 0.10f : p.x + cell * 2;
+      const float in = std::min(across, cell * 4 - across);
+      const float fx = along / cell, fy = across / cell;
+      const std::int32_t column = static_cast<std::int32_t>(std::floor(fx)), row = static_cast<std::int32_t>(std::floor(fy));
+      const float ahead = p.side > 0.5f ? 0.0f : 0.16f;   // on the top the squares lie on the bonnet
+      const auto full = [&](std::int32_t c, std::int32_t r) {   // the whole square goes or stays
+        const float at = (static_cast<float>(c) + 0.5f) * cell / length - ahead;
+        return at < 0.40f || (((c + r) & 1) != 0 ? chance(c, r, 31) > (at - 0.62f) / 0.22f : chance(c, r, 32) > (at - 0.36f) / 0.14f);
+      };
+      const float left = fx - std::floor(fx), low = fy - std::floor(fy);
+      const auto beside = [&](float edge, std::int32_t c, std::int32_t r) { return full(c, r) ? 1.0f : std::min(1.0f, 0.5f + edge * cell / std::max(t, 0.02f)); };
+      const float soft = !full(column, row) ? 0.0f : std::min({beside(left, column - 1, row), beside(1 - left, column + 1, row), beside(low, column, row - 1), beside(1 - low, column, row + 1)});
+      return {in <= -t ? 0 : soft * cover(in, t), p.l < 0.40f + ahead ? std::max(band(across, -0.55f, -0.1f, t), band(across, cell * 4 + 0.1f, cell * 4 + 0.55f, t)) : 0};
+    }
+    default: return {0, 0};
+  }
+}
+
 // The shares of the second and the third colour, the third over the second.
 std::array<float, 2> schemeAt(std::int32_t scheme, const Spot& p, float half, float length, float height) {
   const float t = p.unit, ax = std::abs(p.x);
@@ -132,7 +260,7 @@ std::array<float, 2> schemeAt(std::int32_t scheme, const Spot& p, float half, fl
       return {cover(line - up, t), band(up, line + 0.35f, line + 0.95f, t)};
     }
     case 11: return {cover(p.x, t), band(p.x, -0.5f, 0.0f, t)};
-    default: return {0, 0};
+    default: return printedSchemeAt(scheme, p, half, length, height);
   }
 }
 
@@ -807,7 +935,7 @@ std::vector<std::uint8_t> clearOverlayPrints(std::vector<LiverySheet>& sheets, c
 std::span<const std::string_view> liverySchemes() { return kSchemes; }
 
 std::int32_t liveryDesign(std::int32_t scheme) {
-  const std::int32_t design = scheme - static_cast<std::int32_t>(kSchemes.size()) + kLiveryDesigns;
+  const std::int32_t design = scheme - kFirstDesign;
   return design >= 0 && design < kLiveryDesigns ? design : -1;
 }
 

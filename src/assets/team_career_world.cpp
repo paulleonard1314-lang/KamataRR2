@@ -100,14 +100,14 @@ constexpr std::array<Sponsor, 16> kSponsorTable = {{
     {"KAMATA MOTORS", 130, 2500, 900, 1800, 8, Objective::Finish, 3, Demand::Maker, "KAMATA"},
     {"BOSCONIAN", 190, 3500, 1100, 3600, 10, Objective::Win, 1, Demand::FinishRaces, nullptr},
     {"XEVIOUS", 260, 6000, 1600, 5500, 10, Objective::Win, 1, Demand::Podium, nullptr},
-    {"TOKI RAMEN", 0, 60, 40, 0, 6, Objective::None, 0, Demand::None, nullptr, true},
-    {"NIGHT OWL TAXI", 0, 40, 45, 0, 6, Objective::None, 0, Demand::None, nullptr, true},
-    {"SUNRISE COFFEE", 10, 100, 55, 0, 8, Objective::None, 0, Demand::None, nullptr, true},
-    {"HARBOR TOWING", 25, 80, 70, 0, 8, Objective::None, 0, Demand::None, nullptr, true},
-    {"PIXEL PALACE", 45, 160, 85, 0, 8, Objective::None, 0, Demand::None, nullptr, true},
-    {"BLUE WHALE ICE", 75, 200, 110, 0, 8, Objective::None, 0, Demand::None, nullptr, true},
-    {"ORBIT RECORDS", 115, 300, 140, 0, 10, Objective::None, 0, Demand::None, nullptr, true},
-    {"CLOVER INSURANCE", 165, 400, 180, 0, 10, Objective::None, 0, Demand::None, nullptr, true},
+    {"TOYPOP", 0, 60, 40, 0, 6, Objective::None, 0, Demand::None, nullptr, true},
+    {"DIG DUG", 0, 40, 45, 0, 6, Objective::None, 0, Demand::None, nullptr, true},
+    {"GAPLUS", 10, 100, 55, 0, 8, Objective::None, 0, Demand::None, nullptr, true},
+    {"SHOOTAWAY", 25, 80, 70, 0, 8, Objective::None, 0, Demand::None, nullptr, true},
+    {"GROBDA", 45, 160, 85, 0, 8, Objective::None, 0, Demand::None, nullptr, true},
+    {"PHELIOS", 75, 200, 110, 0, 8, Objective::None, 0, Demand::None, nullptr, true},
+    {"NEBULASRAY", 115, 300, 140, 0, 10, Objective::None, 0, Demand::None, nullptr, true},
+    {"BACURA", 165, 400, 180, 0, 10, Objective::None, 0, Demand::None, nullptr, true},
 }};
 
 // "1st" to "12th".

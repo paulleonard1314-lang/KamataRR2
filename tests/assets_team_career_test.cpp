@@ -137,7 +137,8 @@ void extraCarsAskForFame() {
   CHECK(!team::canBuy(kFiaroExtra) && !team::buy(kFiaroExtra) && team::team().money == 9000000 && team::buy(kFiaro));
   career(team::kExtraFame, "car rr5 3\n");
   CHECK(team::canBuy(kFiaroExtra) && team::buy(kFiaroExtra) && team::owns(kFiaroExtra));
-  career(0, "car rr5 1\n");
+  career(0, "car rr5 1\nsponsor 5 0 PIXEL PALACE\nsponsor 4 0 GROBDA MOTORS\n");   // a small contract signed under its old name, and no sponsor at all
+  CHECK(team::team().contracts.size() == 1 && team::sponsors()[static_cast<std::size_t>(team::team().contracts[0].sponsor)].name == std::string_view("GROBDA") && team::team().contracts[0].racesLeft == 5);
   CHECK(team::owns(kFiaroExtra) && team::garageRows() == std::vector<std::int32_t>{kFiaroExtra});
   team::setRaceCar(kFiaroExtra);
   CHECK(team::raceCar() == kFiaroExtra);
@@ -342,8 +343,16 @@ void liveryPaint() {
   drawn.own.assign(kW * kH, 0xFF3040C0u);
   for (std::uint32_t y = 0; y < kH; ++y) for (std::uint32_t x = 100; x < 156; x += 8) for (std::uint32_t k = 0; k < 4; ++k) drawn.own[y * kW + x + k] = 0xFF20E0E0u;
   as::CarLivery design = livery;
-  design.scheme = static_cast<std::int32_t>(as::liverySchemes().size()) - 1;
-  CHECK(as::liveryDesign(design.scheme) == as::kLiveryDesigns - 1 && as::liveryDesign(4) == -1);
+  design.scheme = 14;   // (the teams' files keep these numbers)
+  CHECK(as::liverySchemes()[14] == "CAR DESIGN 3" && as::liveryDesign(design.scheme) == as::kLiveryDesigns - 1 && as::liveryDesign(4) == -1 && as::liveryDesign(15) == -1);
+  // Every other scheme but the plain one shows its second colour on some car's side or top.
+  for (std::int32_t scheme = 15; scheme < static_cast<std::int32_t>(as::liverySchemes().size()); ++scheme) {
+    as::CarLivery printed;
+    printed.scheme = scheme;
+    printed.colours = {{{200, 10, 20}, {250, 250, 250}, {10, 10, 10}, {}}};
+    const auto side = as::paintLivery({&clean, 1}, plate, {}, printed);
+    if (scheme != 21) CHECK(std::count(side[0].begin(), side[0].end(), bare[0][30 * kW + 120]) < static_cast<std::ptrdiff_t>(kW * kH));   // (the bonnet and the roof: not on a flank)
+  }
   const auto kept = as::paintLivery({&drawn, 1}, plate, {}, design);
   std::ptrdiff_t onLetters = 0, beside = 0;
   for (std::uint32_t y = 0; y < kH; ++y) for (std::uint32_t x = 0; x < kW; ++x) if (kept[0][y * kW + x] != drawn.own[y * kW + x]) ++(x >= 100 && x < 156 ? onLetters : beside);
