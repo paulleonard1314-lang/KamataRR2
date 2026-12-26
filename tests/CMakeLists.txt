@@ -375,6 +375,8 @@ kamata_large_stack(kamata_host_race_tests)
 kamata_add_test(host_pacing_choice_unit kamata_host_pacing_choice_tests SOURCES host_pacing_choice_test.cpp LIBS kamata_core kamata_host_race)
 # The controller's motors off the tick (K10 deck pacing): only a change is sent, the newest pair wins, a zero pair stops them; a fake device, no SDL.
 kamata_add_test(host_rumble_sender_unit kamata_host_rumble_sender_tests SOURCES host_rumble_sender_test.cpp LIBS kamata_core kamata_host_race)
+# RR2 project: the steering wheel (bindings, the capture of its parts, the pad the race sees, the force) with no wheel, window or disc.
+kamata_add_test(host_wheel_unit kamata_host_wheel_tests SOURCES host_wheel_test.cpp LIBS kamata_core kamata_sim kamata_host_settings kamata_host_race)
 # RR2 project: the mod courses' pictures whose repeats are broken up (untile.txt).
 kamata_add_test(assets_untile_unit kamata_assets_untile_tests SOURCES assets_untile_test.cpp LIBS kamata_core kamata_assets)
 # RR2 project: a mod course's rough ground on the controller (rough.txt, host/road_rumble.h): the file's lines, the ground under a car's wheels and the levels.

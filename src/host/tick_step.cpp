@@ -61,9 +61,11 @@ TickResult stepTickCritical(RaceSession& session, const RaceSource& source, std:
   g_placeTick.store(tick + 1, std::memory_order_relaxed);
   const bool paused = sim::raceIsPaused(session.state().race);
   const std::size_t me = session.setup().onlinePlayer == 1 ? 1 : 0;   // whose controller this PC's is
+  const RumbleLevels motors = paused ? RumbleLevels{} : withRoad(rumbleOf(session.state().pads[me]), session.state(), session.data().course, session.setup().setups[me], assets::modRoadRumble(), me);
   return {.kind = TickKind::Stepped,
           .pads = input.value.pads,
-          .rumble = paused ? RumbleLevels{} : withRoad(rumbleOf(session.state().pads[me]), session.state(), session.data().course, session.setup().setups[me], assets::modRoadRumble(), me),
+          .rumble = motors,
+          .wheel = paused ? WheelForce{} : wheelForceOf(session.state(), me, motors),
           .pause = input.value.pause,
           .soundSteps = changed,
           .paused = paused,

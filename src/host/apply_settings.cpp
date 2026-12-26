@@ -18,6 +18,9 @@ void applyPlayerSettings(RaceOptions& o, const PlayerSettings& settings, const G
   if (!given.rumble) o.rumble = settings.rumble;
   if (!given.padLayout) o.padLayout = settings.padLayout;
   o.bindings = settings.bindings;
+  o.wheel = settings.wheel;
+  o.wheelLock = settings.wheelLock;
+  o.wheelForce = settings.wheelForce;
   if (!given.extraChaseCamera) o.extraChaseCamera = settings.extraChaseCamera;
   if (!given.lookBackCar) o.lookBackCar = settings.lookBackCar;
   if (!given.drawDistance) o.view.drawDistance = settings.view.drawDistance;

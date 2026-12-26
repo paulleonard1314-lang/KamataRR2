@@ -9,6 +9,8 @@
 
 namespace kamata::host {
 
+struct WheelForce;
+
 // The two motors as the original's actuator call takes them: the small one (the original's is on or off) and the large one (0 to 255). `road` is ours: the level (0 to 255) a mod course's rough
 // ground asks of the small motor while the game leaves it off (road_rumble.h).
 struct RumbleLevels {
@@ -25,6 +27,8 @@ class RumbleSink {
  public:
   virtual ~RumbleSink() = default;
   virtual void set(const RumbleLevels& levels) = 0;
+  // The force on a steering wheel (host/wheel_force.h), at the same times; a sink with no wheel lets it pass.
+  virtual void setWheel(const WheelForce&) {}
 };
 
 }  // namespace kamata::host

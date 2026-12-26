@@ -120,6 +120,41 @@ Key bindingsKey() {
           "; The keys and buttons of the race that you changed on the settings menu's Buttons page (Select, or F1), for example keyboard.accelerate=space, gamepad.brake=l2 (keyboard2 and gamepad2: the second player's). Empty: the defaults.", ""};
 }
 
+// The steering wheel's keys (RR2 project).
+Key wheelKey() {
+  return {"controls", "wheel",
+          [](const std::string& v, PlayerSettings& s, std::string& why) {
+            const auto bindings = WheelBindings::parse(lowerAscii(v), why);
+            if (bindings) s.wheel = *bindings;
+            return bindings.has_value();
+          },
+          "; The steering wheel, its pedals and its buttons, as the settings menu's Wheel page (Select, or F1) found them. Empty: no wheel.", ""};
+}
+
+Key wheelLockKey() {
+  return {"controls", "wheel_lock",
+          [](const std::string& v, PlayerSettings& s, std::string& why) {
+            why = "wheel_lock is a percentage from 5 to 100";
+            std::uint64_t n = 0;
+            if (!readCount(v, n) || n < 5 || n > 100) return false;
+            s.wheelLock = static_cast<int>(n);
+            return true;
+          },
+          "; How much of the wheel's turn is full steering, 5 to 100 percent: 30 is 135 degrees to each side on a wheel of 900 degrees; use 100 on a wheel of 270.", "30"};
+}
+
+Key wheelForceKey() {
+  return {"controls", "wheel_force",
+          [](const std::string& v, PlayerSettings& s, std::string& why) {
+            why = "wheel_force is a percentage from 0 to 100";
+            std::uint64_t n = 0;
+            if (!readCount(v, n) || n > 100) return false;
+            s.wheelForce = static_cast<int>(n);
+            return true;
+          },
+          "; The strength of the wheel's force feedback, 0 (off) to 100 percent. Start low on a strong (direct drive) wheel.", "40"};
+}
+
 const std::vector<Key>& keys() {
   static const std::vector<Key> table = {
       {"game", "disc", [](const std::string& v, PlayerSettings& s, std::string&) { s.disc = v; return true; },
@@ -197,6 +232,7 @@ const std::vector<Key>& keys() {
        "; game: a gamepad as the game's DualShock (Cross and Square the pedals, L2 and R2 look back, Triangle the view in a race and back in the menus); analog: the triggers are analog pedals (R2 the throttle, L2 the brake) and Circle looks back (--pad-layout wins over it).",
        "game"},
       bindingsKey(),
+      wheelKey(), wheelLockKey(), wheelForceKey(),
       {"performance", "threads",
        [](const std::string& v, PlayerSettings& s, std::string& why) {
          why = "threads is auto or a count from 1 to 64";

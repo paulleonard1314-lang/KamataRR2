@@ -187,7 +187,7 @@ class WindowHost final : public LoopHost, public RumbleSink, public LiveSettings
   WindowHost(Window& window, rhi::Swapchain& chain, std::vector<render::FrameRecorder*> recorders, core::WaitingClock& clock, std::optional<ResizeAt> resizeAt, bool watchFocus, SoundDevice* sound,
              render::SwapchainPresenter& presenter, const PacingRequest& request, std::uint32_t displayLatency, bool rumbleWired, std::function<void(std::uint64_t)> perPicture)
       : window_(window), chain_(chain), recorders_(std::move(recorders)), clock_(clock), resize_(resizeAt), watchFocus_(watchFocus), sound_(sound), presenter_(presenter), request_(request),
-        displayLatency_(displayLatency), rumbleWired_(rumbleWired), perPicture_(std::move(perPicture)) {}
+        displayLatency_(displayLatency), rumbleWired_(rumbleWired), rumbleOn_(rumbleWired), perPicture_(std::move(perPicture)) {}
 
   bool pump(std::uint64_t pictures, bool escapeQuits) override {
     if (!window_.pump(escapeQuits && (overlay_ == nullptr || !overlay_->open()))) return false;   // Escape is the menu's Back while it is up
@@ -260,10 +260,18 @@ class WindowHost final : public LoopHost, public RumbleSink, public LiveSettings
   // runs while it is held, so nothing sends the motors levels again. On release the ring is the device's again and the first race tick after it sets the motors as the race wants them.
   void hold(bool held) override {
     if (sound_ != nullptr) sound_->hold(held);
-    if (held) window_.rumble(RumbleLevels{});
+    if (held) {
+      window_.rumble(RumbleLevels{});
+      window_.wheelForce(WheelForce{});
+    }
   }
   ControlState controls() override { return swallow_.filter(window_.controls()); }
   void set(const RumbleLevels& levels) override { window_.rumble(rumbleOn_ ? levels : RumbleLevels{}); }
+  void setWheel(const WheelForce& force) override {   // the rumble's switch is the wheel's shakes' too; its spring is not a rumble
+    WheelForce wanted = force;
+    if (!rumbleOn_) wanted.shake = wanted.buzz = 0;
+    window_.wheelForce(wanted);
+  }
 
   // The settings menu's changes while the run goes (`LiveSettings`, settings plan S1b).
   core::Status setPacing(RateChoice rate, bool variableRefresh) override {
@@ -294,6 +302,18 @@ class WindowHost final : public LoopHost, public RumbleSink, public LiveSettings
   }
   core::Status setBindings(const ControlBindings& bindings) override {
     window_.setBindings(bindings);
+    return core::done();
+  }
+  core::Status setWheel(const WheelBindings& bindings) override {
+    window_.setWheel(bindings);
+    return core::done();
+  }
+  core::Status setWheelLock(int percent) override {
+    window_.setWheelLock(percent);
+    return core::done();
+  }
+  core::Status setWheelForce(int percent) override {
+    window_.setWheelForce(percent);
     return core::done();
   }
   std::string setFullScreenMode(FullScreenMode mode) override { return window_.setFullScreenMode(mode); }
@@ -337,8 +357,10 @@ class WindowHost final : public LoopHost, public RumbleSink, public LiveSettings
       }
     }
     if (const std::optional<InputCode> input = window_.takeCaptured()) overlay_->captured(*input);   // the Buttons page's, before the menu's keys: those came after it
+    if (const std::optional<WheelInput> input = window_.takeCapturedWheel()) overlay_->captured(*input);
     for (const OverlayKey key : keys) overlay_->press(key);
     window_.captureInput(overlay_->capturing());
+    if (overlay_->wheelCapturing() != wheelWaited_) window_.captureWheel(wheelWaited_ = overlay_->wheelCapturing());
     if (overlay_->takeClosed()) swallow_.arm(window_.controls());   // the mask is taken now, with the buttons as they are at the close, not at the next tick's sample; the presses the menu's buttons left
                                                                      // in the window's latch (no tick runs while it is open) are taken with it and masked, so none reaches the game
   }
@@ -347,6 +369,7 @@ class WindowHost final : public LoopHost, public RumbleSink, public LiveSettings
   SettingsOverlay* overlay_ = nullptr;
   std::function<bool(bool)> overlayReady_;
   bool openWanted_ = false;   // Select was pressed while the menu's pictures were being read
+  std::optional<WheelAction> wheelWaited_;   // what the window was last told to wait for
   ControlSwallow swallow_;
   rhi::Swapchain& chain_;
   std::vector<render::FrameRecorder*> recorders_;   // one for each scene on the GPU: all are the window's size
@@ -359,7 +382,7 @@ class WindowHost final : public LoopHost, public RumbleSink, public LiveSettings
   PacingRequest request_;
   std::uint32_t displayLatency_;
   bool rumbleWired_;       // the race's pad setup has the vibration on (`setRumble`)
-  bool rumbleOn_ = true;   // the player's switch: off holds the motors quiet whatever the race asks
+  bool rumbleOn_;          // the player's switch: off holds the motors quiet whatever the race asks
   std::function<void(std::uint64_t)> perPicture_;   // called with the picture count at every pump (empty: nothing): the developer's `--remove-device-at`, made by the run
   std::function<void()> holders_;                   // called at the end of every pump (`setHolders`)
   std::function<bool(GraphicsChoice, bool)> graphicsChoice_;   // the player's races' graphics choices (`onGraphicsChoice`; empty: the run has none)
@@ -443,6 +466,9 @@ class RumbleRelay final : public RumbleSink {
   void follow(RumbleSink* target) { target_ = target; }
   void set(const RumbleLevels& levels) override {
     if (target_ != nullptr) target_->set(levels);
+  }
+  void setWheel(const WheelForce& force) override {
+    if (target_ != nullptr) target_->setWheel(force);
   }
 
  private:
@@ -571,6 +597,9 @@ class LiveRun {
     if (!window_->fullScreenModeReport().empty()) std::printf("display: %s\n", window_->fullScreenModeReport().c_str());
     window_->setPadLayout(options_.padLayout);
     window_->setBindings(options_.bindings);
+    window_->setWheelLock(options_.wheelLock);
+    window_->setWheelForce(options_.wheelForce);
+    window_->setWheel(options_.wheel);
     window_->setBrowserOwnsF1(options_.browse);   // the screen browser's F1 stays its own; the menu is opened by the pad's Select there
     if (options_.textureFiltering || options_.textureCompression || options_.rayShadows || options_.rayReflections || options_.lighting == render::Lighting::Rt || options_.antiAliasing != render::AntiAliasing::Taa) {
       std::printf("graphics: texture_filtering %s, texture_compression %s, ray_shadows %s, ray_reflections %s, lighting %s, anti_aliasing %s\n", options_.textureFiltering ? "on" : "off", options_.textureCompression ? "on" : "off", options_.rayShadows ? "on" : "off", options_.rayReflections ? "on" : "off", lightingName(options_.lighting), antiAliasingName(options_.antiAliasing));
@@ -801,6 +830,7 @@ class LiveRun {
     init.menu.written = setup.written.empty() ? defaultWrittenValues() : setup.written;
     init.menu.byCommandLine = setup.byCommandLine;
     init.menu.keyLabel = [this](InputCode key) { return window_->keyLabel(key); };
+    init.menu.wheelName = [this] { return window_->wheelName(); };
     init.hold = &hold_;
     init.live = &host_->liveSettings();
     init.iniFile = setup.iniFile;
@@ -954,8 +984,9 @@ class LiveRun {
     return raceExitCode(totals.value.verdict, options_.expect);
   }
 
-  // The controller's motors, which the first race is made with before the window's host exists (`rumble_` forwards to it once there is one); none when the vibration is off.
-  RumbleSink* rumbleSink() { return options_.vibration() == Vibration::On ? &rumble_ : nullptr; }
+  // The controller's motors, which the first race is made with before the window's host exists (`rumble_` forwards to it once there is one); none in a run nobody plays. With the vibration off the race asks
+  // for none, and a steering wheel still has its force.
+  RumbleSink* rumbleSink() { return options_.playedByHand() ? &rumble_ : nullptr; }
 
   const RaceOptions& options_;
   std::unique_ptr<FlowTrackSession> flowTrack_;   // `--record-flow` and `--play-flow` (flow_track_session.h): declared first so that a replay's scratch career goes last

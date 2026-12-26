@@ -95,6 +95,10 @@ std::vector<SettingsRow> makeRows() {
   rows.push_back(std::move(rumble));
   rows.push_back(listRow(Page::Controls, "controls", "pad_layout", "Pad layout", "Game is the game's own pad layout. Analog puts the pedals on the triggers and the look back on Circle.", {{"game", "Game"}, {"analog", "Analog"}},
                          SettingWhen::Now));
+  rows.push_back(listRow(Page::Controls, "controls", "wheel_lock", "Wheel lock", "How much of the steering wheel's turn is full steering. 30% suits a wheel of 900 degrees, 100% one of 270.",
+                         {{"15", "15%"}, {"20", "20%"}, {"30", "30%"}, {"40", "40%"}, {"50", "50%"}, {"75", "75%"}, {"100", "100%"}}, SettingWhen::Now));
+  rows.push_back(listRow(Page::Controls, "controls", "wheel_force", "Wheel force", "The strength of the steering wheel's force feedback. Start low on a strong wheel, and keep both hands on it.",
+                         {{"0", "Off"}, {"10", "10%"}, {"20", "20%"}, {"40", "40%"}, {"60", "60%"}, {"80", "80%"}, {"100", "100%"}}, SettingWhen::Now));
   // Other
   rows.push_back(listRow(Page::Other, "sound", "sound", "Sound", "Whether Kamata opens a sound device.", onOff("On", "Off", true), SettingWhen::Restart));
   rows.push_back(rangeRow(Page::Other, "performance", "threads", "Load threads", "The threads that load a race and the menus. Auto uses the processor's own count, at most 8.", 1, 8, {}, "auto", SettingWhen::NextLoad));
@@ -171,7 +175,7 @@ SettingWhen effectiveWhen(const SettingsRow& row, const LiveCapabilities& live) 
 }
 
 const std::vector<FileOnlyKey>& fileOnlySettings() {
-  static const std::vector<FileOnlyKey> keys = {{"game", "disc"}, {"game", "career"}, {"controls", "bindings"}, {"kamata", "settings_shown"}, {"kamata", "check_updates"}, {"kamata", "update_notified"}};
+  static const std::vector<FileOnlyKey> keys = {{"game", "disc"}, {"game", "career"}, {"controls", "bindings"}, {"controls", "wheel"}, {"kamata", "settings_shown"}, {"kamata", "check_updates"}, {"kamata", "update_notified"}};
   return keys;
 }
 

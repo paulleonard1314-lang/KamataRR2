@@ -12,7 +12,7 @@ namespace kamata::host {
 
 namespace {
 
-const std::vector<std::string_view> kPageNames = {"Display", "Graphics", "Controls", "Buttons", "Other"};
+const std::vector<std::string_view> kPageNames = {"Display", "Graphics", "Controls", "Buttons", "Wheel", "Other"};
 constexpr int kSliderFrom = 10;   // a row with this many values or more is a slider (the draw distance's 17)
 
 // A value's spelling as the ini reads it, so that "on", "1" and "true" are one value: the menu matches the file's text to a row's values by it.
@@ -36,6 +36,13 @@ ControlBindings writtenBindings(const std::map<std::string, std::string>& writte
   const auto at = written.find("controls.bindings");
   std::string why;
   return at == written.end() ? ControlBindings{} : ControlBindings::parse(lowerAscii(at->second), why).value_or(ControlBindings{});
+}
+
+// The steering wheel kamata.ini holds, as the bindings.
+WheelBindings writtenWheel(const std::map<std::string, std::string>& written) {
+  const auto at = written.find("controls.wheel");
+  std::string why;
+  return at == written.end() ? WheelBindings{} : WheelBindings::parse(lowerAscii(at->second), why).value_or(WheelBindings{});
 }
 
 // The `given` field a setting is behind, if any.
@@ -102,7 +109,7 @@ RaceOptions::SettingsMenuSetup settingsMenuSetupOf(const std::filesystem::path& 
   return setup;
 }
 
-SettingsMenu::SettingsMenu(SettingsMenuInit init) : buttons_(writtenBindings(init.written), std::move(init.keyLabel)) {
+SettingsMenu::SettingsMenu(SettingsMenuInit init) : buttons_(writtenBindings(init.written), std::move(init.keyLabel)), wheel_(writtenWheel(init.written), std::move(init.wheelName)) {
   const std::map<std::string, std::string> defaults = defaultWrittenValues();
   for (const SettingsRow& row : settingsRows()) {
     RowState state;
@@ -140,7 +147,7 @@ void SettingsMenu::turnPage(int by) {
 }
 
 void SettingsMenu::moveCursor(int by) {
-  const int count = static_cast<int>(onButtons() ? ButtonsPage::kRows : rowsOfPage(page_).size());
+  const int count = static_cast<int>(onButtons() ? ButtonsPage::kRows : onWheel() ? WheelPage::kRows : rowsOfPage(page_).size());
   if (count == 0) return;
   cursor_ = static_cast<std::size_t>((static_cast<int>(cursor_) + by + count) % count);
   ++revision_;
@@ -172,7 +179,19 @@ SettingsMenu::Step SettingsMenu::captured(InputCode input) {
   return {buttons_.captured(input, padLayout()) ? Action::Bindings : Action::None, 0};
 }
 
+SettingsMenu::Step SettingsMenu::captured(const WheelInput& input) {
+  ++revision_;
+  return {wheel_.captured(input) ? Action::Wheel : Action::None, 0};
+}
+
 SettingsMenu::Step SettingsMenu::press(OverlayKey key) {
+  if (wheel_.capturing()) {
+    if (key == OverlayKey::Select || key == OverlayKey::Back) {
+      wheel_.cancelCapture();
+      ++revision_;
+    }
+    return {};
+  }
   if (buttons_.capturing()) {   // what is waited for comes through `captured`
     if (key == OverlayKey::Select || key == OverlayKey::Back) {
       buttons_.cancelCapture();
@@ -192,6 +211,10 @@ SettingsMenu::Step SettingsMenu::press(OverlayKey key) {
   if (onButtons()) {
     ++revision_;
     return {buttons_.press(key, cursor_) ? Action::Bindings : Action::None, 0};
+  }
+  if (onWheel()) {
+    ++revision_;
+    return {wheel_.press(key, cursor_) ? Action::Wheel : Action::None, 0};
   }
   const std::vector<std::size_t> onPage = rowsOfPage(page_);
   if (cursor_ >= onPage.size()) return {};
@@ -224,6 +247,10 @@ ui::pc_settings::PageView SettingsMenu::view() const {
     buttons_.show(out, cursor_, padLayout());
     return out;
   }
+  if (onWheel()) {
+    wheel_.show(out, cursor_);
+    return out;
+  }
   const std::vector<std::size_t> onPage = rowsOfPage(page_);
   for (const std::size_t row : onPage) out.rows.push_back(pageRow(rows_[row]));
   if (cursor_ < onPage.size()) {
@@ -240,6 +267,7 @@ std::vector<SettingWrite> SettingsMenu::changes() const {
     out.push_back({std::string(state.row->section), std::string(state.row->key), state.text});
   }
   if (buttons_.changed()) out.push_back({"controls", "bindings", buttons_.bindings().text()});
+  if (wheel_.changed()) out.push_back({"controls", "wheel", wheel_.bindings().text()});
   return out;
 }
 
@@ -249,6 +277,7 @@ void SettingsMenu::commit() {
     state.initialText = state.text;
   }
   buttons_.commit();
+  wheel_.commit();
   ++revision_;
 }
 

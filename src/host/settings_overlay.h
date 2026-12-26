@@ -40,6 +40,9 @@ class SettingsOverlay {
   // The Buttons page waits for a key or a button of this device (none: it does not), and the one the window saw.
   std::optional<BoundDevice> capturing() const { return open_ ? menu_.capturing() : std::nullopt; }
   void captured(InputCode input);
+  // The Wheel page waits for a part of the steering wheel, and the one the player moved.
+  std::optional<WheelAction> wheelCapturing() const { return open_ ? menu_.wheelCapturing() : std::nullopt; }
+  void captured(const WheelInput& input);
   // The run ends with the menu up (the window was closed): it closes as Back would, so what the player changed is written and the first start is recorded.
   void closeIfOpen();
   // The menu closed since the last call: the host masks the buttons still down (`ControlSwallow`), so the press that closed it is not the game's.

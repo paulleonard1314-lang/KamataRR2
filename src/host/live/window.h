@@ -18,6 +18,8 @@
 #include "host/overlay_keys.h"
 #include "host/pad_layout.h"
 #include "host/rumble.h"
+#include "host/wheel_bindings.h"
+#include "host/wheel_force.h"
 
 namespace kamata::host::live {
 
@@ -92,6 +94,14 @@ class Window {
   // the menu's Back. A gamepad's press is read from that player's gamepad alone.
   void captureInput(std::optional<BoundDevice> device);
   std::optional<InputCode> takeCaptured();
+  // The steering wheel (live/wheel_devices.h; kamata.ini `wheel`, `wheel_lock`, `wheel_force`): its parts, how much of its turn steers fully, how strong its motor is. It joins the first player's `controls`.
+  void setWheel(const WheelBindings& bindings);
+  void setWheelLock(int percent);
+  void setWheelForce(int percent);
+  // As `captureInput`, for the Wheel page: while it waits only Escape is the menu's.
+  void captureWheel(std::optional<WheelAction> action);
+  std::optional<WheelInput> takeCapturedWheel();
+  std::string wheelName() const;   // the wheel plugged in; empty for none
   // The name of a key on the keyboard's layout as the system has it, in capitals the game's fonts have; empty for one they do not.
   std::string keyLabel(InputCode key) const;
 
@@ -99,14 +109,18 @@ class Window {
   // are held until the next change. Nothing without a gamepad (or one that cannot vibrate), and the levels are zero while the window has no input focus.
   void rumble(const RumbleLevels& levels);
 
+  // What the race asks of the wheel's motor, once a tick, as `rumble`: let go while the window has no input focus.
+  void wheelForce(const WheelForce& wanted);
+
   bool isFullScreen() const;
 
  private:
   Window() = default;
   void fillGamepadPlaces(std::uint32_t added);   // gamepads take the first and second player's places in the order they are plugged in
   void switchFullScreen();   // Alt+Enter or F11: full screen to a window (its size and place the first time) or back
+  void closeGamepad(std::size_t place);
   void bindRumblePad();   // after the gamepads' places changed: the sender's thread is given the first player's gamepad
-  void applyRumble();   // posts what the race wants, or none while the window has no input focus; the one place that looks at the focus
+  void applyMotors();   // posts what the race wants, or none (and lets go of the wheel) while the window has no input focus; the one place that looks at the focus
 
   struct Impl;
   std::unique_ptr<Impl> impl_;

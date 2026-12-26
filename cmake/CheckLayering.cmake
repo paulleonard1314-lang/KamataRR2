@@ -270,9 +270,9 @@ foreach(f IN LISTS _files)
       list(APPEND _bad "${f}: the host's libraries make no device (${CMAKE_MATCH_1}); only main.cpp and src/host/live/ include the RHI")
     endif()
   endif()
-  set(_sdl_files_re "window|sound_device|user_data|launch_dialogs_mac|console_mac")   # the one list of the files that may call SDL
-  set(_sdl_files_text "src/host/live/window.cpp, sound_device.cpp, user_data.cpp and the Mac's launch_dialogs_mac.cpp and console_mac.cpp (SDL3's dialogs)")
-  # SDL is called from three files: the window, the audio device (K4 H) and the user's data folder (K5 B); the Mac adds the two that show its dialogs through SDL3 (K13 phase 3). The rest of the windowed run sees the window through live/window.h, the device through live/sound_device.h, the folder through live/user_data.h and the RHI through its interface.
+  set(_sdl_files_re "window|wheel_devices|sound_device|user_data|launch_dialogs_mac|console_mac")   # the one list of the files that may call SDL
+  set(_sdl_files_text "src/host/live/window.cpp, wheel_devices.cpp, sound_device.cpp, user_data.cpp and the Mac's launch_dialogs_mac.cpp and console_mac.cpp (SDL3's dialogs)")
+  # SDL is called from four files: the window, the steering wheels it reads (RR2 project), the audio device (K4 H) and the user's data folder (K5 B); the Mac adds the two that show its dialogs through SDL3 (K13 phase 3). The rest of the windowed run sees the window through live/window.h, the device through live/sound_device.h, the folder through live/user_data.h and the RHI through its interface.
   if(f MATCHES "^src/host/live/" AND NOT f MATCHES "^src/host/live/(${_sdl_files_re})\\.cpp$" AND _text MATCHES "${_sdl_re}")
     list(APPEND _bad "${f}: SDL is called from ${_sdl_files_text} only (${CMAKE_MATCH_1})")
   endif()

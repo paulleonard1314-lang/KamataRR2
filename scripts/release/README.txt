@@ -56,6 +56,7 @@ More
 - kamata.exe --help lists every option; kamata.exe --version says the version.
 - Select on the controller or F1 on the keyboard opens the settings menu anywhere; the game pauses while it is open. It opens by itself on the first start.
 - The Buttons page of that menu changes the keys and the controller buttons of the race, for each player: OK on a cell, then press the new one. The menus keep their own.
+- A steering wheel: the Wheel page of that menu. OK on each row, then turn the wheel to the right, press the pedal or press the button. How far it turns (Wheel lock) and how strong its force feedback is (Wheel force) are on the Controls page.
 - Alt+Enter or F11 switches between full screen and a window.
 - Two players (VS): the second player uses a second controller, or the keyboard's right half: I J K L to steer and drive, U and O the gears, P is Start, N looks back.
 - Licences of the libraries inside Kamata: THIRD_PARTY_NOTICES.txt. Those of the Ridge Racer 2 setup: rr2_setup\licences.

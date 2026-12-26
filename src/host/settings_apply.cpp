@@ -37,6 +37,8 @@ Applied callFor(LiveSettings& live, std::string_view name, const PlayerSettings&
     return Applied::Now;
   }
   if (name == "controls.pad_layout") return outcomeOf(live.setPadLayout(value.padLayout), report);
+  if (name == "controls.wheel_lock") return outcomeOf(live.setWheelLock(value.wheelLock), report);
+  if (name == "controls.wheel_force") return outcomeOf(live.setWheelForce(value.wheelForce), report);
   if (name == "controls.rumble") return outcomeOf(live.setRumble(value.rumble), report);
   if (name == "display.extra_chase_camera") return outcomeOf(live.setExtraChaseCamera(value.extraChaseCamera), report);   // in force for the next race
   if (name == "display.look_back_car") return outcomeOf(live.setLookBackCar(value.lookBackCar), report);   // in force for the next race
