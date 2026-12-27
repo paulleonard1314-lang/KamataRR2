@@ -798,6 +798,9 @@ std::map<std::pair<std::size_t, bool>, std::vector<std::uint32_t>> modLiveryPict
     for (const ModCarPicture& picture : design.pictures) if (painted(picture) && place-- == 0) return &picture;
     return nullptr;
   };
+  // The body without prints, where one of its packs has it drawn: nothing has to be guessed then.
+  std::map<std::size_t, ModCarPicture> clean;
+  if (!design) for (const ModCarPack* one : designs) if (clean.empty()) clean = readCleanBody(one->folder / "clean.kmb");
   std::size_t place = 0;   // among the painted ones
   for (std::size_t p = 0; p < pack.pictures.size(); ++p) {
     const ModCarPicture& own = pack.pictures[p];
@@ -810,26 +813,18 @@ std::map<std::pair<std::size_t, bool>, std::vector<std::uint32_t>> modLiveryPict
     }
     ++place;
     if (const auto it = numbered.find(p); it != numbered.end()) prints[0].base = it->second;
-    std::vector<std::uint8_t>& kept = prints[0].kept;
-    kept.assign(own.rgba.size(), 0);
-    for (const CarNumberPlate& plate : pack.numberPlates) {
-      if (std::find(plate.pictures.begin(), plate.pictures.end(), p) == plate.pictures.end()) continue;
-      const float w = static_cast<float>(own.width), h = static_cast<float>(own.height);
-      const float rx = plate.right[0] * w, ry = plate.right[1] * h, dx = plate.down[0] * w, dy = plate.down[1] * h, area = rx * dy - ry * dx;
-      if (area == 0) continue;
-      for (std::uint32_t y = 0; y < own.height; ++y)
-        for (std::uint32_t x = 0; x < own.width; ++x) {
-          const float ax = static_cast<float>(x) + 0.5f - plate.centre[0] * w, ay = static_cast<float>(y) + 0.5f - plate.centre[1] * h;
-          if (std::abs((ax * dy - ay * dx) / area) <= 1.0f && std::abs((ay * rx - ax * ry) / area) <= 1.0f) kept[std::size_t{y} * own.width + x] = 1;
-        }
-    }
+    prints[0].kept.assign(own.rgba.size(), 0);
+    for (const CarNumberPlate& plate : pack.numberPlates)
+      if (std::find(plate.pictures.begin(), plate.pictures.end(), p) != plate.pictures.end()) markNumber(prints[0], {plate.centre[0], plate.centre[1]}, {plate.right[0], plate.right[1]}, {plate.down[0], plate.down[1]});
     const std::uint32_t sheet = static_cast<std::uint32_t>(sheets.size());
     for (const ModCarPart& part : pack.parts) {
       if (part.wheelSet) continue;
       for (const ModCarPart::Range& r : part.ranges)
         if (r.texture == static_cast<std::int32_t>(p) && (r.kind == 0 || r.kind == 8)) addLiveryTriangles(part.vertices, std::span<const std::uint32_t>(part.indices).subspan(r.first, r.count), rest(part.index), sheet, nearest.contains(part.index) && !hinged.contains(part.index), triangles);
     }
-    sheets.push_back(withoutPrints(prints));
+    const auto drawn = clean.find(place - 1);
+    const bool fits = drawn != clean.end() && drawn->second.width == own.width && drawn->second.height == own.height;
+    sheets.push_back(fits ? withNumbers({own.width, own.height, drawn->second.rgba, drawn->second.paintMask, {}}, prints[0]) : withoutPrints(prints));
     pictures.push_back(p);
   }
   std::vector<LiveryFacet> others;

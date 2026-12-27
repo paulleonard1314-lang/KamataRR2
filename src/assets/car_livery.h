@@ -44,19 +44,29 @@ std::span<const std::string_view> liverySchemes();   // their names
 inline constexpr std::int32_t kLiveryDesigns = 3;
 std::int32_t liveryDesign(std::int32_t scheme);
 
+// What LiverySheet::kept says of a texel: a number's plate, with its digits; the ground round about it, where no sticker goes, but which is cleaned as the rest of the body; or the whole of both, where the digits have no plate of their own.
+inline constexpr std::uint8_t kPlate = 1, kRound = 2, kUnplated = 3;
+
 // A picture of the body.
 struct LiverySheet {
   std::uint32_t width = 0, height = 0;
   std::vector<std::uint32_t> base;     // without paint
   std::vector<std::uint8_t> paint;     // how much of the paint's colour adds to a texel
-  std::vector<std::uint8_t> kept;      // empty, or 1 where a number's plate is: no sticker covers it, and the cleaning leaves it
+  std::vector<std::uint8_t> kept;      // empty, or kPlate and the others round the numbers: no sticker covers them, and the cleaning leaves all but kRound
   std::vector<std::uint32_t> own{};      // empty, or the finished picture of a design whose paint takes more than one colour
-  std::vector<std::uint8_t> printed{};   // empty, or 1 where the designs' prints were (withoutPrints)
+  std::vector<std::uint8_t> printed{};   // empty, or where the designs' prints were (withoutPrints): 2 on them, 1 on the soft rim round them
+  bool clean = false;                    // drawn without prints: nothing is to be cleared from it
 };
+
+// Marks a number's place in `kept`. Its `centre` and the ways from there to its right and lower edge are in shares of the picture's sides; the place reaches one number's height each way.
+void markNumber(LiverySheet& sheet, const std::array<float, 2>& centre, const std::array<float, 2>& right, const std::array<float, 2>& down);
 
 // The same picture of the car's other printed designs tells the prints from the car: where the designs differ, the texel that shows the most paint is the car's. Prints that lie over each other in every
 // design are filled from the paint around them. `designs[0]` is the car's own.
 LiverySheet withoutPrints(std::span<const LiverySheet> designs);
+
+// The body as its maker drew it without prints (a pack's clean.kmb), with the numbers of `own` on it.
+LiverySheet withNumbers(LiverySheet clean, const LiverySheet& own);
 
 // A triangle of the painted shell, in the body's frame (1/16 m, y down, +z forward).
 struct LiveryTriangle {

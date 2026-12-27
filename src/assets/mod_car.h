@@ -194,6 +194,9 @@ static_assert(kMostModCars <= kModEngineTextFirst - kModCarTextFirst);
 const std::string* modCarText(std::uint32_t id);
 
 core::Outcome<ModCarPack> readModCarPack(const std::filesystem::path& file);
+// A body's painted pictures as its maker drew them before any print (`clean.kmb` beside car.kmc of one of the body's packs), by their place among the pack's painted pictures; empty without the file.
+// KMB1, the count, and for each: the place, the width, the height, the texels, and the paint mask, a byte a texel padded to 4 bytes.
+std::map<std::size_t, ModCarPicture> readCleanBody(const std::filesystem::path& file);
 
 // Reads `mods/cars.txt` under `modsFolder` (the folder beside the exe: one pack folder a line, the order of the menus) and `mods/test_car.txt` (a pack that draws the first
 // player's car whatever the menu chose: the M1 hook). A missing file is no mod; a pack that cannot be read is reported on stderr and left out.

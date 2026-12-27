@@ -266,6 +266,16 @@ void dealerPrice(MenuKit& kit, int row) {
   kit.text(kSiteAddition, kMoneyFont, kMoneyRight - kit.textWidth(kSiteAddition, kMoneyFont, money), kMoneyY, money, kit.colour(kSiteAddition, 0xFB));
 }
 
+// RR2 project: a car that the team's list has in its STANDARD and its EXTRA version, which most cars name alike: which of the two it is, where the dealer writes a price.
+void versionWord(MenuKit& kit, int row) {
+  const assets::team::Showroom* list = assets::team::showroom();
+  if (list == nullptr || list->dealer) return;
+  const std::int32_t other = assets::modModelRow(assets::team::otherVersion(row));
+  if (other < 0 || std::none_of(list->rows.begin(), list->rows.end(), [other](std::int32_t listed) { return assets::modModelRow(listed) == other; })) return;
+  constexpr int kWordFont = 7, kWordX = 0xB4, kWordY = 0x74;
+  kit.text(kSiteAddition, kWordFont, kWordX, kWordY, runtimeText(kit.context().frame, assets::team::isExtra(row) ? "EXTRA" : "STANDARD"), kit.colour(kSiteAddition, 0xFC));
+}
+
 // The class's data of the colour and the gearbox choices (modes 2 and 3): the class's name in 3D letters, its three bars, the engine label and the neighbouring classes' names.
 void classData(MenuKit& kit, std::uint32_t counter, int cls, int count, int selection, const assets::ModCarPack* mod) {
   using Arg = FormatArg;
@@ -598,6 +608,7 @@ void drawCarScreen(MenuKit& kit, CarState& s, const int* listA, int p1, int p2, 
     const std::uint32_t c89b = kit.colour(kColour89b, 0x89);
     gradientLine(kit, kLineB, 0x140, 0x38, 500, 0x38, c89b, 0, 0xFFFFFF);
     dealerPrice(kit, listA[mode == 1 ? selection : p2]);
+    versionWord(kit, listA[mode == 1 ? selection : p2]);
     if (mode == 1) {
       carData(kit, colour, counter, p2, p3);
       paintLine(kit, colour, listA[selection]);

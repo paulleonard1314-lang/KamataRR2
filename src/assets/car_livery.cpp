@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <map>
 #include <optional>
 
 namespace kamata::assets {
@@ -84,6 +85,90 @@ void growRim(const LiverySheet& sheet, std::vector<Texel>& texels) {
     for (const auto& [to, from] : grown) texels[to] = texels[from];
   }
 }
+
+// How far the body is turned to its side, evened out over a short way: the corners' normals change from triangle to triangle, and a colour that ends where the top turns into the flank would end in teeth.
+// Kept apart for each of the six ways that a face can look, so that a thin fin stays a side whatever lies about it.
+class SideField {
+ public:
+  explicit SideField(const Box& box) : low_(box.low) {
+    for (std::size_t k = 0; k < 3; ++k) {
+      low_[k] -= 3 * kCell;
+      count_[k] = static_cast<std::size_t>(std::max(0.0f, box.high[k] - low_[k]) / kCell) + 6;
+    }
+    for (std::size_t way = 0; way < 6; ++way) turned_[way].resize(count_[0] * count_[1] * count_[2]), weight_[way].resize(turned_[way].size());
+  }
+  void add(const LiveryTriangle& t) {
+    Vec u{}, v{};
+    for (std::size_t k = 0; k < 3; ++k) u[k] = t.position[1][k] - t.position[0][k], v[k] = t.position[2][k] - t.position[0][k];
+    const Vec n = {u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
+    const float area = 0.5f * std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    if (!(area > 0)) return;
+    float longest = 0;
+    for (std::size_t k = 0; k < 3; ++k) {
+      float far = 0;
+      for (std::size_t a = 0; a < 3; ++a) far += (t.position[(k + 1) % 3][a] - t.position[k][a]) * (t.position[(k + 1) % 3][a] - t.position[k][a]);
+      longest = std::max(longest, far);
+    }
+    const int parts = std::clamp(static_cast<int>(std::ceil(std::sqrt(longest) / (0.5f * kCell))), 1, 200);
+    const float share = area / static_cast<float>(parts * parts);
+    for (int i = 0; i < parts; ++i)
+      for (int j = 0; j + i < parts; ++j)
+        for (int half = 0; half < (i + j + 1 < parts ? 2 : 1); ++half) {
+          const float b = (static_cast<float>(i) + (half != 0 ? 0.6667f : 0.3333f)) / static_cast<float>(parts), c = (static_cast<float>(j) + (half != 0 ? 0.6667f : 0.3333f)) / static_cast<float>(parts);
+          Vec at{};
+          for (std::size_t k = 0; k < 3; ++k) at[k] = t.position[0][k] + b * u[k] + c * v[k];
+          Vec normal{};
+          for (std::size_t k = 0; k < 3; ++k) normal[k] = t.normal[0][k] + b * (t.normal[1][k] - t.normal[0][k]) + c * (t.normal[2][k] - t.normal[0][k]);
+          const float turned = std::abs(normal[0]);
+          for (std::size_t k = 0; k < 3; ++k) {
+            const std::size_t way = k * 2 + (normal[k] < 0 ? 1 : 0);
+            const float much = share * std::abs(normal[k]);
+            corners(at, [&](std::size_t cell, float part) { turned_[way][cell] += turned * much * part, weight_[way][cell] += much * part; });
+          }
+        }
+  }
+  // Evens it out, and once more.
+  void finish() {
+    for (int round = 0; round < 2; ++round)
+     for (const std::size_t step : {std::size_t{1}, count_[0], count_[0] * count_[1]})
+      for (auto* fields : {&turned_, &weight_})
+        for (std::vector<float>& field : *fields) {
+          const std::vector<float> before = field;
+          for (std::size_t i = step; i + step < before.size(); ++i) field[i] = 0.5f * before[i] + 0.25f * (before[i - step] + before[i + step]);
+        }
+  }
+  float at(const Vec& p, const Vec& normal) const {
+    float sum = 0, all = 0;
+    for (std::size_t k = 0; k < 3; ++k) {
+      const std::size_t way = k * 2 + (normal[k] < 0 ? 1 : 0);
+      float turned = 0, weight = 0;
+      corners(p, [&](std::size_t cell, float part) { turned += turned_[way][cell] * part, weight += weight_[way][cell] * part; });
+      if (weight > 1e-6f) sum += turned / weight * normal[k] * normal[k], all += normal[k] * normal[k];
+    }
+    return all > 1e-6f ? sum / all : std::abs(normal[0]);
+  }
+
+ private:
+  static constexpr float kCell = 0.8f;
+  template <class Each> void corners(const Vec& p, const Each& each) const {
+    std::array<std::size_t, 3> cell{};
+    Vec part{};
+    for (std::size_t k = 0; k < 3; ++k) {
+      const float at = std::clamp((p[k] - low_[k]) / kCell, 0.0f, static_cast<float>(count_[k] - 2) + 0.999f);
+      cell[k] = static_cast<std::size_t>(at);
+      part[k] = at - static_cast<float>(cell[k]);
+    }
+    for (std::size_t corner = 0; corner < 8; ++corner) {
+      std::size_t index = 0;
+      float share = 1;
+      for (std::size_t k = 3; k-- > 0;) index = index * count_[k] + cell[k] + (corner >> k & 1), share *= (corner >> k & 1) != 0 ? part[k] : 1 - part[k];
+      each(index, share);
+    }
+  }
+  Vec low_{};
+  std::array<std::size_t, 3> count_{};
+  std::array<std::vector<float>, 6> turned_, weight_;
+};
 
 // ---- The schemes ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -257,7 +342,7 @@ std::array<float, 2> schemeAt(std::int32_t scheme, const Spot& p, float half, fl
     }
     case 10: {
       const float line = height * (0.42f + 0.16f * std::sin(p.l * 6.2831853f * 1.05f + 0.6f)) + (1 - p.l) * height * 0.12f;
-      return {cover(line - up, t), band(up, line + 0.35f, line + 0.95f, t)};
+      return {cover(line - up, t), band(up, line + 0.35f, line + 0.95f, t) * std::clamp((p.side - 0.45f) / 0.1f, 0.0f, 1.0f)};   // a nearly flat bonnet or deck at the line's height would be its colour all over
     }
     case 11: return {cover(p.x, t), band(p.x, -0.5f, 0.0f, t)};
     default: return printedSchemeAt(scheme, p, half, length, height);
@@ -762,7 +847,7 @@ void clearPrintRests(LiverySheet& sheet, const std::vector<Texel>& texels, const
     if (on == 0) continue;
     group.assign(1, start);
     seen[start] = 1;
-    std::size_t edge = 0, printed = 0, lamp = 0, light = 0;
+    std::size_t edge = 0, printed = 0, lamp = 0, light = 0, differs = 0;
     Vec low{1e9f, 1e9f, 1e9f}, high{-1e9f, -1e9f, -1e9f};
     for (std::size_t k = 0; k < group.size(); ++k) {
       const std::size_t i = group[k], x = i % w;
@@ -770,6 +855,7 @@ void clearPrintRests(LiverySheet& sheet, const std::vector<Texel>& texels, const
       const unsigned r = channel(sheet.base[i], 0), g = channel(sheet.base[i], 1), b = channel(sheet.base[i], 2);
       light += std::max({r, g, b});
       if (r > 90 && g * 3 < r * 2 && b * 2 < r) ++lamp;
+      differs += sheet.printed[i] == 2 ? 1 : 0;
       const auto go = [&](std::size_t to) {
         if (side(to) != on) ++edge, printed += sheet.paint[to] >= kClearPaint && sheet.printed[to] != 0;
         else if (seen[to] == 0) seen[to] = 1, group.push_back(to);
@@ -780,6 +866,7 @@ void clearPrintRests(LiverySheet& sheet, const std::vector<Texel>& texels, const
       if (i + w < n) go(i + w);
     }
     if (static_cast<float>(printed) <= static_cast<float>(edge) * (on == 1 ? kShare : kSmallShare)) continue;
+    if (lamp * 2 > group.size() && differs * 10 < group.size()) continue;   // an indicator, alike in every design
     if (on != 1 && (std::max({high[0] - low[0], high[1] - low[1], high[2] - low[2]}) > (light > group.size() * kBright ? kBrightSmall : kSmall) || static_cast<float>(lamp) > static_cast<float>(group.size()) * kLamp)) continue;
     for (const std::size_t i : group) hole[i] = 1;
   }
@@ -963,7 +1050,112 @@ void takeFullPaint(LiverySheet& sheet) {
     sheet.paint[i] = static_cast<std::uint8_t>(p * 255 / top);
   }
 }
+
 }  // namespace
+
+void markNumber(LiverySheet& sheet, const std::array<float, 2>& centre, const std::array<float, 2>& right, const std::array<float, 2>& down) {
+  const std::size_t w = sheet.width, h = sheet.height, n = w * h;
+  if (sheet.base.size() != n || sheet.paint.size() != n) return;
+  sheet.kept.resize(n);
+  const float fw = static_cast<float>(w), fh = static_cast<float>(h), rx = right[0] * fw, ry = right[1] * fh, dx = down[0] * fw, dy = down[1] * fh, area = rx * dy - ry * dx;
+  if (area == 0) return;
+  // The place, and the middle of it, which the digits fill, in a window of the picture.
+  const float reachX = std::abs(rx) + std::abs(dx), reachY = std::abs(ry) + std::abs(dy);
+  const auto inside = [](float at, std::size_t size) { return static_cast<std::size_t>(std::clamp(at, 0.0f, static_cast<float>(size))); };
+  const std::size_t left = inside(centre[0] * fw - reachX - 2, w), top = inside(centre[1] * fh - reachY - 2, h), right_ = inside(centre[0] * fw + reachX + 3, w), bottom = inside(centre[1] * fh + reachY + 3, h);
+  if (left >= right_ || top >= bottom) return;
+  const std::size_t ww = right_ - left, wh = bottom - top, wn = ww * wh;
+  std::vector<std::uint8_t> place(wn), middle(wn);
+  const auto texel = [&](std::size_t i) { return (top + i / ww) * w + left + i % ww; };
+  std::size_t middles = 0;
+  for (std::size_t i = 0; i < wn; ++i) {
+    const float ax = static_cast<float>(left + i % ww) + 0.5f - centre[0] * fw, ay = static_cast<float>(top + i / ww) + 0.5f - centre[1] * fh;
+    const float across = std::abs((ax * dy - ay * dx) / area), along = std::abs((ay * rx - ax * ry) / area);
+    place[i] = across <= 1 && along <= 1 ? 1 : 0;
+    middle[i] = across <= 0.70f && along <= 0.62f ? 1 : 0;
+    middles += middle[i];
+  }
+  // The plate is the even ground that the digits stand on: of the colours without paint in the middle, the one that joins up round the most of it.
+  constexpr std::uint8_t kBare = 60, kSoft = 100;
+  constexpr float kAlike = 48, kFilled = 0.7f, kBetter = 0.02f;
+  std::map<std::uint32_t, std::pair<std::size_t, std::array<float, 3>>> colours;
+  for (std::size_t i = 0; i < wn; ++i) {
+    if (middle[i] == 0 || sheet.paint[texel(i)] >= kBare) continue;
+    const std::uint32_t px = sheet.base[texel(i)];
+    auto& [count, sum] = colours[channel(px, 0) / 32u * 64u + channel(px, 1) / 32u * 8u + channel(px, 2) / 32u];
+    ++count;
+    for (unsigned c = 0; c < 3; ++c) sum[c] += static_cast<float>(channel(px, c));
+  }
+  std::vector<std::pair<std::size_t, std::array<float, 3>>> most;
+  for (const auto& [key, colour] : colours) most.push_back(colour);
+  std::stable_sort(most.begin(), most.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+  most.resize(std::min<std::size_t>(most.size(), 3));
+  // Calls `go` with the four neighbours that lie in the window.
+  const auto beside = [&](std::size_t i, const auto& go) {
+    if (i % ww > 0) go(i - 1);
+    if (i % ww + 1 < ww) go(i + 1);
+    if (i >= ww) go(i - ww);
+    if (i + ww < wn) go(i + ww);
+  };
+  std::vector<std::uint8_t> best;
+  float filled = 0;
+  std::vector<std::size_t> group, largest;
+  for (const auto& [count, sum] : most) {
+    std::vector<std::uint8_t> like(wn);
+    for (std::size_t i = 0; i < wn; ++i) {
+      if (place[i] == 0 || sheet.paint[texel(i)] > kSoft) continue;
+      like[i] = 1;
+      for (unsigned c = 0; c < 3; ++c) if (std::abs(static_cast<float>(channel(sheet.base[texel(i)], c)) - sum[c] / static_cast<float>(count)) > kAlike) like[i] = 0;
+    }
+    std::size_t held_ = 0;
+    largest.clear();
+    for (std::size_t start = 0; start < wn; ++start) {
+      if (like[start] != 1) continue;
+      group.assign(1, start);
+      like[start] = 2;
+      std::size_t held = 0;
+      for (std::size_t k = 0; k < group.size(); ++k) {
+        held += middle[group[k]];
+        beside(group[k], [&](std::size_t to) { if (like[to] == 1) like[to] = 2, group.push_back(to); });
+      }
+      if (held > held_) held_ = held, largest = group;
+    }
+    // With the digits, which it surrounds, and without the thin lines that run into it.
+    std::vector<std::uint8_t> open(wn);   // 1 the ground, 2 what is reached from outside
+    for (const std::size_t i : largest) open[i] = 1;
+    group.clear();
+    for (std::size_t i = 0; i < wn; ++i) if (open[i] == 0 && (i % ww == 0 || i % ww + 1 == ww || i < ww || i + ww >= wn)) open[i] = 2, group.push_back(i);
+    for (std::size_t k = 0; k < group.size(); ++k) beside(group[k], [&](std::size_t to) { if (open[to] == 0) open[to] = 2, group.push_back(to); });
+    std::vector<std::uint8_t> plate(wn);
+    for (std::size_t i = 0; i < wn; ++i) plate[i] = open[i] != 2 ? 1 : 0;
+    for (const std::uint8_t spreads : {std::uint8_t{0}, std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{1}}) {
+      const std::vector<std::uint8_t> before = plate;
+      for (std::size_t i = 0; i < wn; ++i) if (before[i] == spreads) beside(i, [&](std::size_t to) { plate[to] = spreads; });
+    }
+    std::size_t held = 0;
+    for (std::size_t i = 0; i < wn; ++i) held += plate[i] != 0 && middle[i] != 0 ? 1 : 0;
+    const float share = static_cast<float>(held) / static_cast<float>(std::max<std::size_t>(middles, 1));
+    if (share > filled + kBetter) filled = share, best = std::move(plate);
+  }
+  for (std::size_t i = 0; i < wn; ++i) {
+    std::uint8_t& kept = sheet.kept[texel(i)];
+    if (filled < kFilled) {
+      if (place[i] != 0) kept = kUnplated;
+    } else if (best[i] != 0) {
+      kept = kPlate;
+    } else if (place[i] != 0 && kept == 0) {
+      kept = kRound;
+    }
+  }
+}
+
+LiverySheet withNumbers(LiverySheet clean, const LiverySheet& own) {
+  if (own.kept.size() != clean.base.size() || own.base.size() != clean.base.size()) return clean;
+  clean.kept = own.kept;
+  clean.clean = true;
+  for (std::size_t i = 0; i < clean.base.size(); ++i) if (own.kept[i] == kPlate || own.kept[i] == kUnplated) clean.base[i] = own.base[i], clean.paint[i] = own.paint[i];
+  return clean;
+}
 
 LiverySheet withoutPrints(std::span<const LiverySheet> printed) {
   if (printed.empty()) return {};
@@ -977,7 +1169,7 @@ LiverySheet withoutPrints(std::span<const LiverySheet> printed) {
   // The clean body is the most paint that any design has at a texel. A design tells nothing where it has a print, nor in the print's soft rim: there it has less than another, or another colour.
   constexpr int kLess = 12, kColour = 24;
   const int rim = std::max(2, static_cast<int>(w / 170));
-  const auto kept = [&](std::size_t i) { return !out.kept.empty() && out.kept[i] != 0; };
+  const auto kept = [&](std::size_t i) { return !out.kept.empty() && (out.kept[i] == kPlate || out.kept[i] == kUnplated); };
   // The texels up to `reach` away from the marked ones.
   const auto grown = [&](const std::vector<std::uint8_t>& marked, int reach) {
     std::vector<std::uint8_t> now = marked;
@@ -1004,12 +1196,28 @@ LiverySheet withoutPrints(std::span<const LiverySheet> printed) {
     for (std::uint8_t& one : print) one ^= 1;
     told.push_back(std::move(print));
   }
+  // Two prints of other colours, but equally light, over each other are prints too.
+  for (std::size_t i = 0; i < n; ++i) {
+    if (kept(i) || most[i] >= kClearPaint) continue;
+    for (unsigned c = 0; c < 3; ++c) {
+      unsigned low = 255, high = 0;
+      for (const LiverySheet* d : same) low = std::min(low, channel(d->base[i], c)), high = std::max(high, channel(d->base[i], c));
+      if (static_cast<int>(high - low) > kColour) differs[i] = 1;
+    }
+  }
   std::vector<std::uint8_t> wide = grown(differs, rim), unknown(n), crossed(n);
   // Where the print of one design crosses a print or a stripe of another's, no design has paint: with its rim it is not known either.
   for (std::size_t i = 0; i < n; ++i) crossed[i] = differs[i] != 0 && most[i] < kClearPaint ? 1 : 0;
   crossed = grown(crossed, rim);
+  // Round a number's plate the other designs have theirs, of nearly the same size: their edges tell nothing of the body.
+  std::vector<std::uint8_t> edge(n);
+  if (!out.kept.empty()) {
+    for (std::size_t i = 0; i < n; ++i) edge[i] = out.kept[i] == kPlate ? 1 : 0;
+    edge = grown(edge, rim / 2 + 1);
+    for (std::size_t i = 0; i < n; ++i) if (kept(i)) edge[i] = 0;
+  }
   for (std::size_t i = 0; i < n; ++i) {
-    if (wide[i] == 0 || kept(i)) continue;
+    if ((wide[i] == 0 && edge[i] == 0) || kept(i)) continue;
     const LiverySheet* clean = nullptr;
     for (std::size_t d = 0; d < same.size(); ++d) if (told[d][i] != 0 && (clean == nullptr || same[d]->paint[i] > clean->paint[i])) clean = same[d];
     if (clean == nullptr || crossed[i] != 0) {
@@ -1021,16 +1229,50 @@ LiverySheet withoutPrints(std::span<const LiverySheet> printed) {
   }
   // What lies under a print of every design is not known: the paint around it goes on, that of the gaps left out.
   constexpr float kGap = 0.85f;
-  std::vector<float> around = paintAround(out, unknown);
-  std::vector<std::uint8_t> dark = unknown;
+  std::vector<std::uint8_t> hole = unknown;
+  for (std::size_t i = 0; i < n; ++i) if (kept(i) || edge[i] != 0) hole[i] = 1;
+  std::vector<float> around = paintAround(out, hole);
+  for (std::size_t i = 0; i < n; ++i) if (edge[i] != 0 && static_cast<float>(out.paint[i]) < around[i] * kGap) unknown[i] = 1;
+  std::vector<std::uint8_t> dark = std::move(hole);
   for (std::size_t i = 0; i < n; ++i) if (static_cast<float>(out.paint[i]) < around[i] * kGap) dark[i] = 1;
   around = paintAround(out, dark);
+  // What is lit and without paint in every design alike is a lamp, which the rim of a print beside it reaches: it stays as it is.
+  constexpr std::uint8_t kLit = 24;
+  std::vector<std::uint8_t> lamp(n);
+  const auto alike = [&](std::size_t i) { return unknown[i] != 0 && edge[i] == 0 && differs[i] == 0 && most[i] < kClearPaint; };
+  std::vector<std::size_t> front, next;
+  // (Not a thin line: one that all the designs share is still a print.)
+  std::vector<std::uint8_t> other(n);
+  for (std::size_t i = 0; i < n; ++i) other[i] = alike(i) && least[i] >= kLit ? 0 : 1;
+  const std::vector<std::uint8_t> thin = grown(other, rim / 2);
+  for (std::size_t i = 0; i < n; ++i) if (thin[i] == 0) lamp[i] = 1, front.push_back(i);
+  for (std::size_t k = 0; k < front.size(); ++k) {
+    const std::size_t i = front[k], x = i % w;
+    const auto go = [&](std::size_t to) { if (lamp[to] == 0 && other[to] == 0) lamp[to] = 1, front.push_back(to); };
+    if (x > 0) go(i - 1);
+    if (x + 1 < w) go(i + 1);
+    if (i >= w) go(i - w);
+    if (i + w < n) go(i + w);
+  }
+  for (std::size_t reach = 0; reach < w / 64 && !front.empty(); ++reach) {   // with its dark rim
+    next.clear();
+    for (const std::size_t i : front) {
+      const std::size_t x = i % w;
+      const auto go = [&](std::size_t to) { if (lamp[to] == 0 && alike(to)) lamp[to] = 1, next.push_back(to); };
+      if (x > 0) go(i - 1);
+      if (x + 1 < w) go(i + 1);
+      if (i >= w) go(i - w);
+      if (i + w < n) go(i + w);
+    }
+    front.swap(next);
+  }
+  for (std::size_t i = 0; i < n; ++i) if (lamp[i] != 0) unknown[i] = 0, out.paint[i] = most[i], out.base[i] = same[0]->base[i];
   // What is dark in every design alike is a gap between two panels, a vent, a cap, and stays; but a small patch that lies among the prints is where those of all the designs cross.
   constexpr float kAmong = 0.7f;
   const std::size_t small = w / 9;
   std::vector<std::uint8_t> seen(n);
   std::vector<std::size_t> group;
-  const auto isDark = [&](std::size_t i) { return !kept(i) && around[i] > 0 && static_cast<float>(unknown[i] != 0 ? most[i] : out.paint[i]) < around[i] * kGap && (unknown[i] == 0 || (differs[i] == 0 && least[i] < 24)); };
+  const auto isDark = [&](std::size_t i) { return !kept(i) && edge[i] == 0 && around[i] > 0 && static_cast<float>(unknown[i] != 0 ? most[i] : out.paint[i]) < around[i] * kGap && (unknown[i] == 0 || (differs[i] == 0 && least[i] < 24)); };
   for (std::size_t start = 0; start < n; ++start) {
     if (seen[start] != 0 || wide[start] == 0 || !isDark(start)) continue;
     group.assign(1, start);
@@ -1058,6 +1300,7 @@ LiverySheet withoutPrints(std::span<const LiverySheet> printed) {
     out.base[i] &= 0xFF000000u;
   }
   out.printed = std::move(wide);
+  for (std::size_t i = 0; i < n; ++i) if (differs[i] != 0) out.printed[i] = 2;
   return out;
 }
 
@@ -1067,13 +1310,16 @@ std::vector<std::vector<std::uint32_t>> paintLivery(std::span<const LiverySheet>
   for (std::size_t s = 0; s < sheets.size(); ++s) texels[s].resize(std::size_t{sheets[s].width} * sheets[s].height);
   const bool design = liveryDesign(livery.scheme) >= 0;
   Box box;
-  for (const LiveryTriangle& t : triangles) {
-    if (t.sheet >= sheets.size()) continue;
-    for (const Vec& p : t.position) for (std::size_t k = 0; k < 3; ++k) box.low[k] = std::min(box.low[k], p[k]), box.high[k] = std::max(box.high[k], p[k]);
-    layTriangle(t, sheets[t.sheet], texels[t.sheet]);
+  // The farther levels of detail share the pictures: their few large triangles lie off the body and are turned otherwise, so they are laid first and the body as it is seen near by goes over them.
+  for (const bool nearest : {false, true}) {
+    for (const LiveryTriangle& t : triangles) {
+      if (t.sheet >= sheets.size() || t.nearest != nearest) continue;
+      for (const Vec& p : t.position) for (std::size_t k = 0; k < 3; ++k) box.low[k] = std::min(box.low[k], p[k]), box.high[k] = std::max(box.high[k], p[k]);
+      layTriangle(t, sheets[t.sheet], texels[t.sheet]);
+    }
   }
   const std::vector<std::uint8_t> shown = clearOverlayPrints(sheets, texels, box, design);
-  if (!design) for (std::size_t s = 0; s < sheets.size(); ++s) if (!overlay(sheets[s])) clearPrintRests(sheets[s], texels[s], box), clearSmallPrints(sheets[s], texels[s], box);
+  if (!design) for (std::size_t s = 0; s < sheets.size(); ++s) if (!overlay(sheets[s]) && !sheets[s].clean) clearPrintRests(sheets[s], texels[s], box), clearSmallPrints(sheets[s], texels[s], box);
   std::vector<Placed> placed;
   if (places != nullptr && places->has_value()) {
     placed = **places;
@@ -1098,6 +1344,10 @@ std::vector<std::vector<std::uint32_t>> paintLivery(std::span<const LiverySheet>
   // The sills: the wheels' arches and the skirts end there; the roof is the top.
   const float height = box.high[1] - box.low[1];
 
+  SideField sides(box);
+  for (const LiveryTriangle& t : triangles) if (t.nearest && t.sheet < sheets.size()) sides.add(t);
+  sides.finish();
+
   std::vector<std::vector<std::uint32_t>> painted;
   for (std::size_t s = 0; s < sheets.size(); ++s) {
     const LiverySheet& sheet = sheets[s];
@@ -1115,11 +1365,11 @@ std::vector<std::vector<std::uint32_t>> paintLivery(std::span<const LiverySheet>
         spot.x = t.position[0], spot.z = t.position[2];
         spot.h = (box.high[1] - t.position[1]) / height;
         spot.l = (t.position[2] - box.low[2]) / length;
-        spot.side = std::clamp((std::abs(t.normal[0]) - 0.45f) * 12.0f, 0.0f, 1.0f);
+        spot.side = std::clamp((sides.at(t.position, t.normal) - 0.45f) * 12.0f, 0.0f, 1.0f);
         spot.unit = t.size;
         const std::array<float, 2> shares = schemeAt(livery.scheme, spot, half, length, height);
         for (std::size_t k = 0; k < 2; ++k) for (std::size_t c = 0; c < 3; ++c) colour[c] += (static_cast<float>(livery.colours[k + 1][c]) - colour[c]) * shares[k];
-        if (sheet.kept.empty() || sheet.kept[i] == 0) {
+        if (sheet.kept.empty() || sheet.kept[i] == 0 || sheet.kept[i] == kRound) {
           constexpr float kNear = 0.6f;   // (the farther levels of detail lie a little off)
           for (const Placed& p : placed) {
             const Sighted at = seenFrom(p.view, t.position, t.normal);
