@@ -364,7 +364,7 @@ void testCarCountRisesAndIsRefused() {
     const view::ViewFacts b = updated(adapter, *state, data(), *viewOf(camera()), sim::Events{})->value;
   CHECK(b.carCount == 4 && b.cars[3].cut == 0 && b.cars[3].wheels[0].spinStep == 0.0f);
   CHECK(view::carCut(a, b, 3));                                      // absent before, present now: a cut for the renderer
-  state->race.carCount = 15;                                         // more than the pool: refused, and nothing remembered
+  state->race.carCount = view::kMaxCars + 1;                                         // more than the pool: refused, and nothing remembered
   const auto bad = updated(adapter, *state, data(), *viewOf(camera()), sim::Events{});
   CHECK(!bad->ok() && !bad->error.empty());
   state->race.carCount = -1;
@@ -782,7 +782,7 @@ void testHudFold() {
   // A tick that fails (more cars than the pool) carries events and changes nothing: the record is as the first tick left it.
   sim::Events lost;
   lost.hud.push_back(sim::hud_call::Place{0, 2});
-  state->race.carCount = 15;
+  state->race.carCount = view::kMaxCars + 1;
   CHECK(!updated(adapter, *state, data(), *viewOf(camera()), lost)->ok());
   state->race.carCount = 2;
 
