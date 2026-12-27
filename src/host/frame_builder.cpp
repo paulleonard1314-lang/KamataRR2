@@ -88,7 +88,7 @@ core::Outcome<render::Layer2d> FrameBuilder::hudLayerOf(const view::ViewFacts& f
 
 core::Outcome<render::Layer2d> FrameBuilder::hudLayerOf(const view::ViewFacts& facts, std::uint32_t width, std::uint32_t height) const {
   if (!facts.hud.shown) return core::Outcome<render::Layer2d>::success(render::Layer2d{});
-  return render::hud::buildHudLayer(facts.hud, facts.carCount, hudArt_, static_cast<float>(width) / static_cast<float>(height), facts.raceTicks);
+  return render::hud::buildHudLayer(facts.hud, facts.carCount, hudArt_, static_cast<float>(width) / static_cast<float>(height));
 }
 
 core::Outcome<const render::CommandStream*> FrameBuilder::build(const view::ViewFacts& previous, const view::ViewFacts& current, float alpha) {

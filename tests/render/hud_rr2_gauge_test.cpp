@@ -133,11 +133,13 @@ void theWholeScaleBlinksAtTheRedLine() {
   struct Drawn {
     std::size_t bars, warning, quads;
   };
-  const auto drawn = [&](std::int32_t revs, std::uint32_t clock) {
+  const auto drawn = [&](std::int32_t revs, std::int32_t total, std::int32_t clock) {
     view::HudFacts facts;
     facts.revs = revs;
+    facts.total = total;
+    facts.startClock = clock;
     Layer2d layer;
-    appendRr2Gauge(layer, art, facts, 640.0f, clock);
+    appendRr2Gauge(layer, art, facts, 640.0f);
     Drawn out{0, 0, layer.quads.size()};
     for (const auto& t : layer.triangles) {
       if (t.texture == hudTextureId(5)) ++out.bars;
@@ -145,11 +147,11 @@ void theWholeScaleBlinksAtTheRedLine() {
     }
     return out;
   };
-  const Drawn below = drawn(6999, 600), red = drawn(7000, 600), dark = drawn(7000, 606);
+  const Drawn below = drawn(6999, 1000, 0), red = drawn(7000, 1000, 0), dark = drawn(7000, 1100, 0);
   CHECK(below.bars == 20 && below.warning == 0);
   CHECK(red.bars == 0 && red.warning == 20 && dark.bars == 0 && dark.warning == 0);
   CHECK(red.quads == below.quads && dark.quads == below.quads);   // and no lamp
-  CHECK(drawn(7000, 605).warning == 20 && drawn(7000, 611).warning == 0 && drawn(7000, 612).warning == 20);   // with no total time yet, as before the first crossing of the line
+  CHECK(drawn(7000, 0, 5).warning == 20 && drawn(7000, 0, 6).warning == 0);
 }
 
 void theFaceBlinksUnderANeedle() {
@@ -157,14 +159,15 @@ void theFaceBlinksUnderANeedle() {
   const std::string good = fileOf(0);
   const assets::HudArt art = folder.load(good + "WARN" + good.substr(good.size() - 28));
   CHECK(art.rr2.present() && art.sheets.size() == 6 && art.rr2.warning == 5);
-  const auto drawn = [&](std::int32_t revs, std::uint32_t clock) {
+  const auto drawn = [&](std::int32_t revs, std::int32_t total) {
     view::HudFacts facts;
     facts.revs = revs;
+    facts.total = total;
     Layer2d layer;
-    appendRr2Gauge(layer, art, facts, 640.0f, clock);
+    appendRr2Gauge(layer, art, facts, 640.0f);
     return layer;
   };
-  const Layer2d below = drawn(6999, 600), red = drawn(7000, 600), dark = drawn(7000, 606);
+  const Layer2d below = drawn(6999, 1000), red = drawn(7000, 1000), dark = drawn(7000, 1100);
   CHECK(below.quads.size() == 7 && dark.quads.size() == 7 && red.quads.size() == 8);   // and no lamp
   const Quad2d &face = red.quads[0], &warning = red.quads[1];                           // over the face, under the pieces
   CHECK(warning.texture == hudTextureId(5) && warning.x == face.x && warning.y == face.y && warning.width == face.width && warning.height == face.height);

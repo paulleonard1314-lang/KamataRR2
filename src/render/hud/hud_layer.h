@@ -41,7 +41,7 @@ core::Outcome<HudLayer> toLayer2d(const std::vector<HudDraw>& draws, const std::
 // The whole of the HUD's drawing for one frame: the layout of `hud` for a field of `carCount` cars (`layoutHud`, with the width of the kind's speed digit from `art`) and its quads
 // (`toLayer2d`). Fails, saying why, for facts of another HUD kind than the art's, an art with no speed digit for the kind, or any failure of the two steps.
 // `aspect` is the output's width over its height: the layer is built for it (width `480 * aspect`, at least 640) so that every element keeps the original's size and margin to the edge it
-// belongs to; 4:3 (the default) is the original's picture. `raceTicks` is the race's clock, for what blinks on an RR2 car's gauge.
-core::Outcome<Layer2d> buildHudLayer(const view::HudFacts& hud, std::int32_t carCount, const assets::HudArt& art, float aspect = 4.0f / 3.0f, std::uint32_t raceTicks = 0);
+// belongs to; 4:3 (the default) is the original's picture.
+core::Outcome<Layer2d> buildHudLayer(const view::HudFacts& hud, std::int32_t carCount, const assets::HudArt& art, float aspect = 4.0f / 3.0f);
 
 }  // namespace kamata::render::hud
