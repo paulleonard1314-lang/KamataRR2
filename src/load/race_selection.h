@@ -64,7 +64,7 @@ struct RaceSelection {
   std::int32_t classTableGroup = -1;
   // RR2 project: the place (from 1) the race asks the player for, in the finish's voice and the first-lap sign; 0: the rank table's entry.
   std::int32_t finishPlace = 0;
-  // RR2 project: the computer car (from 0) that is the player's team's second car, and what it is drawn as; it keeps the record's pace. -1: none.
+  // RR2 project: the computer car (from 0) that is the player's team's second car, and what it is drawn as; it keeps the record's pace but for its `tuning`. -1: none.
   std::int32_t mateCar = -1;
   std::int32_t duelCar = -1;   // RR2 project: the mod car (`assets::modCars`) the first computer car is, in a World Tour's duel (`assets::Rr2Tour::duel`); -1: none
   std::int32_t duelModel = -1; // RR2 project: the same for one of the game's own special cars, by its model (`assets::Rr2Tour::duelModel`); -1: none

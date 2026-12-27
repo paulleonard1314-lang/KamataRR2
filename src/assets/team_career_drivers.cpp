@@ -2,6 +2,7 @@
 // A hired driver takes the place of one of the computer cars of the player's class. A class's cars stand in the race's table from the fastest to the slowest, so a driver's skill is the place they take in it.
 #include <algorithm>
 #include <array>
+#include <cmath>
 
 #include "assets/team_career.h"
 
@@ -48,6 +49,9 @@ std::vector<std::array<std::int32_t, 2>> pairs(std::int32_t mate) {
   return out;
 }
 
+// Whether the season's championship lends the cars.
+bool lends() { return championshipAt(static_cast<std::size_t>(team().season.championship)).loan >= 0; }
+
 }  // namespace
 
 std::span<const Driver> drivers() { return kDriverTable; }
@@ -67,8 +71,23 @@ std::int32_t mateSlot() {
 std::int32_t mateCar() {
   if (mateSlot() < 0) return -1;
   const std::vector<std::int32_t> rows = raceRows();   // the first is the player's
+  if (rows.empty() || lends()) return raceCar();
+  // The car chosen, in the class the player races in. One that has no version of it stays in the garage.
+  const std::int32_t chosen = driverCar();
+  if (const std::int32_t row = chosen < 0 || isExtra(chosen) == isExtra(rows.front()) ? chosen : otherVersion(chosen); owns(row)) return row;
   const auto other = std::find_if(rows.begin(), rows.end(), [&](std::int32_t row) { return row != rows.front() && isExtra(row) == isExtra(rows.front()); });
-  return rows.empty() ? -1 : other != rows.end() ? *other : rows.front();
+  return other != rows.end() ? *other : rows.front();
+}
+
+// A computer car takes its pace from the class table, whatever it is drawn as, so the driver's skill alone would decide. The car moves that pace a little: a dear one pulls harder than a cheap one, the
+// workshop's parts do what they do for the player, and a swapped engine counts with its price, as in the race's target.
+std::optional<ModHandling> mateTuning() {
+  const std::int32_t row = mateCar();
+  if (row < 0 || lends()) return std::nullopt;
+  constexpr float kEven = 45000.0f, kDoubled = 0.015f, kMost = 0.025f;   // the price that changes nothing; the torque a car twice as dear gains; the most either way
+  ModHandling out = tuningOf(row, tuningLevels(row));
+  out.torque += std::clamp(std::log2(static_cast<float>(worthOf(row, fittedEngine(row))) / kEven) * kDoubled, -kMost, kMost);
+  return out;
 }
 
 std::string entrantName(std::int32_t entrant) {

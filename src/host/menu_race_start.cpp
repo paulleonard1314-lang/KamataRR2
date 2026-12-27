@@ -187,6 +187,7 @@ core::Status applyTeamsSecondCar(load::RaceSelection& selection, const MenuCarRo
   load::PlayerMenu& mate = selection.mate;
   mate = player;
   mate.engine.reset();
+  mate.tuning = assets::team::mateTuning();
   mate.carClass = cars[static_cast<std::size_t>(base)][ui::menu::kit::ext::exe::kCarRowClass];
   mate.variant = cars[static_cast<std::size_t>(base)][ui::menu::kit::ext::exe::kCarRowVariant];
   mate.modCar = assets::modPackOfRow(row);
