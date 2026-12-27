@@ -13,12 +13,16 @@
 
 namespace kamata::sim {
 
-// The head of 0x215578 and 0x215668 alike: in the two-player race the leader of the last tick's places is written before the players (a tie is the second player's).
+// The head of 0x215578 and 0x215668 alike: in the two-player race the leader of the last tick's places is written before the players (a tie is the later player's).
 inline void stepLeaderPlayer(SimState& state) {
   Race& race = state.race;
   if (raceModeOf(race) != core::RaceMode::TwoPlayers) return;
-  if (race.playerCount != 2) throw SimFault("rules: the two-player race has two players");
-  race.leaderPlayer = static_cast<std::int32_t>(bound::poolCar(state, race.playerList[0]).rank) < static_cast<std::int32_t>(bound::poolCar(state, race.playerList[1]).rank) ? 0 : 1;
+  if (race.playerCount < 2 || race.playerCount > static_cast<std::int32_t>(std::size(race.playerList))) throw SimFault("rules: the two-player race has two players, an online one as many as the hub's list holds");
+  const auto rankOf = [&](std::int32_t player) { return static_cast<std::int32_t>(bound::poolCar(state, race.playerList[static_cast<std::size_t>(player)]).rank); };
+  std::int32_t leader = 0;
+  for (std::int32_t player = 1; player < race.playerCount; ++player)
+    if (rankOf(player) <= rankOf(leader)) leader = player;
+  race.leaderPlayer = leader;
 }
 
 // 0x215668. A human player's car goes through 0x215378: the checkpoint step, then, when the lap changed, the byte 0x1E36811 that makes every car sound its marks from then on, and, when the car's lap

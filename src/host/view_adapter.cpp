@@ -263,7 +263,7 @@ void foldRivals(view::HudFacts& record, const sim::SimState& state, std::int32_t
   record.rivals = 0;
   if (sim::raceModeOf(state.race) != core::RaceMode::Duel) return;
   record.opponent = classWord;
-  record.rivals = sim::isBattleRoyal(core::RaceMode::Duel, classWord) ? view::kMaxRivals : 1;
+  record.rivals = sim::isBattleRoyal(core::RaceMode::Duel, classWord) ? view::kBattleRoyalRivals : 1;
   for (std::int32_t k = 0; k < record.rivals; ++k)
     if (const sim::Car* car = computerCarAt(state, k)) record.markers[static_cast<std::size_t>(view::kRivalMarker + k)] = markerOf(*car);
 }
@@ -482,8 +482,9 @@ core::Status makeMirrorView(view::FrameFacts& out, const sim::SimState& state, c
 ViewAdapter::ViewAdapter(const ViewAdapterSetup& setup)
     : appearance_(setup.appearance), sceneCut_(setup.sceneCut), scales_(setup.scales), billboard_(setup.billboard), glow_(setup.glow), sceneryLamps_(setup.scenery.lamps), beacon_(setup.scenery.beacon), choices_(setup.choices), draw_(setup.draw), onlinePlayer_(setup.onlinePlayer),
       classWord_(setup.classWord), playerCars_(setup.playerCars), hud_{.kind = setup.hudKind} {
-  hud_.carClass = playerCars_[0].carClass;
-  hud_.carVariant = playerCars_[0].variant;
+  const HudCar& own = playerCars_[onlinePlayer_ > 0 ? static_cast<std::size_t>(onlinePlayer_) : 0];
+  hud_.carClass = own.carClass;
+  hud_.carVariant = own.variant;
 }
 
 // The scenery objects alive, in the order the game draws them (by type, then by slot; `0x23A290`), each with its parts' matrices (part `i` is drawn with bone `i`, or with bone 0 when the skeleton has one bone),
@@ -649,23 +650,16 @@ core::Status ViewAdapter::sceneryFacts(const sim::SceneryPool& pool, view::Scene
   return core::done();
 }
 
-core::Status ViewAdapter::showOnlinePlayer(const sim::SimState& state, const sim::ViewRun& view, view::ViewFacts& facts) {
-  const bool second = onlinePlayer_ == 1;
-  if (second) {
-    if (const core::Status part = applyViewPart(facts, state, view.carFrames, view.second.camera, view.second.selection, view.second.trails, 1, kHalfFieldLines, billboard_, scales_, choices_, draw_); !part.ok()) return part;
-    const bool shown = facts.hud.shown;
-    facts.hud = secondHud_;
-    facts.hud.shown = shown;
-    facts.depthOfField = depthOfFieldFacts(view.second.camera.depthOfField);
+// The HUD of a race against other players: the duel's, with a rival's marker on each other player's car (the two-player race's own panels are made for half a picture).
+void ViewAdapter::showOnlinePlayers(const sim::SimState& state, view::HudFacts& hud) const {
+  hud.player = 0;
+  hud.raceMode = core::RaceMode::Duel;
+  hud.opponent = 0;
+  hud.rivals = 0;
+  for (std::int32_t player = 0; player < state.race.playerCount && hud.rivals < view::kMaxRivals; ++player) {
+    const std::uint32_t ref = state.race.playerList[static_cast<std::size_t>(player)];
+    if (player != onlinePlayer_ && ref != 0 && sim::poolIndexOfRef(ref) < state.cars.size()) hud.markers[static_cast<std::size_t>(view::kRivalMarker + hud.rivals++)] = markerOf(state.cars[sim::poolIndexOfRef(ref)]);
   }
-  // The HUD of a race against the other player: the duel's, with its one rival's marker on their car (the two-player race's own panels are made for half a picture).
-  facts.hud.player = 0;
-  facts.hud.raceMode = core::RaceMode::Duel;
-  facts.hud.opponent = 0;
-  facts.hud.rivals = 1;
-  const std::uint32_t other = state.race.playerList[second ? 0 : 1];
-  if (other != 0 && sim::poolIndexOfRef(other) < state.cars.size()) facts.hud.markers[static_cast<std::size_t>(view::kRivalMarker)] = markerOf(state.cars[sim::poolIndexOfRef(other)]);
-  return core::done();
 }
 
 core::Status ViewAdapter::update(const sim::SimState& state, const sim::ViewRun& view, const sim::Events& events, view::FrameFacts& out, bool replayTick) {
@@ -712,7 +706,7 @@ core::Status ViewAdapter::update(const sim::SimState& state, const sim::ViewRun&
   }
   // the first view's own part (the second's is made with `makeTwoViews`)
   if (const core::Status part = applyViewPart(facts, state, view.carFrames, camera, selection, view.trails, 0, kHalfFieldLines, billboard_, scales_, choices_, draw_); !part.ok()) return part;
-  hud_ = foldHud(hud_, state, events, 0, classWord_);
+  hud_ = foldHud(hud_, state, events, onlinePlayer_ > 0 ? static_cast<std::size_t>(onlinePlayer_) : 0, classWord_);
   facts.hud = hud_;
   // The flyover before the countdown has no HUD, and neither the demo's wrapper nor the replay handler `0x216620` calls the HUD's driver `0x218060` (its one caller is the race handler `0x212748`;
   // playtest 2 B): the record keeps folding, only its picture is off.
@@ -726,23 +720,23 @@ core::Status ViewAdapter::update(const sim::SimState& state, const sim::ViewRun&
   if (const core::Status scenery = sceneryFacts(view.scenery, facts.scenery); !scenery.ok()) return scenery;
   // RR2 project: a mod course's helicopters, planes, vehicles and signs
   facts.courseClock = moverTicks_;
-  const sim::Car& seen = state.cars[onlinePlayer_ == 1 ? 1 : 0];   // (the players' cars are the pool's first)
+  const sim::Car& seen = state.cars[onlinePlayer_ > 0 ? static_cast<std::size_t>(onlinePlayer_) : 0];   // (the players' cars are the pool's first)
   appendModMovers(view.scenery.mod.clock, seen, facts.scenery);
   ++moverTicks_;
   started_ = true;
-  if (sim::hasSecondView(state)) {
+  if (onlinePlayer_ >= 0) {   // an online race's one view is its player's (`sim::ViewRun::wholeViews`)
+    if (!sim::inFlyover(state.race)) showOnlinePlayers(state, facts.hud);
+  } else if (sim::hasSecondView(state)) {
     // The second player's HUD record (the two-player race's HUD driver calls the second player's slots too): it rides the second view, as the first player's rides the first.
     if (!secondHudStarted_) {
       secondHud_ = hud_;   // the records start alike (the same kind; everything else is overwritten by the driver's calls)
       secondHud_.carClass = playerCars_[1].carClass;   // the second player's own car, not the first's
       secondHud_.carVariant = playerCars_[1].variant;
-      // The second record's slot 2 is the loader's 0, nothing writes the -1 the first player's set-up does (the oracle's record of k6-two, every tick: hud.md 10); no mode-6 row shows it. An online
-      // race shows the duel's rows, which do: it takes the first player's -1.
-      secondHud_.countdown = onlinePlayer_ >= 0 ? -1 : 0;
+      // The second record's slot 2 is the loader's 0, nothing writes the -1 the first player's set-up does (the oracle's record of k6-two, every tick: hud.md 10); no mode-6 row shows it.
+      secondHud_.countdown = 0;
       secondHudStarted_ = true;
     }
     secondHud_ = foldHud(secondHud_, state, events, 1, classWord_);
-    if (onlinePlayer_ >= 0) return showOnlinePlayer(state, view, facts);
     if (const core::Status views = makeTwoViews(out, state, view, billboard_, scales_, choices_, draw_); !views.ok()) return views;
     out.views[1].hud = secondHud_;
     out.views[1].hud.shown = out.views[0].hud.shown;

@@ -23,8 +23,8 @@ struct PadSample {
   std::array<std::uint8_t, kPadAnalogBytes> analog{};  // the two sticks, then the pressure of each button
 };
 
-// The two players' samples of a tick.
-using PadSamples = std::array<PadSample, kPadCount>;
+// The players' samples of a tick (the game's race has two at most, an online one up to `kMaxPlayers`).
+using PadSamples = std::array<PadSample, static_cast<std::size_t>(kMaxPlayers)>;
 
 // The sample as the replay holds it: 1 byte present (0 or 1), 1 byte type, 2 bytes buttons (little endian), 16 analog bytes.
 inline constexpr std::size_t kPadSampleBytes = 4 + kPadAnalogBytes;

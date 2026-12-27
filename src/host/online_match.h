@@ -1,6 +1,6 @@
 #pragma once
-// OURS: the race of an online room (src/online/room.h) as the host starts it. Both PCs make the same start from the same words: the maker's race card and the two players' entries, each of which its own PC wrote in its player's card.
-// Nothing of this PC's own save or settings may enter the race any other way, or the two races would part.
+// OURS: the race of an online room (src/online/room.h) as the host starts it. Every PC makes the same start from the same words: the maker's race card and the players' entries, each of which its own PC wrote in its player's card.
+// Nothing of this PC's own save or settings may enter the race any other way, or the races would part.
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -16,7 +16,7 @@
 
 namespace kamata::host {
 
-// What the two PCs must have alike to run one race: the program, the mod cars as they drive, the mod courses. Read from the files on a thread of its own, begun by the first call; none until it is done.
+// What the PCs must have alike to run one race: the program, the mod cars as they drive, the mod courses. Read from the files on a thread of its own, begun by the first call; none until it is done.
 std::optional<std::uint32_t> onlineGame();
 
 // A player's car as the race takes it, in bytes. A mod car goes by its pack's name.
@@ -28,9 +28,9 @@ void showOnlineCard(const career::Record& record, const MenuCarRows& cars, const
 
 struct OnlineStart {
   RaceStart start;
-  core::LivePadSetups pads{};   // both players' controls, the maker's first
+  std::vector<std::uint8_t> pads;   // the players' controls, a record each, in the race's order
 };
-// The race the room's cards say, both players' entries being of it.
+// The race the room's cards say, every player's entry being of it.
 core::Outcome<OnlineStart> onlineRaceStart();
 
 }  // namespace kamata::host

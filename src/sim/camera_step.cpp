@@ -1,5 +1,6 @@
 #include "sim/camera_step.h"
 
+#include <algorithm>
 #include <cstddef>
 
 #include "sim/cars_by_ref.h"
@@ -13,7 +14,7 @@ namespace {
 
 // The pool index of the car view 0 follows.
 std::size_t followedCar(const Race& race, std::int32_t view) {
-  if (view < 0 || view > 1) throw SimFault("camera: a view other than 0 and 1");
+  if (view < 0 || view >= std::max(race.playerCount, 2)) throw SimFault("camera: a view the race has no player for");
   return poolIndexChecked(race.allCars[static_cast<std::size_t>(view)], view == 0 ? "camera: the race's first view follows no car of the pool" : "camera: the race's second view follows no car of the pool");
 }
 

@@ -143,6 +143,7 @@ void aSecondPlayersStartCountsOnlyInATwoPlayerRace() {
   CHECK(one.tick(true, 1).phase == IntroPhase::Running);
   Flyover two;
   two.state->race.raceMode = kamata::core::word(kamata::core::RaceMode::TwoPlayers);
+  two.state->race.playerCount = 2;
   CHECK(two.tick(true, 1).phase == IntroPhase::EndStarts);
 }
 

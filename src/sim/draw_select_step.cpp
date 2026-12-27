@@ -37,9 +37,10 @@ void checkDemoView(const Race& race) {
   if (raceModeOf(race) == core::RaceMode::TwoPlayers || race.playerCount > 1) throw SimFault("draw select: the demo's wrapper has one view and no second player");
 }
 
-// A race's view: view 0 always, view 1 only in the two-player race (two players).
-void checkRaceView(const Race& race, std::int32_t view) {
+// A race's view: view 0 always, view 1 only in the two-player race (two players); an online race's (`wholeView`): the player's whose car it follows.
+void checkRaceView(const Race& race, std::int32_t view, bool wholeView) {
   const bool two = raceModeOf(race) == core::RaceMode::TwoPlayers;
+  if (wholeView && two && view >= 0 && view < race.playerCount) return;
   if (view < 0 || view > 1 || (view == 1 && !two) || (two && race.playerCount != 2) || (!two && race.playerCount > 1)) throw SimFault("draw select: a view the race does not have (the mirror view of one player is not ported)");
 }
 
@@ -55,7 +56,7 @@ DrawSelectInput commonInput(const Course& course, const CameraState& camera, std
 // A race's view (0x218968): the viewer is the view's player's car, the cars lit besides it are the other player (the two-player race) and the computer list, and the level of detail is the view's profile.
 ModeInput raceInput(const SimState& state, const Course& course, const CameraState& camera, std::int32_t view, bool wholeView = false) {
   const Race& race = state.race;
-  checkRaceView(race, view);
+  checkRaceView(race, view, wholeView);
   const bool two = raceModeOf(race) == core::RaceMode::TwoPlayers;
   const bool splitting = two && race.gameMode != 0 && !wholeView;   // the two views are on from the countdown: in the flyover the first pass is still the one picture's (layout 0)
   if (race.silence != 0) throw SimFault("draw select: the demo's and a replay's camera is not ported");
@@ -70,9 +71,10 @@ ModeInput raceInput(const SimState& state, const Course& course, const CameraSta
   m.in.particles.viewer = viewer;
   if (race.computerCount < 0 || race.computerCount > kMaxRaceCars || static_cast<std::size_t>(race.computerCount) > std::size(race.computerList))
     throw SimFault("draw select: the race's computer list does not fit");
-  // The cars handed over besides the viewer, in order: the other player (the two-player race: `0x201540(playerList[1 - view])` comes first), then the computer list.
+  // The cars handed over besides the viewer, in order: the other player (the two-player race: `0x201540(playerList[1 - view])` comes first; an online race: each other player), then the computer list.
   std::int32_t others = 0;
-  if (two) m.in.particles.others[static_cast<std::size_t>(others++)] = viewedIndex(race.playerList[static_cast<std::size_t>(1 - view)], "draw select: the other player follows no car of the pool");
+  for (std::int32_t player = 0; two && player < race.playerCount; ++player)
+    if (player != view) m.in.particles.others[static_cast<std::size_t>(others++)] = viewedIndex(race.playerList[static_cast<std::size_t>(player)], "draw select: the other player follows no car of the pool");
   if (race.computerCount + others > kMaxRaceCars) throw SimFault("draw select: the race's computer list and the other player do not fit");
   for (std::int32_t i = 0; i < race.computerCount; ++i)
     m.in.particles.others[static_cast<std::size_t>(others++)] = viewedIndex(race.computerList[static_cast<std::size_t>(i)], "draw select: the computer list names no car of the pool");

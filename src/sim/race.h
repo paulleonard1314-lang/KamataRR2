@@ -21,6 +21,9 @@ inline constexpr std::int32_t kNoSectionTime = 0x7FFFFFFF;
 
 inline constexpr std::int32_t kMaxRaceCars = 22;   // RR2 project: the game's races have at most `kGameRaceCars`; the team career's have up to these
 inline constexpr std::int32_t kGameRaceCars = 14;
+// OURS, the online race: the most players a race has, each at a PC of their own (Ridge Racers 2's own multiplayer has as many). The game's races have at most two, on one screen; the records of the
+// players' tables have room for these.
+inline constexpr std::int32_t kMaxPlayers = 8;
 // Whether the race's count of cars fits the arrays the original keeps for them (the lists, the ring, the sorted keys): the stages that go over the cars
 // index them up to the count, and the original indexes past them otherwise.
 template <class RaceRecord>

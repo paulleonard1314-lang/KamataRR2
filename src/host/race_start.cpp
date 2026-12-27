@@ -5,6 +5,7 @@
 
 #include "core/byte_io.h"
 #include "core/race_mode.h"
+#include "sim/pad_record.h"
 
 namespace kamata::host {
 
@@ -26,7 +27,7 @@ void walkStartWords(RaceStart& s, Visit&& visit) {
   visit.i32("selection.computerCars", r.computerCars);
   visit.i32("selection.menuClass", r.menuClass);
   visit.i32("selection.menuRound", r.menuRound);
-  for (std::size_t i = 0; i < r.players.size(); ++i) {
+  for (std::size_t i = 0; i < sim::kPadCount; ++i) {   // (the game's two; a replay holds no online race)
     load::PlayerMenu& p = r.players[i];
     const std::string at = "players[" + std::to_string(i) + "].";
     visit.i32(at + "carClass", p.carClass);

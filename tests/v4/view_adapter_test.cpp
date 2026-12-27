@@ -822,7 +822,7 @@ void testDuelAndSectionFacts() {
   CHECK(one.player == 0 && one.timeLimit == state->race.timeLimit);
   TestAdapter royal(setupWith(1, [](host::ViewAdapterSetup& s) { s.classWord = 4; }));
   const view::HudFacts four = updated(royal, *state, data(), *viewOf(camera()), sim::Events{})->value.hud;
-  CHECK(four.opponent == 4 && four.rivals == view::kMaxRivals && four.markers[view::kRivalMarker].shown && four.markers[view::kRivalMarker + 3].shown && four.markers[view::kRivalMarker + 3].x == state->cars[4].bodyPosition.x);
+  CHECK(four.opponent == 4 && four.rivals == view::kBattleRoyalRivals && four.markers[view::kRivalMarker].shown && four.markers[view::kRivalMarker + 3].shown && four.markers[view::kRivalMarker + 3].x == state->cars[4].bodyPosition.x);
   state->race.raceMode = kamata::core::word(kamata::core::RaceMode::GrandPrix);   // no rivals outside the duel
   TestAdapter grandPrix(setupWith(1, [](host::ViewAdapterSetup& s) { s.classWord = 4; }));
   const view::HudFacts none = updated(grandPrix, *state, data(), *viewOf(camera()), sim::Events{})->value.hud;

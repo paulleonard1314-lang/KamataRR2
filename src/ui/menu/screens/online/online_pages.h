@@ -14,7 +14,7 @@ void drawCode(MenuKit& kit, const std::string& title, const std::string& heading
 // Who is in the room, over the room's page: a line for each player.
 struct Seat {
   std::string name, car, state;
-  bool ready = false;
+  bool ready = false, racing = false;
 };
 void drawSeats(MenuKit& kit, const std::vector<Seat>& seats);
 

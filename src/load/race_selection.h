@@ -42,7 +42,7 @@ struct RaceSelection {
   std::int32_t group = 0;            // hub +0x18: the course group
   std::int32_t courseSub = 0;        // hub +0x1C: which of the group's courses (`assets::courseIndexOf`)
   std::int32_t carCount = 0;         // hub +0x34: the cars of the race
-  std::int32_t playerCount = 0;      // hub +0xAC (at most the two players)
+  std::int32_t playerCount = 0;      // hub +0xAC (at most the two players; an online race has more)
   std::int32_t computerCars = 0;     // hub +0xB0
   // The menu's own words (not the hub's: the game's save record, 0x1E2D14A and 0x1E2D14E, halfwords) that pick an entry of the rank table at 0x3054B8: the first-lap sign's rank and the finish's voice limit read
   // `table[menuClass * 4 + menuRound]` (0x214D30, 0x254870). The grand prix's class (0 to 5) and its round (0 to 3); both zero in a race the menu did not set.
@@ -67,8 +67,8 @@ struct RaceSelection {
   std::int32_t duelCar = -1;   // RR2 project: the mod car (`assets::modCars`) the first computer car is, in a World Tour's duel (`assets::Rr2Tour::duel`); -1: none
   std::int32_t duelModel = -1; // RR2 project: the same for one of the game's own special cars, by its model (`assets::Rr2Tour::duelModel`); -1: none
   PlayerMenu mate;
-  // OURS, an online race (src/online): which of the two players sits at this PC (0 the one who made the room, 1 the one who came in); -1 in every other race. Their car's HUD is loaded and their view fills the picture. It differs
-  // between the two PCs, so nothing the race itself reads may depend on it. Not in the replay's words.
+  // OURS, an online race (src/online): which of the players sits at this PC (0 the one who made the room); -1 in every other race. Their car's HUD is loaded and their view fills the picture. It differs
+  // between the PCs, so nothing the race itself reads may depend on it. Not in the replay's words.
   std::int32_t onlinePlayer = -1;
 };
 

@@ -48,9 +48,15 @@ struct TickResult {
 // end the flyover (`ended`): the message with both numbers, or nothing. A replay shorter than its declared record is never asked: only the ticks it has are checked.
 std::optional<std::string> introEndMismatch(std::uint32_t declared, bool ended, std::uint64_t tick);
 
+// OURS, an online race's tick (online_race.h): every player's sample, and a bit for each player who has left the race.
+struct OnlinePads {
+  sim::PadSamples pads{};
+  std::uint32_t gone = 0;
+};
+
 // The pause choice tick `tick` is stepped with: the source's final one when it records choices (a replay with a tick record: used as it is, a recorded None included), else the host's own rule over
 // the pads while it has no menu (`sim::pauseChoiceFromPads`, with the pad records as they stand before the tick's pad step and the tick's samples).
-sim::PauseInput pauseChoiceOfTick(const RaceSource& source, std::uint64_t tick, const sim::Race& race, const std::array<sim::Pad, sim::kPadCount>& pads, const sim::PadSamples& samples);
+sim::PauseInput pauseChoiceOfTick(const RaceSource& source, std::uint64_t tick, const sim::Race& race, const sim::RacePads& pads, const sim::PadSamples& samples);
 
 // What tick `tick` reads of the sound, as one decision (docs/behaviour/audio-host.md 2.2 and 6.1): the report the source brings (a V4 run's, from the oracle's trace) with no stream progress (a source
 // that brings the driver's reply brings all of it, D654), else what `sound` last said of the voices and the streams, else the default (every voice silent, no progress).
@@ -71,7 +77,7 @@ TickResult stepTick(RaceSession& session, const RaceSource& source, std::uint64_
 // `sound` beyond reading its read-back (`const`), and adds nothing to the chain.
 TickResult stepTickCritical(RaceSession& session, const RaceSource& source, std::uint64_t tick, std::optional<ControlState> live, const RaceSound* sound = nullptr,
                             std::optional<sim::PauseInput> pause = std::nullopt, std::optional<core::LiveSoundSteps> steps = std::nullopt,
-                            const sim::PadSamples* given = nullptr);   // `given`: the pads' samples as they are, in place of `live`'s and the source's (an online race)
+                            const OnlinePads* given = nullptr);   // `given`: the pads' samples as they are, in place of `live`'s and the source's (an online race)
 
 // What a tick that ran leaves for later (it reads the session's state and events and changes nothing in it, so it may run beside the picture's work; the next tick, and anything else that touches the session's
 // state, `sound` or `replay`, must wait for it): `sound` renders the tick's block (its hash and the ring are its own), then the state hash and the events hash of the tick join `replay`, in that order, as before.
