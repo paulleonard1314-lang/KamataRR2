@@ -37,7 +37,8 @@ struct Facts {
 
 // The tables of the players' records the game keeps: the human players first, then the computer-driven cars (one record each, 16 in all).
 inline constexpr std::size_t kPlayerTable = 24;
-inline constexpr std::size_t kFirstComputerRecord = 2;  // the table holds the two human players first
+// The table holds the two human players first, whether there are two or not; ours: as many as an online race has.
+inline std::size_t firstComputerRecord(const Race& race) { return race.playerCount > 2 ? static_cast<std::size_t>(race.playerCount) : 2; }
 
 struct SimState {
   Race race;                    // the hub and the world record of the game
@@ -46,7 +47,7 @@ struct SimState {
   std::array<PlayerStatus, kPlayerTable> status;           // 0x2289F8, 0x205E90, 0x203DF0
   std::array<PlayerSoundRecord, kPlayerTable> playerSounds;  // 0x216CC8, 0x216920, 0x217420
   std::array<PlayerSecondRecord, kPlayerSecondRecords> playerSeconds;  // 0x203BD0, 0x216CC8
-  std::array<Pad, kPadCount> pads;  // 0x211778's callees (the vibration), 0x204018; the buttons and the sticks are `External`: the host's
+  RacePads pads;  // 0x211778's callees (the vibration), 0x204018; the buttons and the sticks are `External`: the host's
   SoundState sound;
   std::uint32_t libraryRandom;  // the state of the C library's `rand` (ours: the game keeps it in a heap record the loader finds, simstate.md 6.3)
   ParticlePool particles;       // 0x335260: the smoke and dust of the cars and the ring cursors; the spawns write it and 0x2090B8 ages it (D32, simstate.md 8.3)

@@ -38,7 +38,7 @@ inline constexpr std::size_t kFixedOpponents = 4;
 inline constexpr std::int32_t kFixedSpecFirst = 4, kShuffledSpecFirst = 8;  // their classes: from 4 in Battle Royal, from 8 in Pac-Man
 inline constexpr std::int32_t kShuffleSwaps = 4;         // Pac-Man swaps two slots, picked by two draws, this many times
 inline constexpr std::uint32_t kSlotMask = 3;            // a draw's low two bits pick a slot of the four
-inline constexpr std::int32_t kSpecsPerCourse = 4;       // the two-player race takes four classes for each step of the class word (hub +0xC)
+inline constexpr std::int32_t kSpecsPerCourse = 4;       // the two-player race takes four classes for each step of the class word (hub +0xC); an online race with more cars takes the four again
 
 // 0x213D58's loops. `players` and `computers` are the counts of the lists (hub +0xAC and +0xB0); `drawFirstStream()` is 0x211AA0. Mode 5 draws eight values
 // (four swaps of two) even when it makes no car, as the original does. Ours, where the original reads past the arrays it keeps: a count beyond the room of the
@@ -71,7 +71,7 @@ template <class Draw>
     return plan;
   }
   if (mode == core::RaceMode::TwoPlayers) {
-    for (std::int32_t i = 0; i < computers; ++i) add((classWord - 1) * kSpecsPerCourse + i, kGridSlots - computers - players + i);
+    for (std::int32_t i = 0; i < computers; ++i) add((classWord - 1) * kSpecsPerCourse + i % kSpecsPerCourse, gridSlots(computers + players) - computers - players + i);
     return plan;
   }
   const std::int32_t base = players > 0 ? players : 1;  // a race with no player counts one

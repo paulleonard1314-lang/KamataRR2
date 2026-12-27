@@ -108,7 +108,7 @@ class ViewAdapter {
   };
 
   // OURS, an online race: the view and the HUD of the player at this PC over the whole picture, in place of the two halves.
-  core::Status showOnlinePlayer(const sim::SimState& state, const sim::ViewRun& view, view::ViewFacts& facts);
+  void showOnlinePlayers(const sim::SimState& state, view::HudFacts& hud) const;
 
   void appendModMovers(std::uint32_t ticks, const sim::Car& car, view::SceneryFacts& out);
   core::Status sceneryFacts(const sim::SceneryPool& pool, view::SceneryFacts& out);

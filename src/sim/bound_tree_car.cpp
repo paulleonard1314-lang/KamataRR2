@@ -61,7 +61,7 @@ void BoundTree::bodyForces(std::uint32_t car) {
       [this](std::int32_t kind) { return bound::entry(data_.constants.surfaceKinds, static_cast<std::size_t>(kind), "bodyForces", "a surface outside the table"); }, others);
   if (!pad) return;
   // The byte is in the sound record of the player (the first car) or of the computer-driven car after the human players.
-  const std::size_t record = pad->first ? pad->player : pad->player + kFirstComputerRecord;
+  const std::size_t record = pad->first ? pad->player : pad->player + firstComputerRecord(state_.race);
   if (record >= state_.playerSounds.size()) fail("bodyForces", "asks for a player's record beyond the table");
   state_.playerSounds[record].surface = pad->value;
 }

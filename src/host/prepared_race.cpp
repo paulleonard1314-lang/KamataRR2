@@ -49,7 +49,7 @@ core::Outcome<RaceHud> raceHud(const RaceStart& start) {
     hud.kind = assets::kTwoPlayerHudKind;
     return Result::success(hud);
   }
-  const HudCar& own = hud.cars[start.selection.onlinePlayer == 1 ? 1 : 0];
+  const HudCar& own = hud.cars[online ? static_cast<std::size_t>(start.selection.onlinePlayer) : 0];
   const auto kind = assets::hudKindOfCar(own.carClass, own.variant);
   if (!kind.ok()) return Result::failure("the HUD's kind: " + kind.error);
   hud.kind = kind.value;
@@ -230,18 +230,18 @@ core::Outcome<PreparedRace> prepareDemoRace(const RaceOptions& options, const st
   return prepareFrom(RaceSource::designed(start, demoPadSetups()), options, disc, clock, nullptr, nullptr, isPreview(plan) ? RaceKind::Preview : RaceKind::Demo, progress);
 }
 
-sim::PadSetups playerPadSetups(Vibration vibration, const core::LivePadSetups* live) {
-  if (live == nullptr) return defaultPadSetups(vibration);
+sim::PadSetups playerPadSetups(Vibration vibration, std::span<const std::uint8_t> live) {
+  if (live.empty()) return defaultPadSetups(vibration);
   // The menus' controller pages edited the game's own set-up: the pads play with it. The vibration is the run's switch, not the set-up's (ours: the menus' set-up starts with the switch off and the keyboard's pad
   // cannot reach the vibration page, D2011).
-  sim::PadSetups setups = *sim::padSetupsFromRecords(*live);
+  sim::PadSetups setups = sim::padSetupsFromPlayers(live).value();
   for (sim::PadSetup& setup : setups) setup.vibrationOff = vibration == Vibration::On ? 0 : 1;
   return setups;
 }
 
 std::string hudTeamName(const assets::HudArt& art, const std::string& teamName) { return teamName.empty() ? art.signTexts.rival : teamName; }
 
-core::Outcome<PreparedRace> prepareRaceOf(const RaceStart& start, Vibration vibration, const RaceOptions& options, const std::string& disc, const core::Clock& clock, const core::LivePadSetups* live,
+core::Outcome<PreparedRace> prepareRaceOf(const RaceStart& start, Vibration vibration, const RaceOptions& options, const std::string& disc, const core::Clock& clock, std::span<const std::uint8_t> live,
                                           const std::string& teamName) {
   if (disc.empty()) return core::Outcome<PreparedRace>::failure("no disc: give --disc <CHD or folder> or set KAMATA_DISC_CHD or KAMATA_DISC_FOLDER");
   return prepareFrom(RaceSource::designed(start, playerPadSetups(vibration, live)), options, disc, clock, nullptr, nullptr, RaceKind::Player, {}, teamName);

@@ -99,7 +99,7 @@ void aFunctionThatCannotGoOnRefusesWithAFault() {
     refused = true;
   }
   CHECK(refused);
-  w.state->race.carCount = 15;  // more cars than the race's arrays hold
+  w.state->race.carCount = kMaxRaceCars + 1;  // more cars than the race's arrays hold
   BoundTree beyond(*w.state, *w.data, w.events);
   refused = false;
   try {
@@ -260,11 +260,11 @@ void thePadSlotNamesTheWordThePlayersFunctionsRead() {
   CHECK(refused);
   refused = false;
   try {
-    tree.padSource(2);
+    tree.padSource(kMaxPlayers);
   } catch (const SimFault&) {
     refused = true;
   }
-  CHECK(refused);  // the race has two pad slots
+  CHECK(refused);  // the race has a pad slot for each player an online race can have
 }
 
 // The autopilot points the player's slot at the car's own word and gives the car the course's direction before it asks for an aim; a course of no nodes ends

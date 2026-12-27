@@ -32,10 +32,10 @@ void writeTrailLevels(SimState& state, std::size_t view, const std::array<TrailL
 
 }  // namespace
 
-void stepLightTrails(LightTrails& trails, SimState& state, const SimData& data, const CarDrawFrames& frames, const DrawData& draw, const DrawSelection& selection, const CameraState& camera, bool lampRefreshed, std::int32_t view) {
-  if (view < 0 || view >= static_cast<std::int32_t>(kTrailViews)) throw SimFault("light trails: a view with no bank");
+void stepLightTrails(LightTrails& trails, SimState& state, const SimData& data, const CarDrawFrames& frames, const DrawData& draw, const DrawSelection& selection, const CameraState& camera, bool lampRefreshed, std::int32_t view, std::int32_t bank) {
+  if (bank < 0 || bank >= static_cast<std::int32_t>(kTrailViews) || view < 0 || view >= static_cast<std::int32_t>(kTrailSlots)) throw SimFault("light trails: a view with no bank");
   LightTrails next = trails;   // a refusal below leaves the record as it was and the state untouched: everything is written at the end
-  std::array<TrailLevels, kTrailSlots> levels = state.facts.trailLevels[static_cast<std::size_t>(view)];
+  std::array<TrailLevels, kTrailSlots> levels = state.facts.trailLevels[static_cast<std::size_t>(bank)];
   std::uint32_t counter = state.words.trailCounter;
   const std::int32_t listed = listedSlots(state);
   // The camera's buttons (0x200E28 -> 0x229020): every listed slot is asked to refresh.
@@ -78,7 +78,7 @@ void stepLightTrails(LightTrails& trails, SimState& state, const SimData& data, 
     next.cars[car].drawn = camera.posed && !(bank.finished[0] != 0 && bank.finished[1] != 0 && bank.finished[2] != 0);
   }
   trails = next;
-  writeTrailLevels(state, static_cast<std::size_t>(view), levels, counter);
+  writeTrailLevels(state, static_cast<std::size_t>(bank), levels, counter);
 }
 
 }  // namespace kamata::sim

@@ -112,6 +112,8 @@ struct RaceOptions {
   render::Lighting lighting = render::Lighting::Game;   // --rt-lighting / --no-rt-lighting (RT piece S; kamata.ini lighting): rt implies the ray-traced shadows, `render::rtOptionsOf`
   bool rtDebugMaterials = false;            // --rt-debug materials (RT M4, a developer's switch of --shot: the picture is the ray tracer's material-class view; it turns --ray-shadows on)
   render::AntiAliasing antiAliasing = render::AntiAliasing::Taa;   // --anti-aliasing taa|dlaa|fsr: a run played by hand only
+  render::Hdr hdr = render::Hdr::Off;       // --hdr off|simulated|display (kamata.ini hdr; RR2 project): off in a run nobody plays unless the switch is given; `display` is the windowed run's
+  int hdrWhite = kDefaultHdrWhite;          // kamata.ini hdr_white alone
   bool devAntiAliasing = false;             // --dev-anti-aliasing (a developer's switch, K9 V5): lets --anti-aliasing take effect in a --deterministic run and a --shot, whose pictures and hashes are then not the replay's (the own TAA's are the pins)
   std::optional<bool> devCarSplit;          // --dev-car-split on|off (a developer's switch, K13 round 9; the A/B): the car bodies' runs of triangles whose alpha is one everywhere drawn solid (`rhi::DeviceOptions::carSplit`); not given, the backend's default (on for Metal, off for Direct3D 12)
   StencilRefChoice devStencilRef = StencilRefChoice::Auto;   // --dev-stencil-ref auto|off|on (a developer's switch, K10 draw steps): whether the scene's band pairs are one step with the stencil reference written by the pixel shader. auto: when the adapter says it may; off: never (the A/B of the Deck run); on: whatever the adapter says (a test of the fallback when the driver refuses the pipeline)
@@ -183,7 +185,7 @@ bool readOnOff(std::span<const std::string_view> args, std::size_t& i, std::stri
 
 // Which of the options the player's settings also hold (kamata.ini) the command line gave: those keep the command line's value over the ini's (host/apply_settings.h, the portable launch).
 struct GivenOnCommandLine {
-  bool threads = false, size = false, fullScreen = false, rate = false, vrr = false, adapter = false, sound = false, rumble = false, padLayout = false, extraChaseCamera = false, lookBackCar = false, drawDistance = false, rayShadows = false, rayReflections = false, textureFiltering = false, textureCompression = false, lighting = false, antiAliasing = false, frameLatency = false, temporal = false;   // size: --size or --resize-at; temporal: --taa or --no-taa
+  bool threads = false, size = false, fullScreen = false, rate = false, vrr = false, adapter = false, sound = false, rumble = false, padLayout = false, extraChaseCamera = false, lookBackCar = false, drawDistance = false, rayShadows = false, rayReflections = false, textureFiltering = false, textureCompression = false, lighting = false, antiAliasing = false, hdr = false, frameLatency = false, temporal = false;   // size: --size or --resize-at; temporal: --taa or --no-taa
 };
 
 // The options and what the command line gave of them.

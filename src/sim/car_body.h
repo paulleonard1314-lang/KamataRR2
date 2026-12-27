@@ -157,11 +157,12 @@ CarBody makeComputerBody(const CarBodyOrder& order, const CarModel& model, const
 }
 
 // 0x21A7F0, the roles: a player's car gets variant (its place in its list) and player flag zero, a computer's variant its place in its list and flag one, and
-// every car its number, its place in the list of all cars. The players are `playersOf(mode)`. `bodyAt(ref)` is the body of the car
+// every car its number, its place in the list of all cars. The players are `playersOf(mode)`, or as many as the line-up of an online race has. `bodyAt(ref)` is the body of the car
 // a ref names. A count beyond a list's room, or a ref of no car (0) in a list, stops the stage before it writes anything (ours).
 template <CarsByRef BodyAt>
 [[nodiscard]] bool assignRoles(const Race& race, core::RaceMode mode, BodyAt&& bodyAt) {
-  const std::int32_t players = playersOf(mode);
+  const std::int32_t players = mode == core::RaceMode::TwoPlayers ? race.playerCount : playersOf(mode);
+  if (players < 0 || players > static_cast<std::int32_t>(std::size(race.playerList))) return false;
   if (race.computerCount < 0 || race.computerCount > static_cast<std::int32_t>(std::size(race.computerList))) return false;
   if (race.carCount < 0 || race.carCount > static_cast<std::int32_t>(std::size(race.allCars))) return false;
   for (std::int32_t i = 0; i < players; ++i)

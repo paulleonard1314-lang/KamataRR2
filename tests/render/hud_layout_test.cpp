@@ -393,7 +393,7 @@ void theDuelMarksItsRivals() {
   if (draws.ok()) collect(draws.value);
   CHECK(draws.ok() && maps.size() == 2 && maps[0].marker == view::kPlayerMarker && maps[1].marker == view::kRivalMarker && maps[1].colour.fromTable && maps[1].colour.value == 0xD3);
   hud.opponent = 4;
-  hud.rivals = view::kMaxRivals;
+  hud.rivals = view::kBattleRoyalRivals;
   draws = layoutHud(hud, 5, kLayoutArt);
   if (draws.ok()) collect(draws.value);
   CHECK(draws.ok() && maps.size() == 5 && maps[1].colour.value == 0xD4 && maps[2].colour.value == 0xD1 && maps[3].colour.value == 0xD3 && maps[4].colour.value == 0xD2);

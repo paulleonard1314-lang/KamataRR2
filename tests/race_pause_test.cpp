@@ -67,7 +67,7 @@ std::vector<Row> readTable() {
 
 struct Fixture {
   Race race{};
-  std::array<Pad, kPadCount> pads{};
+  RacePads pads{};
   std::array<SoundRamp, 16> ramps{};  // the game's sixteen (sound_state.h)
   Callees callees;
   std::uint32_t left = 0;
@@ -154,7 +154,7 @@ void theMenuHoldsThePadsVibration() {
 }
 
 void theEndsOfTheRaceLeaveThePadsClear() {
-  std::array<Pad, kPadCount> pads{};
+  RacePads pads{};
   std::uint32_t left = 0;
   pads[0].outputStrength = 9;
   pads[1].channelMode = 3;
@@ -194,7 +194,7 @@ void theHostsPauseRuleFollowsTheSamples() {
 // The pure function: Start down now and not before is a Resume, only while paused, only for a present pad.
 void thePauseChoiceIsAPressOfStart() {
   Race race{};
-  std::array<Pad, kPadCount> pads{};
+  RacePads pads{};
   PadSamples samples{};
   samples[0].present = true;
   samples[0].buttons = kPadStartButton;
