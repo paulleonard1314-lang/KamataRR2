@@ -105,10 +105,10 @@ float boostAt(const Gauge& gauge, float revs) {
   return kIdle + (0.94f - kIdle) * way * way * (3.0f - 2.0f * way);
 }
 
-// Whether the picture that warns is shown now: five times a second, by the race's time, or by the countdown's clock (60 a second) before it runs. It stands still with the race.
+// Whether the picture that warns is shown now: five times a second, by the race's frame counter (60 a second), which runs from the countdown on; the race's time does not run before the start line is crossed. It stands still with the race.
 bool warningLit(const view::HudFacts& hud) {
-  constexpr std::int32_t kHalfMs = 100, kHalfTicks = 6;
-  return (hud.total > 0 ? hud.total / kHalfMs : hud.startClock / kHalfTicks) % 2 == 0;
+  constexpr std::int32_t kHalfTicks = 6;
+  return hud.frame / kHalfTicks % 2 == 0;
 }
 
 }  // namespace

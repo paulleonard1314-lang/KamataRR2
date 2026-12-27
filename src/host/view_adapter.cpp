@@ -319,6 +319,7 @@ view::HudFacts foldHud(view::HudFacts record, const sim::SimState& state, const 
   for (const sim::HudEvent& call : events.hud) std::visit(Fold{record, player}, call);
   foldMessageClock(record, state.race, player);
   record.startClock = sim::startCountdownClock(state.race);   // the countdown routine's clock (start_countdown_clock.h)
+  record.frame = state.race.frameCounter;
   record.bestLap = state.race.bestLap;
   record.lapRowCount = sim::hudLapRowCount(state.race.lapThreshold);
   record.raceMode = sim::raceModeOf(state.race);

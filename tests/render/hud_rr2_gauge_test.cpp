@@ -133,11 +133,10 @@ void theWholeScaleBlinksAtTheRedLine() {
   struct Drawn {
     std::size_t bars, warning, quads;
   };
-  const auto drawn = [&](std::int32_t revs, std::int32_t total, std::int32_t clock) {
+  const auto drawn = [&](std::int32_t revs, std::int32_t frame) {
     view::HudFacts facts;
     facts.revs = revs;
-    facts.total = total;
-    facts.startClock = clock;
+    facts.frame = frame;
     Layer2d layer;
     appendRr2Gauge(layer, art, facts, 640.0f);
     Drawn out{0, 0, layer.quads.size()};
@@ -147,11 +146,10 @@ void theWholeScaleBlinksAtTheRedLine() {
     }
     return out;
   };
-  const Drawn below = drawn(6999, 1000, 0), red = drawn(7000, 1000, 0), dark = drawn(7000, 1100, 0);
+  const Drawn below = drawn(6999, 605), red = drawn(7000, 605), dark = drawn(7000, 606);
   CHECK(below.bars == 20 && below.warning == 0);
   CHECK(red.bars == 0 && red.warning == 20 && dark.bars == 0 && dark.warning == 0);
   CHECK(red.quads == below.quads && dark.quads == below.quads);   // and no lamp
-  CHECK(drawn(7000, 0, 5).warning == 20 && drawn(7000, 0, 6).warning == 0);
 }
 
 void theFaceBlinksUnderANeedle() {
@@ -159,15 +157,15 @@ void theFaceBlinksUnderANeedle() {
   const std::string good = fileOf(0);
   const assets::HudArt art = folder.load(good + "WARN" + good.substr(good.size() - 28));
   CHECK(art.rr2.present() && art.sheets.size() == 6 && art.rr2.warning == 5);
-  const auto drawn = [&](std::int32_t revs, std::int32_t total) {
+  const auto drawn = [&](std::int32_t revs, std::int32_t frame) {
     view::HudFacts facts;
     facts.revs = revs;
-    facts.total = total;
+    facts.frame = frame;
     Layer2d layer;
     appendRr2Gauge(layer, art, facts, 640.0f);
     return layer;
   };
-  const Layer2d below = drawn(6999, 1000), red = drawn(7000, 1000), dark = drawn(7000, 1100);
+  const Layer2d below = drawn(6999, 605), red = drawn(7000, 605), dark = drawn(7000, 606);
   CHECK(below.quads.size() == 7 && dark.quads.size() == 7 && red.quads.size() == 8);   // and no lamp
   const Quad2d &face = red.quads[0], &warning = red.quads[1];                           // over the face, under the pieces
   CHECK(warning.texture == hudTextureId(5) && warning.x == face.x && warning.y == face.y && warning.width == face.width && warning.height == face.height);

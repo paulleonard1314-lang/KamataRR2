@@ -390,6 +390,7 @@ struct HudFacts {
   std::int32_t messageShown = -1;   // the clock's value this tick's message line is drawn at, -1 when no line is drawn (the animation: hud.md 9.6)
   std::int32_t startClock = 0;      // the start countdown's clock: the game's frame counter less 0xB4 while the countdown routine runs (1 to 0x11A, 0 when it does not: hud.md 9.14)
   std::array<HudNearFacts, kNearDrivers> nearby{};   // RR2 project: the drivers near the player's; none in a race without the list
+  std::int32_t frame = 0;           // RR2 project: the race's frame counter, 60 a second, still while the race stands: what blinks goes by it
   bool shown = false;               // the HUD is on the screen: the race's mode is above 0. The flyover that comes before the countdown has none (the HUD driver, 0x218060, is not called: hud.md 1)
 };
 
