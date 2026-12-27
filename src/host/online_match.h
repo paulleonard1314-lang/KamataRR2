@@ -20,7 +20,7 @@ namespace kamata::host {
 std::optional<std::uint32_t> onlineGame();
 
 // A player's car as the race takes it, in bytes. A mod car goes by its pack's name.
-std::vector<std::uint8_t> encodeEntry(const load::PlayerMenu& entry);
+std::vector<std::uint8_t> encodeEntry(const load::PlayerMenu& entry, std::int32_t row, const online::Upgrades& upgrades);
 std::optional<load::PlayerMenu> decodeEntry(std::span<const std::uint8_t> bytes);   // none: not an entry, or a car this PC does not have
 
 // This PC's card in the room, kept as the save and the menus have it (its name, its car, its controls), a tick at a time; once the room starts a race the card is that race's entry until the race is left.

@@ -51,6 +51,7 @@ enum State : std::uint32_t {
   kCarLeft = 110,
   kCar = 111,
   kCarChosen = 112,
+  kUpgrades = 113,     // the player's points
 };
 enum Sub : std::uint32_t { kFadingIn = 0, kOpen = 1, kLeaving = 2, kCancelling = 3 };
 enum MenuRow : std::uint32_t { kMake, kJoin, kCarRow, kExit };
@@ -78,7 +79,6 @@ struct Local {
   std::array<std::uint32_t, 2> wins{};     // of the room's races: this player's (or the team's), and the others'
 };
 
-std::uint32_t asWord(int v) { return static_cast<std::uint32_t>(v); }
 int asInt(std::uint32_t v) { return static_cast<std::int32_t>(v); }
 void cue(MenuKit& kit, std::int32_t id) { kit.sound(kSite, SoundFn::Cue, {id, 0xFFFF, 3}); }
 void say(MenuKit& kit, std::size_t slot, const std::string& text) { kit.word(word::kTextId) = setText(kTexts + slot, text); }
@@ -193,12 +193,11 @@ void stepMenu(MenuKit& kit, Local& local) {
 }
 
 // ---- The room's rows ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-enum class Seat { Mode, Course, Time, Laps, Rivals, Car, Start, Invite, Exit };
+enum class Seat { Mode, Course, Time, Laps, Rivals, Car, Upgrades, Start, Invite };
 
 std::vector<Seat> seatsOf(bool maker) {
-  std::vector<Seat> seats = {Seat::Mode, Seat::Course, Seat::Time, Seat::Laps, Seat::Rivals, Seat::Car, Seat::Start};
+  std::vector<Seat> seats = {Seat::Mode, Seat::Course, Seat::Time, Seat::Laps, Seat::Rivals, Seat::Car, Seat::Upgrades, Seat::Start};
   if (maker) seats.push_back(Seat::Invite);
-  seats.push_back(Seat::Exit);
   return seats;
 }
 std::uint32_t rowOf(Seat seat, bool maker) {
@@ -381,10 +380,10 @@ void changeRace(MenuKit& kit, online::RaceCard& race, Seat seat, int step) {
       race.rivals = (race.rivals - least + step + count) % count + least;
       break;
     }
+    case Seat::Upgrades: race.upgrades = !race.upgrades; break;
     case Seat::Car:
     case Seat::Start:
-    case Seat::Invite:
-    case Seat::Exit: return;
+    case Seat::Invite: return;
   }
   cue(kit, kPageCue);
 }
@@ -405,6 +404,13 @@ void startRace(MenuKit& kit, online::RaceCard race, online::SeatMask players) {
   online::room().startRace(race);
 }
 
+int pointsLeft() { return online::kUpgradePoints - online::spentPoints(online::room().mine().upgrades); }
+
+std::string upgradesName(const online::RaceCard& race) {
+  const int left = pointsLeft();
+  return !race.upgrades ? "OFF" : left <= 0 ? "ALL SPENT" : std::to_string(left) + (left == 1 ? " POINT LEFT" : " POINTS LEFT");
+}
+
 PaintChoice choiceOf(MenuKit& kit, const online::RaceCard& race, Seat seat, bool maker, bool ready, bool canStart, bool shared) {
   switch (seat) {
     case Seat::Mode: return {.label = "MODE", .value = race.kind == online::MatchKind::Coop ? "CO-OP" : "VS", .open = maker};
@@ -413,14 +419,14 @@ PaintChoice choiceOf(MenuKit& kit, const online::RaceCard& race, Seat seat, bool
     case Seat::Laps: return {.label = "LAPS", .value = std::to_string(race.laps), .open = maker};
     case Seat::Rivals: return {.label = "RIVALS", .value = words::rivalsName(race, static_cast<std::int32_t>(online::seatsOf(online::room().present()).size())), .open = maker};
     case Seat::Car: return {.label = "CAR", .value = "", .open = maker || !ready};
+    case Seat::Upgrades: return {.label = "UPGRADES", .value = upgradesName(race), .open = maker || (race.upgrades && !ready), .turns = maker};
     case Seat::Start: return maker ? PaintChoice{.label = "START", .value = "", .open = canStart} : PaintChoice{.label = ready ? "NOT READY" : "READY", .value = "", .open = ready || shared};
     case Seat::Invite: return {.label = "INVITE", .value = "", .open = online::room().present() != kFullRoom};
-    case Seat::Exit: return {.label = "EXIT", .value = ""};
   }
   return {};
 }
 
-const char* lineOf(Seat seat, bool maker, bool ready, bool othersReady, bool racing, bool shared, const online::RaceCard& race) {
+std::string lineOf(Seat seat, bool maker, bool ready, bool othersReady, bool racing, bool shared, const online::RaceCard& race) {
   if (seat == Seat::Start && !shared) return "Only your game has this car. Choose another one.";
   if (!maker && (seat == Seat::Mode || seat == Seat::Course || seat == Seat::Time || seat == Seat::Laps || seat == Seat::Rivals)) return "The one who made the room chooses the race.";
   switch (seat) {
@@ -430,13 +436,25 @@ const char* lineOf(Seat seat, bool maker, bool ready, bool othersReady, bool rac
     case Seat::Laps: return "Left and right change the number of laps.";
     case Seat::Rivals: return "Left and right change the cars of the computer.";
     case Seat::Car: return ready && !maker ? "Choose NOT READY first." : "Choose the car you race.";
-    case Seat::Start:
+    case Seat::Upgrades: {
+      const std::string points = std::to_string(online::kUpgradePoints);
+      if (!race.upgrades) return maker ? "Everybody races the car as it is. Left and right give the players " + points + " points for upgrades." : "The one who made the room has turned the upgrades off.";
+      if (ready && !maker) return "Choose NOT READY first.";
+      return "Everybody has " + points + " points for upgrades. OK chooses yours." + (maker ? " Left and right turn them off." : "");
+    }
+    case Seat::Start: {
       if (racing) return maker || ready ? "The others are still racing. The next race starts after it." : "The others are racing. Say that you are ready for the next race.";
-      return !maker ? (ready ? "Waiting for the start of the race." : "Tell the others that you are ready.") : othersReady ? "Start the race." : "Waiting for everybody to be ready.";
+      const std::string unspent = race.upgrades && pointsLeft() > 0 && !(ready && !maker) ? " You still have points for upgrades." : "";
+      return !maker ? std::string(ready ? "Waiting for the start of the race." : "Tell the others that you are ready.") + unspent : (othersReady ? "Start the race." : "Waiting for everybody to be ready.") + unspent;
+    }
     case Seat::Invite: return online::room().present() == kFullRoom ? "The room is full." : "Show the room's code, for one more friend, or type the code of a friend who cannot get in.";
-    case Seat::Exit: return "Leave the room.";
   }
   return "";
+}
+
+std::int32_t ownRow(MenuKit& kit) {
+  const std::int32_t mod = assets::chosenModRow();
+  return assets::isModCarRow(mod) && assets::modBaseRowOfRow(mod) == kit.record().selected_car ? mod : kit.record().selected_car;
 }
 
 void drawRoom(MenuKit& kit, const std::vector<PaintChoice>& choices) {
@@ -450,8 +468,7 @@ void drawRoom(MenuKit& kit, const std::vector<PaintChoice>& choices) {
     seats.push_back({.name = words::playerName(at), .car = card ? words::carName(kit, *card) : "", .state = racing ? "RACING" : at == 0 ? "" : ready ? "READY" : "CHOOSING", .ready = ready && !racing, .racing = racing});
   }
   online_pages::drawSeats(kit, seats);
-  const std::int32_t row = assets::isModCarRow(assets::chosenModRow()) && assets::modBaseRowOfRow(assets::chosenModRow()) == kit.record().selected_car ? assets::chosenModRow() : kit.record().selected_car;
-  career_pages::drawPaintShop(kit, room.race().kind == online::MatchKind::Coop ? "ONLINE CO-OP" : "ONLINE VS", choices, row, std::to_string(room.roundTrip()) + " MS");
+  career_pages::drawPaintShop(kit, room.race().kind == online::MatchKind::Coop ? "ONLINE CO-OP" : "ONLINE VS", choices, ownRow(kit), std::to_string(room.roundTrip()) + " MS");
 }
 
 // This PC is through with the room's race, which it has not run.
@@ -505,7 +522,7 @@ void stepRoom(MenuKit& kit, Local& local) {
   if (maker) room.setRace(race);
   say(kit, 40 + static_cast<std::size_t>(seat), lineOf(seat, maker, mine.ready, canStart, room.raceOpen(), shared, race));
 
-  const bool acts = seat == Seat::Car || seat == Seat::Start || seat == Seat::Invite || seat == Seat::Exit;
+  const bool acts = seat == Seat::Car || (seat == Seat::Upgrades && race.upgrades) || seat == Seat::Start || seat == Seat::Invite;
   const bool toggles = !maker && seat == Seat::Start && (mine.ready || shared);   // the page stays
   drawRoom(kit, choices);
   if (toggles && kit.word(word::kSubMode) == kOpen && kit.pads().pad[0].decision != 0) {
@@ -517,10 +534,12 @@ void stepRoom(MenuKit& kit, Local& local) {
   }
   const Answer answer = stepPage(kit, local, acts && choices[static_cast<std::size_t>(kit.word(word::kSelV) % seats.size())].open, true);
   if (answer == Answer::None) return;
-  if (answer == Answer::Cancelled || seat == Seat::Exit) {
+  if (answer == Answer::Cancelled) {
     leaveRoom(kit);
   } else if (seat == Seat::Car) {
     openCarSelect(kit, local, true);
+  } else if (seat == Seat::Upgrades) {
+    openPage(kit, kUpgrades);
   } else if (seat == Seat::Invite) {
     local.known = players;
     openPage(kit, kWaiting);
@@ -529,6 +548,47 @@ void stepRoom(MenuKit& kit, Local& local) {
   } else {
     openPage(kit, kRoom, kit.word(word::kSelV));   // somebody changed their mind while the page faded
   }
+}
+
+// The player's points: left and right take a level off a part or put one on it, OK puts one on.
+void stepUpgrades(MenuKit& kit, Local& local) {
+  namespace team = assets::team;
+  online::Room& room = online::room();
+  if (room.state() != RoomState::Connected || !room.race().upgrades) return openRoom(kit, local, Seat::Upgrades);
+  online::PlayerCard mine = room.mine();
+  const std::size_t rows = mine.upgrades.size() + 1;
+  moveRow(kit, local, rows);
+  const std::size_t chosen = kit.word(word::kSelV) % rows;
+  const bool onPart = chosen < mine.upgrades.size();
+  const bool pressed = onPart && kit.word(word::kSubMode) == kOpen && kit.pads().pad[0].decision != 0;
+  if (const int step = pressed ? 1 : sideStep(kit); onPart && step != 0) {
+    std::uint8_t& level = mine.upgrades[chosen];
+    if (step > 0 ? pointsLeft() > 0 && level < team::kTuningLevels : level > 0) {
+      level = static_cast<std::uint8_t>(level + step);
+      room.show(mine);
+      cue(kit, kPageCue);
+      local.refused = 0;
+    } else if (pressed) {
+      cue(kit, kRefusedCue);
+      local.refused = 1;
+    }
+  }
+  std::vector<PaintChoice> choices;
+  for (std::size_t part = 0; part < mine.upgrades.size(); ++part) choices.push_back({.label = team::tuningPart(part).name, .value = "", .level = mine.upgrades[part], .levels = team::kTuningLevels});
+  choices.push_back({.label = "OK", .value = ""});
+  std::string line = "Go back to the room.";
+  if (onPart) {
+    line = team::tuningPart(chosen).text;
+    if (team::weakPoint(ownRow(kit)) == chosen) line += " This car's weak point: the gain is twice as big.";
+    line += local.refused != 0 && pointsLeft() <= 0 ? " All your points are spent. Left takes one back." : " Left and right move your points.";
+  }
+  say(kit, 60 + chosen, line);
+  career_pages::drawPaintShop(kit, "UPGRADES", choices, ownRow(kit), upgradesName(room.race()));
+  if (pressed) {   // the page stays
+    ++kit.word(word::kCounter);
+    return;
+  }
+  if (stepPage(kit, local, !onPart, true) != Answer::None) openRoom(kit, local, Seat::Upgrades);
 }
 
 // The race waits for its players' entries, then it is the host's: the menus come back to the page after it.
@@ -621,6 +681,7 @@ MenuResult stepOnline(MenuKit& kit, std::size_t row) {
     case kJoinCode: stepTyping(kit, local, true); break;
     case kJoining: stepJoining(kit, local); break;
     case kRoom: stepRoom(kit, local); break;
+    case kUpgrades: stepUpgrades(kit, local); break;
     case kStarting: result = stepStarting(kit, local); break;
     case kRaced: stepRaced(kit, local); break;
     case kNotice: stepNotice(kit, local); break;

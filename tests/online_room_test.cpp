@@ -483,6 +483,8 @@ void damaged() {
   PlayerCard card;
   card.name = "A";
   card.lookBackCar = true;
+  card.upgrades = {2, 0, 0, 1};
+  CHECK(spentPoints(card.upgrades) == kUpgradePoints);
   const auto bytes = encodeCard(card);
   CHECK(decodeCard(bytes) == card && bytes.size() < kMostCardBytes);
   for (std::size_t n = 0; n < bytes.size(); ++n) CHECK(!decodeCard(std::span(bytes).first(n)));
@@ -490,6 +492,9 @@ void damaged() {
   race.laps = 7;
   race.seats = 0x85;
   const auto words = encodeRace(race);
+  RaceCard bare = race;   // without upgrades
+  bare.upgrades = false;
+  CHECK(decodeRace(encodeRace(bare)) == bare);
   CHECK(decodeRace(words) == race && words.size() == kRaceCardBytes);
   for (std::size_t n = 0; n < words.size(); ++n) CHECK(!decodeRace(std::span(words).first(n)));
 }

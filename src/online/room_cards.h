@@ -15,6 +15,15 @@ namespace kamata::online {
 
 inline constexpr std::size_t kMostCardBytes = 900;      // a card and the packet's head fit one datagram
 
+// The upgrades of a race: as many points for everybody, whatever their career has. A point is one level of one of the workshop's parts (`assets::team::TuningLevels`).
+inline constexpr std::int32_t kUpgradePoints = 3;
+using Upgrades = std::array<std::uint8_t, 4>;
+constexpr std::int32_t spentPoints(const Upgrades& upgrades) {
+  std::int32_t spent = 0;
+  for (const std::uint8_t levels : upgrades) spent += levels;
+  return spent;
+}
+
 struct PlayerCard {
   std::string name;            // the team's, of the save
   std::string car;             // a mod car's name as the menus write it
@@ -27,6 +36,8 @@ struct PlayerCard {
   std::vector<std::uint8_t> entry;   // for the race `entryRace`: the player's car as the race takes it (`host::encodeEntry`)
   std::uint16_t entryRace = 0;
   std::array<std::uint8_t, core::kPadSetupRecordBytes> pads{};   // the player's own controls
+
+  Upgrades upgrades{};         // where the player's points are; a race takes them with `entry`
 
   bool operator==(const PlayerCard&) const = default;
 };
@@ -42,6 +53,7 @@ struct RaceCard {
   std::int32_t rivals = 0;       // 0: none; 1 to 3: which of the VS menu's three groups of computer cars
   std::int32_t music = 0;
   bool extraChaseCamera = false;
+  bool upgrades = true;          // the players have their upgrades
   std::uint16_t race = 0;        // the last race started; 0: none
   std::uint16_t seed = 0;
   std::uint8_t delay = 0;        // the ticks between a controller and its tick (`Lockstep`)

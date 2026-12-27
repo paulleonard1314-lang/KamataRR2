@@ -1,6 +1,7 @@
 #include "host/online_match.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <future>
 #include <string>
@@ -9,6 +10,7 @@
 #include "assets/mod_car.h"
 #include "assets/mod_course.h"
 #include "assets/rr2_tours.h"
+#include "assets/team_career.h"
 #include "core/hash.h"
 #include "host/file_bytes.h"
 #include "host/kamata_version.h"
@@ -106,9 +108,11 @@ std::optional<std::uint32_t> onlineGame() {
   return game.get();
 }
 
-std::vector<std::uint8_t> encodeEntry(const load::PlayerMenu& entry) {
+std::vector<std::uint8_t> encodeEntry(const load::PlayerMenu& entry, std::int32_t row, const online::Upgrades& upgrades) {
   std::vector<std::uint8_t> out;
   eachWord(entry, [&](std::int32_t word) { put(out, word); });
+  put(out, row);
+  out.insert(out.end(), upgrades.begin(), upgrades.end());
   const auto& packs = assets::modCars();
   if (entry.modCar >= 0 && static_cast<std::size_t>(entry.modCar) < packs.size()) {
     const std::string& name = packs[static_cast<std::size_t>(entry.modCar)].name;
@@ -120,15 +124,22 @@ std::vector<std::uint8_t> encodeEntry(const load::PlayerMenu& entry) {
 std::optional<load::PlayerMenu> decodeEntry(std::span<const std::uint8_t> bytes) {
   load::PlayerMenu entry;
   bool whole = true;
-  eachWord(entry, [&](std::int32_t& word) {
+  const auto take = [&](std::int32_t& word) {
     if (bytes.size() < 4) {
       whole = false;
       return;
     }
     word = static_cast<std::int32_t>(bytes[0] | bytes[1] << 8 | bytes[2] << 16 | static_cast<std::uint32_t>(bytes[3]) << 24);
     bytes = bytes.subspan(4);
-  });
-  if (!whole) return std::nullopt;
+  };
+  eachWord(entry, take);
+  std::int32_t row = 0;
+  take(row);
+  online::Upgrades upgrades{};
+  if (!whole || bytes.size() < upgrades.size()) return std::nullopt;
+  std::copy_n(bytes.begin(), upgrades.size(), upgrades.begin());
+  bytes = bytes.subspan(upgrades.size());
+  if (online::spentPoints(upgrades) > online::kUpgradePoints) return std::nullopt;
   entry.number = std::clamp(entry.number, 0, kNumbers - 1);
   for (auto& line : entry.ownColours)
     for (std::int32_t& part : line) part = std::clamp(part, 0, kShade);
@@ -138,6 +149,12 @@ std::optional<load::PlayerMenu> decodeEntry(std::span<const std::uint8_t> bytes)
     const auto at = std::find_if(packs.begin(), packs.end(), [&](const assets::ModCarPack& pack) { return pack.name == name; });
     if (at == packs.end()) return std::nullopt;
     entry.modCar = static_cast<std::int32_t>(at - packs.begin());
+  }
+  if (online::spentPoints(upgrades) > 0) {
+    static_assert(std::tuple_size_v<online::Upgrades> == assets::team::kTuningParts);
+    assets::team::TuningLevels levels{};
+    std::copy(upgrades.begin(), upgrades.end(), levels.begin());
+    entry.tuning = assets::team::tuningOf(row, levels);
   }
   return entry;
 }
@@ -159,7 +176,7 @@ void showOnlineCard(const career::Record& record, const MenuCarRows& cars, const
   const std::int32_t row = chosenRow(record);
   card.car = assets::isModCarRow(row) ? assets::modCarOfRow(row)->displayName : std::string();   // a car of the game: the menus' own table names it (`PlayerCard::row`)
   card.row = row;
-  card.entry = encodeEntry(entry);
+  card.entry = encodeEntry(entry, row, room.race().upgrades ? card.upgrades : online::Upgrades{});
   card.entryRace = race;
   card.lookBackCar = lookBackCar;
   std::copy_n(pads.begin(), card.pads.size(), card.pads.begin());
