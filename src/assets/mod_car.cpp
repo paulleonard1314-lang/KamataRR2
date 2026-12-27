@@ -651,6 +651,10 @@ void configureModCars(const std::filesystem::path& modsFolder) {
       for (std::size_t c = 0; c < 3; ++c) family.packs[c] = loadPack(modsFolder, names[std::min(c, names.size() - 1)]);
       if (family.packs[0] < 0) continue;
       for (std::size_t c = 1; c < 3; ++c) if (family.packs[c] < 0) family.packs[c] = family.packs[0];
+      for (std::size_t c = 1; c < 3; ++c) {   // an EXTRA car whose own row is a STANDARD one's would be a STANDARD rival on the grid: its place in the list says what it is
+        ModCarPack& pack = g_cars[static_cast<std::size_t>(family.packs[c])];
+        if (family.packs[c] != family.packs[0] && pack.baseRow >= 0 && pack.baseRow % 3 == 0) ++pack.baseRow;
+      }
       if (family.openedBy == kOpenedByDuel)
         for (const std::int32_t pack : family.packs) g_cars[static_cast<std::size_t>(pack)].duelOnly = true;
       if (onlyHere)
