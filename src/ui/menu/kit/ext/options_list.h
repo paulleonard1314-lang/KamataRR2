@@ -13,13 +13,13 @@ inline constexpr std::uint32_t kLabelTable = 0x30C1E8;
 inline constexpr std::uint32_t kLabelStride = 0x10;
 inline constexpr std::uint32_t kHeaderText = 0x3342F8;   // the screen's title, formatted into the shared buffer
 inline constexpr int kItemCount = 7;
-// RR2 project: one more item before EXIT, the unit of the speed (assets/speed_unit.h), when it is offered: `itemCount` items, EXIT the last.
-inline constexpr int kItemSpeedUnit = kItemCount - 1;
-int itemCount();
-// The label of an item: the game's (`buffered`: formatted into the shared buffer, as the list draws it), or the unit's with the choice in it.
-std::uint32_t itemLabel(view::MenuCallFrame& frame, int item, bool buffered = false);
+// RR2 project: up to two more items before EXIT, the unit of the speed (assets/speed_unit.h) and the career's difficulty (kit/ext/difficulty_option.h), when they are offered: `itemCount` items, EXIT the last.
+inline constexpr int kItemSpeedUnit = kItemCount - 1, kItemDifficulty = kItemSpeedUnit + 1;   // the difficulty is offered only beside the unit
+int itemCount(const career::Record& record);
+// The label of an item: the game's (`buffered`: formatted into the shared buffer, as the list draws it), or one of the mod's with the choice in it.
+std::uint32_t itemLabel(MenuKit& kit, int item, bool buffered = false);
 inline constexpr int kRowStep = 0x2C;
-int rowStep();   // `kRowStep`; a little less with the item more, so that EXIT stays where the game has it, over the information line
+int rowStep(const career::Record& record);   // `kRowStep`; a little less with the items more, so that EXIT stays where the game has it, over the information line
 inline constexpr int kFirstRowY = 0x26;
 
 // The colour of a label: the two controller items are dimmed when their pad is not connected (the pad record's word at +0x10 is below 1).

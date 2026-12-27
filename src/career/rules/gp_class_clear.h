@@ -44,6 +44,7 @@ struct ClassClearPlan {
   bool progress_class = false;
   ClassOpens opens = ClassOpens::Nothing;
   ChanceBonus chances;
+  bool opens_maximum = false;   // RR2 project: MAXIMUM opened by the last class won again, on HARD, in a career that had won it on a lower difficulty (the OPTIONS change it)
 };
 ClassClearPlan clearClass(Record& record, int grand_prix_class, const RoundPlaces& places, bool retried);
 

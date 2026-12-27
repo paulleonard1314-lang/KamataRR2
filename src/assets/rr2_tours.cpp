@@ -352,7 +352,7 @@ bool extremeOpen() {
 }
 
 const std::string* extremeText(std::uint32_t id) {
-  static const std::string news = "You won all of STANDARD on HARD! A new difficulty is open: EXTREME, with 22 cars in every Grand Prix and World Tour. Start a NEW ENTRY to race it.";
+  static const std::string news = "You won all of STANDARD on HARD! A new difficulty is open: EXTREME, with 22 cars in every Grand Prix and World Tour. Choose it in the OPTIONS, or start a NEW ENTRY.";
   static const std::string choice = "For those who won all of STANDARD on HARD. 22 cars race in every Grand Prix and World Tour, and they push harder beside you.";
   return id == kExtremeNewsText ? &news : id == kExtremeChoiceText ? &choice : nullptr;
 }

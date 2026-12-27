@@ -130,6 +130,7 @@ void completeClass(MenuKit& kit, std::int32_t classWord) {
   else race::raiseAward(kit, 0x26C6D4, 7, classWord != 0 ? 1 : 0, difficulty * 5 + classWord, 0);
   if (plan.new_car == career::NewCar::Fourth) race::raiseAward(kit, 0x26C7A0, 0x33, 0, 0, 0);
   else if (plan.new_car == career::NewCar::Standard) race::raiseAward(kit, 0x26C778, 0x32, 0, 0, 0);
+  if (plan.opens_maximum) race::raiseAward(kit, 0x26C970, 0x28, 0, 0, 0);
   if (!plan.progress_class) return;
   switch (plan.opens) {
     case career::ClassOpens::FirstClass:

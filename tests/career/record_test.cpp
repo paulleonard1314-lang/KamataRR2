@@ -93,6 +93,26 @@ void fresh_record_over_previous() {
   CHECK(fresh_record(d, extreme, 1).extreme == 0 && levelOf(fresh_record(d, extreme, 1)) == 1);
 }
 
+// The OPTIONS change the difficulty of a career that goes on: three slot bytes, and the choices go round.
+void changed_difficulty() {
+  CHECK(nextLevel(0, false) == 1 && nextLevel(1, false) == 2 && nextLevel(2, false) == 0 && nextLevel(2, true) == kExtremeLevel && nextLevel(kExtremeLevel, true) == 0 && nextLevel(kExtremeLevel, false) == 0);
+  Record r = fresh_record(made_up_defaults(), Record{}, 1);
+  r.gp_wins[0] = 10;
+  r.gp_progress = 3;
+  const auto before = encode_record(r);
+  changeLevel(r, 1);
+  CHECK(encode_record(r) == before);   // the same difficulty is no change
+  changeLevel(r, kExtremeLevel);
+  CHECK(r.difficulty == kHardLevel && r.extreme == 1 && r.difficulty_changed == 1 && levelOf(r) == kExtremeLevel);
+  changeLevel(r, 1);
+  CHECK(r.difficulty == 1 && r.extreme == 0 && r.difficulty_changed == 1);
+  auto after = encode_record(r);
+  CHECK(after[0x2D] == 1 && decode_record(after).difficulty_changed == 1);
+  after[0x2D] = 0;
+  CHECK(after == before);
+  CHECK(fresh_record(made_up_defaults(), r, 2).difficulty_changed == 0);   // a new entry starts clean
+}
+
 void new_record_refusals() {
   const RecordDefaults d = made_up_defaults();
   CHECK(!make_new_record(d, NewEntry{"", "A", 0}).ok());
@@ -143,6 +163,7 @@ void recording_store() {
 
 int main() {
   new_record();
+  changed_difficulty();
   new_record_refusals();
   fresh_record_over_previous();
   recording_store();
