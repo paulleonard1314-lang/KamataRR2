@@ -215,6 +215,22 @@ void readLine(Team& t, const std::string& line) {
   }
 }
 
+// Another version of a car, by its column of the car table.
+std::int32_t inColumn(std::int32_t row, std::int32_t column) { return isModCarRow(row) ? modRowOf(modFamilyOfRow(row), column) : row - row % kColumns + column; }
+bool sameCar(std::int32_t a, std::int32_t b) { return a >= 0 && b >= 0 && modModelRow(inColumn(a, 0)) == modModelRow(inColumn(b, 0)); }
+
+// The team's car of `row`, whatever its paint: its place in `Team::cars`, or their number.
+std::size_t placeOfCar(const Team& t, std::int32_t row) {
+  return static_cast<std::size_t>(std::find_if(t.cars.begin(), t.cars.end(), [&](const std::string& key) { return modModelRow(rowOfKey(key)) == modModelRow(row); }) - t.cars.begin());
+}
+
+// A car for the garage. An EXTRA one has its STANDARD version with it.
+void addCar(Team& t, std::int32_t row) {
+  if (isExtra(row))
+    if (const std::int32_t standard = otherVersion(row); standard >= 0 && placeOfCar(t, standard) == t.cars.size()) t.cars.push_back(carKey(standard));
+  if (placeOfCar(t, row) == t.cars.size()) t.cars.push_back(carKey(row));
+}
+
 // The rounds of a team's season, whichever team is selected.
 std::int32_t roundsOf(const std::string& name, const Team& t) {
   const std::size_t championship = static_cast<std::size_t>(t.season.championship);
@@ -308,6 +324,9 @@ void read() {
       readLine(*at, line);
     }
   }
+  for (auto& [name, t] : s.teams)   // an EXTRA car bought or won when it was a car by itself
+    for (const std::string& key : std::vector<std::string>(t.cars))
+      if (const std::int32_t row = rowOfKey(key); row >= 0) addCar(t, row);
   for (auto& [name, t] : s.teams)
     if (t.season.championship >= 0 && (t.season.round < 0 || t.season.round >= roundsOf(name, t))) t.season = Season{};
 }
@@ -425,6 +444,18 @@ std::vector<std::int32_t> dealerRows() {
   return rows;
 }
 
+std::int32_t otherVersion(std::int32_t row) {
+  if (row < 0 || (!isModCarRow(row) && row >= kGameCars)) return -1;
+  if (isModCarRow(row) && modFamilies()[static_cast<std::size_t>(modFamilyOfRow(row))].openedBy == kOpenedByDuel) return -1;
+  return inColumn(row, isExtra(row) ? 0 : 1);
+}
+
+std::vector<std::int32_t> saleRows() {
+  std::vector<std::int32_t> rows = dealerRows();
+  std::erase_if(rows, [](std::int32_t row) { return owns(row) || (isExtra(row) && otherVersion(row) >= 0); });
+  return rows;
+}
+
 // ---- The team ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 void configure(const std::filesystem::path& modsFolder) {
@@ -537,16 +568,9 @@ void found() {
   save();
 }
 
-namespace {
-// The team's car of `row`, whatever its paint: its place in `Team::cars`, or their number.
-std::size_t placeOfCar(const Team& t, std::int32_t row) {
-  return static_cast<std::size_t>(std::find_if(t.cars.begin(), t.cars.end(), [&](const std::string& key) { return modModelRow(rowOfKey(key)) == modModelRow(row); }) - t.cars.begin());
-}
-}  // namespace
-
 bool owns(std::int32_t row) { return row >= 0 && placeOfCar(team(), row) < team().cars.size(); }
 std::int32_t fameToBuy(std::int32_t row) { return isExtra(row) ? kExtraFame : 0; }
-bool canBuy(std::int32_t row) { return !owns(row) && team().fame >= fameToBuy(row) && team().money >= carPrice(row); }
+bool canBuy(std::int32_t row) { return !owns(row) && !(isExtra(row) && otherVersion(row) >= 0) && team().fame >= fameToBuy(row) && team().money >= carPrice(row); }
 
 bool buy(std::int32_t row) {
   if (!canBuy(row)) return false;
@@ -558,6 +582,31 @@ bool buy(std::int32_t row) {
   return true;
 }
 
+std::int32_t upgradeOf(std::int32_t row) {
+  if (row < 0 || isExtra(row) || !owns(row)) return -1;
+  const std::int32_t extra = otherVersion(row);
+  return extra >= 0 && !owns(extra) ? extra : -1;
+}
+std::int32_t upgradePrice(std::int32_t row) { return upgradeOf(row) < 0 ? 0 : carPrice(upgradeOf(row)) - carPrice(row); }
+bool canUpgrade(std::int32_t row) { return upgradeOf(row) >= 0 && team().fame >= fameToBuy(upgradeOf(row)) && team().money >= upgradePrice(row); }
+
+bool upgrade(std::int32_t row) {
+  if (!canUpgrade(row)) return false;
+  Team& t = mine();
+  const std::int32_t extra = upgradeOf(row);
+  t.money -= upgradePrice(row);
+  if (const TuningLevels levels = tuningLevels(row); levels != TuningLevels{}) t.tuned[carKey(modModelRow(extra))] = levels;
+  addCar(t, extra);
+  setRaceCar(extra);
+  save();
+  return true;
+}
+
+std::size_t carCount() {
+  const std::vector<std::int32_t> rows = garageRows();
+  return static_cast<std::size_t>(std::count_if(rows.begin(), rows.end(), [](std::int32_t row) { return !isExtra(row) || otherVersion(row) < 0; }));
+}
+
 std::vector<std::int32_t> garageRows() {
   std::vector<std::int32_t> rows;
   for (const std::string& key : team().cars) {
@@ -565,7 +614,14 @@ std::vector<std::int32_t> garageRows() {
     // A car bought in two paints, when the dealer sold them apart, is one.
     if (row >= 0 && std::none_of(rows.begin(), rows.end(), [&](std::int32_t other) { return modModelRow(other) == modModelRow(row); })) rows.push_back(row);
   }
-  return rows;
+  std::vector<std::int32_t> out;
+  for (const std::int32_t row : rows) {
+    if (std::find(out.begin(), out.end(), row) != out.end()) continue;
+    for (const bool extra : {false, true})
+      for (const std::int32_t version : rows)
+        if (isExtra(version) == extra && sameCar(version, row)) out.push_back(version);
+  }
+  return out;
 }
 
 // What of the race depends on the player's car: the cars of the two classes, and the place asked for.
@@ -608,8 +664,12 @@ std::vector<std::int32_t> raceRows() {
   std::vector<std::int32_t> rows = garageRows();
   if (season.championship >= 0 && season.round > 0) std::erase_if(rows, [&](std::int32_t row) { return isExtra(row) != season.extra; });
   const Team& t = team();
-  if (t.car >= 0 && static_cast<std::size_t>(t.car) < t.cars.size())   // the car it raced last stands first
-    if (const auto last = std::find_if(rows.begin(), rows.end(), [&, car = modModelRow(rowOfKey(t.cars[static_cast<std::size_t>(t.car)]))](std::int32_t row) { return modModelRow(row) == car; }); last != rows.end()) std::rotate(rows.begin(), last, last + 1);
+  if (t.car >= 0 && static_cast<std::size_t>(t.car) < t.cars.size()) {   // the car it raced last stands first, in the version the season is raced in
+    const std::int32_t raced = rowOfKey(t.cars[static_cast<std::size_t>(t.car)]);
+    auto last = std::find_if(rows.begin(), rows.end(), [&](std::int32_t row) { return modModelRow(row) == modModelRow(raced); });
+    if (last == rows.end()) last = std::find_if(rows.begin(), rows.end(), [&](std::int32_t row) { return sameCar(row, raced); });
+    if (last != rows.end()) std::rotate(rows.begin(), last, last + 1);
+  }
   return rows;
 }
 
@@ -935,7 +995,7 @@ const Report& settle() {
     }
     if (r.standing == 0 && !again && !c.event) t.titles.push_back(c.tour.name);
     if (r.standing == 0 && c.loan >= 0 && !c.event && !owns(c.loan)) {
-      t.cars.push_back(carKey(c.loan));
+      addCar(t, c.loan);
       r.wonCar = c.loan;
     }
   }

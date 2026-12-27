@@ -74,7 +74,7 @@ inline constexpr std::size_t eventIndex(std::size_t kind, std::size_t slot) { re
 const Championship& championshipAt(std::size_t championship);
 
 inline constexpr std::int32_t kExtraPay = 160;   // the money of a race in an EXTRA car, in percent of a STANDARD one's
-inline constexpr std::int32_t kExtraFame = 240;   // the dealer sells EXTRA cars to a team of this fame: some 35 races for a team that wins most of them, and where the Grand Touring League opens
+inline constexpr std::int32_t kExtraFame = 240;   // a car may become an EXTRA one in a team of this fame: some 35 races for a team that wins most of them, and where the Grand Touring League opens
 inline constexpr std::int32_t kTargetPay = 30;   // the race's target met, in percent of the winner's money
 
 // The places are of the player's class.
@@ -173,6 +173,10 @@ std::int32_t standardPrice(std::int32_t row);   // of its STANDARD version
 // Every car the dealer sells, cheapest first: the game's and the mod cars' STANDARD and EXTRA. A mod car is one car whatever its paint (`modModelRow`): here in its first paint, and the functions below take
 // a row of any of them.
 std::vector<std::int32_t> dealerRows();
+// An EXTRA car is no car of its own in the career: it is what a STANDARD car of the team becomes, for the difference of the two prices. The team then has the car in both versions and picks one for each
+// championship; whoever has the EXTRA one has the STANDARD one with it. RR2's special cars have one version only, and the dealer sells them as they are.
+std::int32_t otherVersion(std::int32_t row);   // STANDARD to EXTRA and back, in the same paint; -1: the car has one version
+std::vector<std::int32_t> saleRows();          // of `dealerRows`, those that are sold as cars and that the team has not
 
 // Reads the careers and the championships (after `configureRr2Tours` and `configureModCars`).
 void configure(const std::filesystem::path& modsFolder);
@@ -181,10 +185,15 @@ void select(std::string_view teamName);
 const Team& team();
 void found();
 bool owns(std::int32_t row);
-std::int32_t fameToBuy(std::int32_t row);   // what the dealer asks for: `kExtraFame` for an EXTRA car, 0 for a STANDARD one. One the team has, bought before or won, stays its own
-bool canBuy(std::int32_t row);
+std::int32_t fameToBuy(std::int32_t row);   // what the dealer and the workshop ask for: `kExtraFame` for an EXTRA car, 0 for a STANDARD one. One the team has, bought before or won, stays its own
+bool canBuy(std::int32_t row);   // never an EXTRA version: that is an upgrade
 bool buy(std::int32_t row);   // false: not enough money or fame, or the team has it
-std::vector<std::int32_t> garageRows();
+std::int32_t upgradeOf(std::int32_t row);   // the EXTRA version that this STANDARD car of the team has still to get; -1: none
+std::int32_t upgradePrice(std::int32_t row);
+bool canUpgrade(std::int32_t row);
+bool upgrade(std::int32_t row);             // the parts of the workshop go into the EXTRA version too; the engine put into the STANDARD one stays there, as it fits no other class
+std::vector<std::int32_t> garageRows();     // each version by itself, an EXTRA one behind its STANDARD one
+std::size_t carCount();                     // of the garage, a car in two versions once
 void setRaceCar(std::int32_t row);
 
 // The team's paint (assets/car_livery.h) with its sponsors' stickers, in the order they signed, and the small marks: the small contracts', then the technical suppliers' that every car carries. Its first is made of the team's colours; the paint shop changes it.

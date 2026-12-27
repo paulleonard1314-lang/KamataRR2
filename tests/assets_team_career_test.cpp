@@ -134,14 +134,51 @@ void extraCarsAskForFame() {
   };
   CHECK(team::fameToBuy(kFiaro) == 0 && team::fameToBuy(kFiaroExtra) == team::kExtraFame);
   career(team::kExtraFame - 1, "car rr5 3\n");
-  CHECK(!team::canBuy(kFiaroExtra) && !team::buy(kFiaroExtra) && team::team().money == 9000000 && team::buy(kFiaro));
+  CHECK(!team::canUpgrade(kFiaro) && team::buy(kFiaro) && team::upgradeOf(kFiaro) == kFiaroExtra && !team::upgrade(kFiaro) && !team::owns(kFiaroExtra));
   career(team::kExtraFame, "car rr5 3\n");
-  CHECK(team::canBuy(kFiaroExtra) && team::buy(kFiaroExtra) && team::owns(kFiaroExtra));
+  CHECK(!team::canBuy(kFiaroExtra) && !team::buy(kFiaroExtra) && team::upgradeOf(kFiaro) == -1 && team::team().money == 9000000);   // only a car of the team becomes one
   career(0, "car rr5 1\nsponsor 5 0 PIXEL PALACE\nsponsor 4 0 GROBDA MOTORS\n");   // a small contract signed under its old name, and no sponsor at all
   CHECK(team::team().contracts.size() == 1 && team::sponsors()[static_cast<std::size_t>(team::team().contracts[0].sponsor)].name == std::string_view("GROBDA") && team::team().contracts[0].racesLeft == 5);
-  CHECK(team::owns(kFiaroExtra) && team::garageRows() == std::vector<std::int32_t>{kFiaroExtra});
+  CHECK(team::owns(kFiaroExtra) && team::garageRows() == std::vector<std::int32_t>({kFiaro, kFiaroExtra}) && team::carCount() == 1);   // the STANDARD version comes with it
   team::setRaceCar(kFiaroExtra);
   CHECK(team::raceCar() == kFiaroExtra);
+  fs::remove_all(mods);
+}
+
+// The EXTRA version of a car of the team: the difference of the prices, both versions kept, the workshop's parts in both, and the season going on in its own class.
+void extraUpgrade() {
+  const fs::path mods = fs::temp_directory_path() / "kamata_team_upgrade_test";
+  fs::create_directories(mods);
+  std::ofstream(mods / "options.txt") << "team_cars = " << team::kSmallField << "\n";
+  const auto career = [&](const std::string& lines) {
+    std::ofstream(mods / "team_career.txt") << "[Test]\n" << lines;
+    team::configure(mods);
+    team::select("Test");
+  };
+  constexpr std::int32_t kToreador = 3, kSolare = 6;
+  const std::string known = "fame " + std::to_string(team::kExtraFame) + "\n";
+  career("money 900000\n" + known + "car rr5 0\ncar rr5 3\nracing 0\ntuning 2 0 1 0 rr5 0\nengine rr5 6\nswap rr5 6 rr5 0\n");
+  const std::vector<std::int32_t> sale = team::saleRows();
+  CHECK(!sale.empty() && std::none_of(sale.begin(), sale.end(), [](std::int32_t row) { return team::isExtra(row) || row == kFiaro || row == kToreador; }));
+  CHECK(team::enter(0));
+  team::setRaceCar(kFiaro);
+  race(kBestStandard, true);
+  const std::int32_t money = team::team().money, cost = team::carPrice(kFiaroExtra) - team::carPrice(kFiaro);
+  CHECK(team::upgradePrice(kFiaro) == cost && team::upgrade(kFiaro) && team::team().money == money - cost && !team::upgrade(kFiaro));
+  CHECK(team::ownCar() == kFiaroExtra && team::garageRows() == std::vector<std::int32_t>({kFiaro, kFiaroExtra, kToreador}) && team::carCount() == 2);
+  CHECK(team::tuningLevels(kFiaroExtra) == team::tuningLevels(kFiaro) && team::tuningLevels(kFiaro)[0] == 2);
+  CHECK(team::fittedEngine(kFiaro) == kSolare && team::fittedEngine(kFiaroExtra) == -1);
+  CHECK(!team::team().season.extra && team::raceCar() == kFiaro);   // begun as a STANDARD car
+  team::configure(mods);
+  team::select("Test");
+  CHECK(team::ownCar() == kFiaroExtra && team::owns(kFiaro) && team::carCount() == 2 && team::raceCar() == kFiaro);
+  team::abandon();
+  CHECK(team::enter(0) && team::raceCar() == kFiaroExtra && team::team().season.extra);
+  team::setRaceCar(kFiaro);
+  CHECK(!team::team().season.extra);
+  team::abandon();
+  career("money 0\n" + known + "car rr5 0\n");
+  CHECK(!team::canUpgrade(kFiaro) && !team::upgrade(kFiaro) && team::team().cars.size() == 1);
   fs::remove_all(mods);
 }
 
@@ -630,6 +667,7 @@ int main() {
   printsWithSoftRims();
   platesStay();
   extraCarsAskForFame();
+  extraUpgrade();
   engineSwap();
   fs::remove_all(mods);
   if (g_failures == 0) std::printf("team career: ok\n");
