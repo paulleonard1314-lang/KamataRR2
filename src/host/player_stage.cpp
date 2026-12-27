@@ -40,7 +40,7 @@ void PlayerStage::launch(const RaceStart& start) {
   launchedTeamName_ = teamName_;
   swap_.launch([options = options_, disc = disc_, start = withSounds(start), vibration = vibration_, pads = pads_, teamName = teamName_, &clock = clock_]() -> core::Outcome<std::unique_ptr<PreparedRace>> {
     using Result = core::Outcome<std::unique_ptr<PreparedRace>>;
-    auto made = prepareRaceOf(start, vibration, options, disc, clock, pads ? &*pads : nullptr, teamName);
+    auto made = prepareRaceOf(start, vibration, options, disc, clock, pads, teamName);
     if (!made.ok()) return Result::failure(made.error);
     return Result::success(std::make_unique<PreparedRace>(std::move(made.value)));
   });
@@ -49,7 +49,7 @@ void PlayerStage::launch(const RaceStart& start) {
 void PlayerStage::load(const RaceStart& start) {
   music_.set(start.config.trackChoice);   // the menus' card (or the default race) wrote the game's word, and the set-up copies it to the race's track: the word is that track
   if (current_ && start.selection.onlinePlayer < 0 && !inPlaceRetired_ && current_->ticks() == 0 && !current_->closed() && sameRace(current_->source().start(), withSounds(start)) &&
-      samePads(current_->source().setups(), playerPadSetups(vibration_, pads_ ? &*pads_ : nullptr)) && inPlaceTeamName_ == teamName_) {   // the race in place is that race, with these controls, volumes (its start block holds them) and team name, and has not run: nothing to load
+      samePads(current_->source().setups(), playerPadSetups(vibration_, pads_)) && inPlaceTeamName_ == teamName_) {   // the race in place is that race, with these controls, volumes (its start block holds them) and team name, and has not run: nothing to load
     swap_.keepInPlace();
     return;
   }

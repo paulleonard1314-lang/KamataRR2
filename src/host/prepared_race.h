@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 
 #include "core/clock.h"
@@ -70,7 +71,7 @@ core::Outcome<FlowRun> prepareFlowRun(const RaceOptions& options, const std::str
 // The race `start` names, for the player: the designed pad setups with the vibration `vibration` says, loaded and set up like any race of the player's (the picker's choice, a restart). With `live` (K8 U4d: the pads' set-up
 // the menus' controller pages left, 0xB8 bytes in the game's layout) the pads play with that set-up except for the vibration switch, which is the run's (`vibration`: ours, the set-up's own switch is not honoured until the host can reach the vibration page, D2011).
 // `teamName` (issue #29): the career's team name the lap and gain signs show (`hudTeamName`); empty: the executable's.
-core::Outcome<PreparedRace> prepareRaceOf(const RaceStart& start, Vibration vibration, const RaceOptions& options, const std::string& disc, const core::Clock& clock, const core::LivePadSetups* live = nullptr,
+core::Outcome<PreparedRace> prepareRaceOf(const RaceStart& start, Vibration vibration, const RaceOptions& options, const std::string& disc, const core::Clock& clock, std::span<const std::uint8_t> live = {},
                                           const std::string& teamName = {});
 
 // The name the lap and gain signs of a race with the HUD art `art` show for the career's team name `teamName`: it, or the executable's default the art holds (0x32E6F8) when it is empty.
@@ -78,7 +79,7 @@ std::string hudTeamName(const assets::HudArt& art, const std::string& teamName);
 // (The options' volume steps the race plays at are `start.soundSteps`: the menus' choice sets them, the default race has the executable's own, 13.)
 
 // The pads' set-ups of a player's race: the designed ones, or the live set-up's (`prepareRaceOf`). The player's stage compares them to tell whether the race in place is the race a choice names.
-sim::PadSetups playerPadSetups(Vibration vibration, const core::LivePadSetups* live);
+sim::PadSetups playerPadSetups(Vibration vibration, std::span<const std::uint8_t> live);
 
 // The race `start` names run as `--race` runs the designed race (its length, idle pads, `options.vibration()`): a choice of the game's menus on the deterministic run (K8 H1).
 core::Outcome<PreparedRace> prepareDesignedRace(const RaceStart& start, const RaceOptions& options, const std::string& disc, const core::Clock& clock);

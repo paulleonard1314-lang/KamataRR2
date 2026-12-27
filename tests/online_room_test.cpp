@@ -1,6 +1,7 @@
-// The online room (src/online): the code, the server's answer, two rooms that find each other over a network that loses, delays and turns round datagrams, and routers that let in only who was written to; the cards and the lockstep.
+// The online room (src/online): the code, the server's answer, rooms of two to eight PCs that find each other over a network that loses, delays and turns round datagrams, and routers that let in only who was written to; the cards and the lockstep.
 #include <algorithm>
 #include <cstdint>
+#include <memory>
 #include <random>
 #include <string>
 #include <utility>
@@ -42,11 +43,14 @@ class Net {
     pc.room.useLink(&pc);
     pcs_.push_back(&pc);
   }
-  void post(Pc& from, const Address& to, std::span<const std::uint8_t> bytes) {
+  void post(Pc& from, const Address& to, std::span<const std::uint8_t> what) {
     ++sent;
+    bytes += what.size() + 28;   // (and the datagram's own head)
+    widest = std::max(widest, what.size());
+    if (&from == pcs_[0]) makers += what.size() + 28;
     if (std::find(from.wroteTo.begin(), from.wroteTo.end(), to) == from.wroteTo.end()) from.wroteTo.push_back(to);
     for (Pc* pc : pcs_)
-      if (pc != &from && pc->outer == to && static_cast<int>(random_() % 100) >= loss_) mail_.push_back({now + latency_ + static_cast<int>(random_() % static_cast<unsigned>(spread_ + 1)), from.outer, pc, {bytes.begin(), bytes.end()}});
+      if (pc != &from && pc->outer == to && static_cast<int>(random_() % 100) >= loss_) mail_.push_back({now + latency_ + static_cast<int>(random_() % static_cast<unsigned>(spread_ + 1)), from.outer, pc, {what.begin(), what.end()}});
   }
   void step() {
     now += 5;
@@ -71,7 +75,8 @@ class Net {
   }
 
   std::int64_t now = 1000000;
-  std::uint64_t sent = 0;
+  std::uint64_t sent = 0, bytes = 0, makers = 0;   // (`makers`: the first PC's bytes)
+  std::size_t widest = 0;
   bool cut = false;
 
  private:
@@ -130,36 +135,102 @@ Sample sampleOf(std::uint32_t tick, int player) {
   s[0] = static_cast<std::uint8_t>(tick);
   s[1] = static_cast<std::uint8_t>(tick >> 8);
   s[2] = static_cast<std::uint8_t>(player + 1);
+  for (std::size_t i = 4; i < 8; ++i) s[i] = static_cast<std::uint8_t>(tick * i + static_cast<std::uint32_t>(player));   // two sticks that never rest
   return s;
 }
 
-// Runs a race of `ticks` on both PCs, a tick each 15 ms when its samples are there; true when both ran every tick over the same samples. `partAt`: the tick from which the second's race is another.
-bool race(Net& net, Net::Pc& a, Net::Pc& b, std::uint16_t number, std::uint32_t ticks, std::uint32_t delay, std::uint32_t* stalls, std::uint32_t partAt = ~0u) {
-  Net::Pc* pcs[2] = {&a, &b};
-  std::uint32_t at[2] = {0, 0};
-  std::vector<SamplePair> ran[2];
-  a.room.beginRace(number, delay, Sample{});
-  net.run(40);   // the second is slower to load
-  b.room.beginRace(number, delay, Sample{});
-  for (int turn = 0; turn < 40000 && (at[0] < ticks || at[1] < ticks); ++turn) {
-    for (int p = 0; p < 2; ++p) {
-      if (at[p] >= ticks) continue;
-      pcs[p]->room.offer(at[p], sampleOf(at[p] + delay, p));
-      const auto pair = pcs[p]->room.samples(at[p]);
-      if (!pair) {
-        if (stalls != nullptr) ++*stalls;
+bool same(const TickSamples& a, const TickSamples& b) { return a.gone == b.gone && a.samples == b.samples; }
+
+struct RaceRun {
+  std::vector<std::vector<TickSamples>> ran;   // of each PC, by tick
+  std::uint32_t stalls = 0;
+  std::uint32_t longestWait = 0;               // milliseconds without a tick at the first PC
+  bool whole = false;                          // every PC that stayed ran every tick
+};
+struct Leaver {
+  int pc = -1;
+  std::uint32_t tick = 0;
+  enum class How { Retires, Leaves, Vanishes } how = How::Retires;
+};
+
+// The maker starts a race and every PC runs `ticks` of it, a tick each 15 ms when its samples are there. `odd`: the PC whose race is another from the tick `oddFrom` on.
+RaceRun race(Net& net, const std::vector<Net::Pc*>& pcs, std::uint32_t ticks, Leaver leaver = {}, int odd = -1, std::uint32_t oddFrom = 0) {
+  RaceRun out;
+  const Sample idle{9};
+  std::vector<std::uint32_t> at(pcs.size(), 0);
+  std::vector<bool> through(pcs.size(), false);
+  out.ran.resize(pcs.size());
+  Net::Pc& maker = *pcs[0];
+  maker.room.startRace(maker.room.race());
+  const std::uint16_t number = maker.room.race().race;
+  std::uint32_t waited = 0;
+  for (int turn = 0; turn < 60000; ++turn) {
+    bool all = true;
+    for (std::size_t p = 0; p < pcs.size(); ++p) {
+      Room& room = pcs[p]->room;
+      if (through[p]) continue;
+      if (at[p] >= ticks) {
+        PlayerCard card = room.mine();
+        card.left = number;
+        room.show(card);
+        room.endRace();
+        through[p] = true;
         continue;
       }
-      ran[p].push_back(*pair);
+      all = false;
+      if (turn < 3 * static_cast<int>(p) || room.race().race != number) continue;   // some are slower to load
+      if (leaver.pc == static_cast<int>(p) && at[p] == leaver.tick) {
+        through[p] = true;
+        if (leaver.how == Leaver::How::Vanishes) pcs[p]->open_ = false;
+        else if (leaver.how == Leaver::How::Leaves) room.leave();
+        else {
+          PlayerCard card = room.mine();
+          card.left = number;
+          room.show(card);
+          room.endRace();
+        }
+        continue;
+      }
+      room.offer(at[p], sampleOf(at[p] + room.race().delay, static_cast<int>(p)));
+      const auto samples = room.samples(at[p], idle);
+      if (p == 0) out.longestWait = std::max(out.longestWait, waited = samples ? 0 : waited + 15);
+      if (!samples) {
+        ++out.stalls;
+        if (room.state() != RoomState::Connected && room.state() != RoomState::Waiting) through[p] = true;
+        continue;
+      }
+      out.ran[p].push_back(*samples);
       ++at[p];
-      if (at[p] % kHashEvery == 0) pcs[p]->room.raceWas(at[p], at[p] * 31 + (p == 1 && at[p] >= partAt ? 1 : 0));
+      if (at[p] % kHashEvery == 0) room.raceWas(at[p], at[p] * 31 + (static_cast<int>(p) == odd && at[p] >= oddFrom ? 1 : 0));
     }
+    if (all && std::all_of(through.begin(), through.end(), [](bool t) { return t; })) break;
     net.run(15);
   }
-  if (at[0] != ticks || at[1] != ticks || ran[0] != ran[1]) return false;
-  for (std::uint32_t t = delay; t < ticks; ++t)
-    if (ran[0][t][0] != sampleOf(t, 0) || ran[0][t][1] != sampleOf(t, 1)) return false;
-  return true;
+  out.whole = true;
+  for (std::size_t p = 0; p < pcs.size(); ++p)
+    if (static_cast<int>(p) != leaver.pc && static_cast<int>(p) != odd && at[p] != ticks) out.whole = false;
+  return out;
+}
+
+// Whether the PCs ran the race over the same samples, and those the ones each player gave; a leaver's until one tick, which no PC takes for another.
+bool alike(const RaceRun& run, std::uint32_t delay, int leaver = -1) {
+  const std::vector<TickSamples>& first = run.ran[0];
+  for (std::size_t p = 0; p < run.ran.size(); ++p)
+    for (std::size_t t = 0; t < std::min(first.size(), run.ran[p].size()); ++t)
+      if (!same(run.ran[p][t], first[t])) return false;
+  bool gone = false;
+  for (std::uint32_t t = delay; t < first.size(); ++t)
+    for (std::size_t p = 0; p < run.ran.size(); ++p) {
+      const bool away = hasSeat(first[t].gone, static_cast<int>(p));
+      if (static_cast<int>(p) == leaver) {
+        if (gone && !away) return false;
+        gone = away;
+      } else if (away) {
+        return false;
+      }
+      if (!away && first[t].samples[p] != sampleOf(t, static_cast<int>(p))) return false;
+    }
+  return leaver < 0 || gone;
 }
 
 void place(Net::Pc& a, Net::Pc& b, bool strict) {
@@ -172,12 +243,10 @@ void place(Net::Pc& a, Net::Pc& b, bool strict) {
 
 void openRouters() {
   Net net(15, 40, 30);
-  Net::Pc a, b, c;
+  Net::Pc a, b;
   place(a, b, false);
-  c.outer = {0xCB007303, 50003};
   net.add(a);
   net.add(b);
-  net.add(c);
   a.room.make(11);
   CHECK(a.room.state() == RoomState::Opening && a.room.code().empty());
   net.run(5200);
@@ -193,12 +262,8 @@ void openRouters() {
   CHECK(b.room.join(code, 5));
   net.run(3000);
   CHECK(a.room.state() == RoomState::Connected && b.room.state() == RoomState::Connected);
-  CHECK(a.room.player() == 0 && b.room.player() == 1);
-  CHECK(a.room.other() && a.room.other()->name == "TEAM B" && a.room.other()->entry.empty());   // (a room begins with no race's words)
-  CHECK(c.room.join(code, 6));
-  net.run(2000);
-  CHECK(c.room.state() == RoomState::Closed && c.room.notice() == RoomNotice::RoomFull);
-  CHECK(a.room.state() == RoomState::Connected);
+  CHECK(a.room.seat() == 0 && b.room.seat() == 1 && a.room.present() == 3 && b.room.present() == 3);
+  CHECK(a.room.card(1) && a.room.card(1)->name == "TEAM B" && a.room.card(1)->entry.empty());   // (a room begins with no race's words)
 
   RaceCard chosen;
   chosen.course = 17;
@@ -211,26 +276,140 @@ void openRouters() {
   card.ready = true;
   b.room.show(card);
   net.run(1500);
-  CHECK(b.room.race() == chosen && a.room.other()->ready && a.room.other()->entry.size() == 300);
+  CHECK(b.room.race() == chosen && a.room.card(1)->ready && a.room.card(1)->entry.size() == 300);
   CHECK(80 <= a.room.roundTrip() && a.room.roundTrip() <= 150);
-  const std::uint8_t delay = a.room.delayFor();
-  CHECK(4 <= delay && delay <= 9);
+  CHECK(4 <= a.room.delayFor() && a.room.delayFor() <= 9);
 
-  std::uint32_t stalls = 0;
-  CHECK(race(net, a, b, 1, 3000, delay, &stalls));
-  CHECK(!a.room.parted() && !b.room.parted());
-  CHECK(race(net, a, b, 2, 600, delay, nullptr));
+  const RaceRun long_ = race(net, {&a, &b}, 3000);
+  CHECK(long_.whole && alike(long_, a.room.race().delay));
+  net.run(300);
+  CHECK(!a.room.raceOpen() && !b.room.raceOpen());
+  const RaceRun second = race(net, {&a, &b}, 600);
+  CHECK(second.whole && alike(second, a.room.race().delay));
   net.run(500);
   const std::uint64_t before = net.sent;
   net.run(1000);
-  CHECK(net.sent - before < 40);   // no race left to mend: the cards only
-  CHECK(race(net, a, b, 3, 600, delay, nullptr, 300));
-  CHECK(a.room.parted() && b.room.parted());
+  CHECK(net.sent - before < 60);   // no race left to mend: the cards, the knocking and the question only
+  (void)race(net, {&a, &b}, 600, {}, 1, 300);
+  CHECK(b.room.state() == RoomState::Closed && b.room.notice() == RoomNotice::RacesParted);
+  CHECK(a.room.state() == RoomState::Waiting && a.room.notice() == RoomNotice::RacesParted && a.room.present() == 1);
 
+  // The room is still there for another try, and for one whose game is not alike.
   b.room.leave();
+  CHECK(b.room.join(code, 77));
+  net.run(2000);
+  CHECK(b.room.state() == RoomState::Connected && a.room.notice() == RoomNotice::None);
+  card = b.room.mine();
+  card.game = 5;
+  b.room.show(card);
   net.run(500);
-  CHECK(a.room.state() == RoomState::Closed && a.room.notice() == RoomNotice::OtherLeft);
-  CHECK(!a.room.other());
+  card = a.room.mine();
+  card.game = 6;
+  a.room.show(card);
+  net.run(1000);
+  CHECK(b.room.state() == RoomState::Closed && b.room.notice() == RoomNotice::OtherVersion && a.room.state() == RoomState::Waiting);
+}
+
+// A whole room: a maker and seven guests over a bad network, one too many, and races that lose a player in each way.
+void fullRoom() {
+  Net net(8, 25, 25);
+  std::vector<std::unique_ptr<Net::Pc>> held;
+  std::vector<Net::Pc*> pcs;
+  for (std::uint32_t i = 0; i < 9; ++i) {
+    held.push_back(std::make_unique<Net::Pc>());
+    held.back()->inner = {0xC0A80002 + i, 47905};
+    held.back()->outer = {0xCB007101 + 256 * i, static_cast<std::uint16_t>(50001 + i)};
+    net.add(*held.back());
+    pcs.push_back(held.back().get());
+  }
+  Net::Pc& maker = *pcs[0];
+  maker.room.make(3);
+  net.run(5200);
+  const auto enter = [&](std::size_t p, std::uint32_t draw) {
+    PlayerCard card;
+    card.name = "TEAM " + std::to_string(p);
+    pcs[p]->room.show(card);
+    CHECK(pcs[p]->room.join(maker.room.code(), draw));
+    net.run(1500);
+  };
+  for (std::size_t p = 1; p < 8; ++p) enter(p, static_cast<std::uint32_t>(100 + p));
+  for (std::size_t p = 0; p < 8; ++p) {
+    CHECK(pcs[p]->room.state() == RoomState::Connected && pcs[p]->room.seat() == static_cast<int>(p) && pcs[p]->room.present() == 0xFF);
+    for (int seat = 1; seat < 8; ++seat) CHECK(pcs[p]->room.card(seat) && pcs[p]->room.card(seat)->name == "TEAM " + std::to_string(seat));
+  }
+  enter(8, 200);
+  CHECK(pcs[8]->room.state() == RoomState::Closed && pcs[8]->room.notice() == RoomNotice::RoomFull);
+  pcs.pop_back();
+
+  const std::uint64_t before = net.makers;
+  const std::int64_t from = net.now;
+  const RaceRun all = race(net, pcs, 2400);
+  CHECK(all.whole && alike(all, maker.room.race().delay));
+  std::printf("  eight players: delay %u, %u waits, %lld kbit/s from the maker\n", static_cast<unsigned>(maker.room.race().delay), all.stalls, static_cast<long long>(static_cast<std::int64_t>(net.makers - before) * 8 / (net.now - from)));
+  CHECK((net.makers - before) * 8 / static_cast<std::uint64_t>(net.now - from) < 3500);
+  CHECK(net.widest <= 1200);
+
+  // One retires, and is in the room for the next race.
+  net.run(500);
+  const RaceRun retires = race(net, pcs, 1200, {.pc = 3, .tick = 400, .how = Leaver::How::Retires});
+  CHECK(retires.whole && alike(retires, maker.room.race().delay, 3) && retires.longestWait < 500);
+  net.run(500);
+  CHECK(!maker.room.raceOpen() && maker.room.present() == 0xFF);
+
+  // The maker's own player retires: the others race on over the maker's PC.
+  const RaceRun hosts = race(net, pcs, 900, {.pc = 0, .tick = 300, .how = Leaver::How::Retires});
+  CHECK(hosts.whole);
+  for (std::size_t p = 2; p < 8; ++p)
+    for (std::size_t t = 0; t < hosts.ran[1].size(); ++t) CHECK(same(hosts.ran[p][t], hosts.ran[1][t]));
+  CHECK(hosts.ran[1].back().gone == 1);
+  net.run(500);
+
+  // One leaves the room, one's PC goes dark: the race goes on.
+  const RaceRun leaves = race(net, pcs, 1200, {.pc = 5, .tick = 500, .how = Leaver::How::Leaves});
+  CHECK(leaves.whole && alike(leaves, maker.room.race().delay, 5) && leaves.longestWait < 500);
+  CHECK(maker.room.present() == 0xDF);
+  net.run(500);
+  std::vector<Net::Pc*> left = pcs;   // (the seat 5 is free: the race is of the others)
+  enter(5, 300);
+  CHECK(maker.room.present() == 0xFF && pcs[5]->room.seat() == 5);
+  const RaceRun dark = race(net, left, 1200, {.pc = 2, .tick = 500, .how = Leaver::How::Vanishes});
+  CHECK(dark.whole && alike(dark, maker.room.race().delay, 2) && dark.longestWait > 3000 && dark.longestWait < 6500);
+  CHECK(maker.room.present() == 0xFB && pcs[7]->room.present() == 0xFB);
+
+  // One whose race is not like the others' is let go; one who comes during a race waits for the next.
+  net.run(500);
+  std::vector<Net::Pc*> six;
+  for (const std::size_t p : {0, 1, 3, 4, 5, 6, 7}) six.push_back(pcs[p]);
+  maker.room.startRace(maker.room.race());
+  net.run(300);
+  CHECK(maker.room.race().seats == 0xFB && maker.room.raceOpen());
+  pcs[2]->open_ = true;
+  pcs[2]->room.leave();
+  pcs[2]->room.join(maker.room.code(), 400);
+  net.run(1500);
+  CHECK(pcs[2]->room.state() == RoomState::Connected && pcs[2]->room.seat() == 2 && !hasSeat(pcs[2]->room.race().seats, 2) && pcs[2]->room.raceOpen());
+
+  maker.room.leave();
+  net.run(500);
+  for (std::size_t p = 1; p < 8; ++p) CHECK(pcs[p]->room.state() == RoomState::Closed && pcs[p]->room.notice() == RoomNotice::OtherLeft);
+}
+
+void partedOne() {
+  Net net(3, 20, 10);
+  Net::Pc a, b, c;
+  place(a, b, false);
+  c.outer = {0xCB007303, 50003};
+  for (Net::Pc* pc : {&a, &b, &c}) net.add(*pc);
+  a.room.make(11);
+  net.run(5200);
+  b.room.join(a.room.code(), 5);
+  net.run(1000);
+  c.room.join(a.room.code(), 6);
+  net.run(1000);
+  CHECK(a.room.present() == 7);
+  const RaceRun run = race(net, {&a, &b, &c}, 900, {}, 1, 300);
+  CHECK(run.ran[0].size() == 900 && run.ran[2].size() == 900 && run.ran[0].back().gone == 2);
+  CHECK(b.room.notice() == RoomNotice::RacesParted && a.room.state() == RoomState::Connected && a.room.present() == 5);
 }
 
 void strictRouters() {
@@ -258,6 +437,7 @@ void strictRouters() {
   net.cut = true;
   net.run(11000);
   CHECK(a.room.notice() == RoomNotice::ConnectionLost && b.room.notice() == RoomNotice::ConnectionLost);
+  CHECK(a.room.state() == RoomState::Waiting && b.room.state() == RoomState::Closed);
   // A new room after the lost one begins with a clock of its own.
   net.cut = false;
   a.room.leave();
@@ -281,24 +461,42 @@ void damaged() {
     if (bytes.size() > 4) {
       bytes[0] = 'R';
       bytes[1] = '5';
-      bytes[2] = 1;
+      bytes[2] = 2;
       bytes[3] = static_cast<std::uint8_t>(random() % 8);
     }
     a.room.receive({5, 5}, bytes);
-    (void)decodeCards(bytes);
-    Lockstep l;
-    l.begin(1, 3, Sample{}, 0);
-    (void)l.take(bytes);
+    (void)decodeCard(bytes);
+    (void)decodeRace(bytes);
+    for (const int mine : {0, 1}) {
+      Lockstep l;
+      l.begin(1, 3, 7, mine);
+      std::vector<std::uint8_t> packet = bytes;
+      if (packet.size() > 2) {
+        packet[0] = 1;
+        packet[1] = 0;
+      }
+      (void)l.take(1 - mine, packet);
+      (void)l.packet(1 - mine);
+    }
   }
   CHECK(a.room.state() == RoomState::Waiting);
-  Cards cards;
-  cards.player.name = "A";
-  cards.player.lookBackCar = true;
-  cards.race = RaceCard{};
-  cards.race->laps = 7;
-  const auto bytes = encodeCards(cards);
-  CHECK(decodeCards(bytes) == cards && bytes.size() < kMostCardBytes);
-  for (std::size_t n = 0; n < bytes.size(); ++n) CHECK(!decodeCards(std::span(bytes).first(n)));
+  PlayerCard card;
+  card.name = "A";
+  card.lookBackCar = true;
+  card.upgrades = {2, 0, 0, 1};
+  CHECK(spentPoints(card.upgrades) == kUpgradePoints);
+  const auto bytes = encodeCard(card);
+  CHECK(decodeCard(bytes) == card && bytes.size() < kMostCardBytes);
+  for (std::size_t n = 0; n < bytes.size(); ++n) CHECK(!decodeCard(std::span(bytes).first(n)));
+  RaceCard race;
+  race.laps = 7;
+  race.seats = 0x85;
+  const auto words = encodeRace(race);
+  RaceCard bare = race;   // without upgrades
+  bare.upgrades = false;
+  CHECK(decodeRace(encodeRace(bare)) == bare);
+  CHECK(decodeRace(words) == race && words.size() == kRaceCardBytes);
+  for (std::size_t n = 0; n < words.size(); ++n) CHECK(!decodeRace(std::span(words).first(n)));
 }
 
 }  // namespace
@@ -307,6 +505,8 @@ int main() {
   codes();
   stun();
   openRouters();
+  fullRoom();
+  partedOne();
   strictRouters();
   damaged();
   if (g_failures == 0) std::printf("online room: all checks passed\n");

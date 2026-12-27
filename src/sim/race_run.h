@@ -21,7 +21,8 @@ namespace kamata::sim {
 struct ReplayRun;   // the replay tape and the handler's phase (replay_step.h)
 
 struct TickInput {
-  PadSamples pads;                // the controllers of the two players
+  PadSamples pads;                // the players' controllers
+  std::uint32_t goneDrivers = 0;  // OURS, an online race: a bit for each player who has left it (`GlobalWords::goneDrivers`)
   std::uint32_t frameWord = 0;    // the main loop's frame number (`GlobalWords::frameWord`, which the wheel particles read)
   StreamProgress streamProgress;  // what the mixer said of the streams since the last tick: pages consumed, slots prepared and finished (sound_stream.h; all zero when nothing streams)
   PauseInput pause;  // the pause menu's result in a tick the race is paused (race_pause_stage.h); ignored when it is not

@@ -38,16 +38,18 @@ inline constexpr std::uint32_t kPauseMenuUp = 1, kPauseQuit = 2;  // the pause w
 // still holds the tick before's buttons. Derived from the pad sample alone, so a replay of the samples reproduces the pause.
 // **This is the host's rule (ours), not the game's**, and it lives here because it reads two of the simulation's own records (`Race::padsHeld`, the pause word, and the pad record's buttons of the tick before) that `src/host` would
 // otherwise have to reach into; it keeps no state, and `host::pauseChoiceOfTick` is its one caller. Moving it to the host would not change a hash.
-inline PauseChoice pauseChoiceFromPads(const Race& race, const std::array<Pad, kPadCount>& pads, const PadSamples& samples) {
+inline PauseChoice pauseChoiceFromPads(const Race& race, const RacePads& pads, const PadSamples& samples) {
   if (!raceIsPaused(race)) return PauseChoice::None;
   const bool down = (samples[0].buttons & kPadStartButton) != 0, before = (pads[0].buttons & kPadStartButton) != 0;
   return samples[0].present && down && !before ? PauseChoice::Resume : PauseChoice::None;
 }
 
-// Who pressed Start in this tick, from the pads the pad step presented: player 0, and in the two-player race player 1 (who wins when both). -1: nobody.
-inline std::int32_t pauseStarter(const Race& race, const std::array<Pad, kPadCount>& pads) {
+// Who pressed Start in this tick, from the pads the pad step presented: player 0, and in the two-player race the other players (the last of those who did wins). -1: nobody.
+inline std::int32_t pauseStarter(const Race& race, const RacePads& pads) {
   std::int32_t starter = (pads[0].pressedButtons & kPadStartButton) != 0 ? 0 : -1;
-  if (raceModeOf(race) == core::RaceMode::TwoPlayers && (pads[1].pressedButtons & kPadStartButton) != 0) starter = 1;
+  if (raceModeOf(race) != core::RaceMode::TwoPlayers) return starter;
+  for (std::int32_t p = 1; p < race.playerCount && static_cast<std::size_t>(p) < pads.size(); ++p)
+    if ((pads[static_cast<std::size_t>(p)].pressedButtons & kPadStartButton) != 0) starter = p;
   return starter;
 }
 
@@ -72,7 +74,7 @@ inline void beginPause(Race& race, std::span<SoundRamp> ramps, std::int32_t play
 }
 
 // The menu is up and nothing is chosen: 0x20F538 clears the pads' channels, and each player's pad gets its output enabled with the menu's strength and kind 0 (0x20F770).
-inline void holdMenuOpen(const Race& race, std::array<Pad, kPadCount>& pads) {
+inline void holdMenuOpen(const Race& race, RacePads& pads) {
   for (Pad& pad : pads) clearPadChannel(pad);
   for (std::int32_t p = 0; p < race.playerCount && static_cast<std::size_t>(p) < pads.size(); ++p) {
     Pad& pad = pads[static_cast<std::size_t>(p)];
@@ -84,7 +86,7 @@ inline void holdMenuOpen(const Race& race, std::array<Pad, kPadCount>& pads) {
 
 // What a paused tick does with the menu's result. Retire and Quit end the race in this tick: the leave (0x212C70) is made here (`left`). Every choice counts the pause's ticks.
 template <RulesCallees C>
-void stepPausedMenu(Race& race, std::array<Pad, kPadCount>& pads, std::span<SoundRamp> ramps, PauseChoice choice, C& callees, std::uint32_t& left) {
+void stepPausedMenu(Race& race, RacePads& pads, std::span<SoundRamp> ramps, PauseChoice choice, C& callees, std::uint32_t& left) {
   switch (choice) {
     case PauseChoice::None:
     case PauseChoice::SoundPage: holdMenuOpen(race, pads); break;   // (the sound page: case 16 falls through to the default, the pads' clear and output)

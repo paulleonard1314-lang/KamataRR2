@@ -125,14 +125,14 @@ void testHanded() {
   CHECK(count(sim::handedToCarPass(demo)) == 10);
   // Refusals: a car outside the pool, a viewer to hand over with no car, more cars than the pool holds.
   sim::ParticleViewInput bad = in;
-  bad.others[0] = 14;
+  bad.others[0] = sim::kMaxRaceCars;
   CHECK(throwsFault([&] { sim::handedToCarPass(bad); }));
   bad = in;
   bad.gameMode = 0;
   bad.viewer = -1;
   CHECK(throwsFault([&] { sim::handedToCarPass(bad); }));
   bad = in;
-  bad.otherCount = 15;
+  bad.otherCount = sim::kMaxRaceCars + 1;
   CHECK(throwsFault([&] { sim::handedToCarPass(bad); }));
 }
 

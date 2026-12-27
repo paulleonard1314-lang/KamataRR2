@@ -148,7 +148,7 @@ void recordMap(std::uint8_t*, R5900Context* ctx, PS2Runtime*) {
   // (mode 1) computer k is the rival marker k, in the other modes the call that names one is the leader's (0x215C48 answers 0 here: computer 0); any other address is the player's car.
   const std::uint32_t car = uargument(ctx, 2);
   std::int32_t marker = kamata::view::kPlayerMarker;
-  if (car >= kRivalSentinel && car < kRivalSentinel + 0x10u * kamata::view::kMaxRivals) marker = g_mode == 1 ? kamata::view::kRivalMarker + static_cast<std::int32_t>((car - kRivalSentinel) / 0x10u) : kamata::view::kLeaderMarker;
+  if (car >= kRivalSentinel && car < kRivalSentinel + 0x10u * kamata::view::kBattleRoyalRivals) marker = g_mode == 1 ? kamata::view::kRivalMarker + static_cast<std::int32_t>((car - kRivalSentinel) / 0x10u) : kamata::view::kLeaderMarker;
   g_log.push_back(draw::Map{argument(ctx, 0), colourOf(uargument(ctx, 1)), marker});
   giveBack(ctx);
 }
@@ -301,7 +301,7 @@ int main(int argc, char** argv) {
     hud.carClass = static_cast<std::int32_t>(rng.below(14));
     hud.carVariant = static_cast<std::int32_t>(rng.below(3));
     hud.opponent = static_cast<std::int32_t>(rng.below(5));
-    hud.rivals = hud.raceMode != kamata::core::RaceMode::Duel ? 0 : hud.opponent == 4 ? kamata::view::kMaxRivals : 1;
+    hud.rivals = hud.raceMode != kamata::core::RaceMode::Duel ? 0 : hud.opponent == 4 ? kamata::view::kBattleRoyalRivals : 1;
     const std::int32_t carCount = static_cast<std::int32_t>(rng.below(4) == 0 ? rng.below(100) : 14);
     hud.lapRowCount = static_cast<std::int32_t>(rng.below(6));
     hud.manual = static_cast<std::int32_t>(rng.below(2));
@@ -329,7 +329,7 @@ int main(int argc, char** argv) {
     put32(ram, kPacketRaceTwo, kSentinelRaceTwo);
     put32(ram, kRaceMode, static_cast<std::uint32_t>(hud.raceMode));
     put32(ram, kOpponent, static_cast<std::uint32_t>(hud.opponent));
-    for (std::uint32_t k = 0; k < kamata::view::kMaxRivals; ++k) put32(ram, kComputerList + 4 * k, kRivalSentinel + 0x10u * k);
+    for (std::uint32_t k = 0; k < kamata::view::kBattleRoyalRivals; ++k) put32(ram, kComputerList + 4 * k, kRivalSentinel + 0x10u * k);
     put32(ram, kLapThreshold, static_cast<std::uint32_t>(hud.lapThreshold));
     put32(ram, a + 0, static_cast<std::uint32_t>(hud.manual));
     put32(ram, a + 4, static_cast<std::uint32_t>(hud.gear));

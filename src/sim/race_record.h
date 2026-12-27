@@ -16,7 +16,7 @@ struct Race {
   std::int32_t startNode;      // External
   std::int32_t lapThreshold;   // External
   std::int32_t carCount;       // External
-  std::uint32_t playerList[2]; // External; ref: 0 none, else index + 1 once the loader has walked it (simstate.md 3.4), a guest pointer until then
+  std::uint32_t playerList[8]; // External; ref: 0 none, else index + 1 once the loader has walked it (simstate.md 3.4), a guest pointer until then
   std::uint32_t computerList[21]; // External; ref: 0 none, else index + 1 once the loader has walked it (simstate.md 3.4), a guest pointer until then
   std::uint32_t allCars[22];   // External; ref: 0 none, else index + 1 once the loader has walked it (simstate.md 3.4), a guest pointer until then
   std::int32_t playerCount;    // External
@@ -36,35 +36,35 @@ struct Race {
   std::int32_t failed;         // State
   std::int32_t lapFrames[100]; // State
   std::int32_t lapMilliseconds[100]; // State
-  std::int32_t sectionMarks[6]; // State
-  std::int32_t sectionSpans[6]; // State
-  std::int32_t bestSectionSpans[6]; // State
-  std::int32_t bestLapMilliseconds[2]; // State
+  std::int32_t sectionMarks[24]; // State
+  std::int32_t sectionSpans[24]; // State
+  std::int32_t bestSectionSpans[24]; // State
+  std::int32_t bestLapMilliseconds[8]; // State
   std::int32_t bestLapNumber;  // State
   std::int32_t sectionStamps[300]; // State
   std::int32_t raceClock;      // State
-  std::int32_t lapSums[2];     // State
+  std::int32_t lapSums[8];     // State
   std::int32_t bestLap;        // State
   std::int32_t bestLapSections[3]; // State
   std::int32_t bestLapSectionsBefore[3]; // State
   std::int32_t bestChanged;    // State
-  std::int32_t signTimers[8];  // State
-  std::int32_t signCountdown[2]; // State
-  std::int32_t finishRank[2];  // State
-  std::int32_t finishLap[2];   // State
-  std::int32_t finishKey[2];   // State
+  std::int32_t signTimers[32]; // State
+  std::int32_t signCountdown[8]; // State
+  std::int32_t finishRank[8];  // State
+  std::int32_t finishLap[8];   // State
+  std::int32_t finishKey[8];   // State
   std::int32_t timeLimit;      // State
   std::int32_t timeShown;      // State
   std::int32_t bonusIndex;     // State
-  std::int32_t hudHold[2];     // State
+  std::int32_t hudHold[8];     // State
   std::uint32_t rankedPairs[44]; // Output
-  std::uint32_t countdownSlots[2]; // State
+  std::uint32_t countdownSlots[8]; // State
   std::uint32_t beepFlag;      // State
   std::uint32_t firstPlaceCalled; // State
   std::uint32_t secondPlaceCalled; // State
   std::uint32_t finalCrossingCalled; // State
   std::uint32_t halfwayStage;  // State
-  std::uint32_t steadyTicks[2]; // State
+  std::uint32_t steadyTicks[8]; // State
   std::int32_t zoneNumber;     // State
   std::int32_t zoneStart;      // State
   std::int32_t zoneTime;       // State
@@ -74,7 +74,7 @@ struct Race {
   std::int32_t musicPause;     // State
   std::uint32_t ringCars[22];  // State; ref: 0 none, else index + 1 once the loader has walked it (simstate.md 3.4), a guest pointer until then
   std::int32_t ringCursor;     // State
-  std::uint32_t padPointers[2]; // State
+  std::uint32_t padPointers[8]; // State
   std::int32_t inputMode;      // State
   std::int32_t recordedPlayers; // State
   std::uint32_t silence;       // External
@@ -84,10 +84,10 @@ struct Race {
   std::int32_t recordingLimit; // State
   std::int32_t playbackFrame;  // State
   std::int32_t playbackCount;  // External
-  std::uint16_t throttleHeld[2]; // State
-  std::uint16_t throttlePressed[2]; // State
+  std::uint16_t throttleHeld[8]; // State
+  std::uint16_t throttlePressed[8]; // State
 };
 
-static_assert(sizeof(Race) == 2868, "the record is its fields and nothing else: no padding, so a comparison by bytes is a comparison of the fields");
+static_assert(sizeof(Race) == 3468, "the record is its fields and nothing else: no padding, so a comparison by bytes is a comparison of the fields");
 
 }  // namespace kamata::sim

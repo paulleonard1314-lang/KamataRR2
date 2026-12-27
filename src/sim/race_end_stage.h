@@ -57,7 +57,7 @@ void stepTimeUp(Race& race, C& callees) {
 // 0x212C70, the part that is simulation state: the pads' channels and output words are cleared and the race is marked as left (`SimState::raceLeft`; the original hands the exit word to the
 // flow's handler word, the flow layer's). The sound driver's resets and the draw lists' are not state of the race; the music's stop and the sound reset of an exit other than a finish are
 // K4's, not reached by a recording (D1003).
-inline void leaveRace(std::array<Pad, kPadCount>& pads, std::uint32_t& left) {
+inline void leaveRace(RacePads& pads, std::uint32_t& left) {
   for (Pad& pad : pads) clearPadChannel(pad);
   for (Pad& pad : pads) clearPadOutput(pad);
   left = 1;

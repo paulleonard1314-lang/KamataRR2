@@ -118,7 +118,7 @@ template <HudCallees C>
 void stepHud(SimState& state, const SimData& data, Events& events, C& callees) {
   Race& race = state.race;
   if (race.gameMode <= 0) return;
-  const std::int32_t players = raceModeOf(race) == core::RaceMode::TwoPlayers ? 2 : 1;   // only the two-player race has a second HUD (its timer panel `0x217E78(p)` is draw only: it writes no state, K6 M2)
+  const std::int32_t players = raceModeOf(race) == core::RaceMode::TwoPlayers ? kMaxPlayers : 1;   // only the two-player race has a second HUD, and an online one a HUD for each player (its timer panel `0x217E78(p)` is draw only: it writes no state, K6 M2)
   if (race.playerCount < 0 || race.playerCount > players) bound::fail("the HUD driver", "more players than the race's mode has HUDs for");
   if (race.gameMode >= kModeFinished && race.timeLimit == 0) events.hud.push_back(hud_call::Results{race.worldCount});
 

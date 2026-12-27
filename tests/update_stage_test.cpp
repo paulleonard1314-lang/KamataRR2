@@ -1,10 +1,12 @@
 // The root of the update (src/sim/update_stage.h): the order of the calls, which cars they get, the mode that stops the player step, and that
 // the counts and the list entries are read again after every callee (the original reads memory again).
 #include <cstdio>
+#include <iterator>
 #include <string>
 #include <vector>
 
 #include "check.h"
+#include "sim/race.h"
 #include "sim/update_stage.h"
 
 int g_failures = 0;
@@ -41,8 +43,8 @@ Race raceOf(std::int32_t players, std::int32_t computers, std::int32_t mode) {
   race.playerCount = players;
   race.computerCount = computers;
   race.gameMode = mode;
-  for (std::uint32_t i = 0; i < 2; ++i) race.playerList[i] = 10 + i;
-  for (std::uint32_t i = 0; i < 13; ++i) race.computerList[i] = 20 + i;
+  for (std::uint32_t i = 0; i < std::size(race.playerList); ++i) race.playerList[i] = 10 + i;
+  for (std::uint32_t i = 0; i < std::size(race.computerList); ++i) race.computerList[i] = 20 + i;
   return race;
 }
 
@@ -105,14 +107,14 @@ void theRaceIsReadAgainAfterEveryCallee() {
 
 // A count beyond the hub's room stops the stage before the call that would index past it, and says so.
 void aCountBeyondTheListsRoomStops() {
-  Race race = raceOf(3, 0, 2);
+  Race race = raceOf(kamata::sim::kMaxPlayers + 1, 0, 2);
   Recorder recorder{race, {}};
   CHECK(!kamata::sim::stepUpdate(race, recorder));
-  CHECK(recorder.calls.size() == 1 + 2 * 4);  // the neighbours, then the two cars that fit
-  Race computers = raceOf(0, 14, 2);
+  CHECK(recorder.calls.size() == 1 + std::size(race.playerList) * 4);  // the neighbours, then the cars that fit
+  Race computers = raceOf(0, static_cast<std::int32_t>(std::size(race.computerList)) + 1, 2);
   Recorder second{computers, {}};
   CHECK(!kamata::sim::stepUpdate(computers, second));
-  CHECK(second.calls.size() == 1 + 13 * 2);
+  CHECK(second.calls.size() == 1 + std::size(computers.computerList) * 2);
 }
 
 }  // namespace

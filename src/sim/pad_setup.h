@@ -16,8 +16,8 @@ namespace kamata::sim {
 
 inline constexpr std::size_t kPadSetupBytes = 0x5C;
 
-// The two players' setups of a run.
-using PadSetups = std::array<PadSetup, kPadCount>;
+// The players' setups of a run (the game's race has two at most, an online one up to `kMaxPlayers`).
+using PadSetups = std::array<PadSetup, static_cast<std::size_t>(kMaxPlayers)>;
 
 namespace pad_setup_detail {
 inline constexpr std::size_t kVibrationOff = 0x40, kSteeringMode = 0x44, kThrottleRow = 0x45, kBrakeRow = 0x46, kCentre = 0x48, kSteerLower = 0x4A,
@@ -79,20 +79,27 @@ inline std::array<std::uint8_t, kPadSetupBytes> padSetupToRecord(const PadSetup&
 // The two records of a replay's `controls` block, written one after the other: the inverse of `padSetupsFromRecords`.
 inline std::vector<std::uint8_t> padSetupsToRecords(const PadSetups& setups) {
   std::vector<std::uint8_t> block;
-  block.reserve(kPadSetupBytes * setups.size());
-  for (const PadSetup& setup : setups) {
-    const auto record = padSetupToRecord(setup);
+  block.reserve(kPadSetupBytes * kPadCount);
+  for (std::size_t p = 0; p < kPadCount; ++p) {
+    const auto record = padSetupToRecord(setups[p]);
     block.insert(block.end(), record.begin(), record.end());
   }
   return block;
 }
 
+// The records of a race's players, one after the other: at least one, at most `kMaxPlayers`; nullopt when the block is not whole records of as many.
+inline std::optional<PadSetups> padSetupsFromPlayers(std::span<const std::uint8_t> block) {
+  const std::size_t players = block.size() / kPadSetupBytes;
+  PadSetups setups{};
+  if (players == 0 || players > setups.size() || block.size() % kPadSetupBytes != 0) return std::nullopt;
+  for (std::size_t p = 0; p < players; ++p) setups[p] = padSetupFromRecord(block.subspan(kPadSetupBytes * p).first<kPadSetupBytes>());
+  return setups;
+}
+
 // The two records of a replay's `controls` block, one after the other; nullopt when the block is not exactly two records.
 inline std::optional<PadSetups> padSetupsFromRecords(std::span<const std::uint8_t> block) {
   if (block.size() != kPadSetupBytes * kPadCount) return std::nullopt;
-  PadSetups setups{};
-  for (std::size_t p = 0; p < kPadCount; ++p) setups[p] = padSetupFromRecord(block.subspan(kPadSetupBytes * p).first<kPadSetupBytes>());
-  return setups;
+  return padSetupsFromPlayers(block);
 }
 
 }  // namespace kamata::sim

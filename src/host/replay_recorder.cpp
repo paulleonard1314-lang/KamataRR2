@@ -21,7 +21,7 @@ void ReplayRecorder::add(const sim::PadSamples& pads, sim::PauseInput pause, boo
   inputs_.push_back(sim::encodePauseInput(pause));   // the tick's own record: the pause choice and the menu's music word it carries (the steps are put in front of the pad records at `encode`)
   const std::size_t at = inputs_.size();
   inputs_.resize(at + sim::kPadCount * sim::kPadSampleBytes);
-  for (std::size_t p = 0; p < pads.size(); ++p)
+  for (std::size_t p = 0; p < sim::kPadCount; ++p)
     sim::encodePadSample(pads[p], std::span<std::uint8_t, sim::kPadSampleBytes>(inputs_.data() + at + p * sim::kPadSampleBytes, sim::kPadSampleBytes));
   ++ticks_;
   if (introEnded && !introEnded_) {

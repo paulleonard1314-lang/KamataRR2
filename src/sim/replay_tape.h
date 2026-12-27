@@ -21,7 +21,7 @@
 
 namespace kamata::sim {
 
-inline constexpr std::size_t kTapePlayers = 2;   // the original's two buffers
+inline constexpr std::size_t kTapePlayers = static_cast<std::size_t>(kMaxPlayers);   // the original has two buffers; an online race records each player's too
 
 class ReplayTape {
  public:
