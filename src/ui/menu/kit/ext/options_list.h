@@ -2,6 +2,7 @@
 // The options' sliding list (`0x290B98(item)`, docs/behaviour/menus/options_menu.md): the seven option labels that the options menu (screen 05) and each of its pages (06 to 0B) draw every tick. On a page the item
 // of the page stays in its row with the header lines and its arrows, the other labels slide away to the left and fade out; on the menu they slide back in. Ported from the decompile, proved by walk W2.
 // Shared by the options' screens (05 and the pages 06 to 0B): a kit addition of K8 U4 under `kit/ext`, as the other screen-shared helpers (request docs/status/k8/requests/u4-kit-host-additions.md).
+#include <cstddef>
 #include <cstdint>
 
 #include "ui/menu/kit/menu_kit.h"
@@ -21,6 +22,9 @@ std::uint32_t itemLabel(MenuKit& kit, int item, bool buffered = false);
 inline constexpr int kRowStep = 0x2C;
 int rowStep(const career::Record& record);   // `kRowStep`; a little less with the items more, so that EXIT stays where the game has it, over the information line
 inline constexpr int kFirstRowY = 0x26;
+
+// The difficulty's label is long enough to be taken for a piece of the screen's middle on a wide picture (render/menu/menu_anchor.h): the calls of its row from `first` on keep to the left with the other labels.
+void keepLeft(MenuKit& kit, std::size_t first);
 
 // The colour of a label: the two controller items are dimmed when their pad is not connected (the pad record's word at +0x10 is below 1).
 int labelColour(const MenuPads& pads, int item);

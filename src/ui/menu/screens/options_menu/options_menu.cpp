@@ -66,11 +66,13 @@ void drawOpening(MenuKit& kit) {
   int y = options::kFirstRowY;
   for (int i = 0; i < options::itemCount(kit.record()); ++i) {
     const std::uint32_t label = options::itemLabel(kit, i);
+    const std::size_t first = frame.calls.size();
     if (options::labelColour(kit.pads(), i) != 0xFB) {
       kit.text(kLabelDimText, 2, 0x30, y, label, kit.colour(kLabelDimColour, 0xF7));
     } else {
       kit.text(kLabelText, 2, 0x30, y, label, kit.colour(kLabelColour, 0xFB));
     }
+    if (isDifficulty(kit.record(), static_cast<std::uint32_t>(i))) options::keepLeft(kit, first);
     y += options::rowStep(kit.record());
   }
 }
