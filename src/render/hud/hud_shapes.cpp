@@ -64,12 +64,14 @@ void appendRows(Layer2d& layer, const draw::Rows& call, bool mirrored) {
   cornerTriangle(layer, x + direction * 158.0f, y, x + direction * (158.0f + 12.0f * 14.0f / 16.0f), y + 14.0f, x + direction * 158.0f, y + 14.0f, kBand);
 }
 
-void appendLine(Layer2d& layer, const draw::Line& call) {
-  const float x = static_cast<float>(call.x), y = static_cast<float>(call.y);
-  line(layer, x, y + 16.0f, 190.0f, kGrey);
-  layer.quads.push_back(flat(x, y, 3.0f, 15.0f, kRed));
-  layer.quads.push_back(flat(x + 3.0f, y, 187.0f, 15.0f, kBand));
+void appendBand(Layer2d& layer, const draw::Band& call, const Rgba& bar) {
+  const float x = static_cast<float>(call.x), y = static_cast<float>(call.y), width = static_cast<float>(call.width);
+  line(layer, x, y + 16.0f, width, kGrey);
+  layer.quads.push_back(flat(x, y, 3.0f, 15.0f, bar));
+  layer.quads.push_back(flat(x + 3.0f, y, width - 3.0f, 15.0f, kBand));
 }
+
+void appendLine(Layer2d& layer, const draw::Line& call) { appendBand(layer, draw::Band{call.x, call.y, 190, {}}, kRed); }
 
 void appendStroke(Layer2d& layer, const draw::Stroke& call, const Rgba& colour) { line(layer, static_cast<float>(call.x), static_cast<float>(call.y), static_cast<float>(call.length), colour); }
 

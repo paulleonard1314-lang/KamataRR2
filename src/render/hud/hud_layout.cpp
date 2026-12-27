@@ -2,6 +2,7 @@
 #include "core/race_mode.h"
 #include "render/hud/hud_countdown.h"
 #include "render/hud/hud_layout_parts.h"
+#include "render/hud/hud_near_drivers.h"
 #include "render/hud/hud_two_player.h"
 
 #include <array>
@@ -316,6 +317,7 @@ core::Outcome<HudLayout> layoutHudAnchored(const view::HudFacts& hud, std::int32
     sprite(out, kCountdownMark, 0x78, 0xB8, 0, 0, kTextColour);
     out.push_back(draw::Rows{0, 0xA8});
   }
+  layoutNearDrivers(out, hud, art);
   out.anchor(Anchor::Right);
   for (std::int32_t row = 0; row < hud.lapRowCount; ++row) out.push_back(draw::Line{0x1D0, 0x61 + 0x14 * row});
   out.push_back(draw::Upload{draw::Upload::Source::Race});

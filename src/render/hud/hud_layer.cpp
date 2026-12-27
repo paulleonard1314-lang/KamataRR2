@@ -284,6 +284,7 @@ struct Convert {
     out.layer.quads.push_back(signPanelQuad(call, panel, art.sheets[static_cast<std::size_t>(panel.sheet)], art.colours));
   }
   void operator()(const draw::Stroke& call) { appendStroke(out.layer, call, untexturedColour(call.colour, art.colours)); }
+  void operator()(const draw::Band& call) { appendBand(out.layer, call, resolve(call.bar, art.colours)); }
   void operator()(const draw::Text& call) {
     const auto font = std::find_if(art.fonts.begin(), art.fonts.end(), [&](const assets::HudFont& f) { return f.id == call.font; });
     if (font == art.fonts.end()) {
@@ -394,6 +395,16 @@ std::int32_t textWidth(const assets::HudArt& art, std::int32_t id, const std::st
 
 namespace {
 
+// RR2 project: the drivers' names as the list of those near the player's shows them: without the initial, which its rows have no room for.
+std::vector<NearDriverArt> nearDriversOf(const assets::HudArt& art) {
+  std::vector<NearDriverArt> out;
+  for (const assets::HudDriver& driver : art.drivers) {
+    const std::size_t initial = driver.name.find(". ");
+    out.push_back({initial == std::string::npos ? driver.name : driver.name.substr(initial + 2), driver.rivalry, textWidth(art, assets::kNameFont, driver.rivalry), driver.heat, driver.mate});
+  }
+  return out;
+}
+
 // The layer of one half of the two-player race's screen (K6 M4). The layout is the whole screen's (the player's elements `player * 0xE0` rows down, the original's 640 x 448); a half is drawn into a
 // picture of its own, 224 rows for the player's half, so the layer takes the player's half of the screen and doubles it: every position and size twice, the player's rows from 0, so that a space of
 // 448 rows is the half's 224 over the target's height as the pass maps it. What the layout drew in the other half lies outside the picture and is not seen.
@@ -427,7 +438,7 @@ core::Outcome<Layer2d> buildHudLayer(const view::HudFacts& hud, std::int32_t car
   const std::int32_t digit = speedDigitSprite(hud.kind);
   if (digit < 0 || static_cast<std::size_t>(digit) >= art.sprites.size()) return Result::failure("the art has no speed digit (sprite " + std::to_string(digit) + ") for the HUD kind " + std::to_string(hud.kind));
   if (std::none_of(art.fonts.begin(), art.fonts.end(), [](const assets::HudFont& f) { return f.id == assets::kNameFont; })) return Result::failure("the art has no name font for the lap and gain signs");
-  const auto layout = layoutHudAnchored(hud, carCount, LayoutArt{.speedDigitWidth = art.sprites[static_cast<std::size_t>(digit)].width, .rankLimit = art.rankLimit, .signs = art.signTexts, .messageText = art.message.text, .timeUpText = art.message.timeUp, .rivalWidth = textWidth(art, assets::kNameFont, art.signTexts.rival), .fade = art.fade, .countdown = art.countdown, .revBands = art.revBands, .externalGauge = art.rr2.present() && hud.raceMode!=core::RaceMode::TwoPlayers, .kmh = art.kmh});
+  const auto layout = layoutHudAnchored(hud, carCount, LayoutArt{.speedDigitWidth = art.sprites[static_cast<std::size_t>(digit)].width, .rankLimit = art.rankLimit, .signs = art.signTexts, .messageText = art.message.text, .timeUpText = art.message.timeUp, .rivalWidth = textWidth(art, assets::kNameFont, art.signTexts.rival), .fade = art.fade, .countdown = art.countdown, .revBands = art.revBands, .externalGauge = art.rr2.present() && hud.raceMode!=core::RaceMode::TwoPlayers, .kmh = art.kmh, .drivers = nearDriversOf(art)});
   if (!layout.ok()) return Result::failure(layout.error);
   // The layer is as wide as the screen the HUD is for, never narrower than the original's 640 (a narrower screen crops it, as before): an element keeps its size and its margin to its edge.
   if (!(aspect > 0.0f) || !std::isfinite(aspect)) return Result::failure("the output's aspect " + std::to_string(aspect) + " is not a positive number");

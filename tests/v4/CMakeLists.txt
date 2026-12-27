@@ -9,6 +9,8 @@ kamata_add_test(camera_unit kamata_camera_tests SOURCES camera_test.cpp LIBS kam
 
 # The adapter from the simulation's records to ViewFacts (src/host/view_adapter, no SDL).
 kamata_add_test(view_adapter_unit kamata_view_adapter_tests SOURCES view_adapter_test.cpp LIBS kamata_view_adapter)
+# RR2 project: the cars near the player's and the time to them (src/host/near_cars.h).
+kamata_add_test(near_cars_unit kamata_near_cars_tests SOURCES near_cars_test.cpp LIBS kamata_view_adapter)
 
 # The precondition of the adapter's wheel step, read from the user's disc: every class unit is at most pi. Skipped (77), never passed, without a disc.
 add_executable(kamata_view_adapter_disc_tests view_adapter_disc_test.cpp)

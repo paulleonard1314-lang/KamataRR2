@@ -4,6 +4,7 @@
 
 #include "assets/hud/hud_files.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdio>
@@ -27,6 +28,13 @@ namespace {
 
 // The race is the first of the run (the renderer sees a new scene by this count).
 constexpr std::uint32_t kFirstSceneCut = 1;
+
+// RR2 project: a race whose drivers are known has the HUD's list of those near the player's.
+NearList nearListOf(const load::RaceSelection& selection) {
+  const auto mate = std::find_if(selection.drivers.begin(), selection.drivers.end(), [](const assets::HudDriver& driver) { return driver.mate; });
+  return {!selection.drivers.empty(), mate == selection.drivers.end() ? -1 : static_cast<std::int32_t>(mate - selection.drivers.begin())};
+}
+
 // What the race's HUD takes from the start: its kind and the players' cars (one source for both).
 struct RaceHud {
   std::int32_t kind = 0;                                   // the two-player race's, which the game forces (`0x251710`), else the first player's car's (`assets::hudKindOfCar`: each car has its own tachometer, pointer and red zone)
@@ -134,6 +142,7 @@ core::Outcome<PreparedRace> prepareFrom(RaceSource source, const RaceOptions& op
   carryGraphicsChoices(options, settings);
   const core::Nanoseconds sceneBegin = clock.now();
   loaded.value.hudArt.signTexts.rival = hudTeamName(loaded.value.hudArt, teamName);
+  if (player) loaded.value.hudArt.drivers = race.source.start().selection.drivers;
   auto frames = FrameBuilder::make(loaded.value.assets, std::move(loaded.value.hudArt), settings, render::MipRule::Lifted);
   if (!frames.ok()) return Result::failure(frames.error);
   race.frames = std::move(frames.value);
@@ -163,7 +172,7 @@ core::Outcome<PreparedRace> prepareFrom(RaceSource source, const RaceOptions& op
   const RaceStart& start = race.source.start();
   sim::RaceConfig config = start.config;
   config.libraryRandom = libraryRandomAtStart(start, race.source.fromReplay(), player, loaded.value.data->sound);
-  const SessionSetup setup{config, start.seed, race.source.setups(), appearance.value, kFirstSceneCut, hud.value.kind, hud.value.cars, options.view, race.source.cameraCycle(), start.extraChaseCamera, start.lookBackCar, start.selection.onlinePlayer};
+  const SessionSetup setup{config, start.seed, race.source.setups(), appearance.value, kFirstSceneCut, hud.value.kind, hud.value.cars, options.view, race.source.cameraCycle(), start.extraChaseCamera, start.lookBackCar, start.selection.onlinePlayer, nearListOf(start.selection)};
   auto session = RaceSession::start(setup, std::move(loaded.value.data), std::move(loaded.value.view));
   if (!session.ok()) return Result::failure(session.error);
   race.session = std::move(session.value);
