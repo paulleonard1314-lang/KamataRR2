@@ -412,6 +412,30 @@ void printsWithSoftRims() {
   CHECK(clean.paint[85 * kW + kGapAt] < 180 && clean.paint[10 * kW + kGapAt] < 180);
 }
 
+// Of the ground round a number only its plate stays: a stripe behind it goes, and so do two prints of other colours but one lightness that cross each other. A body drawn without prints takes the plate alone.
+void platesStay() {
+  namespace as = kamata::assets;
+  constexpr std::uint32_t kW = 256, kH = 256;
+  const as::LiverySheet plain{kW, kH, std::vector<std::uint32_t>(kW * kH, 0xFF000000u), std::vector<std::uint8_t>(kW * kH, 240), {}};
+  const auto fill = [&](as::LiverySheet& sheet, std::uint32_t x0, std::uint32_t x1, std::uint32_t y0, std::uint32_t y1, std::uint32_t colour) {
+    for (std::uint32_t y = y0; y < y1; ++y) for (std::uint32_t x = x0; x < x1; ++x) sheet.paint[y * kW + x] = 0, sheet.base[y * kW + x] = 0xFF000000u | colour;
+  };
+  std::array<as::LiverySheet, 2> designs = {plain, plain};
+  fill(designs[0], 110, 146, 40, 220, 0x802020);   // the stripe, the plate over it, a digit
+  fill(designs[0], 98, 158, 102, 154, 0x141414);
+  fill(designs[0], 120, 134, 110, 146, 0xF0F0F0);
+  fill(designs[1], 98, 158, 102, 154, 0x141414);
+  fill(designs[0], 10, 50, 10, 50, 0x20F0F0), fill(designs[1], 20, 60, 20, 60, 0xF0F0F0);
+  as::markNumber(designs[0], {0.5f, 0.5f}, {40.0f / kW, 0.0f}, {0.0f, 40.0f / kH});
+  const auto at = [](const std::vector<std::uint8_t>& of, std::uint32_t x, std::uint32_t y) { return of[y * kW + x]; };
+  CHECK(at(designs[0].kept, 128, 128) == as::kPlate && at(designs[0].kept, 102, 106) == as::kPlate && at(designs[0].kept, 128, 92) == as::kRound && at(designs[0].kept, 128, 60) == 0);
+  const as::LiverySheet clean = as::withoutPrints(designs);
+  CHECK(at(clean.paint, 128, 92) > 220 && at(clean.paint, 128, 200) > 220 && at(clean.paint, 35, 35) > 220);
+  CHECK(at(clean.paint, 128, 128) == 0 && (clean.base[128 * kW + 128] & 0xFFFFFF) == 0xF0F0F0);
+  const as::LiverySheet numbered = as::withNumbers(plain, designs[0]);
+  CHECK(at(numbered.paint, 128, 92) == 240 && at(numbered.paint, 128, 128) == 0 && numbered.clean);
+}
+
 // The open events: the same numbers make the same event; one raced makes room for another; the file keeps them, a season among them.
 void openEvents() {
   const fs::path mods = fs::temp_directory_path() / "kamata_team_career_test";
@@ -604,6 +628,7 @@ int main() {
   largeGrid();
   liveryPaint();
   printsWithSoftRims();
+  platesStay();
   extraCarsAskForFame();
   engineSwap();
   fs::remove_all(mods);

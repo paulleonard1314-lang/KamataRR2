@@ -117,6 +117,37 @@ void addBrakeGlow(ModCarPack& pack) {
 
 }  // namespace
 
+std::map<std::size_t, ModCarPicture> readCleanBody(const std::filesystem::path& file) {
+  std::ifstream in(file, std::ios::binary);
+  if (!in) return {};
+  const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  const auto damaged = [&] {
+    std::fprintf(stderr, "%s is damaged: the car's own prints are cleared instead\n", file.string().c_str());
+    return std::map<std::size_t, ModCarPicture>{};
+  };
+  if (bytes.size() < 8 || std::memcmp(bytes.data(), "KMB1", 4) != 0) return damaged();
+  Reader r(bytes);
+  (void)r.get<std::uint32_t>();
+  const std::uint32_t pictures = r.get<std::uint32_t>();
+  std::map<std::size_t, ModCarPicture> out;
+  for (std::uint32_t i = 0; i < pictures; ++i) {
+    if (!r.left(12)) return damaged();
+    const std::uint32_t place = r.get<std::uint32_t>();
+    ModCarPicture p;
+    p.width = r.get<std::uint32_t>();
+    p.height = r.get<std::uint32_t>();
+    const std::size_t n = std::size_t{p.width} * p.height;
+    if (p.width == 0 || p.height == 0 || p.width > 4096 || p.height > 4096 || !r.left(n * 4 + (n + 3) / 4 * 4)) return damaged();
+    p.rgba.resize(n);
+    for (auto& texel : p.rgba) texel = r.get<std::uint32_t>();
+    p.paintMask.resize((n + 3) / 4 * 4);
+    for (auto& paint : p.paintMask) paint = r.get<std::uint8_t>();
+    p.paintMask.resize(n);
+    out.insert_or_assign(place, std::move(p));
+  }
+  return out;
+}
+
 core::Outcome<ModCarPack> readModCarPack(const std::filesystem::path& file) {
   using Result = core::Outcome<ModCarPack>;
   std::ifstream in(file, std::ios::binary);
