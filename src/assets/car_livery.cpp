@@ -342,7 +342,7 @@ std::array<float, 2> schemeAt(std::int32_t scheme, const Spot& p, float half, fl
     }
     case 10: {
       const float line = height * (0.42f + 0.16f * std::sin(p.l * 6.2831853f * 1.05f + 0.6f)) + (1 - p.l) * height * 0.12f;
-      return {cover(line - up, t), band(up, line + 0.35f, line + 0.95f, t)};
+      return {cover(line - up, t), band(up, line + 0.35f, line + 0.95f, t) * std::clamp((p.side - 0.45f) / 0.1f, 0.0f, 1.0f)};   // a nearly flat bonnet or deck at the line's height would be its colour all over
     }
     case 11: return {cover(p.x, t), band(p.x, -0.5f, 0.0f, t)};
     default: return printedSchemeAt(scheme, p, half, length, height);
