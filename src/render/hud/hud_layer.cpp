@@ -432,7 +432,7 @@ void takeHalf(Layer2d& layer, std::int32_t player) {
 
 }  // namespace
 
-core::Outcome<Layer2d> buildHudLayer(const view::HudFacts& hud, std::int32_t carCount, const assets::HudArt& art, float aspect) {
+core::Outcome<Layer2d> buildHudLayer(const view::HudFacts& hud, std::int32_t carCount, const assets::HudArt& art, float aspect, std::uint32_t raceTicks) {
   using Result = core::Outcome<Layer2d>;
   if (hud.kind != art.kind) return Result::failure("the HUD's facts are of kind " + std::to_string(hud.kind) + " and the art is of kind " + std::to_string(art.kind));
   const std::int32_t digit = speedDigitSprite(hud.kind);
@@ -446,7 +446,7 @@ core::Outcome<Layer2d> buildHudLayer(const view::HudFacts& hud, std::int32_t car
   const float width = std::max(kLayer2dWidth, kLayer2dShownRows * (half ? aspect * 0.5f : aspect));
   auto layer = toLayer2d(layout.value.draws, layout.value.anchors, art, hud, width);
   if (!layer.ok()) return Result::failure(layer.error);
-  if (!half) appendRr2Gauge(layer.value.layer, art, hud, width);
+  if (!half) appendRr2Gauge(layer.value.layer, art, hud, width, raceTicks);
   if (half) takeHalf(layer.value.layer, hud.player);
   return Result::success(std::move(layer.value.layer));
 }
