@@ -304,6 +304,7 @@ void noteFinish(std::span<const std::int32_t> order, bool finished, std::span<co
 struct SponsorReport {
   std::int32_t sponsor = 0;
   std::int32_t paid = 0;
+  std::int32_t racesLeft = 0;          // of the contract, after this race
   bool objective = false, demand = true, ended = false;
 };
 struct Report {
@@ -332,6 +333,8 @@ struct Report {
 // Settles the race last noted: the points, the money, the sponsors, and at the last round the championship. Once for each race.
 const Report& settle();
 const Report& report();
+std::vector<SponsorReport> endingContracts();   // of the race just settled: those that are over, then those with one race left
+std::size_t lastRaceContracts();                // the team's contracts whose last race is the next one
 struct Standing {
   std::int32_t entrant = 0, points = 0;
 };

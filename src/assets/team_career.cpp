@@ -375,6 +375,7 @@ void settleSponsors(Team& t, Report& r, std::int32_t rival) {
     c.warnings += line.demand ? 0 : 1;
     --c.racesLeft;
     line.ended = c.racesLeft <= 0 || c.warnings >= kMostWarnings;
+    line.racesLeft = c.racesLeft;
     if (!line.ended) kept.push_back(c);
     r.total += line.paid;
     r.sponsors.push_back(line);
@@ -1031,6 +1032,17 @@ const Report& settle() {
   return s.report;
 }
 const Report& report() { return state().report; }
+
+std::vector<SponsorReport> endingContracts() {
+  std::vector<SponsorReport> out = report().sponsors;
+  std::erase_if(out, [](const SponsorReport& line) { return !line.ended && line.racesLeft != 1; });
+  std::stable_partition(out.begin(), out.end(), [](const SponsorReport& line) { return line.ended; });
+  return out;
+}
+std::size_t lastRaceContracts() {
+  const auto& contracts = team().contracts;
+  return static_cast<std::size_t>(std::count_if(contracts.begin(), contracts.end(), [](const Contract& c) { return c.racesLeft == 1; }));
+}
 
 std::vector<Standing> standings() {
   const auto& points = team().season.points;

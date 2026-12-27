@@ -226,6 +226,24 @@ void drawReport(MenuKit& kit) {
   runner::classBackdrop(kit, -1, 0);
 }
 
+void drawContracts(MenuKit& kit) {
+  constexpr int kNoteX = 0x130, kHeadY = 0x62, kRuleY = 0x78, kFirstY = 0x84, kLineHeight = 0x18;
+  const int t = asInt(kit.word(word::kCounter));
+  header(kit, "SPONSORS");
+  write(kit, kLabelFont, kLeft, kHeadY, "CONTRACTS", kText, levelAt(kit, t));
+  rule(kit, kLeft, kRight, kRuleY);
+  int y = kFirstY, at = 2;
+  for (const rules::SponsorReport& line : rules::endingContracts()) {
+    const int level = levelAt(kit, t - at++ * 2 * kStagger);
+    const std::string note = !line.ended ? "one race left" : line.demand ? "contract over" : "contract lost";
+    write(kit, kLineFont, kLeft, y, rules::sponsors()[static_cast<std::size_t>(line.sponsor)].name, kText, level);
+    write(kit, kLineFont, kNoteX, y, note, line.ended ? kChosen : kSpecial, level);
+    y += kLineHeight;
+  }
+  rule(kit, kLeft, kRight, y);
+  runner::classBackdrop(kit, -1, 0);
+}
+
 void drawStandings(MenuKit& kit) {
   constexpr int kNumberRight = 0x34, kNameX = 0x44, kTeamX = 0x110, kRivalX = 0x1B0, kGainedRight = 0x210, kTallLine = 0x1A, kFewLines = 9, kLastY = 0x152;
   const std::vector<rules::Standing> table = rules::standings();

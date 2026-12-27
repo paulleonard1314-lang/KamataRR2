@@ -49,6 +49,7 @@ enum State : std::uint32_t {
   kReport = 130,
   kReportStandings = 131,
   kReportTeams = 132,
+  kReportContracts = 142,
   kTeamsPage = 133,
   kRivalsPage = 134,
   kWorkshop = 135,
@@ -178,13 +179,14 @@ std::vector<Row> menuRows() {
     const assets::Rr2Tour& tour = rules::championshipAt(static_cast<std::size_t>(team.season.championship)).tour;
     race = "round " + std::to_string(team.season.round + 1) + " of " + std::to_string(tour.races.size()) + " / " + tour.name;
   }
+  const std::size_t ending = rules::lastRaceContracts();
   std::vector<Row> rows = {{season ? "NEXT RACE" : "RACE", race, season || canRace},
           {"CAR DEALER", "buy a new car.", true},
           {"GARAGE", team.cars.empty() ? "no cars yet." : "choose your car / " + count(rules::carCount(), "car") + ".", !team.cars.empty()},
           {"PAINT SHOP", team.cars.empty() ? "no cars yet." : "the team's paint on every car.", !team.cars.empty()},
           {"TUNING", team.cars.empty() ? "no cars yet." : "parts, engines and the EXTRA upgrade.", !team.cars.empty()},
           {"DRIVERS", team.driver < 0 ? "hire a driver for a second car." : std::string(rules::drivers()[static_cast<std::size_t>(team.driver)].name) + " drives for your team.", true},
-          {"SPONSORS", std::to_string(rules::signedOf(false)) + " of " + std::to_string(rules::kSponsorSlots) + " signed / " + std::to_string(rules::signedOf(true)) + " small contracts.", true},
+          {"SPONSORS", std::to_string(rules::signedOf(false)) + " of " + std::to_string(rules::kSponsorSlots) + " signed / " + std::to_string(rules::signedOf(true)) + " small" + (ending > 0 ? " / " + std::to_string(ending) + " in the last race." : " contracts."), true},
           {"STANDINGS", season ? "see the points and your rivals." : "see your rivals.", true}};
   if (season) rows.push_back({"LEAVE CHAMPIONSHIP", rules::refundsEntry() ? "the entry is paid back." : "the entry is lost.", true});
   rows.push_back({"EXIT", "return to the race modes.", true});
@@ -771,7 +773,20 @@ void stepReport(MenuKit& kit, Local& local) {
   if (r.newRival >= 0) kit.word(word::kTextId) = rules::setText(kPageTexts + 9, std::string(rules::rival(static_cast<std::size_t>(r.newRival)).name) + (rules::rivalryLevel(rules::team().rivalry[static_cast<std::size_t>(r.newRival)]) == rules::RivalryLevel::Nemesis ? " will not forget this. You have a nemesis." : " has had enough of you. You have a new rival."));
   if (rules::report().driverLeft) kit.word(word::kTextId) = rules::setText(kPageTexts + 7, "Your team could not pay its driver, who leaves after this championship.");
   career_pages::drawReport(kit);
-  if (answer == Answer::Chosen) openPage(kit, kReportStandings);
+  if (answer == Answer::Chosen) openPage(kit, rules::endingContracts().empty() ? kReportStandings : kReportContracts);
+}
+
+// The sponsors about to leave and those gone, on a page of their own: the report has a line for each race's money alone.
+void stepReportContracts(MenuKit& kit, Local& local) {
+  hintSet(kit, kSite, kHintOk);
+  const std::vector<rules::SponsorReport> lines = rules::endingContracts();
+  const bool over = std::any_of(lines.begin(), lines.end(), [](const rules::SponsorReport& line) { return line.ended; });
+  kit.word(word::kTextId) = rules::setText(kPageTexts + 4, over ? "You have room for a sponsor again. Choose SPONSORS in your team's menu to sign the same one or another." : "The next race is the last one of this contract. You can sign again once it is over.");
+  const Answer answer = stepPage(kit, local, true, false);
+  career_pages::drawContracts(kit);
+  if (answer != Answer::Chosen) return;
+  if (over) local.menuRow = kSponsorRow;   // where the team's menu opens
+  openPage(kit, kReportStandings);
 }
 
 // ---- The dealer and the garage ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -887,6 +902,7 @@ MenuResult stepTeamCareer(MenuKit& kit, std::size_t row) {
     case kTurntable: stepTurntable(kit, local); break;
     case kReport: stepReport(kit, local); break;
     case kReportStandings: stepStandings(kit, local, true); break;
+    case kReportContracts: stepReportContracts(kit, local); break;
     default: stepTeamMenu(kit, local); break;
   }
   const std::uint32_t state = kit.word(word::kState);

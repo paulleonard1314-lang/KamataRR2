@@ -212,6 +212,15 @@ void engineSwap() {
   CHECK(!team::buyEngine(kSolareExtra));   // the fame an EXTRA car asks for
   career("money 9000000\nfame " + std::to_string(team::kExtraFame) + "\ncar rr5 1\nengine gone_car_0_s 1\nswap gone_car_0_s 1 rr5 1\n");
   CHECK(team::fittedEngine(kFiaroExtra) == -1 && team::buyEngine(kSolareExtra) && team::fitEngine(kFiaroExtra, kSolareExtra));
+  std::ofstream(mods / "options.txt") << "team_cars = " << team::kSmallField << "\n";
+  // The contracts the race ends, main and small ones, come first; then those whose last race is the next one.
+  career("money 100000\nfame 0\ncar rr5 0\nsponsor 2 0 RIDGE CITY FM\nsponsor 1 0 TOYPOP\nsponsor 5 0 DIG DUG\nsponsor 1 0 NAVIWAY\n");
+  CHECK(team::lastRaceContracts() == 2 && team::enter(0));
+  team::setRaceCar(kFiaro);
+  race(kBestStandard, true);
+  const std::vector<team::SponsorReport> ending = team::endingContracts();
+  CHECK(ending.size() == 3 && ending[0].ended && ending[1].ended && !ending[2].ended && ending[2].racesLeft == 1);
+  CHECK(ending.size() == 3 && ending[2].sponsor == 0 && team::team().contracts.size() == 2 && team::lastRaceContracts() == 1);
   fs::remove_all(mods);
 }
 
