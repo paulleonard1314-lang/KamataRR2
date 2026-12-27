@@ -15,6 +15,7 @@
 #include "load/extreme_field.h"
 #include "load/game_constants_load.h"
 #include "load/intro_path_load.h"
+#include "load/mod_handling_load.h"
 #include "load/race_rules_load.h"
 #include "load/race_tables_load.h"
 #include "load/rival_pace.h"
@@ -92,7 +93,11 @@ core::Status loadClassTables(const assets::ExecutableImage& image, const assets:
     // (entry 143, the Grand Prix's MAXIMUM class on course group 4 at difficulty 1, holds malformed records from 11 on, which a computer car of the race reads: refused, register D1981)
     if (!classes.ok()) return named("the class table (archive entry " + std::to_string(*number.value) + ")", classes.error);
     const std::size_t extras = static_cast<std::size_t>(std::max(selection.extraCars, 0));
-    for (std::size_t c = 0; c < classes.value.size(); ++c) placeSpecification(data, c, classes.value[c < extras ? kExtraPace[std::min(c, kExtraPace.size() - 1)] : c]);
+    for (std::size_t c = 0; c < classes.value.size(); ++c) {
+      Specification specification = classes.value[c < extras ? kExtraPace[std::min(c, kExtraPace.size() - 1)] : c];
+      if (selection.mate.tuning && selection.mateCar >= 0 && c == static_cast<std::size_t>(selection.mateCar)) applyModHandling(*selection.mate.tuning, specification);   // RR2 project: the car of the team's driver
+      placeSpecification(data, c, specification);
+    }
     const auto count = classCountOf(classTable);
     if (!count.ok()) return named("the class table", count.error);
     data.classCount = count.value;

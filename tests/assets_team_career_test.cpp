@@ -212,6 +212,15 @@ void engineSwap() {
   CHECK(!team::buyEngine(kSolareExtra));   // the fame an EXTRA car asks for
   career("money 9000000\nfame " + std::to_string(team::kExtraFame) + "\ncar rr5 1\nengine gone_car_0_s 1\nswap gone_car_0_s 1 rr5 1\n");
   CHECK(team::fittedEngine(kFiaroExtra) == -1 && team::buyEngine(kSolareExtra) && team::fitEngine(kFiaroExtra, kSolareExtra));
+  std::ofstream(mods / "options.txt") << "team_cars = " << team::kSmallField << "\n";
+  // The contracts the race ends, main and small ones, come first; then those whose last race is the next one.
+  career("money 100000\nfame 0\ncar rr5 0\nsponsor 2 0 RIDGE CITY FM\nsponsor 1 0 TOYPOP\nsponsor 5 0 DIG DUG\nsponsor 1 0 NAVIWAY\n");
+  CHECK(team::lastRaceContracts() == 2 && team::enter(0));
+  team::setRaceCar(kFiaro);
+  race(kBestStandard, true);
+  const std::vector<team::SponsorReport> ending = team::endingContracts();
+  CHECK(ending.size() == 3 && ending[0].ended && ending[1].ended && !ending[2].ended && ending[2].racesLeft == 1);
+  CHECK(ending.size() == 3 && ending[2].sponsor == 0 && team::team().contracts.size() == 2 && team::lastRaceContracts() == 1);
   fs::remove_all(mods);
 }
 
@@ -506,6 +515,29 @@ void openEvents() {
   for (std::int32_t fame = 0; fame < 400; fame += 20) CHECK(team::slotTier(3, fame) >= team::tierOf(fame) && team::slotTier(0, fame) <= team::tierOf(fame));
 }
 
+// The car chosen for the driver: one of the garage's, raced in the class of the player's, and kept in the file.
+void driversCar(const fs::path& mods) {
+  const std::int32_t own = team::raceCar();
+  CHECK(team::driverCar() < 0 && team::mateTuning().has_value());
+  std::int32_t absent = 0;
+  while (absent < 18 && team::owns(absent)) ++absent;
+  CHECK(absent < 18 && !team::setDriverCar(absent) && !team::setDriverCar(-1) && team::driverCar() < 0);
+  const std::vector<std::int32_t> rows = team::driverRows();
+  CHECK(!rows.empty());
+  for (const std::int32_t row : rows) {
+    CHECK(team::setDriverCar(row) && team::driverCar() == row);
+    const std::int32_t raced = team::mateCar();
+    CHECK(team::isExtra(raced) == team::isExtra(own) && (raced == row || raced == team::otherVersion(row) || team::isExtra(row) != team::isExtra(own)));
+    CHECK(team::raceCar() == own);   // the player's car stays
+    const auto gain = team::mateTuning();
+    CHECK(gain && gain->torque > 0.95f && gain->torque < 1.08f);
+  }
+  CHECK(team::setDriverCar(own) && team::mateCar() == own);   // both may race the same car
+  team::configure(mods);
+  team::select("Test");
+  CHECK(team::driverCar() == own);
+}
+
 void hiredDriver() {
   const fs::path mods = fs::temp_directory_path() / "kamata_team_career_test";
   std::size_t who = team::drivers().size();
@@ -524,6 +556,7 @@ void hiredDriver() {
   const std::int32_t mate = team::mateSlot();
   CHECK(mate >= 0 && team::rivalExtra(static_cast<std::size_t>(mate)) == team::team().season.extra && team::mateCar() >= 0);
   CHECK(team::entrantName(mate + 1) == team::drivers()[who].name && team::classRival() != mate);
+  driversCar(mods);
   while (team::team().season.round < static_cast<std::int32_t>(team::championshipAt(0).tour.races.size())) race(kBestStandard, true);
   const auto teams = team::teamStandings();
   CHECK(teams.size() == team::kSmallField / 2);
