@@ -133,7 +133,7 @@ void titleLetters(MenuKit& kit, std::uint32_t counter) {
   else step = static_cast<std::int8_t>((static_cast<int>(counter) - 0xEF) * 4);
   kit.colourSave(kSaveTitle, 0, 0xF3);
   kit.colourFade(kFadeTitle, 0xF3, step);
-  letters3d(kit, kLettersTitle, exeRef(0x32C4B0), 0xB300, 334.0f, 204.0f, gp(kit, 0x8EDC), true);
+  letters3d(kit, kLettersTitle, assets::team::showroom() != nullptr && assets::team::showroom()->driver ? runtimeText(kit.context().frame, "DRIVER'S CAR") : exeRef(0x32C4B0), 0xB300, 334.0f, 204.0f, gp(kit, 0x8EDC), true);
   kit.colourRestore(kRestoreTitle, 0, 0xF3);
 }
 

@@ -192,6 +192,7 @@ void readLine(Team& t, const std::string& line) {
     if (!words.fail()) t.fitted[restOf(words)] = donor + " " + column;
   }
   else if (word == "driver") t.driver = driverNamed(restOf(words));
+  else if (word == "drivercar") t.driverCar = restOf(words);
   else if (word == "roads") t.season.gameRoads = t.season.championship >= 0;   // stands after the season's line
   else if (word == "halves") t.season.halves = t.season.championship >= 0;   // stands after the season's line
   else if (word == "mate") t.season.driver = driverNamed(restOf(words));   // stands after the season's line
@@ -261,6 +262,7 @@ void writeTeam(std::ostream& out, const std::string& name, const Team& t) {
   for (const std::int32_t r : t.rivalry) out << " " << r;
   out << "\n";
   if (t.driver >= 0) out << "driver " << drivers()[static_cast<std::size_t>(t.driver)].name << "\n";
+  if (!t.driverCar.empty()) out << "drivercar " << t.driverCar << "\n";
   for (std::size_t k = 0; k < kEventKinds; ++k)
     for (std::size_t slot = 0; slot < kEventSlots; ++slot)
       if (const EventSlot& at = t.events[k][slot]; at.issue > 0) out << "event " << k << " " << slot << " " << at.issue << " " << at.tier << "\n";
@@ -432,6 +434,7 @@ std::int32_t carPrice(std::int32_t row) {
 }
 
 std::int32_t standardPrice(std::int32_t row) { return isExtra(row) ? carPrice(row) / kExtraPrice : carPrice(row); }
+std::int32_t worthOf(std::int32_t row, std::int32_t engine) { return standardPrice(row) + (engine < 0 ? 0 : std::max(standardPrice(engine) - standardPrice(row), 0) / 100 * kEnginePrice); }
 
 std::vector<std::int32_t> dealerRows() {
   std::vector<std::int32_t> rows;
@@ -696,8 +699,7 @@ std::int32_t targetPlace() {
   const std::int32_t row = raceCar(), championship = team().season.championship;
   if (row < 0 || championship < 0) return fieldCars();
   const bool extra = isExtra(row);
-  // A car with a dearer one's engine is good for more: it counts with what the engine is worth above its own.
-  const std::int32_t engine = raceEngine(), price = standardPrice(row) + (engine < 0 ? 0 : std::max(standardPrice(engine) - standardPrice(row), 0) / 100 * kEnginePrice);
+  const std::int32_t price = worthOf(row, raceEngine());   // a car with a dearer one's engine is good for more
   constexpr std::int32_t kMiddle = 28000, kTop = 70000;
   const std::int32_t inClass = price < kMiddle ? 4 : price < kTop ? 3 : 2;
   return inClass + (extra ? 0 : fieldExtras());
@@ -723,7 +725,7 @@ void closeSeason() {
   save();
 }
 
-void openShowroom(std::vector<std::int32_t> rows, bool dealer) { state().showroom = Showroom{std::move(rows), dealer}; }
+void openShowroom(std::vector<std::int32_t> rows, bool dealer, bool driver) { state().showroom = Showroom{std::move(rows), dealer, driver}; }
 void closeShowroom() { state().showroom.reset(); }
 const Showroom* showroom() { return state().showroom ? &*state().showroom : nullptr; }
 
@@ -877,6 +879,24 @@ bool hire(std::size_t driver) {
 void dismiss() {
   mine().driver = -1;
   save();
+}
+
+std::int32_t driverCar() {
+  const std::int32_t row = rowOfKey(team().driverCar);
+  return owns(row) ? row : -1;
+}
+std::vector<std::int32_t> driverRows() {
+  const Season& season = team().season;
+  const bool classed = season.driver >= 0 && season.round > 0 && championshipAt(static_cast<std::size_t>(season.championship)).loan < 0;
+  std::vector<std::int32_t> rows = garageRows();
+  std::erase_if(rows, [&](std::int32_t row) { return classed ? isExtra(row) != season.extra : isExtra(row) && otherVersion(row) >= 0; });
+  return rows;
+}
+bool setDriverCar(std::int32_t row) {
+  if (!owns(row)) return false;
+  mine().driverCar = carKey(row);
+  save();
+  return true;
 }
 
 // ---- A race --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
