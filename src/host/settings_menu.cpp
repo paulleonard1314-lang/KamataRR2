@@ -62,6 +62,7 @@ bool givenFor(std::string_view name, const GivenOnCommandLine& g) {
   if (name == "graphics.texture_compression") return g.textureCompression;
   if (name == "graphics.lighting") return g.lighting;
   if (name == "graphics.anti_aliasing") return g.antiAliasing || g.temporal;
+  if (name == "graphics.hdr") return g.hdr;
   if (name == "sound.sound") return g.sound;
   if (name == "controls.rumble") return g.rumble;
   if (name == "controls.pad_layout") return g.padLayout;

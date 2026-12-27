@@ -89,6 +89,14 @@ class FakeLive final : public LiveSettings {
     calls.push_back(std::string("graphics ") + (which == GraphicsChoice::TextureFiltering ? "filtering" : which == GraphicsChoice::TextureCompression ? "compression" : which == GraphicsChoice::RayShadows ? "shadows" : which == GraphicsChoice::RayReflections ? "reflections" : "lighting") + (on ? " on" : " off"));
     return result("graphics");
   }
+  std::string setHdr(kamata::render::Hdr hdr) override {
+    calls.push_back(std::string("hdr ") + hdrName(hdr));
+    return "hdr: in use";
+  }
+  std::string setHdrWhite(int nits) override {
+    calls.push_back("hdr white " + std::to_string(nits));
+    return "hdr: in use";
+  }
   kamata::core::Status setExtraChaseCamera(bool on) override {
     calls.push_back(on ? "extra chase on" : "extra chase off");
     return result("extrachase");
@@ -307,6 +315,9 @@ void testApplyChange() {
   CHECK(applyKey("ray_shadows", "on") == Applied::Now && live.calls.back() == "graphics shadows on");
   CHECK(applyKey("ray_reflections", "on") == Applied::Now && live.calls.back() == "graphics reflections on");
   CHECK(applyKey("lighting", "rt") == Applied::Now && live.calls.back() == "graphics lighting on" && applyKey("lighting", "game") == Applied::Now && live.calls.back() == "graphics lighting off");
+  CHECK(applyKey("hdr", "simulated") == Applied::Now && live.calls.back() == "hdr simulated" && report == "hdr: in use");   // at once, and the report is the run's
+  CHECK(applyKey("hdr", "display") == Applied::Now && live.calls.back() == "hdr display" && applyKey("hdr", "off") == Applied::Now && live.calls.back() == "hdr off");
+  CHECK(applyKey("hdr_white", "300") == Applied::Now && live.calls.back() == "hdr white 300");
   live.refuse = "graphics";
   CHECK(applyKey("texture_filtering", "off") == Applied::AfterRestart && report == "refused");   // a run with no player's races
   live.refuse.clear();

@@ -16,6 +16,7 @@
 #include "host/pad_layout.h"
 #include "host/rate_choice.h"
 #include "host/wheel_bindings.h"
+#include "render/frontend/settings.h"
 
 namespace kamata::host {
 
@@ -53,6 +54,10 @@ class LiveSettings {
 
   // The look back that shows the car (kamata.ini `[display] look_back_car`, ours): as the extra chase camera, for the races loaded from now on (`RaceStart::lookBackCar`).
   virtual core::Status setLookBackCar(bool on) = 0;
+
+  // HDR (kamata.ini `[graphics] hdr`, RR2 project) and the brightness of an HDR display's white in nits (`hdr_white`): from the next picture. Returns what the pictures have now, for the report.
+  virtual std::string setHdr(render::Hdr hdr) = 0;
+  virtual std::string setHdrWhite(int nits) = 0;
 
   // A graphics choice of the races (`GraphicsChoice`): the races the run loads from now on are made with it (the scene's load decides it: mip levels, ray tracing with its fallback where the device has no ray queries); the race in place keeps
   // what it was loaded with. Refused in a run that loads no races of the player's (the loop's own race).

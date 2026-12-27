@@ -26,6 +26,15 @@ inline std::optional<render::AntiAliasing> antiAliasingNamed(std::string_view wo
 }
 inline const char* antiAliasingName(render::AntiAliasing aa) { return aa == render::AntiAliasing::Dlaa ? "dlaa" : aa == render::AntiAliasing::Fsr ? "fsr" : "taa"; }
 
+// The high dynamic range a setting's or a switch's word names ("off", "simulated", "display"), none for any other word; and the word of one (RR2 project).
+inline std::optional<render::Hdr> hdrNamed(std::string_view word) {
+  if (word == "off") return render::Hdr::Off;
+  if (word == "simulated") return render::Hdr::Simulated;
+  if (word == "display") return render::Hdr::Display;
+  return std::nullopt;
+}
+inline const char* hdrName(render::Hdr hdr) { return hdr == render::Hdr::Display ? "display" : hdr == render::Hdr::Simulated ? "simulated" : "off"; }
+
 // The lighting a setting's word names ("game", "rt"), none for any other word; and the word of one.
 inline std::optional<render::Lighting> lightingNamed(std::string_view word) {
   if (word == "game") return render::Lighting::Game;
@@ -42,6 +51,7 @@ inline constexpr unsigned kAutomaticThreads = 0, kMaxAutomaticThreads = 8;
 constexpr unsigned automaticThreads(unsigned hardware) { return hardware == 0 ? kDefaultThreads : (hardware < kMaxAutomaticThreads ? hardware : kMaxAutomaticThreads); }
 inline constexpr std::uint32_t kDefaultWindowWidth = 1280, kDefaultWindowHeight = 720;
 inline constexpr bool kDefaultVrr = false, kDefaultSound = true, kDefaultRumble = true;
+inline constexpr int kDefaultHdrWhite = 200, kLowestHdrWhite = 80, kHighestHdrWhite = 500;   // nits: how bright an HDR display shows the picture's white
 inline constexpr int kDefaultWheelLock = 30;    // percent of the steering wheel's own turn to one side that steers fully: 135 degrees of a 900 degree wheel
 inline constexpr int kDefaultWheelForce = 40;   // percent of what the wheel's motor can do: a strong wheel must not surprise the hands on it
 
@@ -68,6 +78,8 @@ struct PlayerSettings {
   render::AntiAliasing antiAliasing = render::AntiAliasing::Taa;
   bool temporal = true;                 // anti_aliasing = off: false, the picture the scene pass gives (no temporal resolve, no jitter: RaceOptions::temporal); `antiAliasing` is then Taa
   render::Lighting lighting = render::Lighting::Game;   // RT piece S: game, or the ray-traced look (it implies the ray-traced shadows)
+  render::Hdr hdr = render::Hdr::Off;   // RR2 project: off, simulated (any display) or display (one that Windows drives in HDR; simulated where it does not)
+  int hdrWhite = kDefaultHdrWhite;      // nits, for `display` alone
   // [sound], [controls], [performance], [log]
   bool sound = kDefaultSound;
   bool rumble = kDefaultRumble;
