@@ -601,8 +601,19 @@ void rivalries() {
     team::endRace();
   }
   CHECK(team::rivalryLevel(heat) >= team::RivalryLevel::Rival && team::raceRival() >= 0);
+  // The race's rival comes after the player, with less than a nemesis's push while it is none; the other teams fight in pairs of one class, each driver in one at most.
+  const std::vector<team::Hunter> hunters = team::raceHunters();
+  CHECK(!hunters.empty() && hunters[0].rival == team::raceRival() && hunters[0].push > 0 && (hunters[0].push == team::nemesisPush()) == (team::rivalryLevel(heat) == team::RivalryLevel::Nemesis));
+  std::vector<std::int32_t> fighting;
+  for (const auto& [one, other] : team::raceFeuds()) {
+    CHECK(team::rivalExtra(static_cast<std::size_t>(one)) == team::rivalExtra(static_cast<std::size_t>(other)) && one != hunters[0].rival && other != hunters[0].rival);
+    fighting.push_back(one);
+    fighting.push_back(other);
+  }
+  std::sort(fighting.begin(), fighting.end());
+  CHECK(!fighting.empty() && std::adjacent_find(fighting.begin(), fighting.end()) == fighting.end());
   team::closeSeason();
-  CHECK(team::raceRival() < 0);
+  CHECK(team::raceRival() < 0 && team::raceHunters().empty() && team::raceFeuds().empty());
   team::configure(mods);
   team::select("Test");
   CHECK(team::team().rivalry[foe] == heat);
@@ -612,7 +623,7 @@ void rivalries() {
 void largeGrid() {
   const fs::path mods = fs::temp_directory_path() / "kamata_team_career_test";
   CHECK(team::enter(0) && team::fieldCars() == team::kSmallField);
-  std::ofstream(mods / "options.txt") << "; cars\nteam_cars = 40\nrival_push = 20\n";
+  std::ofstream(mods / "options.txt") << "; cars\nteam_cars = 40\nrival_push = 20\nnemesis_push = 30\n";
   team::configure(mods);
   team::select("Test");
   CHECK(team::team().season.championship == 0 && team::fieldCars() == team::kSmallField);
@@ -630,7 +641,7 @@ void largeGrid() {
   order.push_back(0);
   team::beginRace();
   const kamata::assets::Rr2Tour* tour = kamata::assets::activeRr2Tour();
-  CHECK(tour != nullptr && tour->extras == extras && tour->gridGap > 0.0f && tour->closeRivals == 0.2f && tour->races[0].rivals == kMost - 1 && tour->races[0].place == kMost);
+  CHECK(tour != nullptr && tour->extras == extras && tour->gridGap > 0.0f && tour->closeRivals == 0.2f && team::nemesisPush() == 30 && tour->races[0].rivals == kMost - 1 && tour->races[0].place == kMost);
   // The other class chosen for the first round, once the race is begun: still half and half, with the target of that car.
   const std::int32_t own = team::ownCar(), other = own % 2 == 0 ? own + 1 : own - 1;
   team::setRaceCar(other);

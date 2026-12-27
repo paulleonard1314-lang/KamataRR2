@@ -44,7 +44,7 @@ struct State {
   std::array<std::int32_t, kEntrants> hits{};
   Report report;
   std::int32_t cars = static_cast<std::int32_t>(kEntrants);   // options.txt `team_cars = 12 to 22`: of the championships entered from now on
-  std::int32_t push = kRivalPush;
+  std::int32_t push = kRivalPush, nemesisPush = kNemesisPush;
   Rr2Tour raceTour;               // the season's championship as the menus race it: with its number of cars and the next race's target
   std::optional<Showroom> showroom;
   std::vector<Championship> events;   // the selected team's, by kind and slot, made for `eventsOf` and `eventSlots`
@@ -469,6 +469,8 @@ void configure(const std::filesystem::path& modsFolder) {
   constexpr std::int32_t kMost = static_cast<std::int32_t>(kEntrants), kMostPush = 30;
   s.cars = std::clamp(optionOf(modsFolder / "options.txt", "team_cars", kMost), kSmallField, kMost) / 2 * 2;   // an even number, so that with a second car of the team's every team has two
   s.push = std::clamp(optionOf(modsFolder / "options.txt", "rival_push", kRivalPush), 0, kMostPush);
+  constexpr std::int32_t kMostNemesisPush = 100;
+  s.nemesisPush = std::clamp(optionOf(modsFolder / "options.txt", "nemesis_push", kNemesisPush), 0, kMostNemesisPush);
   if (championships().empty()) return;
   read();
   readOwnModePicture(OwnModePicture::TeamCareer, modsFolder / "logos" / "TEAM_CAREER.kma");
@@ -923,6 +925,7 @@ void endRace() {
   setCareerTour(nullptr);
 }
 bool racing() { return state().racing; }
+std::int32_t nemesisPush() { return state().nemesisPush; }
 
 std::int32_t trophyClass() {
   constexpr std::int32_t kTrophyClasses = 6;
