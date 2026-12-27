@@ -172,6 +172,8 @@ std::string carKey(std::int32_t row);
 std::int32_t rowOfKey(const std::string& key);   // -1: a car that is not installed
 std::int32_t carPrice(std::int32_t row);
 std::int32_t standardPrice(std::int32_t row);   // of its STANDARD version
+// Cheapest first, the order every list of cars is shown in. Cars of one price keep the order they had; the game's special cars, which nobody sells, come last.
+void sortByPrice(std::span<std::int32_t> rows);
 std::int32_t worthOf(std::int32_t row, std::int32_t engine);   // the same with a dearer car's engine in it (-1: its own): what the engine is worth above its own is added
 // Every car the dealer sells, cheapest first: the game's and the mod cars' STANDARD and EXTRA. A mod car is one car whatever its paint (`modModelRow`): here in its first paint, and the functions below take
 // a row of any of them.
@@ -222,11 +224,12 @@ std::int32_t fieldExtras();              // of the season's rivals, those in EXT
 
 // The cars the car select lists in place of the career's own: the dealer's, each with its price (its engine page then sells it), or the team's. None: the game's lists.
 struct Showroom {
-  std::vector<std::int32_t> rows;
+  std::vector<std::int32_t> rows;   // cheapest first
   bool dealer = false;
   bool driver = false;   // the garage, for the driver's car: no gearbox to choose
+  std::int32_t at = -1;  // the car the list opens on, in any of its paints; -1, or a car it has not: the first
 };
-void openShowroom(std::vector<std::int32_t> rows, bool dealer, bool driver = false);
+void openShowroom(std::vector<std::int32_t> rows, bool dealer, bool driver = false, std::int32_t at = -1);
 void closeShowroom();
 const Showroom* showroom();
 std::string moneyText(std::int32_t money);   // "12,500 CR"

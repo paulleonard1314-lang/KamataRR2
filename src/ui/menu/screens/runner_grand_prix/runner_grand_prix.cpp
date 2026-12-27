@@ -123,7 +123,7 @@ MenuResult stepClassState(MenuKit& kit, std::size_t row, RunnerState& s) {
     state = 2;
     if (assets::team::racing()) {   // RR2 project: the season's round, with the team's own cars
       runner::setPrefixHalf(kit, kRoundAddress, static_cast<std::uint32_t>(assets::team::team().season.round));
-      assets::team::openShowroom(assets::team::raceRows(), false);
+      assets::team::openShowroom(assets::team::raceRows(), false, false, assets::team::raceCar());   // on the car it raced last
     }
   }
   writePool(kit.state(), row, s);

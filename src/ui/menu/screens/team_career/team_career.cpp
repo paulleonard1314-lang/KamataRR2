@@ -218,8 +218,9 @@ void enterRunner(MenuKit& kit) {
 // The driver's car has a row of its own above the drivers, once the team has somebody to drive it.
 bool choosesDriverCar() { return (rules::team().driver >= 0 || rules::team().season.driver >= 0) && !rules::team().cars.empty(); }
 
-void openShowroomPage(MenuKit& kit, bool dealer, const std::vector<std::int32_t>* rows = nullptr) {
-  rules::openShowroom(rows != nullptr ? *rows : dealer ? rules::saleRows() : rules::garageRows(), dealer, rows != nullptr);
+void openShowroomPage(MenuKit& kit, bool dealer, const std::vector<std::int32_t>* rows = nullptr, std::int32_t at = -1) {
+  // The garage opens on the car the team last raced or picked, the driver's on the one the driver has.
+  rules::openShowroom(rows != nullptr ? *rows : dealer ? rules::saleRows() : rules::garageRows(), dealer, rows != nullptr, dealer ? -1 : rows != nullptr ? at : rules::ownCar());
   SelectCarArgs args;
   enterSelectCar(kit, static_cast<std::size_t>(findScreenByName("select_car")), args);
   openPage(kit, kShowroom);
@@ -659,7 +660,7 @@ void openDriverGarage(MenuKit& kit, Local& local) {
   std::int32_t at = rules::driverCar();
   if (std::find(rows.begin(), rows.end(), at) == rows.end()) at = rules::otherVersion(at);
   if (std::find(rows.begin(), rows.end(), at) != rows.end()) pointCarSelect(kit, at);
-  openShowroomPage(kit, false, &rows);
+  openShowroomPage(kit, false, &rows, at);
 }
 
 // ---- The drivers ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
