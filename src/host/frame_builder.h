@@ -74,6 +74,11 @@ class FrameBuilder {
 
   // The frames from now on are drawn at `width` x `height` pixels (a resized window). The history is dropped: the next frame is a cut, as the recorder's is after its own resize.
   void setRenderSize(std::uint32_t width, std::uint32_t height);
+  // RR2 project: goes on with the pictures of `before`, a builder over another scene that shows the same cars at the same places of the view (a menus' list whose set was made again with more cars): the next frame is
+  // no cut. The two draw at one size.
+  void continueFrom(const FrameBuilder& before);
+  // RR2 project: which of the scene's cars each car of the view is from now on (`render::Scene::carOfSlot`; empty: the one of its number).
+  void showCars(std::vector<std::uint32_t> carOfSlot) { scene_.carOfSlot = std::move(carOfSlot); }
   // The frames from now on enlarge the letterboxed picture by `fill` (render/frontend/screen_fill.h; the opening cinematic's in the window). A change drops the history, as a resize does; the same fill keeps it.
   void setScreenFill(const render::ScreenFill& fill);
 

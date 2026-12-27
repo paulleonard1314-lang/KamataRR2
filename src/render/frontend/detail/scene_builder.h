@@ -21,6 +21,8 @@ inline void appendMerged(MeshDraws& draws, const MeshItem& item) {
 class SceneBuilder {
  public:
   MeshId addMesh(SceneMesh mesh);
+  // RR2 project: `last`, the mesh added last, or the earlier one given here that equals it, in which case it is taken out of the scene again.
+  MeshId sharedMesh(MeshId last);
   // The id of a material equal to `material`: the first one added, or a new one.
   MaterialId addMaterial(const Material& material);
   Scene& scene() { return scene_; }
@@ -28,6 +30,7 @@ class SceneBuilder {
 
  private:
   Scene scene_;
+  std::unordered_map<std::uint64_t, std::vector<MeshId>> sharedMeshes_;   // (the same)
   std::unordered_map<std::uint64_t, std::vector<MaterialId>> byHash_;  // only looked up by key, never iterated
 };
 

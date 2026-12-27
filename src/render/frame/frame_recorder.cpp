@@ -363,10 +363,10 @@ core::Status FrameRecorder::noteGpuDone() {
   return status;
 }
 
-void FrameRecorder::replaceScene(StagedScene& staged) {
+void FrameRecorder::replaceScene(StagedScene& staged, bool sameView) {
   impl_->refuseReleased();
   impl_->executor.replaceScene(staged);
-  impl_->dropHistory();   // the old scene's picture: the next one is a cut
+  if (!sameView) impl_->dropHistory();   // the old scene's picture: the next one is a cut
   impl_->sceneInPlace = true;
   impl_->warmWhereCold();   // a scene is put in place while its screen is still behind a wait: the vendor context is made here (if the view has none), not by the first picture of the scene. A failed warm-up falls back through
                           // `checkVendorFailure`, which waits for the GPU and rebuilds the sized parts with the own TAA.

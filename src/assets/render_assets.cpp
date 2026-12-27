@@ -526,6 +526,8 @@ struct PreparedCar {
   // For a game car with a livery: its printed designs, each painted all white and all black, its own first (what differs between the two is the paint).
   struct Design { CarChainSet white, black; };
   std::vector<Design> designs;
+  std::shared_ptr<const ReadyCar> ready;    // RR2 project: `RaceCarRequest::ready`
+  bool dropHidden = false;                  // RR2 project: `RaceCarRequest::dropHidden`
 };
 
 // ---- Mod cars (RR2 project) ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -849,7 +851,7 @@ std::map<std::pair<std::size_t, bool>, std::vector<std::uint32_t>> modLiveryPict
 
 // A mod car's levels: every state its parts draw with holds every key its parts name, read from the pack's pictures.
 // `number`: the car's (the player's team's or the rival's own), written on the plates in copies of the pack's pictures.
-core::Status makeModCarLevels(const ModCarPack& pack, const std::array<std::uint8_t, 3>& paint, std::optional<std::uint32_t> number, const CarLivery* livery, const geometry::CarModel& model, std::int32_t modelNumber, const RenderAssets& assets, CarPictures& pictures, RenderCar& out) {
+core::Status makeModCarLevels(const ModCarPack& pack, const std::array<std::uint8_t, 3>& paint, std::optional<std::uint32_t> number, const CarLivery* livery, const geometry::CarModel& model, std::int32_t modelNumber, const RenderAssets& assets, bool dropHidden, CarPictures& pictures, RenderCar& out) {
   // The window glass as the game's (car-draw-passes 9): in the underbody's slots with the cabin, which the draw calls twice: first before the bodies (the glass's texels are then at alpha 0: nothing of
   // them is drawn) and last in the glass pass (the cabin's texels at alpha 0 there, the glass's its own): so the glass is drawn as the game's glass, over every body.
   // RR2 project: the glass is hidden by its own key (kModGlassKey, modCarGeometry), not by its picture: a picture the glass shares with the body's pieces (the lamps, the trim's cut-out pieces)
@@ -899,6 +901,12 @@ core::Status makeModCarLevels(const ModCarPack& pack, const std::array<std::uint
         texture.levels.push_back(inLivery != painted.end() ? inLivery->second : withNumber != numbered.end() ? withNumber->second : pack.pictures[picture].rgba);
         const bool glassKey = key.paletteBase == kModGlassKey;
         const bool hidden = (firstUnderbody && state == *firstUnderbody && glassKey) || (glassState && state == *glassState && !glassKey && cabinPicture[picture]);
+        if (hidden && dropHidden) {   // nothing of it is ever seen: one clear texel does
+          texture.width = texture.height = 1;
+          texture.levels[0].assign(1, 0u);
+          made.textures.emplace(key, internCarTexture(pictures.textures, pictures.byHash, std::move(texture)));
+          continue;
+        }
         if (hidden) for (std::uint32_t& px : texture.levels[0]) px &= 0x00FFFFFFu;
         if (const std::vector<std::uint8_t>& mask = pack.pictures[picture].paintMask; inLivery == painted.end() && mask.size() == texture.levels[0].size()) {
           for (std::size_t i = 0; i < mask.size(); ++i) {   // RR2's paint: the base palette plus the mask times the colour (rts.py's rgba)
@@ -933,7 +941,7 @@ const ModCarPack& modCarOfDesign(const ModCarPack& pack, std::int32_t design) {
 
 // One car of the grid, up to its chains: its model's geometry (once per model), its texture file painted and the chains of its bundles. Reads the disc, so one car after the other.
 core::Status prepareRenderCar(GameFiles& game, const ExecutableImage& image, const CoursePack* pack, std::size_t index, const RaceCarRequest& request, bool liveries, RenderAssets& assets,
-                              PreparedCar& out) {
+                              std::map<std::int32_t, geometry::CarModel>& bases, PreparedCar& out) {
   const ReleaseInfo& release = game.release();
   const GeometryRelease& geometry = release.geometry;
   const std::string car = "car " + std::to_string(index) + " (model " + std::to_string(request.model) + ")";
@@ -942,11 +950,15 @@ core::Status prepareRenderCar(GameFiles& game, const ExecutableImage& image, con
     if (mod == nullptr) return core::failed(car + ": a mod car model with no mod car loaded");
     if (mod->baseModel < 0 || mod->baseModel >= geometry.carModels) return core::failed(car + ": the mod car's base model " + std::to_string(mod->baseModel) + " is not one of the disc's");
     if (assets.carModels.count(request.model) == 0) {
-      const auto body = game.archive().readUnpacked(geometry.firstCarEntry + std::size_t{geometry.entriesPerCar} * static_cast<std::size_t>(mod->baseModel));
-      if (!body.ok()) return core::failed(car + ": the base model's body file: " + body.error);
-      auto base = geometry::liftCarModel(geometry::FileView::stored(body.value));
-      if (!base.ok()) return core::failed(car + ": the base model's geometry: " + base.error);
-      geometry::CarModel model = modCarGeometry(*mod, base.value);
+      auto known = bases.find(mod->baseModel);   // (most mod cars have one of a few bases: each is read and lifted once)
+      if (known == bases.end()) {
+        const auto body = game.archive().readUnpacked(geometry.firstCarEntry + std::size_t{geometry.entriesPerCar} * static_cast<std::size_t>(mod->baseModel));
+        if (!body.ok()) return core::failed(car + ": the base model's body file: " + body.error);
+        auto base = geometry::liftCarModel(geometry::FileView::stored(body.value));
+        if (!base.ok()) return core::failed(car + ": the base model's geometry: " + base.error);
+        known = bases.emplace(mod->baseModel, std::move(base.value)).first;
+      }
+      geometry::CarModel model = modCarGeometry(*mod, known->second);
       if (liveries) partLids(model, request.model, mod, assets);
       addMaterials(assets.materials, model.body);
       addMaterials(assets.materials, model.wheels);
@@ -961,6 +973,7 @@ core::Status prepareRenderCar(GameFiles& game, const ExecutableImage& image, con
     }
     out.modPaint = colours[0];
     out.modNumber = request.number;
+    out.dropHidden = request.dropHidden;
     out.livery = request.livery;
     out.car.model = request.model;
     out.car.bodyVariant = 0;
@@ -987,6 +1000,8 @@ core::Status prepareRenderCar(GameFiles& game, const ExecutableImage& image, con
     addMaterials(assets.materials, model.value.wheels);
     assets.carModels.emplace(request.model, std::move(model.value));
   }
+  out.name = car;
+  if (request.ready) return core::done();   // RR2 project: its pictures are made
   auto file = game.archive().readUnpacked(bodyEntry + kCarTextureFileEntry + static_cast<std::size_t>(bodyVariant));
   if (!file.ok()) return core::failed(car + ": the texture file: " + file.error);
   CarPaint paint;
@@ -1003,7 +1018,6 @@ core::Status prepareRenderCar(GameFiles& game, const ExecutableImage& image, con
   if (design >= 0) paint.colours = request.livery->colours;
   else if (request.livery) for (auto& colour : paint.colours) colour = request.livery->colours[0];
   if (const core::Status painted = paintCarTextureFile(file.value, paint, image, release.paint); !painted.ok()) return core::failed(car + ": the paint: " + painted.error);
-  out.name = car;
   if (const core::Status bundles = readBundles(game, bodyEntry, bodyVariant, partSet, car, out.chains); !bundles.ok()) return bundles;
   for (std::size_t section = 0; section < out.chains.painted.size(); ++section) {
     auto stream = carSectionStream(file.value, section, image);
@@ -1115,6 +1129,7 @@ core::Status paintGameCar(PreparedCar& car, const geometry::CarModel& model, con
 // pool and every index in it are the same for every number of threads). The cars of a group wait for each other, so the pictures held at once are those of `threads` cars.
 core::Status makeRenderCars(std::vector<PreparedCar>& prepared, RenderAssets& assets, unsigned threads) {
   TextureIndexByHash pool;  // the cars' textures by hash, to keep each picture once
+  std::map<const SharedPicture*, std::uint32_t> placed;   // RR2 project: and the ready cars', by what they share
   const std::size_t group = std::max<std::size_t>(1, threads);
   for (std::size_t first = 0; first < prepared.size(); first += group) {
     const std::size_t count = std::min(group, prepared.size() - first);
@@ -1124,14 +1139,27 @@ core::Status makeRenderCars(std::vector<PreparedCar>& prepared, RenderAssets& as
     for (std::size_t k = 0; k < count; ++k) blocks.push_back({k, k + 1});
     core::runBlocks(blocks, [&](std::size_t, const core::IndexRange& block) {
       PreparedCar& car = prepared[first + block.begin];
-      made[block.begin] = car.mod != nullptr ? makeModCarLevels(*car.mod, car.mod->paint.value_or(car.modPaint), car.modNumber, car.livery ? &*car.livery : nullptr, assets.carModels.at(car.car.model), car.car.model, assets, pictures[block.begin], car.car)
+      if (car.ready != nullptr) {
+        pictures[block.begin].textures = car.ready->pictures;
+        car.car = car.ready->car;
+        return;
+      }
+      made[block.begin] = car.mod != nullptr ? makeModCarLevels(*car.mod, car.mod->paint.value_or(car.modPaint), car.modNumber, car.livery ? &*car.livery : nullptr, assets.carModels.at(car.car.model), car.car.model, assets, car.dropHidden, pictures[block.begin], car.car)
                                              : makeCarLevels(car.chains, assets.carModels.at(car.car.model), car.car.model, car.name, assets, pictures[block.begin], car.car);
       if (made[block.begin].ok() && car.mod == nullptr && car.livery) made[block.begin] = paintGameCar(car, assets.carModels.at(car.car.model), assets, pictures[block.begin]);
     });
     for (std::size_t k = 0; k < count; ++k) {
       if (!made[k].ok()) return made[k];
       std::vector<std::uint32_t> pooled;  // this car's picture number -> the pool's
-      for (RenderTexture& texture : pictures[k].textures) pooled.push_back(internCarTexture(assets.carTextures, pool, std::move(texture)));
+      for (RenderTexture& texture : pictures[k].textures) {
+        if (texture.shared == nullptr) {
+          pooled.push_back(internCarTexture(assets.carTextures, pool, std::move(texture)));
+          continue;
+        }
+        const auto [at, fresh] = placed.try_emplace(texture.shared.get(), static_cast<std::uint32_t>(assets.carTextures.size()));
+        if (fresh) assets.carTextures.push_back(std::move(texture));
+        pooled.push_back(at->second);
+      }
       RenderCar& car = prepared[first + k].car;
       for (auto& level : car.levels) {
         for (RenderCarState& state : level) {
@@ -1299,8 +1327,10 @@ core::Status addRenderCars(GameFiles& game, const ExecutableImage& image, const 
   assets.carExtraHinges = hinges.value;
   std::vector<PreparedCar> prepared(cars.size());
   const bool liveries = std::any_of(cars.begin(), cars.end(), [](const RaceCarRequest& car) { return car.livery.has_value(); });
+  std::map<std::int32_t, geometry::CarModel> bases;
   for (std::size_t n = 0; n < cars.size(); ++n) {
-    if (const core::Status car = prepareRenderCar(game, image, pack, n, cars[n], liveries, assets, prepared[n]); !car.ok()) return car;
+    if (const core::Status car = prepareRenderCar(game, image, pack, n, cars[n], liveries, assets, bases, prepared[n]); !car.ok()) return car;
+    prepared[n].ready = cars[n].ready;
   }
   return makeRenderCars(prepared, assets, threads);
 }

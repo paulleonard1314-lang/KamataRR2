@@ -44,6 +44,7 @@ enum class MenuSceneKind : std::uint16_t {
   CarChoiceCar = 0x0705,      // [0] place, [1] the list's selected place, [2] class, [3] engine row, [4] mode (2 colour, 3 gearbox), [5] z (float)
   CarEngineCar = 0x0706,      // [0] model, [1] class, [2] the view's counter, [3] gearbox choice, [4] the height's base (float), [5] the angle about y (float): see `car_engine_page_word`
   CarEngineSet = 0x0708,      // the engines the screen's loads read (`0x2694D0` case 4, the files 0x21E + n), named with `CarListSet` from the loads on (playtest 2.4): see `car_engine_set_word`
+  CarListFocus = 0x0709,      // RR2 project: where in the rows of the tick's `CarListSet`s, taken together, the picture is, for a list of more cars than are held at once: see `car_list_focus_word`
 
   // 0x08xx: the race-side screens (the pause, K8 R6: docs/status/k8/r6.md). What their inline packets need that is not an argument of the helper call.
   RaceLetter = 0x0800,        // the flat 3D letter `0x258CD8(table, glyph, mode)` with the pose record the screen wrote before it: see `race_letter_word`
@@ -128,6 +129,11 @@ inline constexpr std::size_t kX0 = 0, kY0 = 1, kX1 = 2, kY1 = 3, kColour = 4;
 namespace race_triangle_word {
 inline constexpr std::size_t kX0 = 0, kY0 = 1, kX1 = 2, kY1 = 3, kX2 = 4, kY2 = 5, kColour = 6;
 }  // namespace race_triangle_word
+// Word indices of the list's focus (`CarListFocus`): the places among the list's rows of the first the selected car has, and of the first and past the last of the cars that are drawn now (its neighbours, in all their paints).
+// The places of the rows drawn now lie within half of `kMaxCars` of the selected car's, and a request's place word is the place modulo `kMaxCars`.
+namespace car_list_focus_word {
+inline constexpr std::size_t kAt = 0, kFirst = 1, kEnd = 2;
+}  // namespace car_list_focus_word
 // Word indices of the car select's list car (the others are read by position in the table above).
 namespace car_list_word {
 inline constexpr std::size_t kPlace = 0, kZ = 1, kSelected = 2, kReflection = 3, kBase = 4, kYaw = 5, kCarRow = 6;   // [4] the height's base (the car's y is minus it times 16), [5] the angle about y (floats)

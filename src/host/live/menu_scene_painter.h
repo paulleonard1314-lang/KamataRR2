@@ -99,6 +99,7 @@ class MenuScenePainter final : public MenuCarGate {
     MenuCarPlan plan;
     std::future<core::Outcome<Built>> result;
     bool park = false;   // K8 U5: the garage demo's turntable over a list's set: it goes to `pendingRecorder_` and the list's set is parked at its install (`menuParksSet`)
+    bool list = false;   // RR2 project: a part of a long list (`menuListWindow`)
   };
 
   // A built set on its way to the GPU: its scene's copies are submitted in slices of `kSliceBytes`, one a picture, until all are (a slice moves less when the copy ring has no room: `render::StagedUpload`),
@@ -107,14 +108,17 @@ class MenuScenePainter final : public MenuCarGate {
     MenuCarPlan plan;
     Built built;
     bool park = false;
+    bool list = false;
   };
   static constexpr std::uint64_t kSliceBytes = 8u << 20;   // at least 8 MB a slice (about 2 ms of GPU time), as the race's swap
+  static constexpr std::uint64_t kWaitedSliceBytes = 24u << 20;   // RR2 project: of a list's set whose cars the picture is waiting for
 
   MenuScenePainter(rhi::Device& device, MenuData& data, render::MenuRecorder& twoD, const core::Clock& clock, unsigned threads, MenuSceneLook look, bool waitForSets, render::AntiAliasing aa);
 
   // A recorder over a scene of nothing, at this size; none (and the pictures stay 2D) when it cannot be made.
   std::unique_ptr<render::FrameRecorder> newRecorder(std::uint32_t width, std::uint32_t height);
-  void startBuild(const MenuCarPlan& plan, std::uint32_t width, std::uint32_t height);
+  void startBuild(const MenuCarPlan& plan, bool list, std::uint32_t width, std::uint32_t height);
+  std::size_t roomForRows();
   // Takes the worker's result when it is done (or waits for it) as the set on its way (`ready_`). Fails only when a recorder it lets go cannot be released (`releaseRecorder`).
   core::Status finishBuild(bool wait);
   // One step of the way: a slice of the copies, or (all of them submitted, or `allAtOnce`) the swap that puts the set in place. Fails as `finishBuild` does.
@@ -156,6 +160,7 @@ class MenuScenePainter final : public MenuCarGate {
   std::uint32_t generation_ = 0;   // the set's: a new set is a cut of the whole picture
   MenuPlanMemory planMemory_;   // what the plan of a tick carries from the ticks before it (the last list, the engines and awards asked lately)
   std::optional<MenuCarPlan> failedPlan_;
+  std::optional<MenuCarPlan> listInView_;   // RR2 project: the tick's list, when it is a long one (`MenuCarPlan::focus`)
   std::array<std::atomic<std::int32_t>, view::kMaxCars> readyModels_{};   // K8 G2: `publishReady`'s (`kSlotWaiting` from the constructor)
   std::atomic<std::uint8_t> planState_{static_cast<std::uint8_t>(State::Waiting)};   // playtest 2.3: `publishReady`'s
   std::optional<Ready> ready_;

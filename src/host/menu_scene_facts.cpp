@@ -220,8 +220,14 @@ std::optional<MenuCarPlan> menuCarPlan(const view::MenuCallFrame& frame) {
     for (const view::MenuSceneRequest& part : frame.scenes) {
       if (part.kind != view::kindOf(view::MenuSceneKind::CarListSet)) continue;
       const std::size_t count = part.words[set::kCount] < set::kMost ? part.words[set::kCount] : set::kMost;
-      for (std::size_t i = 0; i < count && plan.rows.size() < view::kMaxCars; ++i) plan.rows.push_back(part.words[set::kFirstRow + i]);
+      for (std::size_t i = 0; i < count; ++i) plan.rows.push_back(part.words[set::kFirstRow + i]);
     }
+    for (const view::MenuSceneRequest& request : frame.scenes) {
+      namespace word = view::car_list_focus_word;
+      if (request.kind == view::kindOf(view::MenuSceneKind::CarListFocus)) plan.focus = MenuCarPlan::Focus{request.words[word::kAt], request.words[word::kFirst], request.words[word::kEnd]};
+    }
+    if (plan.focus && (plan.focus->at >= plan.rows.size() || plan.focus->first > plan.focus->at || plan.focus->end <= plan.focus->at || plan.focus->end > plan.rows.size())) plan.focus.reset();
+    if (!plan.focus && plan.rows.size() > view::kMaxCars) plan.rows.resize(view::kMaxCars);   // (a view holds no more)
     plan.colours = paintOf(frame);
     plan.livery = liveryOf(frame);
     plan.style = styleOf(frame);   // D1464: the list's six cars carry the team's number, style and wheel type (`0x2694D0`'s load of each)
@@ -236,6 +242,101 @@ std::optional<MenuCarPlan> menuCarPlan(const view::MenuCallFrame& frame) {
     return plan;
   }
   return std::nullopt;
+}
+
+bool menuSameLook(const MenuCarPlan& a, const MenuCarPlan& b) { return a.courseGroup == b.courseGroup && a.colours == b.colours && a.style == b.style && a.livery == b.livery; }
+
+namespace {
+
+// Whether `have` is a set of a list in the look of `tick`'s.
+bool isListInLook(const MenuCarPlan& have, const MenuCarPlan& tick) { return !have.turntable && !have.singleCar && menuSameLook(have, tick); }
+
+// The engines a set of `rows` holds of the tick's: the game's, all, and the mod engines of the rows.
+std::vector<std::uint32_t> enginesOf(const MenuCarPlan& tick, std::span<const std::uint32_t> rows, std::uint32_t firstModEngine, const std::function<std::uint32_t(std::uint32_t)>& engineOf) {
+  std::vector<std::uint32_t> out;
+  for (const std::uint32_t engine : tick.engines) if (engine < firstModEngine) out.push_back(engine);
+  for (const std::uint32_t row : rows) {
+    const std::uint32_t engine = engineOf(row);
+    if (engine >= firstModEngine && std::binary_search(tick.engines.begin(), tick.engines.end(), engine)) out.push_back(engine);
+  }
+  std::sort(out.begin(), out.end());
+  out.erase(std::unique(out.begin(), out.end()), out.end());
+  return out;
+}
+
+}  // namespace
+
+MenuCarPlan menuListWindow(const MenuCarPlan& tick, const MenuCarPlan* have, std::size_t room, std::uint32_t firstModEngine, const std::function<std::uint32_t(std::uint32_t)>& engineOf) {
+  MenuCarPlan out = tick;
+  out.focus.reset();
+  if (!tick.focus) return out;
+  const std::size_t rows = tick.rows.size(), first = tick.focus->first, end = tick.focus->end;
+  room = std::min(rows, std::max({room, kMenuFirstRows, end - first}));
+  std::vector<bool> held(rows, false);
+  std::size_t holds = 0;
+  if (have != nullptr && isListInLook(*have, tick)) {
+    for (std::size_t p = 0; p < rows; ++p) {
+      held[p] = std::find(have->rows.begin(), have->rows.end(), tick.rows[p]) != have->rows.end();
+      holds += held[p] ? 1 : 0;
+    }
+  }
+  // The places by their distance from the rows drawn now, the ones after them before the ones before.
+  std::vector<std::size_t> near;
+  for (std::size_t p = first; p < end; ++p) near.push_back(p);
+  for (std::size_t d = 1; near.size() < rows; ++d) {
+    if (end - 1 + d < rows) near.push_back(end - 1 + d);
+    if (first >= d) near.push_back(first - d);
+  }
+  const std::size_t drawn = end - first;
+  std::size_t firstMissing = 0;   // by nearness, of the `room` nearest
+  while (firstMissing < room && held[near[firstMissing]]) ++firstMissing;
+  std::size_t take = 0;
+  if (firstMissing < drawn) take = kMenuFirstRows;                                                     // the picture lacks a car
+  else if (firstMissing < room && (holds < room || firstMissing < drawn + (room - drawn) / 2)) take = kMenuMoreRows;   // room for more, or (all of it used) the cursor has gone half way out of it
+  const std::size_t wanted = firstMissing < drawn ? std::max(drawn, std::min(room, kMenuFirstRows)) : room;
+  for (std::size_t n = firstMissing; n < wanted && take > 0; ++n) {
+    if (held[near[n]]) continue;
+    held[near[n]] = true;
+    ++holds;
+    --take;
+  }
+  for (std::size_t n = rows; holds > room && n-- > drawn;) {   // the farthest make room
+    if (!held[near[n]]) continue;
+    held[near[n]] = false;
+    --holds;
+  }
+  out.rows.clear();
+  for (std::size_t p = 0; p < rows; ++p) if (held[p]) out.rows.push_back(tick.rows[p]);
+  out.engines = enginesOf(tick, out.rows, firstModEngine, engineOf);
+  return out;
+}
+
+bool menuHoldsDrawn(const MenuCarPlan& have, const MenuCarPlan& tick, std::uint32_t firstModEngine, const std::function<std::uint32_t(std::uint32_t)>& engineOf) {
+  if (!tick.focus || !isListInLook(have, tick)) return false;
+  const std::span<const std::uint32_t> drawn = std::span<const std::uint32_t>(tick.rows).subspan(tick.focus->first, tick.focus->end - tick.focus->first);
+  const auto holdsRow = [&](std::uint32_t row) { return std::find(have.rows.begin(), have.rows.end(), row) != have.rows.end(); };
+  const std::vector<std::uint32_t> engines = enginesOf(tick, drawn, firstModEngine, engineOf);
+  return std::all_of(drawn.begin(), drawn.end(), holdsRow) && std::includes(have.engines.begin(), have.engines.end(), engines.begin(), engines.end()) &&
+         std::includes(have.awards.begin(), have.awards.end(), tick.awards.begin(), tick.awards.end());
+}
+
+MenuViewSlots menuViewSlots(const MenuCarPlan& tick, std::span<const std::uint32_t> held, std::span<const MenuCarShape> shapes) {
+  MenuViewSlots out;
+  out.rows.assign(view::kMaxCars, kNoMenuRow);
+  out.cars.assign(view::kMaxCars, 0);
+  out.shapes.assign(view::kMaxCars, MenuCarShape{});
+  if (!tick.focus) return out;
+  constexpr std::size_t before = view::kMaxCars / 2 - 1;
+  const std::size_t at = tick.focus->at, from = at < before ? 0 : at - before;
+  for (std::size_t p = from; p < tick.rows.size() && p < from + view::kMaxCars; ++p) {
+    const auto car = std::find(held.begin(), held.end(), tick.rows[p]);
+    if (car == held.end()) continue;
+    const std::size_t slot = p % view::kMaxCars, index = static_cast<std::size_t>(car - held.begin());
+    out.rows[slot] = tick.rows[p];
+    out.cars[slot] = static_cast<std::uint32_t>(index);
+    out.shapes[slot] = shapes[index];
+  }
+  return out;
 }
 
 bool menuSameCars(const MenuCarPlan& a, const MenuCarPlan& b) {

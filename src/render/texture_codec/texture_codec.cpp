@@ -83,6 +83,7 @@ SceneTexture compressTexture(const SceneTexture& texture, const TextureCodecOpti
 
   SceneTexture out;
   out.crop = texture.crop;
+  out.shared = texture.shared;
   out.storage = TextureStorage::Bc7;
   std::uint8_t rgba[64];
   for (const SceneTextureLevel& level : texture.levels) {
@@ -113,6 +114,7 @@ SceneTexture compressedFrom(const SceneTexture& texture, std::vector<std::vector
   if (colour.size() != texture.levels.size()) throw std::invalid_argument("compressedFrom: not one run of blocks a level");
   SceneTexture out;
   out.crop = texture.crop;
+  out.shared = texture.shared;
   out.storage = TextureStorage::Bc7;
   for (std::size_t i = 0; i < texture.levels.size(); ++i) {
     const SceneTextureLevel& level = texture.levels[i];
