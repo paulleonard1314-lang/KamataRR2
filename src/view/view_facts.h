@@ -346,6 +346,15 @@ struct MapMarkerFacts {
   float depthX = 0.0f, depthZ = 0.0f;     // its row 2, lanes x and z
 };
 
+// RR2 project: a computer car near the player's in the race, for the HUD's list (`render::hud::layoutNearDrivers`). The places of `HudFacts::nearby`: the two ahead, the further first, the two behind, the nearer
+// first, and the team's second car when it is none of them.
+constexpr int kNearAhead = 2, kNearBehind = 2, kNearMate = kNearAhead + kNearBehind, kNearDrivers = kNearMate + 1;
+struct HudNearFacts {
+  std::int32_t driver = -1;   // of the computer cars; -1: no car there
+  std::int32_t place = 0;     // 1 for the first
+  std::int32_t gap = -1;      // milliseconds between the two cars at one point of the road; -1: not known yet
+};
+
 // The values the HUD shows, as the HUD's record holds them (the simulation's calls folded by the adapter, docs/behaviour/view.md 5): numbers, no layout and no formatting. Times are
 // milliseconds, 0 or less for none. The number of cars is `ViewFacts::carCount`. The persistent part (the dynamics, the place and the times) is the record's value after the tick; the
 // banner, the message flag and the results are what the tick asked for (they are cleared on a tick that asks for none). Interpolation takes the newer tick's (nothing blends).
@@ -380,6 +389,7 @@ struct HudFacts {
   std::int32_t messageTimer = 0;    // the message line's own clock after the tick (the record's +0x84: counts the ticks the line has been up, 0 to 0xEF, back to 0)
   std::int32_t messageShown = -1;   // the clock's value this tick's message line is drawn at, -1 when no line is drawn (the animation: hud.md 9.6)
   std::int32_t startClock = 0;      // the start countdown's clock: the game's frame counter less 0xB4 while the countdown routine runs (1 to 0x11A, 0 when it does not: hud.md 9.14)
+  std::array<HudNearFacts, kNearDrivers> nearby{};   // RR2 project: the drivers near the player's; none in a race without the list
   bool shown = false;               // the HUD is on the screen: the race's mode is above 0. The flyover that comes before the countdown has none (the HUD driver, 0x218060, is not called: hud.md 1)
 };
 

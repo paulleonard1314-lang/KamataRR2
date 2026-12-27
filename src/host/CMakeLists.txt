@@ -1,6 +1,6 @@
 # The adapter from the simulation's records to the view contract (docs/behaviour/view.md 8): no SDL, so it is built whether or not the shell is,
 # and the tests link it.
-add_library(kamata_view_adapter STATIC view_adapter.cpp light_facts.cpp)
+add_library(kamata_view_adapter STATIC view_adapter.cpp near_cars.cpp light_facts.cpp)
 target_include_directories(kamata_view_adapter PUBLIC ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kamata_view_adapter PUBLIC kamata_core kamata_sim kamata_view)
 kamata_sim_target(kamata_view_adapter)

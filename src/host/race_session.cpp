@@ -122,7 +122,8 @@ ViewAdapter RaceSession::makeAdapter() const {
                                       .classWord = setup_.config.classWord,
                                       .choices = setup_.view,
                                       .draw = &view_.draw,
-                                      .onlinePlayer = setup_.onlinePlayer});
+                                      .onlinePlayer = setup_.onlinePlayer,
+                                      .nearList = setup_.nearList});
 }
 
 core::Status RaceSession::setUp() {

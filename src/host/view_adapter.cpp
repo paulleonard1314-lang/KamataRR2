@@ -481,7 +481,7 @@ core::Status makeMirrorView(view::FrameFacts& out, const sim::SimState& state, c
 
 ViewAdapter::ViewAdapter(const ViewAdapterSetup& setup)
     : appearance_(setup.appearance), sceneCut_(setup.sceneCut), scales_(setup.scales), billboard_(setup.billboard), glow_(setup.glow), sceneryLamps_(setup.scenery.lamps), beacon_(setup.scenery.beacon), choices_(setup.choices), draw_(setup.draw), onlinePlayer_(setup.onlinePlayer),
-      classWord_(setup.classWord), playerCars_(setup.playerCars), hud_{.kind = setup.hudKind} {
+      classWord_(setup.classWord), playerCars_(setup.playerCars), hud_{.kind = setup.hudKind}, nearCars_(setup.nearList) {
   const HudCar& own = playerCars_[onlinePlayer_ > 0 ? static_cast<std::size_t>(onlinePlayer_) : 0];
   hud_.carClass = own.carClass;
   hud_.carVariant = own.variant;
@@ -707,6 +707,7 @@ core::Status ViewAdapter::update(const sim::SimState& state, const sim::ViewRun&
   // the first view's own part (the second's is made with `makeTwoViews`)
   if (const core::Status part = applyViewPart(facts, state, view.carFrames, camera, selection, view.trails, 0, kHalfFieldLines, billboard_, scales_, choices_, draw_); !part.ok()) return part;
   hud_ = foldHud(hud_, state, events, onlinePlayer_ > 0 ? static_cast<std::size_t>(onlinePlayer_) : 0, classWord_);
+  if (!replayTick) nearCars_.step(state, hud_.nearby);
   facts.hud = hud_;
   // The flyover before the countdown has no HUD, and neither the demo's wrapper nor the replay handler `0x216620` calls the HUD's driver `0x218060` (its one caller is the race handler `0x212748`;
   // playtest 2 B): the record keeps folding, only its picture is off.
