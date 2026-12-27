@@ -258,7 +258,7 @@ void drawStandings(MenuKit& kit) {
     const int level = levelAt(kit, t - static_cast<int>(i) * 3), colour = line.entrant == 0 || line.entrant == mate ? kChosen : kText;
     writeRight(kit, kLineFont, kNumberRight, y, std::to_string(i + 1), colour, level);
     write(kit, kLineFont, kNameX, y, nameOf(line.entrant, kit), colour, level);
-    if (line.entrant == rival) write(kit, kHintFont, kRivalX, y + 1, "RIVAL", kSpecial, level);
+    if (rival > 0 && line.entrant == rival) write(kit, kHintFont, kRivalX, y + 1, "RIVAL", kSpecial, level);
     if (line.entrant != 0) write(kit, kLineFont, kTeamX, y, line.entrant == mate ? nameOf(0, kit) : rules::entrantTeam(line.entrant), colour, level);
     if (const std::int32_t gained = rules::report().gained[static_cast<std::size_t>(line.entrant)]; gained > 0) writeRight(kit, kLineFont, kGainedRight, y, "+" + std::to_string(gained), kSpecial, level);
     writeRight(kit, kLineFont, kRight, y, std::to_string(line.points), colour, level);
