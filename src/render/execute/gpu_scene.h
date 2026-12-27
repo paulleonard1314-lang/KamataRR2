@@ -51,7 +51,7 @@ class StagedUpload {
   StagedUpload(const StagedUpload&) = delete;
   StagedUpload& operator=(const StagedUpload&) = delete;
 
-  // The next slice of the copies into `cl` (open, the caller's): whole buffers and whole texture levels until `budget` bytes have been recorded, at least one piece unless the ring has no room for the next level
+  // The next slice of the copies into `cl` (open, the caller's): the buffers a part at a time and whole texture levels until `budget` bytes have been recorded, at least one piece unless the ring has no room for the next level
   // (the GPU has not passed the lists that use it: then nothing of the textures is recorded, and the next call goes on). Never waits. True when nothing is left. The caller submits `cl` and says its fence
   // (`submitted`) before the next call.
   bool recordSlice(rhi::CommandList& cl, std::uint64_t budget);

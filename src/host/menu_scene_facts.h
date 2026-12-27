@@ -4,6 +4,7 @@
 // light set of the list, the cars' wheel mounts and centre offsets) comes in as plain values (`MenuSceneLook`, `MenuCarShape`). The loader that makes the car assets for the plan is `MenuCarSet`.
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <vector>
@@ -42,6 +43,13 @@ struct MenuCarPlan {
   std::optional<MenuTurntablePlan> turntable;   // playtest 4: the status report's car (`rows` holds its row) and engine, and their paths
   MenuCarStyle style;                           // K8 U5, issue #29, D1464: the cars' pattern, wheel type and number (the team's)
   assets::LiveryPick livery;                    // RR2 project: the team career's paint, over the cars' designs
+  // RR2 project: a list of more cars than a view holds (`CarListFocus`): the places in `rows` of the selected car's first and of the first and past the last of the rows drawn now. A tick's plan has it, a set's never:
+  // the set holds some of the rows, by `menuListWindow`.
+  struct Focus {
+    std::uint32_t at = 0, first = 0, end = 0;
+    friend bool operator==(const Focus&, const Focus&) = default;
+  };
+  std::optional<Focus> focus;
   bool singleCar = false;                       // K8 U5: a page of one car, the factory's (`FactoryCarSet`) or D2009's VS car page (`VsCarSet`): its car keeps drawing while a new paint of it is built (D1946)
   friend bool operator==(const MenuCarPlan&, const MenuCarPlan&) = default;
 };
@@ -89,6 +97,25 @@ bool menuSameFactoryCar(const MenuCarPlan& a, const MenuCarPlan& b);
 std::size_t menuListCarSlot(const view::MenuSceneRequest& request, std::span<const std::uint32_t> heldRows);
 // RR2 project: whether a set of `have` may draw the tick's list while the set of `want` is made: another window of the same list, in the same look, which holds the car the cursor stands on.
 bool menuHoldsListCar(const MenuCarPlan& have, const MenuCarPlan& want, const view::MenuCallFrame& frame);
+// RR2 project: two plans show their cars in the same look (the paint, the livery, the style, the course group): a car of both is the same car, pictures and all.
+bool menuSameLook(const MenuCarPlan& a, const MenuCarPlan& b);
+// RR2 project: how a long list (`MenuCarPlan::focus`) is held. A set of it starts with the rows round the cursor and takes in the rest while the list is on the screen, the nearest first, so that the cursor's
+// next cars are there before it reaches them; what is held stays, for the next set takes it over ready made (`MenuCarSet::ReadyModels`). `kMenuFirstRows`: the rows of the first set (and of one the cursor outran);
+// `kMenuMoreRows`: what each later one adds.
+inline constexpr std::size_t kMenuFirstRows = 15, kMenuMoreRows = 24;
+// The set to have next for the tick's list `tick`, given the plan `have` of the set in place (null: none), with room for `room` rows (at least the first set's). It is `have`'s own rows when nothing is to change.
+// `engineOf`: the mod engine of a row (0: none): a set holds the engines of its rows, and of the tick's every one of the game's (numbers under `firstModEngine`).
+MenuCarPlan menuListWindow(const MenuCarPlan& tick, const MenuCarPlan* have, std::size_t room, std::uint32_t firstModEngine, const std::function<std::uint32_t(std::uint32_t)>& engineOf);
+// Whether a set of `have` holds all that a picture of the tick's list needs now: the rows drawn, in the same look, with their engines, and the tick's awards.
+bool menuHoldsDrawn(const MenuCarPlan& have, const MenuCarPlan& tick, std::uint32_t firstModEngine, const std::function<std::uint32_t(std::uint32_t)>& engineOf);
+// The cars of a set of `held` rows as the picture's view has them, `kMaxCars` at most, for the tick's long list: the car of the list's place p is the view's p modulo `kMaxCars`, whatever the set holds, for the places
+// about the cursor. `rows` and `shapes` by the view's slot (a slot of none: `kNoMenuRow`), `cars` the set's car of each slot (`render::Scene::carOfSlot`; 0 for a slot of none).
+inline constexpr std::uint32_t kNoMenuRow = 0xFFFFFFFFu;
+struct MenuViewSlots {
+  std::vector<std::uint32_t> rows, cars;
+  std::vector<MenuCarShape> shapes;
+};
+MenuViewSlots menuViewSlots(const MenuCarPlan& tick, std::span<const std::uint32_t> held, std::span<const MenuCarShape> shapes);
 // `have` holds what `want` asks for: the same cars and every engine and award of `want`.
 bool menuPlanCovers(const MenuCarPlan& have, const MenuCarPlan& want);
 

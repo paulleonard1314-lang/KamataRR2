@@ -51,7 +51,8 @@ std::uint64_t mixDrawList(std::uint64_t h, const std::vector<MeshDraws>& list) {
 }
 
 std::uint64_t mixTexture(std::uint64_t h, const SceneTexture& texture) {
-  const auto& [levels, crop, storage] = texture;
+  const auto& [levels, crop, storage, shared] = texture;
+  static_cast<void>(shared);   // (where the picture is kept, not what it shows)
   h = mixValue(h, static_cast<std::uint64_t>(levels.size()));
   for (const SceneTextureLevel& level : levels) {
     const auto& [width, height, texels, blocks, alpha] = level;
@@ -247,7 +248,8 @@ std::uint64_t mixWheelFacing(std::uint64_t h, const SceneWheelFacing& wheelFacin
 
 std::uint64_t hashScene(const Scene& scene) {
   // Every field of the scene, and of the cinematic's and the menus' records, is named, so that one added does not compile until it is hashed here.
-  const auto& [meshes, materials, textures, courseBlocks, sun, courseLamps, paintedLight, overcast, sky, cars, props, scenery, shadowMaterial, wheelFacing, reflection, smoke, haloMaterial, trails, sparks, effects, cinematic, menus, animation] = scene;
+  const auto& [meshes, materials, textures, courseBlocks, sun, courseLamps, paintedLight, overcast, sky, cars, carOfSlot, props, scenery, shadowMaterial, wheelFacing, reflection, smoke, haloMaterial, trails, sparks, effects, cinematic, menus, animation] = scene;
+  static_cast<void>(carOfSlot);   // (a picture's choice of the cars, not the scene's)
   const auto& [character] = cinematic;
   const auto& [floor, models, sweep] = menus;
   std::uint64_t h = mixValue(core::kFnvOffset, kSceneVersion);

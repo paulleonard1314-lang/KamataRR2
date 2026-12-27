@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "assets/geometry/car_lod_tables.h"
+#include "assets/render_assets.h"
 #include "core/vec4.h"
 #include "render/frontend/car_frame.h"
 #include "render/frontend/material.h"
@@ -63,11 +64,21 @@ struct SceneTextureCrop {
   bool cropped() const { return fullWidth != 0; }
   bool operator==(const SceneTextureCrop&) const = default;
 };
+struct PlacedPicture;
 struct SceneTexture {
   std::vector<SceneTextureLevel> levels;
   SceneTextureCrop crop;
   TextureStorage storage = TextureStorage::Rgba8;
+  std::shared_ptr<PlacedPicture> shared;   // RR2 project: a picture the menus' car sets share; null for one of this scene alone
 };
+// RR2 project: a picture that outlives the scene it was first uploaded with. The first scene uploads it as any other and leaves here its GPU textures (`StagedUpload`) and, once its copies are submitted, what the
+// scene held of it but the texels (`held`: `host::FrameBuilder::releaseTexels`). From then on it is `ready`: a later scene holds `held` and names those textures, so nothing is painted, filtered, encoded or copied again.
+struct PlacedPicture : assets::SharedPicture {
+  SceneTexture held;                      // its levels have sizes and no texels; its own `shared` is null
+  std::shared_ptr<void> colour, alpha;    // `rhi::Texture`s: `GpuScene::textures` and `alphaPlanes`
+  bool ready = false;
+};
+inline bool isPlaced(const SceneTexture& texture) { return texture.shared != nullptr && texture.shared->ready; }
 
 // Whether `level` of a texture of `storage` holds what its size needs (texels, or blocks and a plane): not released, not cut short.
 inline bool holdsLevel(TextureStorage storage, const SceneTextureLevel& level) {
@@ -320,6 +331,9 @@ struct Scene {
   float overcast = 0;                                  // RR2 project: `CourseGeometry::overcast`, a mod course's
   std::vector<MeshDraws> sky;                          // one per sky record (at most `behaviour::kSkyRecordCount`, pass_behaviour.h: the gradient, the clouds, the added piece)
   std::vector<SceneCar> cars;                          // in the race's order
+  // RR2 project: which of `cars` each car of the view (`view::ViewFacts::cars`) is, for a menus' list of more cars than a view holds (the host sets it with each picture's facts). Empty: the car of its own number.
+  std::vector<std::uint32_t> carOfSlot;
+  std::size_t carIndex(std::size_t slot) const { return slot < carOfSlot.size() ? carOfSlot[slot] : slot; }
   SceneProps props;
   SceneScenery scenery;
   MaterialId shadowMaterial{};

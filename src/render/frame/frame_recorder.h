@@ -90,7 +90,7 @@ class FrameRecorder {
   // Puts a scene made away from the frames (`StagedScene`, on any thread) in place of the one the recorder was made with (the attract's next demo has another course and cars): its copies are submitted and the
   // next frame draws it, with no wait for the GPU; the HUD's pass, the sized part, the slots and the clock are kept (the HUD's sheets too: a race whose HUD pictures differ also calls `useHudSheets`), and the
   // history is dropped. Submit thread. Throws rhi::Error for a device failure.
-  void replaceScene(StagedScene& staged);
+  void replaceScene(StagedScene& staged, bool sameView = false);   // `sameView` (RR2 project): the new scene shows what the old one does, and its frames go on from the old one's: no cut
   // The pictures a split frame (`recordViews`) will have, told by a host that knows them before the first (a two-player race: its two halves): the views' passes and targets are made now (waiting for the GPU once) and
   // their vendor contexts warmed, so that the first split frame does neither. A recorder that is not told keeps making them at its first split frame. At most `view::kMaxViews`; a rectangle of another size than the
   // frame's views will have is made again then. With no rectangle it only warms the whole picture's vendor context (a recorder made with its scene, not given one by `replaceScene`). Submit thread; throws rhi::Error for a device failure.

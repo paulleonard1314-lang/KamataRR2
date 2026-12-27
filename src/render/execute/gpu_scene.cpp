@@ -160,6 +160,10 @@ TexturePlan planTextures(rhi::Device& device, const Scene& scene) {
   std::vector<rhi::SubresourceLayout> chain;
   for (std::size_t t = 0; t < scene.textures.size(); ++t) {
     const SceneTexture& texture = scene.textures[t];
+    if (isPlaced(texture)) {   // RR2 project: on the GPU already
+      plan.pieces.push_back(0);
+      continue;
+    }
     if (texture.levels.empty()) refuse("texture " + std::to_string(t) + " has no levels");
     const std::uint32_t w = texture.levels[0].width, h = texture.levels[0].height;
     for (std::size_t l = 0; l < texture.levels.size(); ++l) {
@@ -216,6 +220,7 @@ struct StagedUpload::Impl {
   std::uint64_t head = 0;                    // where the next level goes in the ring
   std::vector<RingRegion> inFlight;          // oldest first
   std::size_t textureCount = 0;
+  std::uint64_t bufferDone = 0;              // the bytes of the buffer at `cursor` that are copied
   std::size_t cursor = 0;                    // the pieces before the textures done (0 to kTexturesCursor): the three buffers and the opaque alpha texel
   std::size_t texture = 0, level = 0;        // the next piece of the textures (`level`: the piece's number, a level of the colour, then of the alpha plane)
 
@@ -304,6 +309,11 @@ StagedUpload::StagedUpload(rhi::Device& device, const Scene& scene, std::uint64_
     m.textureRing = device.createBuffer(ringDesc);
   }
   for (const SceneTexture& texture : scene.textures) {
+    if (isPlaced(texture)) {
+      gpu_.textures.push_back(std::static_pointer_cast<rhi::Texture>(texture.shared->colour));
+      gpu_.alphaPlanes.push_back(std::static_pointer_cast<rhi::Texture>(texture.shared->alpha));
+      continue;
+    }
     rhi::TextureDesc d;
     d.fmt = colourFormat(texture);
     d.w = texture.levels[0].width;
@@ -315,6 +325,10 @@ StagedUpload::StagedUpload(rhi::Device& device, const Scene& scene, std::uint64_
       gpu_.alphaPlanes.push_back(device.createTexture(d));
     } else {
       gpu_.alphaPlanes.push_back(nullptr);
+    }
+    if (texture.shared != nullptr) {
+      texture.shared->colour = gpu_.textures.back();
+      texture.shared->alpha = gpu_.alphaPlanes.back();
     }
   }
   rhi::TextureDesc opaque;
@@ -335,11 +349,18 @@ std::vector<std::shared_ptr<rhi::Object>> StagedUpload::takeStaging() { return {
 bool StagedUpload::recordSlice(rhi::CommandList& cl, std::uint64_t budget) {
   Impl& m = *impl_;
   std::uint64_t spent = 0;
+  // A buffer goes in as many slices as the budget asks for (a menus' list of all the cars has a hundred megabytes of vertices). True when all of it is copied.
   const auto copyBuffer = [&](rhi::Buffer& to, rhi::Buffer& from, std::uint64_t bytes, std::uint32_t usage) {
-    cl.use(&to, rhi::UseCopyDst);
-    if (bytes > 0) cl.copyBuffer(&to, 0, &from, 0, bytes);
+    if (m.bufferDone == 0) cl.use(&to, rhi::UseCopyDst);
+    const std::uint64_t left = bytes - m.bufferDone, room = std::max<std::uint64_t>(budget > spent ? budget - spent : 0, 1u << 16);
+    const std::uint64_t here = left <= room ? left : room / 4 * 4;
+    if (here > 0) cl.copyBuffer(&to, m.bufferDone, &from, m.bufferDone, here);
+    m.bufferDone += here;
+    spent += here;
+    if (m.bufferDone < bytes) return false;
     cl.use(&to, usage);
-    spent += bytes;
+    m.bufferDone = 0;
+    return true;
   };
   // `rows` rows of `rowBytes(y)` bytes into free room of the ring, copied to mip `mip` of `texture`; false when the ring has no room now.
   const auto copyPiece = [&](rhi::Texture* texture, rhi::Format format, std::uint32_t width, std::uint32_t height, std::uint32_t mip, std::uint32_t rows, auto rowBytes) {
@@ -357,10 +378,12 @@ bool StagedUpload::recordSlice(rhi::CommandList& cl, std::uint64_t budget) {
   };
   m.reclaim();
   while (spent < budget || spent == 0) {
-    if (m.cursor == 0) copyBuffer(*gpu_.vertices, *m.vertexStage, m.vertexBytes, rhi::UseVertex);
-    else if (m.cursor == 1) copyBuffer(*gpu_.indices, *m.indexStage, m.indexBytes, rhi::UseIndex);
-    else if (m.cursor == 2) copyBuffer(*gpu_.materials, *m.materialStage, m.materialBytes, rhi::UseShaderRead);
-    else if (m.cursor == 3) {
+    if (m.cursor < 3) {
+      const bool copied = m.cursor == 0   ? copyBuffer(*gpu_.vertices, *m.vertexStage, m.vertexBytes, rhi::UseVertex)
+                          : m.cursor == 1 ? copyBuffer(*gpu_.indices, *m.indexStage, m.indexBytes, rhi::UseIndex)
+                                          : copyBuffer(*gpu_.materials, *m.materialStage, m.materialBytes, rhi::UseShaderRead);
+      if (!copied) break;
+    } else if (m.cursor == 3) {
       static constexpr std::uint8_t kOpaque = 255;
       cl.use(gpu_.opaqueAlpha.get(), rhi::UseCopyDst);
       if (!copyPiece(gpu_.opaqueAlpha.get(), rhi::Format::R8Unorm, 1, 1, 0, 1, [](std::uint32_t) { return std::span<const std::uint8_t>(&kOpaque, 1); })) {

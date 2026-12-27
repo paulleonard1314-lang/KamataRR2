@@ -183,7 +183,7 @@ TextureFilteringStats enableAnisotropicFiltering(Scene& scene) {
     if (m.texture == kNoTexture) continue;
     if (keepsTheGame[i]) continue;
     ++stats.textured;
-    if (static_cast<std::size_t>(m.texture) >= scene.textures.size() || !holdsPictures(scene.textures[static_cast<std::size_t>(m.texture)])) continue;
+    if (static_cast<std::size_t>(m.texture) >= scene.textures.size() || !(holdsPictures(scene.textures[static_cast<std::size_t>(m.texture)]) || isPlaced(scene.textures[static_cast<std::size_t>(m.texture)]))) continue;
     if (!plainWrap(m.wrapU) || !plainWrap(m.wrapV)) {   // the region modes are the game's own arithmetic on the texel number: the sampler cannot read them
       ++stats.regionWraps;
       continue;

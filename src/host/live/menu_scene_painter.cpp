@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "assets/game_files.h"
+#include "assets/mod_engine_model.h"
 #include "host/menu_layers.h"
 #include "render/frontend/layer2d.h"
 #include "render/menu/menu_layer.h"
@@ -21,6 +22,10 @@ constexpr unsigned kFrameSlots = 2;   // the recorders' frames in flight (`rende
 
 bool sameCars(const MenuCarPlan& a, const MenuCarPlan& b) { return menuSameCars(a, b); }
 bool covers(const MenuCarPlan& have, const MenuCarPlan& want) { return menuPlanCovers(have, want); }
+
+// RR2 project: the mod engine of a car's row (0: none), for `menuListWindow`.
+std::uint32_t modEngineOf(std::uint32_t row) { return assets::modMenuEngineOfRow(static_cast<std::int32_t>(row), 0); }
+bool holdsDrawn(const MenuCarPlan& have, const MenuCarPlan& tick) { return menuHoldsDrawn(have, tick, assets::kFirstModMenuEngine, modEngineOf); }
 
 }  // namespace
 
@@ -81,7 +86,9 @@ MenuCarGate::State MenuScenePainter::planState() const { return static_cast<Stat
 
 void MenuScenePainter::publishReady(const std::optional<MenuCarPlan>& plan) {
   const bool failed = failedPlan_ && plan && sameCars(*failedPlan_, *plan);   // the latest plan's build or swap failed: it is not tried again
-  const bool drawable = set_ && recorder_ && recorder_->sceneReady() && !building_ && !ready_ && plan && sameCars(set_->plan(), *plan);
+  // RR2 project: a long list is drawable from its first set on, while the sets that hold more of it are made (`draw` gives the plan of the set in place then).
+  const bool growing = plan && set_ && !set_->plan().turntable && *plan == set_->plan();
+  const bool drawable = set_ && recorder_ && recorder_->sceneReady() && ((!building_ && !ready_) || growing) && plan && sameCars(set_->plan(), *plan);
   State whole = State::Waiting;   // the whole plan, its engines too (playtest 2.3)
   if (failed) whole = State::Unavailable;
   else if (drawable && plan && covers(set_->plan(), *plan)) whole = State::Ready;
@@ -99,7 +106,7 @@ MenuScenePainter::~MenuScenePainter() {
   if (building_) building_->result.wait();   // the worker reads the data and the device: it ends before they can
 }
 
-void MenuScenePainter::startBuild(const MenuCarPlan& plan, std::uint32_t width, std::uint32_t height) {
+void MenuScenePainter::startBuild(const MenuCarPlan& plan, bool list, std::uint32_t width, std::uint32_t height) {
   render::Settings settings;
   settings.renderWidth = width;
   settings.renderHeight = height;
@@ -112,12 +119,15 @@ void MenuScenePainter::startBuild(const MenuCarPlan& plan, std::uint32_t width, 
   const bool park = recorder_ != nullptr && menuParksSet(plan, set_ ? std::optional<MenuCarPlan>(set_->plan()) : std::nullopt);
   if (park && !pendingRecorder_) pendingRecorder_ = newRecorder(width, height);
   const bool stage = recorder_ != nullptr;   // a recorder in place takes the scene staged away from the frames; without one the set's own scene makes it (the first set, when the empty one failed)
-  auto work = [device = &device_, data = &data_, plan, settings, threads = threads_, stage, compression]() -> core::Outcome<Built> {
+  // RR2 project: what the set in place holds is taken over (not one made with other choices of the player's for its pictures).
+  std::shared_ptr<const MenuCarSet::ReadyModels> before;
+  if (set_ && set_->frames().settings().textureFiltering == textureFiltering_ && set_->frames().settings().textureCompression == textureCompression_) before = set_->ready();
+  auto work = [device = &device_, data = &data_, plan, settings, threads = threads_, stage, compression, before]() -> core::Outcome<Built> {
     using Result = core::Outcome<Built>;
     try {
       auto game = assets::GameFiles::open(data->disc);   // a game is not shared between threads
       if (!game.ok()) return Result::failure("the game for the cars: " + game.error);
-      auto made = MenuCarSet::make(*game.value, data->image, data->art.colours.words, plan, settings, threads, compression);
+      auto made = MenuCarSet::make(*game.value, data->image, data->art.colours.words, plan, settings, threads, compression, before);
       if (!made.ok()) return Result::failure(made.error);
       Built built;
       built.set = std::move(made.value);
@@ -131,7 +141,7 @@ void MenuScenePainter::startBuild(const MenuCarPlan& plan, std::uint32_t width, 
       return Result::failure("an unknown failure");
     }
   };
-  building_.emplace(Building{plan, std::async(std::launch::async, std::move(work)), park && pendingRecorder_ != nullptr});
+  building_.emplace(Building{plan, std::async(std::launch::async, std::move(work)), park && pendingRecorder_ != nullptr, list});
   ++buildsStarted_;
 }
 
@@ -146,22 +156,24 @@ core::Status MenuScenePainter::finishBuild(bool wait) {
     failedPlan_ = done.plan;
     return done.park ? releaseRecorder(std::move(pendingRecorder_), device_.mark()) : core::done();
   }
-  ready_.emplace(Ready{std::move(done.plan), std::move(built.value), done.park && pendingRecorder_ != nullptr});
+  ready_.emplace(Ready{std::move(done.plan), std::move(built.value), done.park && pendingRecorder_ != nullptr, done.list});
   return core::done();
 }
 
 core::Status MenuScenePainter::installReady(bool allAtOnce, std::uint32_t width, std::uint32_t height) {
   if (!ready_) return core::done();
+  // RR2 project: a set that only holds more of the list goes on with the old one's pictures: the cars drawn are the same, at the same slots of the view.
+  const bool grown = set_ && !ready_->park && ready_->list && listInView_ && holdsDrawn(set_->plan(), *listInView_) && holdsDrawn(ready_->plan, *listInView_);
   // A parking set is staged into `pendingRecorder_`; every other set into the recorder in place (as the race's swap does).
   std::unique_ptr<render::FrameRecorder>& target = ready_->park ? pendingRecorder_ : recorder_;
   try {
     const bool staged = ready_->built.staged != nullptr;   // (the worker staged the scene when a recorder was in place)
     if (!allAtOnce && staged && target && !ready_->built.staged->copiesSubmitted()) {   // the scene's copies go to the GPU a slice a picture while the old scene is still the one drawn
-      target->uploadSlice(*ready_->built.staged, kSliceBytes);
+      target->uploadSlice(*ready_->built.staged, listInView_ && !grown ? kWaitedSliceBytes : kSliceBytes);
       if (!ready_->built.staged->copiesSubmitted()) return core::done();   // (the picture of the last slice puts the set in place, with nothing left to copy)
     }
     if (staged && target) {
-      target->replaceScene(*ready_->built.staged);
+      target->replaceScene(*ready_->built.staged, grown);
       ready_->built.set->frames().releaseTexels();   // every copy is submitted: the texels are not read any more (docs/status/k8/memory.md)
     } else {
       target = std::make_unique<render::FrameRecorder>(device_, ready_->built.set->frames().scene(), ready_->built.set->frames().hudArt().sheets, width, height, clock_, aa_, kFrameSlots, targets_);
@@ -187,9 +199,11 @@ core::Status MenuScenePainter::installReady(bool allAtOnce, std::uint32_t width,
       if (status.ok()) status = released;
     }
   }
+  if (grown) ready_->built.set->frames().continueFrom(set_->frames());
   retire(std::move(set_));
   set_ = std::move(ready_->built.set);
   ready_.reset();
+  if (grown) return status;
   set_->frames().setRenderSize(recorder_->width(), recorder_->height());   // (the builder was made for the first plan's size; `draw` checks the output's size again before the set draws)
   ++generation_;   // the new set is a cut of the whole picture
   return status;
@@ -308,19 +322,27 @@ core::Outcome<std::uint64_t> MenuScenePainter::draw(const MenuScenePicture& pict
   drewScene_ = false;   // (set again below by a picture that records a 3D scene)
   if (const core::Status s = finishBuild(false); !s.ok()) return Fence::failure(s.error);
   if (const core::Status s = installReady(waitForSets_, output.width(), output.height()); !s.ok()) return Fence::failure(s.error);
-  const std::optional<MenuCarPlan> plan = menuTickPlan(frame, planMemory_);   // the cars, engines, awards or turntable the tick's requests name (`menu_scene_facts.h`)
+  const std::optional<MenuCarPlan> tick = menuTickPlan(frame, planMemory_);   // the cars, engines, awards or turntable the tick's requests name (`menu_scene_facts.h`)
+  // RR2 project: a long list is held a part at a time (`menuListWindow`): `next` is the set to have next, `plan` what the picture goes by: the set in place, when it holds all the picture draws.
+  listInView_ = tick && tick->focus ? tick : std::nullopt;
+  std::optional<MenuCarPlan> next = tick, plan = tick;
+  if (listInView_) {
+    next = menuListWindow(*tick, set_ ? &set_->plan() : nullptr, roomForRows(), assets::kFirstModMenuEngine, modEngineOf);
+    plan = set_ && holdsDrawn(set_->plan(), *tick) ? set_->plan() : *next;
+  }
   if (const core::Status s = applyParked(plan); !s.ok()) return Fence::failure(s.error);   // K8 U5: the garage's demo back in its view puts the list's kept set back; another plan drops it
-  if (plan && !building_ && !ready_ && !(set_ && covers(set_->plan(), *plan)) && !(failedPlan_ && *failedPlan_ == *plan)) startBuild(*plan, output.width(), output.height());
+  if (next && !building_ && !ready_ && !(set_ && covers(set_->plan(), *next)) && !(failedPlan_ && *failedPlan_ == *next)) startBuild(*next, listInView_.has_value(), output.width(), output.height());
   if (waitForSets_) {
     if (const core::Status s = finishBuild(true); !s.ok()) return Fence::failure(s.error);
     if (const core::Status s = installReady(true, output.width(), output.height()); !s.ok()) return Fence::failure(s.error);
+    if (listInView_ && set_ && holdsDrawn(set_->plan(), *tick)) plan = set_->plan();
   }
   publishReady(plan);
   // The set draws only for the cars of this tick's list (a new plan under way leaves the old set, whose slots are not the new list's places), and when its scene is whole on the GPU.
   if (set_ && recorder_ && waitForSets_ && !recorder_->sceneReady()) device_.flush();
-  // RR2 project: a long list is held a window at a time (`select_car::planRequests`): the old window draws its cars while the new one is made.
+  // RR2 project: a long list's set draws the cars it has while the one that holds the others the picture asks for is made.
   // K8 U5: the factory's car page edits its car's paint and pattern a step at a time; the set built for the last step stands in until the new one is made (D1946).
-  if (set_ && recorder_ && recorder_->sceneReady() && (!plan || sameCars(set_->plan(), *plan) || menuSameFactoryCar(set_->plan(), *plan) || menuHoldsListCar(set_->plan(), *plan, frame))) {
+  if (set_ && recorder_ && recorder_->sceneReady() && (!plan || sameCars(set_->plan(), *plan) || menuSameFactoryCar(set_->plan(), *plan) || menuHoldsListCar(set_->plan(), *tick, frame))) {
     if (const std::optional<Fence> scene = drawPosedScene(picture, plan, layer, output, finalUse, newTick)) return *scene;
   }
   if (recorder_) {
@@ -330,6 +352,15 @@ core::Outcome<std::uint64_t> MenuScenePainter::draw(const MenuScenePicture& pict
   const auto built = layerFor(layer, output);
   if (!built.ok()) return Fence::failure(built.error);
   return twoD_.draw(built.value->layer, built.value->trail, built.value->figure, newTick, true, output, finalUse);
+}
+
+// RR2 project: how many rows of a list a set may hold: what the set in place takes a row, against three fifths of the video memory that is free or its own (of 2 GB, when the device does not say).
+std::size_t MenuScenePainter::roomForRows() {
+  if (!set_ || set_->plan().rows.empty()) return kMenuFirstRows;   // (the first set says what a row takes)
+  const rhi::MemoryInfo memory = device_.memoryInfo();
+  const std::uint64_t held = set_->pictureBytes(), row = std::max<std::uint64_t>(held / set_->plan().rows.size(), 1);
+  const std::uint64_t free = !memory.valid || memory.localBudget == 0 ? 2ull << 30 : memory.localBudget > memory.localUsage ? memory.localBudget - memory.localUsage : 0;
+  return static_cast<std::size_t>((free + held) / 5 * 3 / row);
 }
 
 // The layer, when the picture needs it: the one built for the output's width (the tick's `MenuLayers::build`, which the caller made or is making beside the scene's frame).
@@ -350,13 +381,23 @@ std::optional<core::Outcome<std::uint64_t>> MenuScenePainter::drawPosedScene(con
     set_->frames().setRenderSize(output.width(), output.height());
     recorder_->resize(output.width(), output.height());
   }
+  // RR2 project: the cars of a long list's set by the view's slots (`menuViewSlots`), of any other by their own.
+  std::span<const MenuCarShape> shapes = set_->shapes();
+  std::span<const std::uint32_t> rows = set_->plan().rows;
+  MenuViewSlots slots;
+  if (listInView_) {
+    slots = menuViewSlots(*listInView_, rows, shapes);
+    shapes = slots.shapes;
+    rows = slots.rows;
+  }
+  set_->frames().showCars(std::move(slots.cars));
   bool posed = false;
   TurntablePicture shot;
   if (const MenuTurntableScene* turntable = set_->turntable(); turntable != nullptr && plan && plan->turntable) {
     shot = turntableViewFacts(frame, look_, *turntable, set_->shapes(), generation_, *facts_, floor_, overFacts_.get());   // playtest 4: the path's camera, the car or the engine
     posed = shot.posed;
-  } else if (menuViewFacts(frame, look_, set_->shapes(), generation_, *facts_, set_->plan().rows)) {
-    menuFloorFrame(set_->floorArt(), look_.reflectionLight, frame, floor_, set_->plan().rows);
+  } else if (menuViewFacts(frame, look_, shapes, generation_, *facts_, rows)) {
+    menuFloorFrame(set_->floorArt(), look_.reflectionLight, frame, floor_, rows);
     menuEngineFrames(frame, look_, set_->engines(), floor_);
     menuAwardFrames(frame, look_, set_->awards(), set_->firstAward(), floor_);
     posed = true;

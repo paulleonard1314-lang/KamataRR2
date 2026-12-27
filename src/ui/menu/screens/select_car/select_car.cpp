@@ -18,6 +18,7 @@
 #include "ui/menu/kit/ext/runner_tables.h"
 #include "ui/menu/screens/select_car/select_car_state.h"
 #include "ui/menu/kit/ext/prelude.h"
+#include "view/view_facts.h"
 
 namespace kamata::ui::menu {
 
@@ -472,8 +473,8 @@ void enginePageStep(MenuKit& kit, CarState& s, const CarLists& lists) {
     }
   }
   const std::uint32_t cls = carHalf(kit, shownCar(s, lists, v), 1);
-  const std::vector<int> held = select_car::heldRows(lists.a, lists.countA, s.window);
-  const int slot = static_cast<int>(std::find(held.begin(), held.end(), lists.a[place]) - held.begin());
+  const std::vector<int> rows = select_car::listRows(lists.a, lists.countA);
+  const int slot = static_cast<int>(std::find(rows.begin(), rows.end(), lists.a[place]) - rows.begin()) % static_cast<int>(view::kMaxCars);   // (as the list's cars: `view::car_list_focus_word`)
   select_car::drawEnginePage(kit, s, slot, asInt(modelOf(kit, lists.a[place])), asInt(cls), static_cast<std::int8_t>(kit.record().car_select_choice),
                              assets::isModCarRow(lists.a[place]) ? assets::modCarOfRow(lists.a[place] + asInt(s.colourSel)) : nullptr);
   kit.word(word::kTextId) = 0x41;
