@@ -21,7 +21,8 @@ struct CarSoundPlayer {
   std::uint8_t carClass = 0, variant = 0;
 };
 
-inline constexpr std::size_t kSoundPlayerRecords = 2;  // the players have the first two records; the computer cars' start at the third
+// The players have the first two records, whether there are two or not, and the computer cars' start at the third; ours: an online race's players have as many as they are.
+inline constexpr std::size_t soundPlayerRecords(std::size_t players) { return players > 2 ? players : 2; }
 inline constexpr std::int32_t kFirstLaterModel = 12;   // an entry's model number from here on is a later model, whose class is 0
 inline constexpr std::int32_t kLaterModelShift = 6;
 
@@ -32,17 +33,18 @@ inline CarSoundIdentity computerCarIdentity(std::int32_t number, std::uint8_t la
   return {1, static_cast<std::uint8_t>(number / 2), number % 2 != 0 ? lastVariant : std::uint8_t{0}};
 }
 
-// The 20 records' identities for `players` (at most two) and the model numbers of the computer cars in order (at most as many as the records after the players' two hold). A record
+// The 20 records' identities for `players` and the model numbers of the computer cars in order (at most as many as the records after the players' hold). A record
 // that no car takes is `{0, 0, 0}`; the game leaves its model and class bytes as they were (zero after the sound's race init), and the first two records' active bytes are cleared.
 inline std::array<CarSoundIdentity, kEngineCars> carSoundIdentities(std::span<const CarSoundPlayer> players, std::span<const std::int32_t> computerModels) {
-  if (players.size() > kSoundPlayerRecords || kSoundPlayerRecords + computerModels.size() > kEngineCars) throw SimFault("car sound: more cars than the sound has records");
+  const std::size_t first = soundPlayerRecords(players.size());
+  if (first + computerModels.size() > kEngineCars) throw SimFault("car sound: more cars than the sound has records");
   std::array<CarSoundIdentity, kEngineCars> identities{};
   std::uint8_t lastVariant = 1;
   for (std::size_t p = 0; p < players.size(); ++p) {
     lastVariant = players[p].variant;
     identities[p] = {1, players[p].carClass, lastVariant};
   }
-  for (std::size_t c = 0; c < computerModels.size(); ++c) identities[kSoundPlayerRecords + c] = computerCarIdentity(computerModels[c], lastVariant);
+  for (std::size_t c = 0; c < computerModels.size(); ++c) identities[first + c] = computerCarIdentity(computerModels[c], lastVariant);
   return identities;
 }
 

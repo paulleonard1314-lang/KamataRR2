@@ -367,7 +367,7 @@ void aComputerCarStampsThePlayersTableWhenASectionIsDone() {
   f.race.lapThreshold = 200;
   CHECK(stepCarSections(f.race, f.car, f.view(), f.callees) == RulesOutcome::TableOverrun);
   atTheGate(f.car);
-  f.race.playerCount = 3;
+  f.race.playerCount = kMaxPlayers + 1;
   CHECK(stepCarSections(f.race, f.car, f.view(), f.callees) == RulesOutcome::NoPlayerTables);
 }
 

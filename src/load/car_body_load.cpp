@@ -11,8 +11,9 @@ namespace kamata::load {
 
 core::Status loadCarBodies(const RaceSelection& selection, const GridEntries& entries, sim::SimData& data) {
   sim::Race race{};
-  race.carCount = sim::fieldCount(selection.mode, selection.carCount);
-  if (!sim::lineUp(race, {selection.mode, selection.classWord, data.classCount})) return core::failed("the line-up of mode " + std::to_string(core::word(selection.mode)) + " does not fit the lists of the hub");
+  const bool online = selection.onlinePlayer >= 0;   // ours: its players and cars are what the selection says
+  race.carCount = online ? selection.carCount : sim::fieldCount(selection.mode, selection.carCount);
+  if (!sim::lineUp(race, {selection.mode, selection.classWord, data.classCount, online ? selection.playerCount : 0})) return core::failed("the line-up of mode " + std::to_string(core::word(selection.mode)) + " does not fit the lists of the hub");
   if (race.playerCount != selection.playerCount)
     return core::failed("the hub names " + std::to_string(selection.playerCount) + " players, the line-up of mode " + std::to_string(core::word(selection.mode)) + " makes " + std::to_string(race.playerCount));
   if (race.carCount > selection.carCount || race.computerCount != selection.computerCars)

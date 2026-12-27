@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <deque>
 #include <cstdio>
 #include <filesystem>
@@ -53,6 +54,7 @@
 #include "host/menu_loader.h"
 #include "host/menu_sound.h"
 #include "host/pacing_choice.h"
+#include "host/player_settings.h"
 #include "host/player_stage.h"
 #include "host/prepared_race.h"
 #include "host/race_command.h"
@@ -66,6 +68,7 @@
 #include "sim/race_mode_rules.h"
 #include "render/frame/frame_recorder.h"
 #include "render/frame/menu_recorder.h"
+#include "render/post/hdr_pass.h"
 #include "render/present/frame_log_collector.h"
 #include "render/present/swapchain_presenter.h"
 #include "rhi/error.h"
@@ -220,6 +223,7 @@ class WindowHost final : public LoopHost, public RumbleSink, public LiveSettings
       chain_.resize(decision.width, decision.height);
       if (const core::Status followed = checkChainFollowed(chain_.width(), chain_.height(), decision.width, decision.height); !followed.ok()) return Result::failure(followed.error);
       for (render::FrameRecorder* recorder : recorders_) recorder->resize(decision.width, decision.height);
+      if (redisplay_) redisplay_();
     }
     if (decision.kind != SizeKind::Minimised) {   // after the size: a change of scale moves the pixels first, and the compositor's timing is read for the window as it is now
       if (const core::Status rearmed = rearmForDisplay(); !rearmed.ok()) return Result::failure(rearmed.error);
@@ -237,6 +241,7 @@ class WindowHost final : public LoopHost, public RumbleSink, public LiveSettings
     const DisplayRearm change = settleDisplayChange(display_, pictures_, request, {timing.valid, timing.refreshPeriodNs, window_.displayModePeriod()}, displayLatency_);
     if (change.kind == DisplayRearm::Kind::None) return core::done();
     std::printf("%s\n", change.report.c_str());
+    if (redisplay_) redisplay_();   // (the window may be on an HDR display now, or on one no more)
     if (change.kind == DisplayRearm::Kind::Apply) {
       try {
         presenter_.rearm(change.setup.config);
@@ -335,6 +340,14 @@ class WindowHost final : public LoopHost, public RumbleSink, public LiveSettings
     if (!graphicsChoice_ || !graphicsChoice_(which, on)) return core::failed("this run loads no races of the player's: it takes a restart");
     return core::done();
   }
+  std::string setHdr(render::Hdr hdr) override { return hdr_ ? hdr_(hdr) : std::string{}; }
+  std::string setHdrWhite(int nits) override { return hdrWhite_ ? hdrWhite_(nits) : std::string{}; }
+  // HDR is the run's (`LiveRun::applyHdr`): what the two calls above do, and what is done again when the window's size or the display under it changed.
+  void onHdr(std::function<std::string(render::Hdr)> use, std::function<std::string(int)> white, std::function<void()> again) {
+    hdr_ = std::move(use);
+    hdrWhite_ = std::move(white);
+    redisplay_ = std::move(again);
+  }
   void onGraphicsChoice(std::function<bool(GraphicsChoice, bool)> use) { graphicsChoice_ = std::move(use); }   // (as `onExtraChaseCamera`)
   // Where `setExtraChaseCamera` goes: the player's races, once the run has them (`LiveRun::makeStages`; the callback reaches the run's `RunRaces`, which the
   // `LiveRun` that owns this host keeps for as long as the host pumps). It answers false when there are no player's races.
@@ -388,6 +401,9 @@ class WindowHost final : public LoopHost, public RumbleSink, public LiveSettings
   std::function<bool(GraphicsChoice, bool)> graphicsChoice_;   // the player's races' graphics choices (`onGraphicsChoice`; empty: the run has none)
   std::function<bool(bool)> extraChaseCamera_;      // the player's races' extra chase camera (`onExtraChaseCamera`; empty: the run has none)
   std::function<bool(bool)> lookBackCar_;           // and their look back that shows the car (`onLookBackCar`)
+  std::function<std::string(render::Hdr)> hdr_;     // `onHdr`
+  std::function<std::string(int)> hdrWhite_;
+  std::function<void()> redisplay_;
   DisplayChangeWatch display_;
   std::uint64_t pictures_ = 0;   // the picture the last `pump` was for
   bool everFocused_ = false;   // the window has had the input focus once (`suspendedForFocus`)
@@ -816,8 +832,47 @@ class LiveRun {
     host_.emplace(*window_, *chain_, std::move(recorders), clock_, options_.resizeAt, options_.watchFocus(), sound_.device.get(), *presenter_, request, options_.displayLatency,
                   options_.vibration() == Vibration::On, std::move(perPicture));
     rumble_.follow(&*host_);
+    const std::string hdr = applyHdr();
+    if (hdr_ != render::Hdr::Off) std::printf("%s\n", hdr.c_str());
+    host_->onHdr(
+        [this](render::Hdr wanted) {
+          hdr_ = wanted;
+          return applyHdr();
+        },
+        [this](int nits) {
+          hdrWhite_ = nits;
+          return applyHdr();
+        },
+        [this] {
+          if (hdr_ == render::Hdr::Display) std::printf("%s\n", applyHdr().c_str());
+        });
     makeSettingsOverlay();
     return core::done();
+  }
+
+  // HDR as `hdr_` asks and the display under the window allows, from the next picture (between pictures; it waits for the GPU). An HDR display's pictures are drawn into `hdrDisplay_`, which puts each into the swap chain's
+  // float buffer; every other picture goes into the RGBA8 buffer as without HDR. Returns what the pictures have now.
+  std::string applyHdr() {
+    constexpr float kUnknownPeakNits = 1000.0f;   // a display that does not say how bright it is
+    const rhi::HdrDisplayInfo display = hdr_ == render::Hdr::Display ? chain_->hdrDisplay() : rhi::HdrDisplayInfo{};
+    device_->flush();   // the last picture may still read what goes
+    const bool shown = display.on && chain_->setHdr(true);
+    if (shown) {
+      const float peak = display.peakNits > 0.0f ? display.peakNits : kUnknownPeakNits;
+      hdrDisplay_ = std::make_unique<render::HdrDisplay>(*device_, chain_->width(), chain_->height(), static_cast<float>(hdrWhite_), peak);
+      presenter_->drawInto(hdrDisplay_->frame().picture, [out = hdrDisplay_.get()](rhi::Texture& buffer) { out->finish(buffer); });
+    } else {
+      presenter_->drawInto(nullptr, {});
+      hdrDisplay_.reset();
+      chain_->setHdr(false);
+    }
+    const render::Hdr used = shown || hdr_ == render::Hdr::Off ? hdr_ : render::Hdr::Simulated;
+    for (render::FrameRecorder* recorder : {&*recorder_, demoRecorder_.get()}) {
+      if (recorder != nullptr) recorder->setHdr(used, shown ? &hdrDisplay_->frame() : nullptr);
+    }
+    if (shown) return "hdr: on the display (its brightest " + (display.peakNits > 0.0f ? std::to_string(std::lround(display.peakNits)) + " nits" : std::string("is not known")) + ", white at " + std::to_string(hdrWhite_) + " nits)";
+    if (hdr_ == render::Hdr::Display) return std::string("hdr: simulated (") + (display.on ? "the swap chain took no HDR buffers" : "Windows does not drive this display in HDR") + ")";
+    return std::string("hdr: ") + hdrName(hdr_);
   }
 
   // The settings menu (S3/S4): in a run played by hand (the entry point enables it from kamata.ini) or when `--settings-menu-at` asks. Its pictures are read from the disc on a worker from here on.
@@ -1016,12 +1071,15 @@ class LiveRun {
   std::unique_ptr<ScreenPictures> screens_;
   std::unique_ptr<SettingsOverlay> settingsOverlay_;      // the settings menu's state (made with the presentation); its pictures read it
   std::unique_ptr<OverlayPictures> overlayPictures_;      // its pictures and the recorder they draw with: released with the GPU idle, before the menu's state
+  std::unique_ptr<render::HdrDisplay> hdrDisplay_;        // what the pictures are drawn into on an HDR display (`applyHdr`)
   std::optional<FlushOnExit> flush_;
   std::optional<CinematicLive> cinematic_;   // the opening cinematic's plan, pictures and stage (its scene is dropped and loaded again, P4; the stage is released before the pictures it draws through)
   render::Settings cinematicSettings_;             // what the city is loaded for
   std::optional<render::SwapchainPresenter> presenter_;
   SoundOutput sound_;   // after the flow's run, so that the ring and the device go before the music that borrows the ring; before the races, whose sound writes to the ring
   std::optional<Log> log_;
+  render::Hdr hdr_ = options_.hdr;       // what the player asks for now (`applyHdr`)
+  int hdrWhite_ = options_.hdrWhite;
   std::optional<RecorderSink> pictures_;
   std::optional<WindowHost> host_;
   std::optional<RecorderSceneGpu> demoGpu_;

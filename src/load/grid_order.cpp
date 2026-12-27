@@ -107,11 +107,13 @@ core::Outcome<GridEntries> gridEntries(const RaceSelection& selection, std::span
     entry.number = entry.model <= kLastModelWithNumber ? menu.number : -1;
   }
   const std::int64_t first = firstRecord(selection), records = static_cast<std::int64_t>(classTable.size() / kRecordBytes);
-  if (selection.computerCars > 0 && (first < 0 || first + selection.computerCars > records)) {
+  // (ours: an online race with more computer cars than its class has takes the class's four again, as `sim::planComputers` does)
+  const std::int64_t distinct = selection.mode == core::RaceMode::TwoPlayers ? std::min<std::int64_t>(selection.computerCars, kTwoPlayerRecordsPerClass) : selection.computerCars;
+  if (selection.computerCars > 0 && (first < 0 || first + distinct > records)) {
     return Result::failure("the class table's " + std::to_string(records) + " records do not hold the " + std::to_string(selection.computerCars) + " computer cars from record " + std::to_string(first));
   }
   for (std::int32_t c = 0; c < selection.computerCars; ++c) {
-    entries[static_cast<std::size_t>(selection.playerCount + c)] = entryOfRecord(classTable, static_cast<std::size_t>(first + c));
+    entries[static_cast<std::size_t>(selection.playerCount + c)] = entryOfRecord(classTable, static_cast<std::size_t>(first + c % distinct));
   }
   if (selection.mode == core::RaceMode::GrandPrix && selection.group < kFirstUnrearrangedGroup && selection.carCount > 0) giveCarsThePlayersVariant(entries, selection.carCount);
   if (const assets::ModCarPack* duel = assets::modCar(selection.duelCar); duel != nullptr && selection.computerCars > 0) entries[static_cast<std::size_t>(selection.playerCount)].model = modelOfRow(duel->baseRow);

@@ -9,6 +9,7 @@
 // and the clock of a section done stored in the other player's stamps. A checkpoint race is refused (no recording runs one: register row D66). The callees are in rules_view.h.
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <optional>
 
 #include "core/race_mode.h"
@@ -30,23 +31,26 @@ namespace lap_times_detail {
 
 // The word of the section stamps for the section `otherStanding` of lap `previousLap` (the original indexes `otherStanding + 3 x previousLap - 3` from the table);
 // nothing when it lies outside the hundred laps (the original writes past them).
-// The laps a player's tables hold: the hundred of a race of one player, half of them for each of two (`lapLimit`).
-inline std::size_t lapLimit(const Race& race) { return race.playerCount > 1 ? kLapTableLaps / 2 : kLapTableLaps; }
+// The laps a player's tables hold: the hundred of a race of one player, half of them for each of two, an equal share for each player of an online race (`lapLimit`).
+inline std::size_t lapLimit(const Race& race) { return race.playerCount > 1 ? kLapTableLaps / static_cast<std::size_t>(race.playerCount) : kLapTableLaps; }
 
 // A player's rows of the shared tables (`player` is the car's word +0xE1C: 0, or 1 when two play): the first lap of its frames and milliseconds, the first of its section stamps, the first of
-// its three section words, and the offset of its pair in each of the sign timers.
+// its three section words. `sign(timer)` is the player's word of one of the four sign timers.
 struct PlayerRows {
-  std::size_t lap = 0, stamp = 0, section = 0, sign = 0, player = 0;
+  std::size_t lap = 0, stamp = 0, section = 0, player = 0;
+  // The two players' words are the original's, a pair for each of the four timers (`timer`: the first player's word); the further players of an online race have four words each after them.
+  constexpr std::size_t sign(std::size_t timer) const { return player < 2 ? timer + 2 * player : kSignWordsOfTwo + 4 * (player - 2) + (timer / 4) * 2 + timer % 4; }
+  static constexpr std::size_t kSignWordsOfTwo = 8;
 };
 
 inline constexpr PlayerRows playerRows(std::size_t player, std::size_t lapsPerPlayer) {
-  return {player * lapsPerPlayer, player * lapsPerPlayer * kSectionsOfLap, player * kSectionsOfLap, 2 * player, player};
+  return {player * lapsPerPlayer, player * lapsPerPlayer * kSectionsOfLap, player * kSectionsOfLap, player};
 }
 
 // The player's tables, or nothing for a car that is no player the race has tables for.
 inline std::optional<PlayerRows> rowsOf(const Race& race, const Car& car) {
   const std::size_t player = car.padWord;
-  if (player >= 2 || player >= static_cast<std::size_t>(race.playerCount < 1 ? 1 : race.playerCount)) return std::nullopt;
+  if (player >= std::size(race.playerList) || player >= static_cast<std::size_t>(race.playerCount < 1 ? 1 : race.playerCount)) return std::nullopt;
   return playerRows(player, lapLimit(race));
 }
 
@@ -103,19 +107,22 @@ RulesOutcome stepSectionDone(Race& race, const Car& car, const RulesView& view, 
   const std::size_t marks = rows->section;
   race.sectionMarks[marks + section] = race.lapMilliseconds[rows->lap + lapSlot(static_cast<std::int32_t>(car.previousLap))];
   race.sectionSpans[marks + section] = section == 0 ? race.sectionMarks[marks] : race.sectionMarks[marks + section] - race.sectionMarks[marks + section - 1];
-  if (static_cast<std::int32_t>(car.lap) <= race.lapThreshold && raceModeOf(race) == core::RaceMode::TimeAttack) race.signTimers[kSignTarget + rows->sign] = kSignTicks;
+  if (static_cast<std::int32_t>(car.lap) <= race.lapThreshold && raceModeOf(race) == core::RaceMode::TimeAttack) race.signTimers[rows->sign(kSignTarget)] = kSignTicks;
   if (race.bestChanged != 0) {
     for (std::size_t k = 0; k < kSectionsOfLap; ++k) race.bestLapSectionsBefore[k] = race.bestLapSections[k];
     race.bestChanged = 0;
   }
   std::int32_t& stamp = race.sectionStamps[rows->stamp + *slot];
   if (stamp >= 1) {
-    race.signTimers[kSignShown + rows->sign] = displayMilliseconds(race.raceClock - stamp, view.lapClockStep, callees.draw());
-    if (signAllowed(race, car)) race.signTimers[kSignTarget + rows->sign] = kSignTicks;
+    race.signTimers[rows->sign(kSignShown)] = displayMilliseconds(race.raceClock - stamp, view.lapClockStep, callees.draw());
+    if (signAllowed(race, car)) race.signTimers[rows->sign(kSignTarget)] = kSignTicks;
   }
   if (stamp == 0) stamp = -race.raceClock;
-  // Two players: the other player's stamp of the same section is this player's clock, so that the second to cross shows its gap to the first (after the stamp logic above, unconditionally).
-  if (raceModeOf(race) == core::RaceMode::TwoPlayers) race.sectionStamps[playerRows(1 - rows->player, lapLimit(race)).stamp + *slot] = race.raceClock;
+  // Two players: the other player's (each other player's) stamp of the same section is this player's clock, so that the second to cross shows its gap to the first (after the stamp logic above, unconditionally).
+  if (raceModeOf(race) == core::RaceMode::TwoPlayers) {
+    for (std::size_t other = 0; other < static_cast<std::size_t>(race.playerCount); ++other)
+      if (other != rows->player) race.sectionStamps[playerRows(other, lapLimit(race)).stamp + *slot] = race.raceClock;
+  }
   race.signCountdown[rows->player] = kSignTicks;
   // The checkpoint race's time extension, last (D1080): while the race runs (game mode below 4, and the mode machine's seen mode not 4) and the table has a byte left, the
   // limit takes that byte's minutes, to the cap, the index moves on and the extension's voice starts.
@@ -153,15 +160,15 @@ RulesOutcome stepCarSections(Race& race, Car& car, const RulesView& view, C& cal
   using namespace lap_times_detail;
   stepCheckpoint(car, view.checkpoint);
   if (car.otherStanding == car.standing || static_cast<std::int32_t>(car.previousLap) > race.lapThreshold) return RulesOutcome::Done;
-  if (race.playerCount > 2) return RulesOutcome::NoPlayerTables;
+  if (race.playerCount > static_cast<std::int32_t>(std::size(race.playerList))) return RulesOutcome::NoPlayerTables;
   const std::optional<std::size_t> slot = stampSlot(race, car);
   if (race.playerCount > 0 && !slot) return RulesOutcome::TableOverrun;
   for (std::size_t player = 0; player < static_cast<std::size_t>(race.playerCount > 0 ? race.playerCount : 0); ++player) {
     const PlayerRows rows = playerRows(player, lapLimit(race));
     std::int32_t& stamp = race.sectionStamps[rows.stamp + *slot];
     if (stamp < 0) {
-      race.signTimers[kSignRaise + rows.sign] = -displayMilliseconds(stamp + race.raceClock, view.lapClockStep, callees.draw());
-      if (race.signTimers[kSignTarget + rows.sign] == 0 && signAllowed(race, car)) race.signTimers[kSignHold + rows.sign] = kSignTicks;
+      race.signTimers[rows.sign(kSignRaise)] = -displayMilliseconds(stamp + race.raceClock, view.lapClockStep, callees.draw());
+      if (race.signTimers[rows.sign(kSignTarget)] == 0 && signAllowed(race, car)) race.signTimers[rows.sign(kSignHold)] = kSignTicks;
     }
     stamp = race.raceClock;
   }
@@ -180,7 +187,7 @@ void stepFinish(Race& race, C& callees) {
   if (race.modeSeen == kModeFinished) return;
   race.modeSeen = kModeFinished;
   race.modeWait = kResultsWait;
-  for (std::int32_t i = 0; i < race.playerCount && i < 2; ++i) {
+  for (std::int32_t i = 0; i < race.playerCount && i < static_cast<std::int32_t>(std::size(race.finishRank)); ++i) {
     const Car& car = callees.playerCar(i);
     const auto player = static_cast<std::size_t>(i);
     race.finishRank[player] = static_cast<std::int32_t>(car.rank);
@@ -188,7 +195,11 @@ void stepFinish(Race& race, C& callees) {
     race.finishKey[player] = static_cast<std::int32_t>(car.trackKey);
   }
   for (std::size_t k = 0; k < kEndedSigns; ++k) race.signTimers[kFirstEndedSign + k] = 0;
-  for (std::int32_t i = 0; i < race.playerCount && i < 2; ++i) {
+  for (std::size_t player = 2; player < static_cast<std::size_t>(race.playerCount > 0 ? race.playerCount : 0) && player < std::size(race.playerList); ++player) {   // (an online race's further players)
+    const lap_times_detail::PlayerRows rows = lap_times_detail::playerRows(player, lap_times_detail::lapLimit(race));
+    race.signTimers[rows.sign(kSignTarget)] = race.signTimers[rows.sign(kSignHold)] = 0;
+  }
+  for (std::int32_t i = 0; i < race.playerCount && i < static_cast<std::int32_t>(std::size(race.finishRank)); ++i) {
     const std::uint32_t word = callees.padWordOf(i);  // the original stores the halfword twice, at +0xE48 and +0xE4A: one word of the car
     callees.playerCar(i).pulsePlanned = word | (word << 16);
   }
@@ -277,8 +288,8 @@ RulesOutcome stepPlayerLap(Race& race, Car& car, const RulesView& view, C& calle
   if (!found) return RulesOutcome::NoPlayerTables;
   const PlayerRows rows = *found;
   if (const RulesOutcome counted = countLapFrames(race, car, rows, view, callees); counted != RulesOutcome::Done) return counted;
-  if (race.signTimers[kSignTarget + rows.sign] > 0) --race.signTimers[kSignTarget + rows.sign];
-  if (race.signTimers[kSignHold + rows.sign] > 0) --race.signTimers[kSignHold + rows.sign];
+  if (race.signTimers[rows.sign(kSignTarget)] > 0) --race.signTimers[rows.sign(kSignTarget)];
+  if (race.signTimers[rows.sign(kSignHold)] > 0) --race.signTimers[rows.sign(kSignHold)];
   if (race.signCountdown[rows.player] > 0) --race.signCountdown[rows.player];
   stepZone(race, car, rows, view, callees);
   const std::uint32_t before = stepCheckpoint(car, view.checkpoint);
@@ -295,7 +306,7 @@ RulesOutcome stepPlayerLap(Race& race, Car& car, const RulesView& view, C& calle
   callees.carsSoundTheirMarks();   // the byte 0x1E36811 = 1 (0x2150E4), before the best lap
   if (static_cast<std::int32_t>(car.lap) > 1) recordBestLap(race, before, rows);
   announceLap(race, car, rows, callees);
-  if (raceModeOf(race) == core::RaceMode::GrandPrix && before == 0) race.signTimers[kSignTarget + rows.sign] = kSignTicks;
+  if (raceModeOf(race) == core::RaceMode::GrandPrix && before == 0) race.signTimers[rows.sign(kSignTarget)] = kSignTicks;
   return RulesOutcome::Done;
 }
 

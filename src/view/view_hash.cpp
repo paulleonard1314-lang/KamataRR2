@@ -159,7 +159,7 @@ std::uint64_t mixMarker(std::uint64_t h, const MapMarkerFacts& marker) {
   return mixValue(mixValue(mixValue(mixValue(h, acrossX), acrossZ), depthX), depthZ);
 }
 
-static_assert(sizeof(HudFacts) == 320 + kNearDrivers * sizeof(HudNearFacts));
+static_assert(sizeof(HudFacts) == 404 + kNearDrivers * sizeof(HudNearFacts));
 std::uint64_t mixHud(std::uint64_t h, const HudFacts& hud) {
   const auto& [kind, lapRowCount, raceMode, manual, gear, place, lap, lapThreshold, shownSpeed, revs, markers, opponent, rivals, section, bestSections, player, timeLimit, carClass, carVariant, lit, bestLap, total, countdown, lapRows, banner, message, results, messageTimer, messageShown, startClock, nearby, shown] = hud;
   h = mixValue(mixValue(mixValue(mixValue(h, kind), lapRowCount), raceMode), manual);
@@ -267,7 +267,7 @@ std::uint64_t mixViewport(std::uint64_t h, const ViewportFacts& viewport) {
   return mixValue(mixValue(mixValue(mixValue(h, x), y), width), height);
 }
 
-static_assert(sizeof(ViewFacts) == 4752 + kNearDrivers * sizeof(HudNearFacts) + kMaxCars * (376 + 12) + 24 + sizeof(ColourGradeFacts) + kMaxCars * (sizeof(TrailFacts) + sizeof(GlowFacts) + sizeof(RiggedFrames) + sizeof(ExtraPieceFacts) + sizeof(ShadowFacts)) + sizeof(ParticleFacts) + sizeof(SparkFacts) + sizeof(SceneryFacts));
+static_assert(sizeof(ViewFacts) == 4836 + kNearDrivers * sizeof(HudNearFacts) + kMaxCars * (376 + 12) + 24 + sizeof(ColourGradeFacts) + kMaxCars * (sizeof(TrailFacts) + sizeof(GlowFacts) + sizeof(RiggedFrames) + sizeof(ExtraPieceFacts) + sizeof(ShadowFacts)) + sizeof(ParticleFacts) + sizeof(SparkFacts) + sizeof(SceneryFacts));
 
 }  // namespace
 

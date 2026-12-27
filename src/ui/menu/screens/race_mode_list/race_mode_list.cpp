@@ -88,8 +88,8 @@ constexpr int kGrandPrixMode = 0, kTimeAttackMode = 2;
 constexpr std::array<OwnRow, 3> kOwnRows = {{
     {kGrandPrixMode, [] { return !assets::team::championships().empty(); }, kTeamCareerScreen, "TEAM CAREER", "Build a team of your own,", "from the first car to the city's title.",
      "Found a team, buy its cars, sign its sponsors and race for the championships.", 0xD0, 0, [] { return assets::ownModePictureItem(assets::OwnModePicture::TeamCareer); }},
-    {kGrandPrixMode, [] { return online::room().usable(); }, kOnlineScreen, "ONLINE", "Race a friend over the internet,", "against each other or as one team.",
-     "Make a room and give its code to a friend, or type the code of a friend's room.", 0xD1, 1, [] { return -1; }},
+    {kGrandPrixMode, [] { return online::room().usable(); }, kOnlineScreen, "ONLINE", "Race your friends over the internet,", "against each other or as one team.",
+     "Make a room and give its code to your friends, or type the code of a friend's room.", 0xD1, 1, [] { return -1; }},
     {kTimeAttackMode, [] { return true; }, kFreeRaceScreen, "FREE RACE", "Race against as many rivals as you like,", "on the course and for the laps you choose.",
      "Choose the course, the laps, the rivals and how they drive, and race them.", 0xD2, 4, [] { return assets::ownModePictureItem(assets::OwnModePicture::FreeRace); }},
 }};

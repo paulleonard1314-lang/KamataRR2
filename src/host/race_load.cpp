@@ -36,16 +36,17 @@ core::Outcome<sim::SoundData> soundTablesOf(load::DiscGame& game, const RaceStar
   load::SoundLoadRequest request{selection.mode, selection.courseSub, static_cast<std::int32_t>(start.config.rampWord), soundLoadFrameWord(start, selection.mode)};
   request.engineCars = records.value.cars;
   // RR2 project: the cars drawn as mod cars with an engine sound of their own, and the red line of the engine each is built from (the sound's revs are scaled to it). The sound's records
-  // hold the players first and the computer cars from the third (sim::kSoundPlayerRecords); the line-up holds the computer cars after the players.
+  // hold the players first and the computer cars from the third (sim::soundPlayerRecords); the line-up holds the computer cars after the players.
   if (data != nullptr) {
+    const std::size_t playerRecords = sim::soundPlayerRecords(static_cast<std::size_t>(selection.playerCount));
     for (std::size_t car = 0; car < request.engineCars.size(); ++car) {
-      const std::int32_t at = car < sim::kSoundPlayerRecords ? static_cast<std::int32_t>(car) : selection.playerCount + static_cast<std::int32_t>(car - sim::kSoundPlayerRecords);
-      if (car < sim::kSoundPlayerRecords && static_cast<std::int32_t>(car) >= selection.playerCount) continue;
+      const std::int32_t at = car < playerRecords ? static_cast<std::int32_t>(car) : selection.playerCount + static_cast<std::int32_t>(car - playerRecords);
+      if (car < playerRecords && static_cast<std::int32_t>(car) >= selection.playerCount) continue;
       if (at < 0 || static_cast<std::size_t>(at) >= entries.size() || static_cast<std::size_t>(at) >= data->carBodies.size()) continue;
-      const load::PlayerMenu* player = car < sim::kSoundPlayerRecords ? &selection.players[car] : nullptr;
+      const load::PlayerMenu* player = car < playerRecords ? &selection.players[car] : nullptr;
       const std::int32_t mod = player != nullptr && player->engine ? player->engine->modCar : load::drawnModCarOf(selection, entries, static_cast<std::size_t>(at));   // another car's engine is heard as in that car
       const assets::ModCarPack* pack = assets::modCar(mod);
-      const std::int32_t sound = pack == nullptr ? -1 : car >= sim::kSoundPlayerRecords && pack->engineSoundAi >= 0 ? pack->engineSoundAi : pack->engineSound;
+      const std::int32_t sound = pack == nullptr ? -1 : car >= playerRecords && pack->engineSoundAi >= 0 ? pack->engineSoundAi : pack->engineSound;
       if (sound < 0) continue;
       const std::uint32_t spec = data->carBodies[static_cast<std::size_t>(at)].spec;
       if (!sim::isSpecRef(spec)) continue;

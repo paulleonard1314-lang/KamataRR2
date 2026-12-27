@@ -29,6 +29,7 @@
 namespace kamata::render {
 
 class HudSheets;   // render/hud_pass/hud_pass.h
+struct HdrFrame;   // render/post/hdr_pass.h
 
 // Where a recorder says, with the reason, that its vendor resolve failed during the run and it went on with the own TAA (any recorder, any thread; the host sets it once, before the recorders draw; none: silent).
 using AntiAliasingFallbackSink = void (*)(const std::string& note);
@@ -138,6 +139,10 @@ class FrameRecorder {
   // Draws `stream` (built for this size) into `output` and gives `output` the usage `finalUse`. Returns the fence value the GPU reaches after the frame (a part of a pool last drawn by another recorder drops the history first: `FrameTargetPool`). Fails, with the history as it was before the frame,
   // for a stream or an output the passes refuse; the list begun for it is submitted as far as it was recorded (the executor has already used the slot's buffers), so no list is left open.
   core::Outcome<std::uint64_t> record(const CommandStream& stream, rhi::Texture& output, std::uint32_t finalUse);
+
+  // HDR (RR2 project; `Hdr`): how the pictures are composed from the next one on. `Display`: a picture whose output is `display`'s is composed for the HDR display (`display` is the caller's and outlives its use here); any
+  // other output, and `Off`, is composed as the game does. A recorder that is not told composes as the game does. The passes are made at the first picture that needs them.
+  void setHdr(Hdr hdr, HdrFrame* display = nullptr);
 
   // How many command lists a one-view picture's scene pass is recorded in at most (K10 deck pacing, `planSceneParts`): each part is submitted as soon as it is recorded, so the GPU starts on the first draws while the CPU records
   // the rest; the picture is the same whatever the number (the same draws in the same order). A picture with few draws takes fewer parts, down to one list (today's path), and 0 or 1 asks for the one list always. Default

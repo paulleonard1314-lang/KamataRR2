@@ -110,7 +110,7 @@ void BoundTree::setPadWordOf(std::uint32_t player, std::uint16_t word) {
 }
 
 void BoundTree::playerStep(std::uint32_t car, std::uint32_t player) {
-  stepCarAndPlayer(carAt(car), player, {state_.race.gameMode, state_.race.silence != 0, data_.testing.autodrive}, PlayerStepCallees{*this, car, player});
+  stepCarAndPlayer(carAt(car), player, {state_.race.gameMode, state_.race.silence != 0, data_.testing.autodrive, (state_.words.goneDrivers >> player & 1u) != 0}, PlayerStepCallees{*this, car, player});
 }
 
 void BoundTree::autopilot(std::uint32_t player) {

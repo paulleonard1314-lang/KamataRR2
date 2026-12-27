@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <stdexcept>
+#include <utility>
 
 #include "render/present/plan/refresh_snap.h"
 #include "rhi/error.h"
@@ -178,7 +179,7 @@ FrameTiming SwapchainPresenter::beginFrame() {
   const PacerStep step = advancePacer(active_.pacing, state_, predicted);
   state_ = step.next;
   FrameTiming result = step.timing;
-  picture_ = result.frame;
+  number_ = result.frame;
   if (!pendingEvents_.empty()) {
     result.event = pendingEvents_.front();
     pendingEvents_.erase(pendingEvents_.begin());
@@ -202,15 +203,23 @@ void SwapchainPresenter::noteGpuCost(core::Nanoseconds cost) {
   stepper_.noteCost(cost);
 }
 
-rhi::Texture& SwapchainPresenter::target() {
+rhi::Texture& SwapchainPresenter::target() { return picture_ != nullptr ? *picture_ : buffer(); }
+
+void SwapchainPresenter::drawInto(std::shared_ptr<rhi::Texture> picture, std::function<void(rhi::Texture& buffer)> finish) {
+  picture_ = std::move(picture);
+  finish_ = std::move(finish);
+}
+
+rhi::Texture& SwapchainPresenter::buffer() {
   rhi::Texture* buffer = chain_.backBuffer();
   if (buffer == nullptr) rhi::fail(rhi::kLimitExceeded, "the swap chain has no back buffer", __FILE__, __LINE__);
   return *buffer;
 }
 
 void SwapchainPresenter::endFrame() {
+  if (picture_ != nullptr) finish_(buffer());
   const core::Nanoseconds body = clock_.now() - lastStart_;   // the CPU time of the picture up to the present call: not the present, nor the GPU
-  const rhi::PresentPlan plan{picture_, planned_};   // (a backend that cannot time a present ignores it; the shown time is asked for by the picture's number)
+  const rhi::PresentPlan plan{number_, planned_};   // (a backend that cannot time a present ignores it; the shown time is asked for by the picture's number)
   lastOccluded_ = chain_.present(active_.mode, &plan) == rhi::PresentStatus::Occluded;
   if (lastOccluded_) ++occluded_;
   observeSteps();

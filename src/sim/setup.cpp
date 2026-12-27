@@ -122,7 +122,7 @@ void startRace(SimState& state, const SimData& data, const RaceConfig& config) {
   race.timeShown = raceClockMilliseconds(race.timeLimit, data.constants.timeStep);  // 0x214700, stored at world +0x8E8
   race.bestLap = config.bestLap;
   for (std::size_t k = 0; k < std::size(race.bestLapSections); ++k) race.bestLapSections[k] = race.bestLapSectionsBefore[k] = config.bestSections[k];  // 0x27FCD8, then the copy
-  if (!lineUp(race, {config.mode, config.classWord, data.classCount})) refuse("the line-up does not fit the lists of the hub");
+  if (!lineUp(race, {config.mode, config.classWord, data.classCount, config.onlinePlayers})) refuse("the line-up does not fit the lists of the hub");
 }
 
 // The streams (0x211A68, 0x211A88, 0x211AA0): the first from the seed, the second from the race's two words or, in the demo, from a draw of the first.
@@ -155,7 +155,7 @@ void registerStatusIndices(SimState& state, const SimData& data) {
 void startListeners(SimState& state) {
   for (PlayerSecondRecord& second : state.playerSeconds) second.restart = 0xFF;  // nothing noted for the cars' sound (it clears the marker to this after it reads it)
   state.playerSeconds[0].listenerSet = 1;
-  state.playerSeconds[1].listenerSet = 0;  // and both nodes stay 0, from the zeroed state
+  for (std::size_t p = 1; p < state.playerSeconds.size(); ++p) state.playerSeconds[p].listenerSet = 0;  // and the nodes stay 0, from the zeroed state
 }
 
 // What the cars' sound's own start leaves for its first tick (the sound's race init, 0x29B858: assumed from the recordings' first call): no engine has sounded, and the handles
@@ -201,16 +201,17 @@ void startDemoMusic(SimState& state, const SimData& data, const RaceConfig& conf
   startDemoSound(tables, data.sound.rampLevels, data.sound.streams, config, tables.panTable(), sink);
 }
 
-// The players' cars (0x219FF8), slot 14 + i - players.
+// The players' cars (0x219FF8), slot 14 + i - players. OURS: more players than the game's two draw their places by the race's seed, so that the maker of an online room is not always the last.
 void createPlayers(Setup& s) {
   const Race& race = s.state.race;
+  const std::int32_t turn = race.playerCount > 2 ? static_cast<std::int32_t>(s.state.words.savedSeed % static_cast<std::uint32_t>(race.playerCount)) : 0;
   for (std::int32_t i = 0; i < race.playerCount; ++i) {
     const auto at = static_cast<std::size_t>(i);
     const CarBody* body = nullptr;
     Car& car = s.carOfNumber(race.playerList[at], i, "list of players", body);
     if (body->player != static_cast<std::uint32_t>(i) || body->spec != specRef(kClassSpecCount + at)) refuse("the body of a player's car is not the one the loader made for it");
     RandomStream stream{s.state.words.randomFirst, s.data.constants.streamDrawDivisor};
-    const CarOrder order{i, slotOnGrid(s.data, race, gridSlots(race.carCount) - race.playerCount + i)};
+    const CarOrder order{i, slotOnGrid(s.data, race, gridSlots(race.carCount) - race.playerCount + (i + turn) % race.playerCount)};
     const bool built = createPlayerCar(
         car, order, *body, s.data.carModels[at], stream,
         [&s](Car& placed, const CarBody& placing, std::int32_t slot) { return s.place(placed, placing, slot); }, [&s](std::int32_t node) { return s.nodeBits(node); });

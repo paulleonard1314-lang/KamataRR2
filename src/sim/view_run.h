@@ -50,16 +50,16 @@ struct ViewRun {
   // framed farther back (`RaceCameraModeState::extraChase`), then back (`ViewButtonRule::ExtraChaseCycle`). Not in `SimState`, but not free of the state hash either (the extra framing moves the eye, and the cars' cull and particle
   // permission follow the eye): a race played with it replays the same only with it, so the recording keeps it (the race start block's word 72, docs/formats/REPLAY.md 2.6). The debug cycle wins over it.
   bool extraChaseCycle = false;
-  // OURS (the player's setting `look_back_car`; set once by `makeViewRun`), for each view: the look back shows the car, from in front of it (`CameraState::lookBackAtCar`). As the extra chase camera it is not free of the state
+  // OURS (the player's setting `look_back_car`; set once by `makeViewRun`), for each view (an online race has one): the look back shows the car, from in front of it (`CameraState::lookBackAtCar`). As the extra chase camera it is not free of the state
   // hash (the viewed car is handed to the car pass, and the trails' levels follow the eye), so the race start holds it.
   std::array<bool, 2> lookBackCar{};
   // The one-player race's rear mirror (ours to switch on: the game's option word 0x333B34 has no writer; the developer's --rear-mirror; PARKED, not for the launch: docs/status/k8/rear-mirror.md): a second, small view behind the car while the
   // view from the car is on (hasMirrorView), in second. PARKED (docs/status/k8/rear-mirror.md): its pass writes only its own camera and selection (no particle permission, no trails' bank 1), so the state is the same with it or without.
   bool rearMirror = false;
-  // OURS, the online race (host/online_race.h; set once by `makeViewRun`): the two-player race whose players sit at two PCs. Each of its two views is a whole picture, not a half: the one-player race's focal length, view button,
-  // levels of detail and fog. Both PCs step both views alike, so the state stays the same on both.
+  // OURS, the online race (host/online_race.h; set once by `makeViewRun`): the two-player race whose players (two to `kMaxPlayers`) sit at a PC each. Its one view (`camera`, `selection`, `trails`) is this PC's player's and a whole picture, not a half: the one-player
+  // race's focal length, view button, levels of detail and fog. What a view writes that the cars' next update reads is written alike at every PC (`stepOnlineView`), so the race stays the same on all of them.
   bool wholeViews = false;
-  // OURS, the online race: the player at this PC (0 or 1), whose view and car the sound is heard from; -1 in every other race. It changes `SimState::sound`, `libraryRandom` and what the sound writes of the pads and the players'
+  // OURS, the online race: the player at this PC, whose view and car the sound is heard from; -1 in every other race. It changes `SimState::sound`, `libraryRandom` and what the sound writes of the pads and the players'
   // sound records, nothing the cars read.
   std::int32_t heardPlayer = -1;
   CarDrawFrames carFrames;   // the draw frame of every car of the pool for the tick, made once at the tick's entry (`stepViewedRaceTick`, `stepDemoRaceTick`, right after the race step) before the cull and the trails read it; the view's adapter reads it too and refuses a frame it has shown (D81)

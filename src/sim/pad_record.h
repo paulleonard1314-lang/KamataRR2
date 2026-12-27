@@ -7,6 +7,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "sim/race.h"
+
 namespace kamata::sim {
 
 inline constexpr std::uint32_t kPadAnalogBytes = 16;
@@ -32,8 +34,10 @@ struct Pad {
   std::uint8_t tailPadding[1]; // not a field: the bytes the alignment of the record would leave unnamed, so that a copy, a comparison and a hash see them
 };
 
-// The pads of the race: the table has one record for each human player (the original indexes four; the race has two).
+// The pads of one PC, the menus' and a replay file's: one record for each human player (the original indexes four; the game's race has two).
 inline constexpr std::size_t kPadCount = 2;
+// The pads of the race: one for each player it can have (an online race's sit at other PCs).
+using RacePads = std::array<Pad, static_cast<std::size_t>(kMaxPlayers)>;
 
 static_assert(sizeof(Pad) == 56, "the record is its members and a named tail: no padding");
 

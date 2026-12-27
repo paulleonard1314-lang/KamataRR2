@@ -18,6 +18,8 @@
 //
 // The presenter does not know the flip times; a swap chain that does (Metal) gives them by the picture's number (`Swapchain::shownAt`) and the host's log writes them into the frame log's actual-time column; otherwise PresentMon is the arbiter of pacing and the column stays 0.
 #include <cstdint>
+#include <functional>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -102,6 +104,10 @@ class SwapchainPresenter final : public Presenter {
   // (`rebasePacer`); the picture count goes on. After a switch it retunes the fallback's own-clock pacing; it never puts a display's pacing on the own timeline. (A new display is `rearm`.)
   void changePacing(const Pacing& pacing);
 
+  // The pictures are drawn into `picture` instead of the swap chain's buffer, and `finish` puts each into the buffer (submitted, the buffer left for the present) when the picture ends (RR2 project: an HDR display, whose
+  // buffers are not the RGBA8 the passes draw). Null: into the buffer again. Between pictures only.
+  void drawInto(std::shared_ptr<rhi::Texture> picture, std::function<void(rhi::Texture& buffer)> finish);
+
   // The time a picture took from its start to the GPU's end of it (`FrameLogRecord::gpuEndFromStartNs`), told by the loop's log when the GPU has finished it (a few pictures late). The refresh check and the rate
   // ladder read it as the machine's own time for a picture; never told, they decide on what the presenter sees alone.
   void noteGpuCost(core::Nanoseconds cost);
@@ -136,13 +142,17 @@ class SwapchainPresenter final : public Presenter {
   void observeSteps();    // the picture just presented, for the rate ladder
   void configure(const SwapchainPresenterConfig& config);   // config_ and active_ from `config`, after checking it
 
+  rhi::Texture& buffer();   // the swap chain's current one
+
   rhi::Swapchain& chain_;
+  std::shared_ptr<rhi::Texture> picture_;   // `drawInto`
+  std::function<void(rhi::Texture&)> finish_;
   core::WaitingClock& clock_;
   SwapchainPresenterConfig config_;   // the run's, until a display change (`rearm`) replaces it
   Active active_;
   PacerState state_;
   core::Nanoseconds planned_ = 0;       // the picture in progress's plan for the swap chain (`rhi::PresentPlan`): the refresh after the next one on the grid, or a slot of the own timeline; 0: none. Not the predicted display time
-  std::uint64_t picture_ = 0;           // the picture in progress's number (`FrameTiming::frame`)
+  std::uint64_t number_ = 0;           // the picture in progress's number (`FrameTiming::frame`)
   core::Nanoseconds timeline_ = 0;      // the last display time the timeline gave
   bool timelineStarted_ = false;
   RefreshSnapHistory snap_;             // the last picture timed on the grid, for the start that is too near an edge to be told by the grid (plan/refresh_snap.h)

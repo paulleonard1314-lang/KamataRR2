@@ -442,7 +442,7 @@ core::Outcome<assets::HudArt> DiscGame::hudArt(const RaceSelection& selection, s
   if (art.ok() && selection.finishPlace > 0) art.value.rankLimit = selection.finishPlace;
   if (art.ok() && assets::speedInKmh()) assets::showKmh(art.value);   // RR2 project: the speed's unit
   if(art.ok() && (selection.mode!=core::RaceMode::TwoPlayers || selection.onlinePlayer>=0))
-    assets::loadRr2Gauge(art.value,assets::modCar(drawnModCarOf(selection,selection.onlinePlayer==1 ? 1 : 0)));
+    assets::loadRr2Gauge(art.value,assets::modCar(drawnModCarOf(selection,static_cast<std::size_t>(std::max(selection.onlinePlayer,0)))));
   return art;
 }
 

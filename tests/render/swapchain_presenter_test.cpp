@@ -134,6 +134,30 @@ void latencyDoesNotHoldPictures() {
   }
 }
 
+// `drawInto` (an HDR display): the picture is drawn into the texture given and its end puts it into the buffer, before the present; with none the buffer is the target again.
+void aPictureDrawnElsewhereIsFinishedIntoTheBuffer() {
+  FakeClock clock;
+  FakeSwapchain chain(clock, 16'666'667);
+  SwapchainPresenter presenter(chain, clock, displayConfig(16'666'667));
+  const auto picture = std::make_shared<StubTexture>();
+  std::vector<std::size_t> finished;   // the presents made when each picture was finished
+  presenter.drawInto(picture, [&](rhi::Texture& buffer) {
+    CHECK(&buffer == chain.backBuffer());
+    finished.push_back(chain.plans.size());
+  });
+  for (std::size_t i = 0; i < 2; ++i) {
+    presenter.beginFrame();
+    CHECK(&presenter.target() == picture.get());
+    presenter.endFrame();
+    CHECK(finished.size() == i + 1 && finished[i] == i);
+  }
+  presenter.drawInto(nullptr, {});
+  presenter.beginFrame();
+  CHECK(&presenter.target() == chain.backBuffer());
+  presenter.endFrame();
+  CHECK(finished.size() == 2 && chain.plans.size() == 3);
+}
+
 void aFixedDisplayGivesTheTable() {
   FakeClock clock;
   FakeSwapchain chain(clock, 4'166'667);
@@ -1233,6 +1257,7 @@ int runSwapchainPresenterUnit() {
   theLatencyIsAddedAfterTheSnap();
   aFixedDisplayGivesTheTable();
   latencyDoesNotHoldPictures();
+  aPictureDrawnElsewhereIsFinishedIntoTheBuffer();
   anUnevenDisplayAccumulates();
   noDisplayTimingFallsBackToTheClock();
   aRateAskedForRunsOnTheTimelineAndAStallDropsPictures();

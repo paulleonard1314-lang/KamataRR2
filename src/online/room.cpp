@@ -1,7 +1,10 @@
 #include "online/room.h"
 
 #include <algorithm>
+#include <bit>
+#include <cstdlib>
 #include <random>
+#include <utility>
 
 #include "core/byte_io.h"
 
@@ -9,13 +12,15 @@ namespace kamata::online {
 
 namespace {
 
-constexpr std::uint8_t kMarkFirst = 'R', kMarkSecond = '5', kProtocol = 1;
+constexpr std::uint8_t kMarkFirst = 'R', kMarkSecond = '5', kProtocol = 2;
 constexpr std::size_t kHeadBytes = 12;
-constexpr Milliseconds kHelloEvery = 250, kStunEvery = 500, kStunKeep = 20000, kCardsEvery = 100, kRaceEvery = 15;
-constexpr Milliseconds kOpeningLimit = 5000, kReplyAfter = 6000, kSilenceLimit = 10000;
+constexpr Milliseconds kHelloEvery = 250, kStunEvery = 500, kStunKeep = 20000, kCardsEvery = 100, kRaceEvery = 15, kRaceEveryOfMany = 30;
+constexpr Milliseconds kOpeningLimit = 5000, kReplyAfter = 6000;
+constexpr Milliseconds kSilenceLimit = 10000, kRaceSilenceLimit = 5000;   // a race waits for whoever is silent
 constexpr int kByes = 4;
 constexpr std::int32_t kTickThousandths = 16683;   // a tick, in microseconds
-constexpr std::int32_t kLeastDelay = 2, kMostDelay = 15, kSpareTicks = 2;
+constexpr std::int32_t kLeastDelay = 2, kMostDelay = 15, kSpareTicks = 2, kHandedOn = 8;   // (the last: the milliseconds a guest's controller is at the maker's before it goes on to another)
+constexpr int kFewGuests = 3;
 
 std::uint32_t drawn(std::uint32_t draw) {
   if (draw != 0) return draw;
@@ -43,44 +48,38 @@ bool Room::usable() const {
 // --- making, joining and leaving
 
 void Room::open(RoomState state, std::uint32_t draw) {
-  const Cards kept = mine_;
+  PlayerCard kept = seatOf(mine_).card;
   maker_ = state == RoomState::Opening;
   notice_ = RoomNotice::None;
   codeKnown_ = !maker_;
   name_ = draw * 0x9E3779B1u | 1u;
-  otherName_ = 0;
   report_ = {};
   seenAt_.reset();
   knock_.clear();
-  peer_ = {};
   for (std::size_t i = 0; i < stunId_.size(); ++i) stunId_[i] = static_cast<std::uint8_t>((name_ >> (8 * (i % 4))) + 37 * i);
   fresh_ = true;
-  mine_ = kept;
-  mine_.player.ready = false;
-  mine_.player.loaded = mine_.player.left = mine_.player.entryRace = 0;
-  mine_.player.entry.clear();
-  if (maker_) {
-    if (!mine_.race) mine_.race = RaceCard{};
-    mine_.race->race = 0;
-  } else {
-    mine_.race.reset();
-  }
-  theirs_ = {};
-  theirsKnown_ = false;
+  kept.ready = false;
+  kept.loaded = kept.left = kept.entryRace = 0;
+  kept.entry.clear();
+  seats_ = {};
+  peers_ = {};
+  gone_ = {};
+  mine_ = 0;   // (a guest's: until the maker says which)
+  present_ = maker_ ? maskOf(0) : SeatMask{0};
+  seatOf(mine_) = {.card = kept, .number = 1};
+  if (maker_) race_.race = 0;
+  else race_ = {};
+  race_.seats = 0;
   result_ = {};
-  mineNumber_ = 1;
-  mineTaken_ = theirsNumber_ = 0;
-  echo_ = 0;
-  roundTrip_ = jitter_ = 0;
-  roundTripKnown_ = false;
   lockstep_ = {};
+  complete_ = 0;
   linkOpen_ = true;
   enter(state);
 }
 
 void Room::enter(RoomState state) {
   state_ = state;
-  since_ = heardAt_ = now_;
+  since_ = now_;
 }
 
 void Room::make(std::uint32_t draw) {
@@ -134,7 +133,8 @@ void Room::leave(RoomNotice notice) {
   {
     const std::lock_guard held(lock_);
     if (state_ == RoomState::Connected)
-      for (int i = 0; i < kByes; ++i) send(peer_, Packet::Bye);
+      for (const Peer& p : peers_)
+        for (int i = 0; p.name != 0 && i < kByes; ++i) send(p.address, Packet::Bye);
     if (alive()) {
       state_ = RoomState::Closed;
       notice_ = notice;
@@ -191,64 +191,111 @@ Milliseconds Room::waited() const {
 
 std::int32_t Room::roundTrip() const {
   const std::lock_guard held(lock_);
-  return roundTrip_;
+  std::int32_t longest = 0;
+  for (const Peer& p : peers_) longest = std::max(longest, p.roundTrip);
+  return longest;
+}
+
+int Room::seat() const {
+  const std::lock_guard held(lock_);
+  return mine_;
+}
+
+SeatMask Room::present() const {
+  const std::lock_guard held(lock_);
+  return present_;
 }
 
 PlayerCard Room::mine() const {
   const std::lock_guard held(lock_);
-  return mine_.player;
+  return seatOf(mine_).card;
 }
 
 void Room::show(const PlayerCard& card) {
   const std::lock_guard held(lock_);
-  if (mine_.player == card) return;
-  mine_.player = card;
-  ++mineNumber_;
-  cardsAt_ = now_ - kCardsEvery;
+  if (seatOf(mine_).card == card) return;
+  seatOf(mine_).card = card;
+  changed(mine_);
+  for (int guest = 1; maker_ && card.game != 0 && guest < kMostPlayers; ++guest)
+    if (const std::uint32_t theirs = seatOf(guest).card.game; hasSeat(present_, guest) && theirs != 0 && theirs != card.game) drop(guest, RoomNotice::OtherVersion);
 }
 
-std::optional<PlayerCard> Room::other() const {
+std::optional<PlayerCard> Room::card(int seat) const {
   const std::lock_guard held(lock_);
-  if (state_ != RoomState::Connected || !theirsKnown_) return std::nullopt;
-  return theirs_.player;
+  if (seat < 0 || seat >= kMostPlayers || seatOf(seat).number == 0) return std::nullopt;
+  return seatOf(seat).card;
 }
 
 RaceCard Room::race() const {
   const std::lock_guard held(lock_);
-  const std::optional<RaceCard>& card = maker_ ? mine_.race : theirs_.race;
-  return card.value_or(RaceCard{});
+  return race_;
 }
 
 void Room::setRace(const RaceCard& race) {
   const std::lock_guard held(lock_);
-  if (alive() && !maker_) return;
-  if (mine_.race == race) return;
-  mine_.race = race;
-  ++mineNumber_;
-  cardsAt_ = now_ - kCardsEvery;
+  if ((alive() && !maker_) || race_ == race) return;
+  race_ = race;
+  for (Peer& p : peers_) p.cardsDue = true;
 }
 
+void Room::startRace(RaceCard race) {
+  race.delay = delayFor();
+  const std::lock_guard held(lock_);
+  if (!alive() || !maker_) return;
+  race.race = static_cast<std::uint16_t>(race_.race == 0xFFFF ? 1 : race_.race + 1);
+  race.seats = race.seats != 0 ? static_cast<SeatMask>(race.seats & present_) : present_;
+  race_ = race;
+  for (Peer& p : peers_) p.cardsDue = true;
+  beginRace();
+}
+
+void Room::beginRace() {
+  lockstep_ = {};
+  complete_ = 0;
+  if (race_.race != 0 && hasSeat(race_.seats, mine_)) lockstep_.begin(race_.race, race_.delay, race_.seats, mine_);
+}
+
+bool Room::raceOpenHeld() const {
+  for (int seat = 0; race_.race != 0 && seat < kMostPlayers; ++seat)
+    if (hasSeat(race_.seats, seat) && hasSeat(present_, seat) && seatOf(seat).card.left != race_.race) return true;
+  return false;
+}
+
+bool Room::raceOpen() const {
+  const std::lock_guard held(lock_);
+  return raceOpenHeld();
+}
+
+// A controller's way to the farthest PC: from one guest to the maker and on to another, the two with the longest ways.
 std::uint8_t Room::delayFor() const {
   const std::lock_guard held(lock_);
-  const std::int32_t oneWay = (roundTrip_ / 2 + 2 * jitter_) * 1000;
-  return static_cast<std::uint8_t>(std::clamp((oneWay + kTickThousandths - 1) / kTickThousandths + kSpareTicks, kLeastDelay, kMostDelay));
+  std::int32_t longest = 0, second = 0, jitter = 0;
+  for (const Peer& p : peers_) {
+    if (p.name == 0) continue;
+    second = std::max(second, std::min(longest, p.roundTrip));
+    longest = std::max(longest, p.roundTrip);
+    jitter = std::max(jitter, p.jitter);
+  }
+  const bool handed = std::count_if(peers_.begin(), peers_.end(), [](const Peer& p) { return p.name != 0; }) > 1;
+  const std::int32_t way = ((longest + second) / 2 + (handed ? kHandedOn : 0) + 2 * jitter) * 1000;
+  return static_cast<std::uint8_t>(std::clamp((way + kTickThousandths - 1) / kTickThousandths + kSpareTicks, kLeastDelay, kMostDelay));
 }
 
 // --- the race
 
-void Room::beginRace(std::uint16_t race, std::uint32_t delay, const Sample& idle) {
-  const std::lock_guard held(lock_);
-  lockstep_.begin(race, delay, idle, maker_ ? 0 : 1);
-}
-
 void Room::offer(std::uint32_t tick, const Sample& sample) {
   const std::lock_guard held(lock_);
-  if (lockstep_.offer(tick, sample) && state_ == RoomState::Connected) sendRace();
+  if (!lockstep_.offer(tick, sample) || state_ != RoomState::Connected) return;
+  if (!maker_) return sendRace(0);
+  const bool few = std::popcount(present_) <= kFewGuests + 1, moved = lockstep_.complete() != complete_;
+  complete_ = lockstep_.complete();
+  for (int guest = 1; guest < kMostPlayers && (few || moved); ++guest)
+    if (hasSeat(present_, guest)) sendRace(guest);
 }
 
-std::optional<SamplePair> Room::samples(std::uint32_t tick) {
+std::optional<TickSamples> Room::samples(std::uint32_t tick, const Sample& idle) {
   const std::lock_guard held(lock_);
-  return lockstep_.samples(tick);
+  return lockstep_.samples(tick, idle);
 }
 
 void Room::raceWas(std::uint32_t tick, std::uint32_t hash) {
@@ -256,9 +303,9 @@ void Room::raceWas(std::uint32_t tick, std::uint32_t hash) {
   lockstep_.raceWas(tick, hash);
 }
 
-bool Room::parted() const {
+void Room::endRace() {
   const std::lock_guard held(lock_);
-  return lockstep_.parted();
+  lockstep_.endMine();
 }
 
 void Room::setResult(const MatchResult& result) {
@@ -286,54 +333,121 @@ void Room::send(const Address& to, Packet kind, std::span<const std::uint8_t> bo
   link_->send(to, w.bytes());
 }
 
-void Room::sendCards() {
-  cardsAt_ = now_;
+void Room::sendOut(const Address& to, RoomNotice why) {
+  const std::uint8_t reason = static_cast<std::uint8_t>(why);
+  send(to, Packet::Out, {&reason, 1});
+}
+
+// What this PC knows, and the cards the other end has not: the maker's goes with who is present and the race, a card a datagram.
+void Room::sendCards(int to) {
+  Peer& p = peer(to);
+  p.cardsAt = now_;
+  p.cardsDue = false;
   core::ByteWriter w;
   w.u32(static_cast<std::uint32_t>(now_) | 1u);
-  w.u32(echo_);
-  w.u16(static_cast<std::uint16_t>(std::clamp<Milliseconds>(now_ - echoAt_, 0, 0xFFFF)));
-  w.u16(mineNumber_);
-  w.u16(theirsNumber_);
-  if (mineTaken_ != mineNumber_) w.raw(encodeCards(mine_));
-  send(peer_, Packet::Cards, w.bytes());
+  w.u32(p.echo);
+  w.u16(static_cast<std::uint16_t>(std::clamp<Milliseconds>(now_ - p.echoAt, 0, 0xFFFF)));
+  if (!maker_) {
+    for (const Seat& seat : seats_) w.u16(seat.number);
+    if (p.taken[static_cast<std::size_t>(mine_)] != seatOf(mine_).number) w.raw(encodeCard(seatOf(mine_).card));
+    return send(p.address, Packet::Cards, w.bytes());
+  }
+  w.u8(static_cast<std::uint8_t>(to));
+  w.u8(present_);
+  w.raw(encodeRace(race_));
+  w.u16(p.theirs);
+  bool said = false;
+  for (int seat = 0; seat < kMostPlayers; ++seat) {
+    if (seat == to || seatOf(seat).number == 0 || p.taken[static_cast<std::size_t>(seat)] == seatOf(seat).number) continue;
+    core::ByteWriter one;
+    one.raw(w.bytes());
+    one.u8(static_cast<std::uint8_t>(seat));
+    one.u16(seatOf(seat).number);
+    one.raw(encodeCard(seatOf(seat).card));
+    send(p.address, Packet::Cards, one.bytes());
+    said = true;
+  }
+  if (!said) send(p.address, Packet::Cards, w.bytes());
 }
 
-void Room::sendRace() {
-  raceAt_ = now_;
-  raceOwed_ = false;
-  send(peer_, Packet::Race, lockstep_.packet());
+void Room::sendRace(int to) {
+  Peer& p = peer(to);
+  p.raceAt = now_;
+  p.raceOwed = false;
+  send(p.address, Packet::Race, lockstep_.packet(to));
 }
 
-void Room::connect(const Address& peer) {
-  peer_ = peer;
-  enter(RoomState::Connected);
-  cardsAt_ = now_ - kCardsEvery;
+void Room::changed(int seat) {
+  Seat& s = seatOf(seat);
+  if (++s.number == 0) s.number = 1;
+  for (Peer& p : peers_) p.cardsDue = true;
 }
 
-void Room::takeCards(std::span<const std::uint8_t> body) {
+int Room::peerOf(std::uint32_t name) const {
+  for (int seat = 0; seat < kMostPlayers; ++seat)
+    if (name != 0 && peer(seat).name == name) return seat;
+  return -1;
+}
+
+void Room::takeEcho(Peer& p, std::uint32_t stamp, std::uint32_t echo, std::int32_t held) {
+  p.echo = stamp;
+  p.echoAt = now_;
+  if (echo == 0) return;
+  const std::int32_t trip = std::max(0, static_cast<std::int32_t>(static_cast<std::uint32_t>(now_) - echo) - held);
+  if (!p.roundTripKnown) p.roundTrip = trip;
+  p.roundTripKnown = true;
+  p.jitter = (p.jitter * 7 + std::abs(trip - p.roundTrip) + 4) / 8;
+  p.roundTrip = (p.roundTrip * 7 + trip + 4) / 8;
+}
+
+void Room::takeCard(int seat, std::uint16_t number, std::span<const std::uint8_t> bytes) {
+  // (a datagram that was overtaken holds an older card: the numbers go round, so the nearer way tells)
+  std::uint16_t& had = maker_ ? peer(seat).theirs : seatOf(seat).number;
+  if (number == 0 || (had != 0 && static_cast<std::int16_t>(number - had) <= 0)) return;
+  const std::optional<PlayerCard> card = decodeCard(bytes);
+  if (!card) return;
+  had = number;
+  seatOf(seat).card = *card;
+  if (!maker_) return;
+  changed(seat);
+  const std::uint32_t ours = seatOf(0).card.game;
+  if (ours != 0 && card->game != 0 && card->game != ours) drop(seat, RoomNotice::OtherVersion);
+}
+
+void Room::takeCards(int from, std::span<const std::uint8_t> body) {
+  Peer& p = peer(from);
   core::ByteReader r(body);
   const std::uint32_t stamp = r.u32(), echo = r.u32();
   const std::int32_t held = r.u16();
-  const std::uint16_t number = r.u16(), taken = r.u16();
-  if (!r.ok()) return;
-  if (r.remaining() != 0 && number != theirsNumber_) {
-    const std::optional<Cards> cards = decodeCards(r.raw(r.remaining()));
-    // (a datagram that was overtaken holds an older card: the numbers go round, so the nearer way tells)
-    if (cards && (!theirsKnown_ || static_cast<std::int16_t>(number - theirsNumber_) > 0)) {
-      theirs_ = *cards;
-      theirsNumber_ = number;
-      theirsKnown_ = true;
+  const bool newest = p.echo == 0 || static_cast<std::int32_t>(stamp - p.echo) >= 0;
+  if (maker_) {
+    std::array<std::uint16_t, kMostPlayers> numbers{};
+    for (std::uint16_t& number : numbers) number = r.u16();
+    if (!r.ok()) return;
+    if (newest) {
+      p.taken = numbers;
+      takeEcho(p, stamp, echo, held);
     }
+    if (r.remaining() != 0) takeCard(from, numbers[static_cast<std::size_t>(from)], r.raw(r.remaining()));
+    return;
   }
-  if (taken == mineNumber_) mineTaken_ = taken;
-  echo_ = stamp;
-  echoAt_ = now_;
-  if (echo == 0) return;
-  const std::int32_t trip = std::max(0, static_cast<std::int32_t>(static_cast<std::uint32_t>(now_) - echo) - held);
-  if (!roundTripKnown_) roundTrip_ = trip;
-  roundTripKnown_ = true;
-  jitter_ = (jitter_ * 7 + std::abs(trip - roundTrip_) + 4) / 8;
-  roundTrip_ = (roundTrip_ * 7 + trip + 4) / 8;
+  const int seat = r.u8();
+  const SeatMask present = r.u8();
+  const std::optional<RaceCard> race = decodeRace(r.raw(kRaceCardBytes));
+  const std::uint16_t mineTaken = r.u16();
+  if (!r.ok() || !race || seat != mine_) return;
+  if (newest) {
+    takeEcho(p, stamp, echo, held);
+    p.taken[static_cast<std::size_t>(mine_)] = mineTaken;
+    present_ = present;
+    const bool begins = race->race != race_.race;
+    race_ = *race;
+    if (begins) beginRace();
+  }
+  if (r.remaining() == 0) return;
+  const int of = r.u8();
+  const std::uint16_t number = r.u16();
+  if (r.ok() && of < kMostPlayers && of != mine_) takeCard(of, number, r.raw(r.remaining()));
 }
 
 void Room::receive(const Address& from, std::span<const std::uint8_t> bytes) {
@@ -351,34 +465,81 @@ void Room::receive(const Address& from, std::span<const std::uint8_t> bytes) {
   take(kind, from, name, bytes.subspan(kHeadBytes));
 }
 
+// A guest asks to be let in (or asks again: the answer was lost).
+void Room::welcome(const Address& from, std::uint32_t name) {
+  int seat = peerOf(name);
+  for (int free = 1; seat < 0 && free < kMostPlayers; ++free)   // (the seat of one who left the race that is on stays theirs until it ends)
+    if (!hasSeat(present_, free) && !(raceOpenHeld() && hasSeat(race_.seats, free))) seat = free;
+  if (seat < 0) return sendOut(from, RoomNotice::RoomFull);
+  if (peer(seat).name != name) {
+    peer(seat) = {.name = name, .address = from, .heardAt = now_, .cardsDue = true};
+    seatOf(seat).card = {};
+    changed(seat);
+    present_ |= maskOf(seat);
+    std::erase_if(knock_, [&](const Address& known) { return known.ip == from.ip; });
+    notice_ = RoomNotice::None;
+    if (state_ != RoomState::Connected) enter(RoomState::Connected);
+  }
+  core::ByteWriter w;
+  w.u32(name);
+  w.u8(static_cast<std::uint8_t>(seat));
+  send(from, Packet::Welcome, w.bytes());
+}
+
+void Room::drop(int seat, RoomNotice why) {
+  if (seat <= 0 || !hasSeat(present_, seat)) return;
+  if (why == RoomNotice::OtherVersion || why == RoomNotice::RacesParted)
+    for (int i = 0; i < kByes; ++i) sendOut(peer(seat).address, why);
+  gone_[static_cast<std::size_t>(seat)] = {peer(seat).name, why};
+  peer(seat) = {};
+  present_ &= static_cast<SeatMask>(~maskOf(seat));
+  lockstep_.cut(seat);
+  notice_ = why;
+  for (Peer& p : peers_) p.cardsDue = p.raceOwed = true;
+  if (present_ == maskOf(0)) enter(RoomState::Waiting);
+}
+
 void Room::take(Packet kind, const Address& from, std::uint32_t name, std::span<const std::uint8_t> body) {
   if (kind == Packet::Hello) {
-    if (!maker_) return;   // the maker's knock: it has opened its router for us, and our own next one gets in
-    if (state_ == RoomState::Connected && name != otherName_) return send(from, Packet::Full);
-    if (state_ != RoomState::Connected) {
-      otherName_ = name;
-      connect(from);
-    }
-    core::ByteWriter w;
-    w.u32(name);
-    return send(from, Packet::Welcome, w.bytes());
+    if (maker_) welcome(from, name);   // (at a guest's: the maker's knock, which has opened its router for us, and our own next one gets in)
+    return;
   }
+  core::ByteReader r(body);
   if (state_ == RoomState::Joining) {
-    core::ByteReader r(body);
-    if (kind == Packet::Full) return close(RoomNotice::RoomFull);
+    if (kind == Packet::Out) return close(static_cast<RoomNotice>(std::min<std::uint8_t>(r.u8(), static_cast<std::uint8_t>(RoomNotice::RacesParted))));
     if (kind != Packet::Welcome || r.u32() != name_) return;
-    otherName_ = name;
-    return connect(from);
+    const int seat = r.u8();
+    if (!r.ok() || seat <= 0 || seat >= kMostPlayers) return;
+    std::swap(seatOf(seat), seatOf(0));   // this PC's own card
+    mine_ = seat;
+    present_ = maskOf(0) | maskOf(seat);
+    peer(0) = {.name = name, .address = from, .heardAt = now_, .cardsDue = true};
+    return enter(RoomState::Connected);
   }
-  if (state_ != RoomState::Connected || name != otherName_) return;
-  heardAt_ = now_;
-  peer_ = from;   // (a router may give the other a new port on the way)
-  if (kind == Packet::Bye) return close(RoomNotice::OtherLeft);
-  if (kind == Packet::Cards) return takeCards(body);
-  if (kind == Packet::Race) {
-    lockstep_.take(body);
-    raceOwed_ = true;
+  const int sender = peerOf(name);
+  if (state_ != RoomState::Connected || sender < 0) {
+    // One who was dropped and has not heard it.
+    for (const auto& [dropped, why] : gone_)
+      if (maker_ && kind != Packet::Bye && dropped == name) sendOut(from, why);
+    return;
   }
+  Peer& p = peer(sender);
+  p.heardAt = now_;
+  p.address = from;   // (a router may give the other a new port on the way)
+  if (kind == Packet::Bye) return maker_ ? drop(sender, RoomNotice::OtherLeft) : close(RoomNotice::OtherLeft);
+  if (kind == Packet::Out && !maker_) return close(static_cast<RoomNotice>(std::min<std::uint8_t>(r.u8(), static_cast<std::uint8_t>(RoomNotice::RacesParted))));
+  if (kind == Packet::Cards) return takeCards(sender, body);
+  if (kind != Packet::Race) return;
+  bool fed = false;
+  lockstep_.take(sender, body, &fed);
+  p.raceOwed = p.raceOwed || fed;
+  if (!maker_) return;
+  for (int guest = 1; guest < kMostPlayers; ++guest)
+    if (hasSeat(lockstep_.parted(), guest) && hasSeat(lockstep_.players(), guest)) drop(guest, RoomNotice::RacesParted);
+  if (lockstep_.complete() == complete_) return;
+  complete_ = lockstep_.complete();   // a tick has every controller now: on to the guests with it
+  for (int guest = 1; guest < kMostPlayers; ++guest)
+    if (hasSeat(present_, guest) && lockstep_.unsent(guest)) sendRace(guest);
 }
 
 // --- the thread's turn
@@ -414,16 +575,16 @@ void Room::poll(Milliseconds now) {
   now_ = now;
   if (fresh_) {   // the link's clock may have run on since the last room
     fresh_ = false;
-    since_ = heardAt_ = now;
-    stunAt_ = helloAt_ = cardsAt_ = raceAt_ = now - kStunKeep;
+    since_ = now;
+    stunAt_ = helloAt_ = now - kStunKeep;
   }
   if (!alive()) return;
   if (report_.failed) return close(RoomNotice::NoNetwork);
-  if (state_ != RoomState::Connected) askStun();
+  if (maker_ || state_ != RoomState::Connected) askStun();   // (the maker's router is kept open for the next guest)
   if (state_ == RoomState::Opening) settleCode();
-  if ((state_ == RoomState::Waiting || state_ == RoomState::Joining) && now_ - helloAt_ >= kHelloEvery) {
+  if ((maker_ ? codeKnown_ : state_ == RoomState::Joining) && now_ - helloAt_ >= kHelloEvery) {
     helloAt_ = now_;
-    if (state_ == RoomState::Joining) {
+    if (!maker_) {
       send(code_.address, Packet::Hello);
       send({kBroadcastIp, kRoomPort}, Packet::Hello);   // the same home: a router may not lead its own address back in
       if (code_.address.port != kRoomPort) send({kBroadcastIp, code_.address.port}, Packet::Hello);
@@ -431,9 +592,18 @@ void Room::poll(Milliseconds now) {
     for (const Address& guest : knock_) send(guest, Packet::Hello);
   }
   if (state_ != RoomState::Connected) return;
-  if (now_ - heardAt_ >= kSilenceLimit) return close(RoomNotice::ConnectionLost);
-  if (now_ - cardsAt_ >= kCardsEvery) sendCards();
-  if ((lockstep_.unsent() || raceOwed_) && now_ - raceAt_ >= kRaceEvery) sendRace();
+  const Milliseconds raceEvery = maker_ && std::popcount(present_) > kFewGuests + 1 ? kRaceEveryOfMany : kRaceEvery;   // (with many guests each whole tick goes out at once anyway)
+  for (int seat = 0; seat < kMostPlayers; ++seat) {
+    Peer& p = peer(seat);
+    if (p.name == 0) continue;
+    if (now_ - p.heardAt >= (maker_ && lockstep_.running() ? kRaceSilenceLimit : kSilenceLimit)) {
+      if (!maker_) return close(RoomNotice::ConnectionLost);
+      drop(seat, RoomNotice::ConnectionLost);
+      continue;
+    }
+    if (now_ - p.cardsAt >= (p.cardsDue ? kRaceEvery : kCardsEvery)) sendCards(seat);
+    if ((lockstep_.unsent(seat) || p.raceOwed) && now_ - p.raceAt >= raceEvery) sendRace(seat);
+  }
 }
 
 }  // namespace kamata::online
