@@ -10,6 +10,7 @@ int runHudLayerUnit();
 int runHudCoverageUnit();
 int runHudShapesUnit();
 int runHudRr2GaugeUnit();
+int runHudNearDriversUnit();
 
 int main() {
   static const kamata::tests::Suite kSuites[] = {
@@ -20,6 +21,7 @@ int main() {
       {"hud_coverage_unit", runHudCoverageUnit},
       {"hud_shapes_unit", runHudShapesUnit},
       {"hud_rr2_gauge_unit", runHudRr2GaugeUnit},
+      {"hud_near_drivers_unit", runHudNearDriversUnit},
   };
   return kamata::tests::runSuites(kSuites);
 }

@@ -3,9 +3,11 @@
 // modes as `core::RaceMode`. Every part of the loader that picks an entry takes these words.
 #include <array>
 #include <cstdint>
+#include <vector>
 
 #include "assets/car_livery.h"
 #include "assets/engine_swap.h"
+#include "assets/hud/field_driver.h"
 #include "assets/mod_handling.h"
 #include "assets/release.h"
 #include "core/race_mode.h"
@@ -62,7 +64,7 @@ struct RaceSelection {
   std::int32_t classTableGroup = -1;
   // RR2 project: the place (from 1) the race asks the player for, in the finish's voice and the first-lap sign; 0: the rank table's entry.
   std::int32_t finishPlace = 0;
-  // RR2 project: the computer car (from 0) that is the player's team's second car, and what it is drawn as; it keeps the record's pace. -1: none.
+  // RR2 project: the computer car (from 0) that is the player's team's second car, and what it is drawn as; it keeps the record's pace but for its `tuning`. -1: none.
   std::int32_t mateCar = -1;
   std::int32_t duelCar = -1;   // RR2 project: the mod car (`assets::modCars`) the first computer car is, in a World Tour's duel (`assets::Rr2Tour::duel`); -1: none
   std::int32_t duelModel = -1; // RR2 project: the same for one of the game's own special cars, by its model (`assets::Rr2Tour::duelModel`); -1: none
@@ -70,6 +72,8 @@ struct RaceSelection {
   // OURS, an online race (src/online): which of the two players sits at this PC (0 the one who made the room, 1 the one who came in); -1 in every other race. Their car's HUD is loaded and their view fills the picture. It differs
   // between the two PCs, so nothing the race itself reads may depend on it. Not in the replay's words.
   std::int32_t onlinePlayer = -1;
+  // RR2 project: who drives the computer cars, in their order, for the HUD's list of the drivers near the player's (the team career's races); empty: no list. Not in the replay's words.
+  std::vector<assets::HudDriver> drivers;
 };
 
 // RR2 project: whether the race has the EXTREME difficulty's field: a Grand Prix of one class (the team career's grids are of two) with more computer cars than the game's grid. The loader then fills the class table for them

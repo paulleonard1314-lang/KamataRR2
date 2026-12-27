@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "assets/hud/field_driver.h"
 #include "assets/hud/hud_files.h"
 #include "assets/sprite_sheet.h"
 #include "assets/hud/hud_font.h"
@@ -62,6 +63,7 @@ struct HudArt {
   HudSignPanel signPanel;       // the panel behind a sign
   HudMapMarkerRow mapMarkers;   // where the map's car markers go (the map of the course this art was built for)
   Rr2Gauge rr2;                 // RR2 project: the gauge of an RR2 car, in place of the kind's
+  std::vector<HudDriver> drivers;   // RR2 project: of the computer cars, in their order; empty: the race has no list of the drivers near the player's
   bool kmh = false;             // RR2 project: the speed in km/h (assets/speed_unit.h); the original's is in mph
   std::vector<std::uint32_t> colours;   // the colour table's words by the id the HUD's calls name (`0x258048`: byte 0 red, then green, blue, alpha with 0x80 opaque); `kHudColourWords` of them
 };

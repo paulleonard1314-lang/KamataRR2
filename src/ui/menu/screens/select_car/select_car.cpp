@@ -81,6 +81,7 @@ bool familyOpen(const career::Record& record, std::size_t f) {
 
 // RR2 project: the team career's dealer (assets/team_career.h) shows the cars on sale: no gearbox to choose, and the engine page's decision buys.
 bool atDealer() { return assets::team::showroom() != nullptr && assets::team::showroom()->dealer; }
+bool skipsGearbox() { return atDealer() || (assets::team::showroom() != nullptr && assets::team::showroom()->driver); }   // the team's driver has no choice of it either
 constexpr std::size_t kDealerTexts = 0x100;   // its slots of the career's texts
 
 CarLists buildLists(MenuKit& kit, std::uint32_t mode) {
@@ -364,7 +365,7 @@ void colourStep(MenuKit& kit, CarState& s, const CarLists& lists) {
   if (v.count == 1) hintSet(kit, kHintColourOne, 0xC);
   else hintSet(kit, kHintColourMany, 1);
   kit.listNav(kColourNav, v.count, 3, 0, 3);
-  if (atDealer()) {
+  if (skipsGearbox()) {
     if (sub == 2 || (sub < 2 && kit.listConfirm(kColourConfirm, 0) != 0)) {
       sub = 2;
       if (kit.fadeOutStep(kGearFadeOut)) {
@@ -390,7 +391,7 @@ void colourStep(MenuKit& kit, CarState& s, const CarLists& lists) {
   kit.word(word::kTextId) = assets::isModCarRow(shown) && assets::modCarText(engineText) != nullptr ? engineText : asWord(baseRowOf(shown) + 0x16);
   // RR2 project: a mod car never claims the game's car it races as (-1: `claimNewCar` claims nothing); its own win is the results' (assets::claimModWin).
   record.new_car_notice = assets::isModCarRow(chosen) ? std::int8_t{-1} : static_cast<std::int8_t>(static_cast<std::int8_t>(record.car_state[static_cast<std::size_t>(baseRowOf(lists.a[place + asInt(s.colourSel)]))]) < 2 ? 0 : -1);
-  if (!(atDealer() && sub == 2) && kit.listCancel(kColourCancel, 0) != 0) {
+  if (!(skipsGearbox() && sub == 2) && kit.listCancel(kColourCancel, 0) != 0) {
     kit.word(word::kSelH) = s.listSel;
     --flag;
     sub = 0;
