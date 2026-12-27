@@ -58,6 +58,8 @@ struct RaceSelection {
   float gridGap = 0.0f;
   // RR2 project: how much harder the computer cars push beside the player's (sim/close_rival.h); 0: as the game's, or as an EXTREME field's; below 0: not at all.
   float closeRivals = 0.0f;
+  // RR2 project: the computer cars with a part to play beside the player's, the team career's (sim/race_roles.h). Not in the replay's words.
+  sim::RaceRoles roles;
   // RR2 project, the free race's (assets/free_race.h): the player's place on the grid, from 0, the front (-1: the last), and the race's time limit in minutes (0: the game's).
   std::int32_t startPlace = -1, minutes = 0;
   // RR2 project: the course group whose class table the computer cars are read from, where the course's own has too few cars (the oval's, for the cars of the other classes); -1: the course's.

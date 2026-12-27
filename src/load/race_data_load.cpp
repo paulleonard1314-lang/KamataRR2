@@ -178,6 +178,7 @@ core::Status loadCourseAndStart(const assets::ExecutableImage& image, const asse
   }
   data.startGrid = course.value.startGrid;
   const bool extreme = extremeField(selection);
+  data.roles = selection.roles;
   data.closeRivals = extreme && selection.closeRivals == 0.0f ? kExtremePush : std::max(selection.closeRivals, 0.0f);
   if (const assets::ModCourse* mod = assets::activeModCourse(); mod != nullptr) data.rivalPace = racePaceOf(selection, mod->folder);
   data.startPlace = selection.startPlace;

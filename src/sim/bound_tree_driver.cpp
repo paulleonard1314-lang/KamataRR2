@@ -19,6 +19,7 @@
 #include "sim/pulse_target_stage.h"
 #include "sim/race.h"
 #include "sim/race_mode_rules.h"
+#include "sim/race_roles.h"
 #include "sim/rev_band_stage.h"
 
 namespace kamata::sim {
@@ -52,11 +53,134 @@ void BoundTree::clutchLoad(std::uint32_t car) {
   });
   if (read == GearTableRead::GearOutsideTables) fail("clutchLoad", "a gear is not one of the engine data's gears");
   if (data_.rivalPace != 1.0f && bodyAt(car).playerFlag != 0 && c.sideForce.z > 0.0f) c.sideForce.z *= data_.rivalPace;
+  const bool pulls = bodyAt(car).playerFlag != 0 && c.brakeRamp <= 0.0f && c.sideForce.z > 0.0f;
+  if (const std::optional<float> drive = pulls ? roleDrive(car) : std::nullopt) {
+    c.sideForce.z *= *drive;
+    return;
+  }
+  if (pulls && data_.roles.field) c.sideForce.z *= fieldForce(car);
   const std::uint32_t player = state_.race.playerList[0];
   if (data_.closeRivals > 0.0f && player != 0 && bodyAt(car).playerFlag != 0 && c.brakeRamp <= 0.0f && c.sideForce.z > 0.0f) {
     const Car& other = carAt(player);
     c.sideForce.z *= 1.0f + data_.closeRivals * closeRivalShare(c.carPosition, other.carPosition, other.velocity);
   }
+}
+
+// RR2 project: the car of a part of the race (race_roles.h); 0: nobody has it.
+std::uint32_t BoundTree::roleCar(std::int32_t computer) const {
+  const Race& race = state_.race;
+  return computer < 0 || computer >= race.computerCount || race.playerList[0] == 0 ? 0u : race.computerList[static_cast<std::size_t>(computer)];
+}
+
+// The hunter a car is; none for the other cars.
+std::optional<std::size_t> BoundTree::hunterOf(std::uint32_t car) const {
+  for (std::size_t k = 0; k < kMostHunters; ++k)
+    if (car != 0 && car == roleCar(data_.roles.hunters[k].car)) return k;
+  return std::nullopt;
+}
+
+// `other` as `car` sees it, along the course.
+Chase BoundTree::chaseOf(std::uint32_t car, std::uint32_t other) {
+  const Car &own = carAt(car), &ahead = carAt(other);
+  return {static_cast<float>(static_cast<std::int32_t>(ahead.trackKey - own.trackKey)) / kTrackKeysPerMetre, own.speed - ahead.speed};
+}
+
+float BoundTree::roadOf(std::uint32_t car) { return static_cast<float>(static_cast<std::int32_t>(carAt(car).trackKey)) / kTrackKeysPerMetre; }
+
+// The number of a computer car in the race's order; -1: it is none.
+std::int32_t BoundTree::fighterOf(std::uint32_t car) const {
+  const Race& race = state_.race;
+  for (std::int32_t k = 0; k < race.computerCount; ++k)
+    if (race.computerList[static_cast<std::size_t>(k)] == car) return k;
+  return -1;
+}
+
+// The car a driver of the field has a rivalry with; 0: none.
+std::uint32_t BoundTree::feudOf(std::uint32_t car) const {
+  const std::int32_t own = fighterOf(car);
+  return own < 0 || own >= static_cast<std::int32_t>(kMostFighters) ? 0u : roleCar(data_.roles.feuds[static_cast<std::size_t>(own)]);
+}
+
+// Whether a driver goes for the pass on `other` on this stretch: the one on the better form does.
+bool BoundTree::outforms(std::uint32_t car, std::uint32_t other) {
+  const std::uint32_t seed = state_.words.savedSeed;
+  return formOf(car, roadOf(car), seed) > formOf(other, roadOf(car), seed);
+}
+
+// The computer car right ahead, in the way or near it, for a driver of the field; 0: none.
+std::uint32_t BoundTree::carInFront(std::uint32_t car) {
+  const Car& c = carAt(car);
+  const std::uint32_t other = c.carsAhead[0];
+  return !data_.roles.field || other == 0 || bodyAt(other).playerFlag == 0 || static_cast<float>(c.aheadGaps[0]) / kTrackKeysPerMetre > kPassReach ? 0u : other;
+}
+
+// What the engine of a car that fights is times; none for the cars that drive as the game's.
+std::optional<float> BoundTree::roleDrive(std::uint32_t car) {
+  const RaceRoles& roles = data_.roles;
+  const std::uint32_t player = state_.race.playerList[0], mate = roleCar(roles.mate);
+  if (car != 0 && car == mate) return mateDrive(chaseOf(car, player), roles.skill);
+  if (const std::optional<std::size_t> hunter = hunterOf(car)) {
+    float grit = roles.hunters[*hunter].grit;
+    if (mate != 0 && mateHolds(chaseOf(car, mate).behind)) grit = heldGrit(grit, roles.skill);
+    return hunterDrive(chaseOf(car, player), roadOf(car), grit, *hunter == 0);
+  }
+  return std::nullopt;
+}
+
+// The same for a driver of the field.
+float BoundTree::fieldForce(std::uint32_t car) {
+  const std::uint32_t front = carInFront(car), feud = feudOf(car);
+  const bool passes = front != 0 && outforms(car, front);
+  float force = fieldDrive(formOf(car, roadOf(car), state_.words.savedSeed), passes);
+  const std::int32_t own = fighterOf(car), extras = data_.roles.extras;
+  const bool extra = own < extras;
+  force *= 1.0f + kSpread * (extra ? spreadOf(own, extras) : spreadOf(own - extras, state_.race.computerCount - extras));
+  if (extra && data_.roles.extrasPull) force *= 1.0f + kExtraForce;
+  if (feud != 0) force *= feudDrive(chaseOf(car, feud), outforms(car, feud));
+  // The two cars ahead: the lists hold the nearest seven.
+  const Car& c = carAt(car);
+  constexpr float kTogether = 35.0f;
+  const std::uint32_t first = c.carsAhead[0], second = c.carsAhead[1];
+  if (!passes && first != 0 && second != 0 && first != state_.race.playerList[0] && static_cast<float>(c.aheadGaps[1] - c.aheadGaps[0]) / kTrackKeysPerMetre < kTogether &&
+      static_cast<float>(c.aheadGaps[0]) / kTrackKeysPerMetre < kRoomReach)
+    force = std::min(force, roomDrive(chaseOf(car, first)));
+  return force;
+}
+
+// The mate leaves the line to the player behind it, and goes where a hunter behind it is; else it looks for a way past the car ahead. It never closes the door on the player as the others do.
+void BoundTree::mateLine(std::uint32_t car) {
+  Car& c = carAt(car);
+  if (c.pulsePlanned != 0 || c.pulseBlocked != 0) return;
+  const std::uint32_t player = state_.race.playerList[0], follower = c.carsBehind[0];
+  if (const float behind = chaseOf(player, car).behind; behind > 0.0f && behind < kMateYieldReach) {
+    c.pulseSecondTarget = yieldAim(carAt(player).lateral);
+  } else if (hunterOf(follower) && mateHolds(chaseOf(follower, car).behind)) {
+    c.pulseSecondTarget = carAt(follower).laneFraction;
+  } else {
+    pullOut(car);
+    return;
+  }
+  setUpPulse(car, 1);
+}
+
+// A driver of the field that goes for a pass pulls out behind the other car, on a piece of road with no corner to brake for.
+void BoundTree::pullOut(std::uint32_t car) {
+  Car& c = carAt(car);
+  constexpr float kStraight = 0.6f, kSameLine = 2.8f;   // the share of the corner speed's limit; metres across the road
+  if (bodyAt(car).playerFlag == 0 || c.pulsePlanned != 0 || c.pulseBlocked != 0 || !(c.scaledTurn < c.negativeScale * kStraight)) return;
+  const std::uint32_t other = carInFront(car);
+  const bool passes = other != 0 && (car == roleCar(data_.roles.mate) || outforms(car, other));
+  if (!passes || static_cast<float>(c.aheadGaps[0]) / kTrackKeysPerMetre > kPassAside) return;
+  const float line = carAt(other).lateral, apart = c.lateral - line;
+  if (apart > kSameLine || apart < -kSameLine) {
+    c.pulseSecondTarget = c.laneFraction;   // it is beside the other car's line: it stays there
+  } else {
+    const float aim = passAim(line, c.roomLower, c.roomUpper);
+    if (aim == line) return;
+    const NodeRoom room = course_.nodeRoom(static_cast<std::int32_t>(c.node));
+    c.pulseSecondTarget = nodeFraction(aim, room.negative, room.positive);
+  }
+  setUpPulse(car, 1);
 }
 
 void BoundTree::followAim(std::uint32_t car) {
@@ -101,6 +225,11 @@ void BoundTree::setUpPulse(std::uint32_t car, std::int32_t kind) {
 }
 
 void BoundTree::chase(std::uint32_t car) {
+  if (car != 0 && car == roleCar(data_.roles.mate)) {
+    mateLine(car);
+    return;
+  }
+  if (data_.roles.field) pullOut(car);
   const World now = world();
   stepCarChase(
       carAt(car), bodyAt(car), data_.constants.chase, now, [this](std::int32_t node) { return course_.laneEntry(node); },

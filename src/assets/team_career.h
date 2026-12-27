@@ -25,6 +25,7 @@ inline constexpr std::int32_t kStartMoney = 16000;   // the price of one of the 
 inline constexpr std::size_t kRivals = 21, kEntrants = kRivals + 1;   // the most of a championship: the player's car is entrant 0
 inline constexpr std::int32_t kSmallField = 12;   // the cars of a small grid, the least `options.txt` may ask for (`team_cars = 12 to 22`); the championships' numbers of EXTRA cars are of this one
 inline constexpr float kGridGap = 14.0f;          // metres between a car and the next on the start grid
+inline constexpr std::int32_t kNemesisPush = 60;   // percent: the most a nemesis's engine gains on its way to the player's car (sim/race_roles.h); `options.txt` may say another (`nemesis_push = 0 to 100`)
 inline constexpr std::int32_t kRivalPush = 10;   // percent: what the rivals' engines gain beside the player's car (sim/close_rival.h); `options.txt` may say another (`rival_push = 0 to 30`)
 inline constexpr std::array<std::int32_t, 8> kPoints = {10, 8, 6, 5, 4, 3, 2, 1};          // of a class, by place
 inline constexpr std::array<std::int32_t, 10> kLargePoints = {15, 12, 10, 8, 6, 5, 4, 3, 2, 1};   // in a race of more cars than a small grid's
@@ -282,6 +283,14 @@ struct TeamStanding {
 std::vector<TeamStanding> teamStandings();   // the season's; empty when the player races alone
 
 // The rivalries' part in a race.
+// The other fights of the race (sim/race_roles.h). The drivers who come after the player: the race's rival, then the class's other nemeses, each with what its engine may gain in percent.
+struct Hunter {
+  std::int32_t rival, push;
+};
+std::vector<Hunter> raceHunters();
+// The teams' own rivalries: the rivals two by two, neighbours in the pace of their class, the same all season. Neither the team's driver nor a hunter is in one.
+std::vector<std::array<std::int32_t, 2>> raceFeuds();
+std::int32_t nemesisPush();     // percent: `kNemesisPush`, or what options.txt says
 std::int32_t raceRival();   // the driver of the player's class with the hottest rivalry, once it is one; -1: none
 struct RivalryRace {
   std::vector<std::int32_t> classOrder;   // the entrants of the player's class as they finished
