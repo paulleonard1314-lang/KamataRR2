@@ -95,6 +95,10 @@ def write(job):
         image = as_sharp_as_rrv(image)
         runs = packed(bled(image))
         data += [struct.pack("<III", *image.size, len(runs)), runs]
+    if "warn" in d:                                                 # the whole scale blinks with it at the red line
+        image = as_sharp_as_rrv(d["warn"].image)
+        runs = packed(bled(image))
+        data += [b"WARN", struct.pack("<III", *image.size, len(runs)), runs]
     data = b"".join(data)
     with open(os.path.join(folder, body + ".krg"), "wb") as f:
         f.write(data)

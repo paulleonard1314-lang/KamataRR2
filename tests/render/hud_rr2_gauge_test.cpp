@@ -123,6 +123,37 @@ void theGaugeIsDrawnInItsCorner() {
   CHECK(half.quads.empty());
 }
 
+void theWholeScaleBlinksAtTheRedLine() {
+  Folder folder;
+  const std::string good = fileOf(10);
+  const std::string picture = good.substr(good.size() - 28);
+  CHECK(folder.load(good).rr2.warning == -1 && folder.load(good + "WARN" + picture.substr(0, 20)).rr2.warning == -1 && folder.load(good + "ELSE" + picture).rr2.warning == -1);
+  const assets::HudArt art = folder.load(good + "WARN" + picture);
+  CHECK(art.rr2.present() && art.sheets.size() == 8 && art.rr2.warning == 7);
+  struct Drawn {
+    std::size_t bars, warning, quads;
+  };
+  const auto drawn = [&](std::int32_t revs, std::int32_t total, std::int32_t clock) {
+    view::HudFacts facts;
+    facts.revs = revs;
+    facts.total = total;
+    facts.startClock = clock;
+    Layer2d layer;
+    appendRr2Gauge(layer, art, facts, 640.0f);
+    Drawn out{0, 0, layer.quads.size()};
+    for (const auto& t : layer.triangles) {
+      if (t.texture == hudTextureId(5)) ++out.bars;
+      if (t.texture == hudTextureId(7)) ++out.warning;
+    }
+    return out;
+  };
+  const Drawn below = drawn(6999, 1000, 0), red = drawn(7000, 1000, 0), dark = drawn(7000, 1100, 0);
+  CHECK(below.bars == 20 && below.warning == 0);
+  CHECK(red.bars == 0 && red.warning == 20 && dark.bars == 0 && dark.warning == 0);
+  CHECK(red.quads == below.quads && dark.quads == below.quads);   // and no lamp
+  CHECK(drawn(7000, 0, 5).warning == 20 && drawn(7000, 0, 6).warning == 0);
+}
+
 void theBarsFollowTheRevs() {
   Folder folder;
   const assets::HudArt art = folder.load(fileOf(10));
@@ -168,6 +199,7 @@ int runHudRr2GaugeUnit() {
   theFileIsReadWholeOrNotAtAll();
   theGaugeIsDrawnInItsCorner();
   theBarsFollowTheRevs();
+  theWholeScaleBlinksAtTheRedLine();
   theWordOfTheUnitIsReplaced();
   return g_failures == 0 ? 0 : 1;
 }

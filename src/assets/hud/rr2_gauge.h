@@ -16,6 +16,7 @@ struct Rr2Gauge {
   static constexpr float kUnits = 128.0f, kPiecesHeight = 88.0f;
 
   std::array<std::int32_t, 2> face{-1, -1}, bars{-1, -1};   // sheets of `HudArt::sheets`, by day and with the lights on; `bars` of a gauge with bars in place of a needle
+  std::int32_t warning = -1;      // the bars' picture that blinks over the whole scale from the red line on, in place of the lamp; -1: the gauge has none
   std::int32_t pieces = -1;
   Place lamp{}, digits{};         // the corners: the lamp's 8 x 8, the first of the three 16 x 16 digits, 10 apart
   std::array<Place, 2> shift{};   // MT's and AT's 16 x 8
