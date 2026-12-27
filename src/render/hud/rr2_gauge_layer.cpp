@@ -105,7 +105,7 @@ float boostAt(const Gauge& gauge, float revs) {
   return kIdle + (0.94f - kIdle) * way * way * (3.0f - 2.0f * way);
 }
 
-// Whether the bars that warn are red or dark now: five times a second, by the race's time, or by the countdown's clock (60 a second) before it runs. It stands still with the race.
+// Whether the picture that warns is shown now: five times a second, by the race's time, or by the countdown's clock (60 a second) before it runs. It stands still with the race.
 bool warningLit(const view::HudFacts& hud) {
   constexpr std::int32_t kHalfMs = 100, kHalfTicks = 6;
   return (hud.total > 0 ? hud.total / kHalfMs : hud.startClock / kHalfTicks) % 2 == 0;
@@ -121,7 +121,9 @@ void appendRr2Gauge(Layer2d& layer, const assets::HudArt& art, const view::HudFa
   Painter paint(layer, gauge, width);
   const bool over = revs >= gauge.redline, blinks = over && gauge.warning >= 0;
   paint.whole(gauge.face[night]);
-  if (blinks) {
+  if (blinks && gauge.edges.empty()) {
+    if (warningLit(hud)) paint.whole(gauge.warning);
+  } else if (blinks) {
     if (warningLit(hud))
       for (std::size_t k = 0; k + 1 < gauge.edges.size(); ++k) paint.bar(gauge.warning, gauge.edges[k], gauge.edges[k + 1]);
   } else if (!gauge.edges.empty()) {

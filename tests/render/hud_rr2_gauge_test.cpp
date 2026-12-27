@@ -154,6 +154,26 @@ void theWholeScaleBlinksAtTheRedLine() {
   CHECK(drawn(7000, 0, 5).warning == 20 && drawn(7000, 0, 6).warning == 0);
 }
 
+void theFaceBlinksUnderANeedle() {
+  Folder folder;
+  const std::string good = fileOf(0);
+  const assets::HudArt art = folder.load(good + "WARN" + good.substr(good.size() - 28));
+  CHECK(art.rr2.present() && art.sheets.size() == 6 && art.rr2.warning == 5);
+  const auto drawn = [&](std::int32_t revs, std::int32_t total) {
+    view::HudFacts facts;
+    facts.revs = revs;
+    facts.total = total;
+    Layer2d layer;
+    appendRr2Gauge(layer, art, facts, 640.0f);
+    return layer;
+  };
+  const Layer2d below = drawn(6999, 1000), red = drawn(7000, 1000), dark = drawn(7000, 1100);
+  CHECK(below.quads.size() == 7 && dark.quads.size() == 7 && red.quads.size() == 8);   // and no lamp
+  const Quad2d &face = red.quads[0], &warning = red.quads[1];                           // over the face, under the pieces
+  CHECK(warning.texture == hudTextureId(5) && warning.x == face.x && warning.y == face.y && warning.width == face.width && warning.height == face.height);
+  CHECK(red.triangles.size() == below.triangles.size() && trianglesInOrder(red));
+}
+
 void theBarsFollowTheRevs() {
   Folder folder;
   const assets::HudArt art = folder.load(fileOf(10));
@@ -200,6 +220,7 @@ int runHudRr2GaugeUnit() {
   theGaugeIsDrawnInItsCorner();
   theBarsFollowTheRevs();
   theWholeScaleBlinksAtTheRedLine();
+  theFaceBlinksUnderANeedle();
   theWordOfTheUnitIsReplaced();
   return g_failures == 0 ? 0 : 1;
 }

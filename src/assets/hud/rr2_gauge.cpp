@@ -135,9 +135,9 @@ void loadRr2Gauge(HudArt& art, const ModCarPack* car) {
     if (!sheet) return;
     sheets.push_back(std::move(*sheet));
   }
-  // A gauge with bars may end with one picture more, after a mark of its own: a game from before it stops at the pictures counted above and lights the lamp.
+  // A gauge may end with one picture more, after a mark of its own: a game from before it stops at the pictures counted above and lights the lamp.
   std::optional<HudSheet> warning;
-  if (!gauge.edges.empty() && !in.left.empty()) {
+  if (!in.left.empty()) {
     const auto mark = in.take(4);
     if (in.ok && std::memcmp(mark.data(), "WARN", 4) == 0) warning = sheetOf(in);
   }
