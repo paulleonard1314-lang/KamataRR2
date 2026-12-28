@@ -27,6 +27,10 @@ class Net {
     void open(bool) override { open_ = true; }
     void close() override { open_ = false; }
     void send(const Address& to, std::span<const std::uint8_t> bytes) override { net->post(*this, to, bytes); }
+    void sendNear(const Address& to, std::span<const std::uint8_t>) override { wrote(to); }
+    void wrote(const Address& to) {
+      if (std::find(wroteTo.begin(), wroteTo.end(), to) == wroteTo.end()) wroteTo.push_back(to);
+    }
   };
   struct Mail {
     std::int64_t due;
@@ -62,7 +66,7 @@ class Net {
     }
     for (Pc* pc : pcs_)
       if (pc->open_) {
-        pc->room.report({.local = pc->inner, .stunServers = {}, .mapped = pc->strict ? std::nullopt : std::optional<Address>(pc->outer), .mappingDone = true, .failed = false});
+        pc->room.report({.local = pc->inner, .stunServers = {}, .mapped = pc->strict ? std::nullopt : std::optional<Address>(pc->outer), .homes = {}, .mappingDone = true, .failed = false, .walled = false});
         pc->room.poll(now);
       }
   }
@@ -267,6 +271,141 @@ void strictRouters() {
   CHECK(a.room.state() == RoomState::Opening);
 }
 
+// One room and what it sends, with a hand in the place of the network: what the servers, the router and the other PC say.
+struct Wire final : Link {
+  struct Sent {
+    Address to;
+    std::vector<std::uint8_t> bytes;
+    bool whole;
+  };
+  Room room;
+  std::vector<Sent> sent;
+  std::int64_t now = 1000;
+  Wire() { room.useLink(this); }
+  void open(bool) override {}
+  void close() override {}
+  void send(const Address& to, std::span<const std::uint8_t> bytes) override { sent.push_back({to, {bytes.begin(), bytes.end()}, true}); }
+  void sendNear(const Address& to, std::span<const std::uint8_t> bytes) override { sent.push_back({to, {bytes.begin(), bytes.end()}, false}); }
+  void run(std::int64_t ms) {
+    for (const std::int64_t end = now + ms; now < end; now += 10) room.poll(now);
+  }
+  // The answer of `server` to the last question sent to it.
+  void seenAt(const Address& server, const Address& seen) {
+    for (std::size_t i = sent.size(); i-- > 0;) {
+      if (sent[i].to != server) continue;
+      std::vector<std::uint8_t> answer = sent[i].bytes;
+      answer[0] = 1;
+      answer[3] = 12;
+      const std::uint32_t port = seen.port;
+      for (const std::uint32_t b : {0u, 1u, 0u, 8u, 0u, 1u, port >> 8, port & 255, seen.ip >> 24, seen.ip >> 16 & 255, seen.ip >> 8 & 255, seen.ip & 255}) answer.push_back(static_cast<std::uint8_t>(b));
+      return room.receive(server, answer);
+    }
+    CHECK(false);
+  }
+  std::size_t count(const Address& to, bool whole) const {
+    return static_cast<std::size_t>(std::count_if(sent.begin(), sent.end(), [&](const Sent& s) { return s.to == to && s.whole == whole; }));
+  }
+};
+
+constexpr Address kServerA{0x09090101, 19302}, kServerB{0x09090202, 3478}, kMakers{0xCB007102, 47905}, kGuests{0xC6336402, 47905};
+
+LinkReport reportOf(const Address& local, std::optional<Address> mapped = {}) {
+  return {.local = local, .stunServers = {kServerA, kServerB}, .mapped = mapped, .homes = {0xC0A801FF}, .mappingDone = true, .failed = false, .walled = false};
+}
+
+// Which code each shows, and how a guest writes to the maker, by what lies between them.
+void ways() {
+  constexpr Address kGuestAtHome{0xC0A8010B, 47905}, kMakerAtHome{0xC0A8010A, 47905}, kOther{0xCB007102, 5000};
+  {   // the maker's router opened the port: the code says so, and the guest goes on asking there
+    Wire maker, guest;
+    maker.room.make(77);
+    maker.room.report(reportOf(kMakerAtHome, kMakers));
+    maker.run(50);
+    maker.seenAt(kServerA, kMakers);
+    maker.run(50);
+    CHECK(readCode(maker.room.code())->opened() && readCode(maker.room.code())->address == kMakers && maker.room.path().opened);
+    CHECK(guest.room.join(maker.room.code(), 5));
+    guest.room.report(reportOf({0xC0A80714, 47905}));
+    guest.run(9000);
+    CHECK(guest.count(kMakers, false) == 0 && guest.count(kMakers, true) > 30 && guest.count({0xC0A801FF, kRoomPort}, true) > 30);
+  }
+  const std::string code = codeText(RoomCode{kMakers, 3});
+  {   // it did not: the guest stops before the maker's router, shows its code, which then stays, and answers a knock from any address
+    Wire guest;
+    CHECK(guest.room.join(code, 5));
+    guest.room.report(reportOf({0xC0A80714, 47905}));
+    guest.run(100);
+    guest.seenAt(kServerA, kGuests);
+    CHECK(!guest.room.path().strict);
+    guest.seenAt(kServerB, {kGuests.ip, 5000});
+    CHECK(guest.room.path().strict && guest.room.replyCode().empty());
+    guest.run(3000);
+    const std::string shown = guest.room.replyCode();
+    CHECK(readCode(shown)->address == kGuests && !readCode(shown)->opened());
+    const std::size_t asked = guest.count(kMakers, true);
+    guest.room.report(reportOf({0xC0A80714, 47905}, Address{kGuests.ip, 30000}));
+    guest.run(6000);
+    CHECK(guest.count(kMakers, true) == asked && guest.count(kMakers, false) > 20 && guest.room.replyCode() == shown);
+    CHECK(guest.count({0xC0A80701, kRoomPort}, true) == 0);   // (its home is not the maker's)
+    // The knock: a hello of the maker's kind, made from the guest's own.
+    std::vector<std::uint8_t> knock;
+    for (const Wire::Sent& s : guest.sent)
+      if (s.to == kMakers) knock = s.bytes;
+    knock[3] = 7;
+    knock[8] ^= 0x55;
+    guest.room.receive(kOther, knock);
+    CHECK(guest.count(kOther, true) == 1);
+    guest.run(1000);
+    CHECK(guest.count(kOther, true) > 3 && guest.room.state() == RoomState::Joining);
+    // Another version of the game answers: the player is told.
+    knock[2] ^= 0x40;
+    guest.room.receive(kOther, knock);
+    CHECK(guest.room.state() == RoomState::Closed && guest.room.notice() == RoomNotice::OtherVersion);
+  }
+  {   // the guest's own router opened a port: its code leads there
+    Wire guest;
+    CHECK(guest.room.join(code, 5));
+    guest.room.report(reportOf({0xC0A80714, 47905}, Address{kGuests.ip, 30000}));
+    guest.run(100);
+    guest.seenAt(kServerA, kGuests);
+    guest.run(3000);
+    CHECK((readCode(guest.room.replyCode())->address == Address{kGuests.ip, 30000}) && readCode(guest.room.replyCode())->opened());
+  }
+  {   // both in one home: the code is of the home, and the whole of it is asked
+    Wire guest;
+    CHECK(guest.room.join(code, 5));
+    guest.room.report(reportOf(kGuestAtHome));
+    guest.run(100);
+    guest.seenAt(kServerA, {kMakers.ip, 41000});
+    guest.run(8000);
+    CHECK(readCode(guest.room.replyCode())->address == kGuestAtHome && guest.count(kMakerAtHome, true) > 0 && guest.count(kGuestAtHome, true) == 0);
+  }
+  {   // the maker knocks for a while and rests, but not at home; a guest of another version is told of on both sides
+    Wire maker;
+    maker.room.make(77);
+    maker.room.report(reportOf(kMakerAtHome));
+    maker.run(50);
+    maker.seenAt(kServerA, kMakers);
+    maker.run(50);
+    CHECK(!readCode(maker.room.code())->opened() && !maker.room.knocking());
+    CHECK(maker.room.reply(codeText(RoomCode{kGuests, 1})) && maker.room.reply(codeText(RoomCode{kGuestAtHome, 1})) && maker.room.knocking());
+    maker.run(30000);
+    CHECK(maker.count(kGuests, true) >= 18 && maker.count(kGuests, true) <= 22 && maker.count(kGuestAtHome, true) > 100);
+    maker.run(10000);
+    CHECK(maker.count(kGuests, true) > 30);
+    std::vector<std::uint8_t> hello;
+    for (const Wire::Sent& s : maker.sent)
+      if (s.to == kGuests) hello = s.bytes;
+    hello[2] = 1;
+    hello[3] = 1;
+    hello[8] ^= 0x55;
+    maker.room.receive(kGuests, hello);
+    CHECK(maker.room.notice() == RoomNotice::OtherVersion && maker.room.state() == RoomState::Waiting && maker.sent.back().bytes[3] == 6);
+    maker.run(300000);
+    CHECK(!maker.room.knocking());
+  }
+}
+
 void damaged() {
   Net net(0, 1, 0);
   Net::Pc a;
@@ -308,6 +447,7 @@ int main() {
   stun();
   openRouters();
   strictRouters();
+  ways();
   damaged();
   if (g_failures == 0) std::printf("online room: all checks passed\n");
   return g_failures == 0 ? 0 : 1;

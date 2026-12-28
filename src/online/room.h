@@ -12,6 +12,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "online/address.h"
@@ -48,9 +49,19 @@ using Milliseconds = std::int64_t;
 struct LinkReport {
   std::optional<Address> local;        // the PC's own address on its network, with the socket's port
   std::vector<Address> stunServers;
-  std::optional<Address> mapped;       // the address the router opened for the room
+  std::optional<Address> mapped;       // the address the router opened for this PC
+  std::vector<std::uint32_t> homes;    // the broadcast addresses of the PC's networks: the system sends the general one to a single network, which may be a virtual one
   bool mappingDone = false;            // the router was asked, whatever it said
   bool failed = false;                 // no socket
+  bool walled = false;                 // the system's firewall lets nobody in who was not written to
+};
+
+// What this PC has learnt of its own way to the internet.
+struct RoomPath {
+  bool seen = false;       // a public server answered
+  bool opened = false;     // the router opened the port
+  bool strict = false;     // the router (or the provider's) shows each PC written to another port: the address in a code is not the one the other needs
+  bool walled = false;     // `LinkReport::walled`
 };
 
 class Room {
@@ -72,6 +83,8 @@ class Room {
   std::string code() const;                   // the room's, once known; empty
   std::string replyCode() const;              // the guest's own, once asking alone has not been enough; empty
   Milliseconds waited() const;                // since the state began
+  RoomPath path() const;
+  bool knocking() const;                      // the maker's: a guest's code was typed, and they are not in yet
   std::int32_t roundTrip() const;             // milliseconds
 
   PlayerCard mine() const;
@@ -96,15 +109,21 @@ class Room {
   void poll(Milliseconds now);
 
  private:
-  enum class Packet : std::uint8_t { Hello = 1, Welcome, Cards, Race, Bye, Full };
+  enum class Packet : std::uint8_t { Hello = 1, Welcome, Cards, Race, Bye, Full, Knock };
 
   void open(RoomState state, std::uint32_t draw);
   void enter(RoomState state);
   void close(RoomNotice notice);              // from within: the link stays open until the menus' thread closes it
-  void send(const Address& to, Packet kind, std::span<const std::uint8_t> body = {});
+  void send(const Address& to, Packet kind, std::span<const std::uint8_t> body = {}, bool onlyNear = false);   // `onlyNear`: `Link::sendNear`
   void sendCards();
   void sendRace();
   void askStun();
+  void takeSeen(const Address& server, const Address& seen);
+  void ask();                                 // a guest's: to be let in
+  void knock();                               // the maker's: at the guest whose code was typed
+  std::optional<Address> opened() const;      // the port the router opened, when the internet can reach it
+  bool sameHome() const;                      // a guest's: the maker's router is this PC's own
+  void settleReply();
   void settleCode();
   void connect(const Address& peer);
   void takeCards(std::span<const std::uint8_t> body);
@@ -127,7 +146,15 @@ class Room {
   LinkReport report_;
   StunId stunId_{};
   std::optional<Address> seenAt_;       // what the servers say
-  std::vector<Address> knock_;          // the maker's: the addresses of the guest's codes typed
+  std::vector<std::pair<Address, Address>> seen_;   // by server: what each says
+  struct Knocked {
+    RoomCode code;
+    Milliseconds since = 0;
+  };
+  std::vector<Knocked> knock_;          // the maker's: the guest's codes typed
+  std::optional<Address> makerAt_;      // a guest's: where the maker's knock came from
+  std::string reply_;                   // a guest's own code: once shown it stays
+  std::uint32_t swept_ = 0;             // the addresses of the home network asked so far
   Address peer_;
   Milliseconds stunAt_ = 0, helloAt_ = 0, cardsAt_ = 0, raceAt_ = 0, heardAt_ = 0;
 

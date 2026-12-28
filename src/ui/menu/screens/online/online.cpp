@@ -59,6 +59,7 @@ constexpr int kModeListScreen = 0x1A, kModeListGroup = 4;
 constexpr int kHintList = 2, kHintOkCancel = 0xC, kHintOk = 0xB;
 constexpr std::int32_t kRefusedCue = 0x235, kPageCue = 2;
 constexpr std::size_t kTexts = 0x200;   // of the information line's (assets::team::setText), after the career's
+constexpr online::Milliseconds kLongAsked = 60000;   // a guest: by then the two codes have had their time
 constexpr std::uint32_t kNoLetter = 0xFF;
 constexpr std::uint32_t kLetters = static_cast<std::uint32_t>(online::kCodeAlphabet.size());
 constexpr std::int32_t kMostLaps = 9, kMostRivals = 3;
@@ -218,11 +219,28 @@ void copyOnce(Local& local, const std::string& code, std::uint32_t mark) {
   local.copied = mark;
 }
 
+// What the maker does next, with what stands in the friend's way when the game knows it.
+std::string waitingLine(const online::Room& room) {
+  if (room.notice() == RoomNotice::OtherVersion) return "Your friend has another version of the game. You both need the same one.";
+  if (room.knocking()) return "Letting your friend in. This can take a minute.";
+  const online::RoomPath path = room.path();
+  if (!path.seen && !path.opened) return "The internet did not answer. This code works on your home network only.";
+  if (path.strict && !path.opened) return "Your network may keep your friend out. If they cannot get in, let them create the room.";
+  if (path.walled) return "Windows Firewall is blocking the game. Allow it, or press OK to type the code your friend is shown.";
+  return "Give this code, already copied, to your friend. If they are shown a code too, press OK to type it.";
+}
+
+std::string joiningLine(const online::Room& room, bool replies) {
+  if (!replies) return "Asking the room to let you in.";
+  if (room.waited() >= kLongAsked) return "Still no answer. Do you have the same version of the game? If so, try creating the room yourself.";
+  return "No answer yet. Send this code, already copied, to your friend, who presses OK and types it.";
+}
+
 void stepWaiting(MenuKit& kit, Local& local) {
   const std::string code = online::room().code();
   copyOnce(local, code, 1);
   hintSet(kit, kSite, kHintOkCancel);
-  say(kit, 10, code.empty() ? "Looking for the way out of your network." : "Give this code to your friend. It is already copied. If your friend is shown a code too, press OK and type it here.");
+  say(kit, 10, code.empty() ? "Looking for the way out of your network." : waitingLine(online::room()));
   const Answer answer = stepPage(kit, local, !code.empty(), true);
   online_pages::drawCode(kit, "CREATE ROOM", code.empty() ? "OPENING THE ROOM" : "ROOM CODE", code, -1,
                          code.empty() ? std::vector<std::string>{} : std::vector<std::string>{"waiting for the other player..."}, "");
@@ -297,7 +315,7 @@ void stepJoining(MenuKit& kit, Local& local) {
   const std::string reply = online::room().replyCode();
   copyOnce(local, reply, 2);
   hintSet(kit, kSite, kHintOkCancel);
-  say(kit, 13, reply.empty() ? "Asking the room to let you in." : "The room has not answered yet. Send this code to your friend, who presses OK in the room and types it. It is already copied.");
+  say(kit, 13, joiningLine(online::room(), !reply.empty()));
   const Answer answer = stepPage(kit, local, false, true);
   local.refused = 0;
   online_pages::drawCode(kit, "JOIN ROOM", reply.empty() ? "ROOM CODE" : "YOUR CODE", reply.empty() ? online::room().code() : reply, -1, {"connecting..."}, "");
