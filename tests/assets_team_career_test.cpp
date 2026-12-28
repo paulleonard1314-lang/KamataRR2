@@ -743,7 +743,7 @@ int main() {
     numbers.insert(paint.number);
     CHECK(paint.rival < team::kRivals && paint.livery.scheme >= kamata::assets::kSchemeMappy && paint.livery.scheme < kamata::assets::kTeamSchemesEnd && !paint.badge.empty());
   }
-  CHECK(numbers == (std::set<std::int32_t>{14, 76, 83}));
+  CHECK(numbers == (std::set<std::int32_t>{2, 14, 76, 83}));
   fs::remove_all(mods);
   CHECK(team::ordinal(1) == "1st" && team::ordinal(12) == "12th" && team::ordinal(22) == "22nd");
   if (g_failures == 0) std::printf("team career: ok\n");

@@ -9,11 +9,11 @@ namespace kamata::assets::team {
 
 namespace {
 
-// The teams are named after the maker's earlier games, as those of the game before this one were (Micro Mouse Mappy, Pac Racing Club, Racing Team Solvalou, Dig Racing Team); Solvalou is left to the player, who may want it. A file keeps the rivals by their
+// The teams are named after the maker's earlier games, as those of the game before this one were (Micro Mouse Mappy, Pac Racing Club, Racing Team Solvalou, Dig Racing Team); those four wear paints near their own there (`teamPaints`). A file keeps the rivals by their
 // place here, never by name.
 constexpr std::array<Rival, kRivals> kRivalTable = {{{"A. Moreau", "Micro Mouse Mappy"},
                                                      {"K. Tachibana", "Pac Racing Club"},
-                                                     {"R. Falk", "Burning Force Racing"},
+                                                     {"R. Falk", "Racing Team Solvalou"},
                                                      {"D. Castellano", "Team Dragon Spirit"},
                                                      {"J. Whitlock", "Dig Racing Team"},
                                                      {"M. Ferreira", "Rally-X Racing Team"},
@@ -162,10 +162,11 @@ std::vector<TeamPaint> teamPaints() {
     std::array<PaintColour, 4> colours;
     std::int32_t number;
   };
-  constexpr PaintColour kWhite = {236, 236, 234}, kBlack = {18, 18, 20}, kRed = {199, 18, 13}, kDarkRed = {176, 10, 10}, kBlue = {28, 118, 182}, kTeal = {13, 115, 153}, kYellow = {240, 184, 30};
-  constexpr std::array<Known, 3> kKnown = {{{"Micro Mouse Mappy", "MAPPY", kSchemeMappy, {kRed, kBlue, kWhite, kRed}, 83},
+  constexpr PaintColour kWhite = {236, 236, 234}, kBlack = {18, 18, 20}, kRed = {199, 18, 13}, kDarkRed = {176, 10, 10}, kBlue = {28, 118, 182}, kTeal = {13, 115, 153}, kYellow = {240, 184, 30}, kSilver = {164, 168, 175}, kNavy = {22, 72, 140};
+  constexpr std::array<Known, 4> kKnown = {{{"Micro Mouse Mappy", "MAPPY", kSchemeMappy, {kRed, kBlue, kWhite, kRed}, 83},
                                             {"Pac Racing Club", "PRC", kSchemePac, {kDarkRed, kYellow, kBlack, kDarkRed}, 76},
-                                            {"Dig Racing Team", "D.R.T.", kSchemeDig, {kTeal, kYellow, kWhite, kTeal}, 14}}};
+                                            {"Dig Racing Team", "D.R.T.", kSchemeDig, {kTeal, kYellow, kWhite, kTeal}, 14},
+                                            {"Racing Team Solvalou", "R.T.S.", kSchemeSolvalou, {kSilver, kNavy, kWhite, kSilver}, 2}}};
   std::vector<TeamPaint> out;
   for (std::size_t k = 0; k < kRivals; ++k) {   // both cars of a team, where the season's race in twos
     const std::string name = entrantTeam(static_cast<std::int32_t>(k) + 1);

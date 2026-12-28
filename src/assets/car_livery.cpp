@@ -343,6 +343,13 @@ std::array<float, 2> teamSchemeAt(std::int32_t scheme, const Spot& p, float half
       }
       return {yellow, white};
     }
+    case kSchemeSolvalou: {   // a white stripe between two blue ones from the nose to the tail, a blue line along the sills, and a blue band that leans back behind the front wheel
+      const float x = std::abs(p.x);
+      const float lean = along - length * 0.60f - (up - height * 0.35f) * 0.55f;
+      const float tail = std::max(0.0f, 1 - p.l / 0.16f) * height * 0.10f;   // the sills' line rises round the tail
+      const float sill = cover(height * 0.03f - std::abs(up - height * 0.17f - tail), t);
+      return {std::max(on * band(x, half * 0.12f, half * 0.36f, t), p.side * std::max(sill, band(std::abs(lean), -1.0f, 1.3f, t))), std::max(on * cover(half * 0.12f - x, t), p.side * band(lean, -2.5f, -1.8f, t))};
+    }
     default: return {0, 0};
   }
 }

@@ -116,7 +116,7 @@ constexpr std::array<const char*, 8> kSuppliers = {"ANDORGENESIS WHEELS", "SHEON
 
 // The lettering of the rival teams with a paint of their own (`TeamScheme`): the flanks', the bonnet's, the boot's and the figure on the flanks.
 constexpr std::size_t kMarksOfTeam = 4;
-constexpr std::array<const char*, kMarksOfTeam * (kTeamSchemesEnd - kSchemeMappy)> kTeamMarks = {"TEAM MAPPY", "TEAM MMM", "TEAM MEWKIES", "TEAM MOUSE", "TEAM PAC-MAN", "TEAM PRC", "TEAM NAMCO", "TEAM EATER", "TEAM DIG DUG", "TEAM DIG", "TEAM FIGER", "TEAM MONSTER"};
+constexpr std::array<const char*, kMarksOfTeam * (kTeamSchemesEnd - kSchemeMappy)> kTeamMarks = {"TEAM MAPPY", "TEAM MMM", "TEAM MEWKIES", "TEAM MOUSE", "TEAM PAC-MAN", "TEAM PRC", "TEAM NAMCO", "TEAM EATER", "TEAM DIG DUG", "TEAM DIG", "TEAM FIGER", "TEAM MONSTER", "TEAM SOLVALOU", "TEAM RT SOLVALOU", "TEAM XEVIOUS", "TEAM SHIP"};
 
 std::string fileNameOf(std::string name) {
   std::replace(name.begin(), name.end(), ' ', '_');
