@@ -14,6 +14,8 @@ namespace kamata::host::live {
 
 struct RouterJob {
   online::Address local;                 // the PC's own, with the room's port
+  bool ownPort = true;                   // the router's port is asked to be the same (else any: another PC of the home may have the room's)
+  std::atomic<bool> walled{false};       // firewall_state.h, asked again and again while the room is open
   std::atomic<bool> answered{false};     // `mapped` says what came of it
   std::atomic<bool> ended{false};        // the job is through
   std::optional<online::Address> mapped() const;

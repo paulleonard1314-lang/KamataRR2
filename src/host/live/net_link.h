@@ -25,9 +25,10 @@ class NetLink final : public online::Link {
   void open(bool makesRoom) override;
   void close() override;
   void send(const online::Address& to, std::span<const std::uint8_t> bytes) override;
+  void sendNear(const online::Address& to, std::span<const std::uint8_t> bytes) override;
 
  private:
-  void run(bool makesRoom);
+  void run();
   void joinEnded();
 
   online::Room& room_;

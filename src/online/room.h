@@ -4,7 +4,8 @@
 // each guest what the others sent. A guest who goes leaves the room and its race to the rest; when the maker goes, the room is over.
 //
 // The maker's address in the code is the router's: opened by the router itself when it does that (UPnP), or else the one a public server sees the room's socket at (stun.h). When neither lets a guest's datagrams through (a
-// provider that shares its addresses), the guest is shown a code of their own (`replyCode`) for the maker to type: with both addresses known the two PCs send at once, and each router takes the other's for an answer.
+// provider that shares its addresses, a PC's firewall), the guest is shown a code of their own (`replyCode`) for the maker to type: the maker then knocks at the guest's address, and the guest answers to wherever the knock came
+// from. Until then the guest does not go on writing to the maker's router: one that refuses what nobody asked for keeps the port for the refused, and the maker's own knock would leave by another.
 //
 // One object, one lock: the menus and the race call it on the thread that draws, the link's thread calls `poll` and `receive`.
 #include <array>
@@ -51,9 +52,19 @@ using Milliseconds = std::int64_t;
 struct LinkReport {
   std::optional<Address> local;        // the PC's own address on its network, with the socket's port
   std::vector<Address> stunServers;
-  std::optional<Address> mapped;       // the address the router opened for the room
+  std::optional<Address> mapped;       // the address the router opened for this PC
+  std::vector<std::uint32_t> homes;    // the broadcast addresses of the PC's networks: the system sends the general one to a single network, which may be a virtual one
   bool mappingDone = false;            // the router was asked, whatever it said
   bool failed = false;                 // no socket
+  bool walled = false;                 // the system's firewall lets nobody in who was not written to
+};
+
+// What this PC has learnt of its own way to the internet.
+struct RoomPath {
+  bool seen = false;       // a public server answered
+  bool opened = false;     // the router opened the port
+  bool strict = false;     // the router (or the provider's) shows each PC written to another port: the address in a code is not the one the other needs
+  bool walled = false;     // `LinkReport::walled`
 };
 
 class Room {
@@ -74,6 +85,8 @@ class Room {
   std::string code() const;                   // the room's, once known; empty
   std::string replyCode() const;              // the guest's own, once asking alone has not been enough; empty
   Milliseconds waited() const;                // since the state began
+  RoomPath path() const;
+  bool knocking() const;                      // the maker's: a guest's code was typed, and they are not in yet
   std::int32_t roundTrip() const;             // milliseconds; the maker's: the longest of the guests'
 
   // The seats: 0 the maker's, the guests' as they came.
@@ -103,7 +116,7 @@ class Room {
   void poll(Milliseconds now);
 
  private:
-  enum class Packet : std::uint8_t { Hello = 1, Welcome, Cards, Race, Bye, Out };
+  enum class Packet : std::uint8_t { Hello = 1, Welcome, Cards, Race, Bye, Out, Knock };
 
   // The other end of a connection: a guest's PC at the maker's, the maker's at a guest's.
   struct Peer {
@@ -126,11 +139,17 @@ class Room {
   void open(RoomState state, std::uint32_t draw);
   void enter(RoomState state);
   void close(RoomNotice notice);              // from within: the link stays open until the menus' thread closes it
-  void send(const Address& to, Packet kind, std::span<const std::uint8_t> body = {});
+  void send(const Address& to, Packet kind, std::span<const std::uint8_t> body = {}, bool onlyNear = false);   // `onlyNear`: `Link::sendNear`
   void sendOut(const Address& to, RoomNotice why);
   void sendCards(int to);
   void sendRace(int to);
   void askStun();
+  void takeSeen(const Address& server, const Address& seen);
+  void ask();                                 // a guest's: to be let in
+  void knock();                               // the maker's: at the guests whose codes were typed
+  std::optional<Address> opened() const;      // the port the router opened, when the internet can reach it
+  bool sameHome() const;                      // a guest's: the maker's router is this PC's own
+  void settleReply();
   void settleCode();
   void takeCards(int from, std::span<const std::uint8_t> body);
   void takeEcho(Peer& peer, std::uint32_t stamp, std::uint32_t echo, std::int32_t held);
@@ -164,7 +183,15 @@ class Room {
   LinkReport report_;
   StunId stunId_{};
   std::optional<Address> seenAt_;       // what the servers say
-  std::vector<Address> knock_;          // the maker's: the addresses of the guests' codes typed
+  std::vector<std::pair<Address, Address>> seen_;   // by server: what each says
+  struct Knocked {
+    RoomCode code;
+    Milliseconds since = 0;
+  };
+  std::vector<Knocked> knock_;          // the maker's: the guests' codes typed
+  std::optional<Address> makerAt_;      // a guest's: where the maker's knock came from
+  std::string reply_;                   // a guest's own code: once shown it stays
+  std::uint32_t swept_ = 0;             // the addresses of the home network asked so far
   Milliseconds stunAt_ = 0, helloAt_ = 0;
 
   int mine_ = 0;                        // this PC's seat

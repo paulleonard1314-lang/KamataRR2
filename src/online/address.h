@@ -27,6 +27,8 @@ class Link {
   virtual void open(bool makesRoom) = 0;
   virtual void close() = 0;   // returns once the thread has ended
   virtual void send(const Address& to, std::span<const std::uint8_t> bytes) = 0;
+  // A datagram that dies on its way: it passes this side's own routers, which then let the other's answer in, and does not reach the other's.
+  virtual void sendNear(const Address& to, std::span<const std::uint8_t> bytes) = 0;
 };
 
 }  // namespace kamata::online

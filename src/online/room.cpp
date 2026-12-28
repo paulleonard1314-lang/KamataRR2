@@ -12,10 +12,13 @@ namespace kamata::online {
 
 namespace {
 
-constexpr std::uint8_t kMarkFirst = 'R', kMarkSecond = '5', kProtocol = 2;
+constexpr std::uint8_t kMarkFirst = 'R', kMarkSecond = '5', kProtocol = 3;
 constexpr std::size_t kHeadBytes = 12;
 constexpr Milliseconds kHelloEvery = 250, kStunEvery = 500, kStunKeep = 20000, kCardsEvery = 100, kRaceEvery = 15, kRaceEveryOfMany = 30;
-constexpr Milliseconds kOpeningLimit = 5000, kReplyAfter = 6000;
+constexpr Milliseconds kOpeningLimit = 5000, kReplyAfter = 3000, kReplyLimit = 6000;   // (the last two: a guest's code is shown once its address is known, or then)
+constexpr Milliseconds kAskFor = 2000;                        // a guest writes to a port that no router is known to have opened, and then only as far as its own
+constexpr Milliseconds kKnockFor = 5000, kKnockRest = 32000, kKnockLimit = 300000;   // the rest: longer than the half minute for which a router remembers whom it refused
+constexpr std::uint32_t kSweepStep = 16, kSweepEnd = 255;     // addresses of the home network a turn
 constexpr Milliseconds kSilenceLimit = 10000, kRaceSilenceLimit = 5000;   // a race waits for whoever is silent
 constexpr int kByes = 4;
 constexpr std::int32_t kTickThousandths = 16683;   // a tick, in microseconds
@@ -55,7 +58,11 @@ void Room::open(RoomState state, std::uint32_t draw) {
   name_ = draw * 0x9E3779B1u | 1u;
   report_ = {};
   seenAt_.reset();
+  seen_.clear();
   knock_.clear();
+  makerAt_.reset();
+  reply_.clear();
+  swept_ = 0;
   for (std::size_t i = 0; i < stunId_.size(); ++i) stunId_[i] = static_cast<std::uint8_t>((name_ >> (8 * (i % 4))) + 37 * i);
   fresh_ = true;
   kept.ready = false;
@@ -93,7 +100,7 @@ void Room::make(std::uint32_t draw) {
     }
     const std::uint32_t d = drawn(draw);
     code_ = {};
-    code_.draw = static_cast<std::uint8_t>((d >> 7) & 63u);
+    code_.draw = static_cast<std::uint8_t>((d >> 7) & (kOpenedBit - 1u));
     open(RoomState::Opening, d);
     link = link_;
   }
@@ -124,7 +131,8 @@ bool Room::reply(std::string_view text) {
   const std::optional<RoomCode> code = readCode(text);
   if (!code) return false;
   const std::lock_guard held(lock_);
-  if (std::find(knock_.begin(), knock_.end(), code->address) == knock_.end()) knock_.push_back(code->address);
+  std::erase_if(knock_, [&](const Knocked& k) { return k.code.address == code->address; });
+  knock_.push_back({*code, now_});
   return true;
 }
 
@@ -179,9 +187,18 @@ std::string Room::code() const {
 
 std::string Room::replyCode() const {
   const std::lock_guard held(lock_);
-  if (state_ != RoomState::Joining || now_ - since_ < kReplyAfter) return {};
-  const std::optional<Address> own = seenAt_ ? seenAt_ : report_.local;
-  return own ? codeText(RoomCode{*own, static_cast<std::uint8_t>(name_ >> 9 & 63u)}) : std::string();
+  return state_ == RoomState::Joining ? reply_ : std::string();
+}
+
+RoomPath Room::path() const {
+  const std::lock_guard held(lock_);
+  const bool strict = std::any_of(seen_.begin(), seen_.end(), [&](const auto& s) { return s.second.ip != seen_.front().second.ip || s.second.port != seen_.front().second.port; });
+  return {.seen = seenAt_.has_value(), .opened = opened().has_value(), .strict = strict, .walled = report_.walled};
+}
+
+bool Room::knocking() const {
+  const std::lock_guard held(lock_);
+  return !knock_.empty();
 }
 
 Milliseconds Room::waited() const {
@@ -320,7 +337,7 @@ MatchResult Room::result() const {
 
 // --- the datagrams
 
-void Room::send(const Address& to, Packet kind, std::span<const std::uint8_t> body) {
+void Room::send(const Address& to, Packet kind, std::span<const std::uint8_t> body, bool onlyNear) {
   if (link_ == nullptr || !linkOpen_ || !to.known()) return;
   core::ByteWriter w;
   w.u8(kMarkFirst);
@@ -330,7 +347,8 @@ void Room::send(const Address& to, Packet kind, std::span<const std::uint8_t> bo
   w.u32(key_);
   w.u32(name_);
   w.raw(body);
-  link_->send(to, w.bytes());
+  if (onlyNear) link_->sendNear(to, w.bytes());
+  else link_->send(to, w.bytes());
 }
 
 void Room::sendOut(const Address& to, RoomNotice why) {
@@ -453,15 +471,19 @@ void Room::takeCards(int from, std::span<const std::uint8_t> body) {
 void Room::receive(const Address& from, std::span<const std::uint8_t> bytes) {
   const std::lock_guard held(lock_);
   if (!alive()) return;
-  if (const std::optional<Address> seen = stunAnswer(bytes, stunId_)) {
-    seenAt_ = seen;
-    return;
-  }
+  if (const std::optional<Address> seen = stunAnswer(bytes, stunId_)) return takeSeen(from, *seen);
   core::ByteReader r(bytes);
-  if (r.u8() != kMarkFirst || r.u8() != kMarkSecond || r.u8() != kProtocol) return;
+  if (r.u8() != kMarkFirst || r.u8() != kMarkSecond) return;
+  const std::uint8_t protocol = r.u8();
   const auto kind = static_cast<Packet>(r.u8());
   const std::uint32_t key = r.u32(), name = r.u32();
   if (!r.ok() || !codeKnown_ || key != key_ || name == name_) return;
+  if (protocol != kProtocol) {   // another version of the game, whose datagrams begin alike
+    if (state_ == RoomState::Joining) return close(RoomNotice::OtherVersion);
+    if (!maker_ || kind != Packet::Hello) return;
+    notice_ = RoomNotice::OtherVersion;
+    return sendOut(from, RoomNotice::OtherVersion);
+  }
   take(kind, from, name, bytes.subspan(kHeadBytes));
 }
 
@@ -476,7 +498,7 @@ void Room::welcome(const Address& from, std::uint32_t name) {
     seatOf(seat).card = {};
     changed(seat);
     present_ |= maskOf(seat);
-    std::erase_if(knock_, [&](const Address& known) { return known.ip == from.ip; });
+    std::erase_if(knock_, [&](const Knocked& known) { return known.code.address.ip == from.ip; });
     notice_ = RoomNotice::None;
     if (state_ != RoomState::Connected) enter(RoomState::Connected);
   }
@@ -501,8 +523,13 @@ void Room::drop(int seat, RoomNotice why) {
 
 void Room::take(Packet kind, const Address& from, std::uint32_t name, std::span<const std::uint8_t> body) {
   if (kind == Packet::Hello) {
-    if (maker_) welcome(from, name);   // (at a guest's: the maker's knock, which has opened its router for us, and our own next one gets in)
+    if (maker_) welcome(from, name);   // (another guest's call to the whole home network comes to guests too)
     return;
+  }
+  if (kind == Packet::Knock) {   // the maker's firewall and router are open for us now, at the address the knock came from, whatever the code says
+    if (state_ != RoomState::Joining) return;
+    makerAt_ = from;
+    return send(from, Packet::Hello);
   }
   core::ByteReader r(body);
   if (state_ == RoomState::Joining) {
@@ -557,17 +584,67 @@ void Room::askStun() {
   for (const Address& server : report_.stunServers) link_->send(server, question);
 }
 
+void Room::takeSeen(const Address& server, const Address& seen) {
+  const auto at = std::find_if(seen_.begin(), seen_.end(), [&](const auto& s) { return s.first == server; });
+  if (at != seen_.end()) at->second = seen;
+  else if (std::find(report_.stunServers.begin(), report_.stunServers.end(), server) != report_.stunServers.end()) seen_.push_back({server, seen});
+  else return;
+  seenAt_ = seen_.front().second;
+}
+
+std::optional<Address> Room::opened() const {
+  const bool reached = report_.mapped && !isPrivateIp(report_.mapped->ip) && (!seenAt_ || seenAt_->ip == report_.mapped->ip);
+  return reached ? report_.mapped : std::nullopt;
+}
+
+bool Room::sameHome() const { return seenAt_ && report_.local && seenAt_->ip == code_.address.ip && isPrivateIp(report_.local->ip); }
+
 // The maker's address, once all that is to be learnt of it has been, or enough has been waited for.
 void Room::settleCode() {
   const bool late = now_ - since_ >= kOpeningLimit;
-  const bool opened = report_.mapped && !isPrivateIp(report_.mapped->ip) && (!seenAt_ || seenAt_->ip == report_.mapped->ip);
   if (!late && !(report_.mappingDone && seenAt_)) return;
-  const std::optional<Address> at = opened ? report_.mapped : seenAt_ ? seenAt_ : report_.local;
+  const std::optional<Address> at = opened() ? opened() : seenAt_ ? seenAt_ : report_.local;
   if (!at || !at->known()) return close(RoomNotice::NoNetwork);
   code_.address = *at;
+  if (opened()) code_.draw |= kOpenedBit;
   key_ = roomKey(code_);
   codeKnown_ = true;
   enter(RoomState::Waiting);
+}
+
+// The guest's code: at home its address there (few routers lead their own outer address back in), else the port its router opened, else the one the servers see.
+void Room::settleReply() {
+  const Milliseconds asked = now_ - since_;
+  if (!reply_.empty() || asked < kReplyAfter || (asked < kReplyLimit && !(report_.mappingDone && seenAt_))) return;
+  const bool home = sameHome();
+  const std::optional<Address> own = home ? report_.local : opened() ? opened() : seenAt_ ? seenAt_ : report_.local;
+  if (own && own->known()) reply_ = codeText(RoomCode{*own, static_cast<std::uint8_t>((name_ >> 9 & (kOpenedBit - 1u)) | (!home && opened() ? kOpenedBit : 0u))});
+}
+
+void Room::ask() {
+  if (makerAt_) send(*makerAt_, Packet::Hello);
+  const bool whole = code_.opened() || isPrivateIp(code_.address.ip) || now_ - since_ < kAskFor;
+  send(code_.address, Packet::Hello, {}, !whole);
+  // The same home: a router may not lead its own address back in.
+  std::vector<std::uint32_t> homes = report_.homes;
+  homes.push_back(kBroadcastIp);
+  for (const std::uint32_t ip : homes) {
+    send({ip, kRoomPort}, Packet::Hello);
+    if (code_.address.port != kRoomPort) send({ip, code_.address.port}, Packet::Hello);
+  }
+  // A firewall on this PC lets the maker's knock in only from an address that was written to, and the maker's here is not known: the network's are few. (A home's: the last number of the four.)
+  if (whole || !sameHome()) return;
+  for (std::uint32_t i = 0; i < kSweepStep; ++i) {
+    swept_ = swept_ % (kSweepEnd - 1) + 1;
+    const std::uint32_t ip = (report_.local->ip & ~0xFFu) | swept_;
+    if (ip != report_.local->ip) send({ip, kRoomPort}, Packet::Hello);
+  }
+}
+
+void Room::knock() {
+  std::erase_if(knock_, [&](const Knocked& k) { return now_ - k.since >= kKnockLimit; });
+  for (const Knocked& k : knock_)
+    if (k.code.opened() || isPrivateIp(k.code.address.ip) || (now_ - k.since) % (kKnockFor + kKnockRest) < kKnockFor) send(k.code.address, Packet::Knock);
 }
 
 void Room::poll(Milliseconds now) {
@@ -584,13 +661,10 @@ void Room::poll(Milliseconds now) {
   if (state_ == RoomState::Opening) settleCode();
   if ((maker_ ? codeKnown_ : state_ == RoomState::Joining) && now_ - helloAt_ >= kHelloEvery) {
     helloAt_ = now_;
-    if (!maker_) {
-      send(code_.address, Packet::Hello);
-      send({kBroadcastIp, kRoomPort}, Packet::Hello);   // the same home: a router may not lead its own address back in
-      if (code_.address.port != kRoomPort) send({kBroadcastIp, code_.address.port}, Packet::Hello);
-    }
-    for (const Address& guest : knock_) send(guest, Packet::Hello);
+    if (maker_) knock();
+    else ask();
   }
+  if (state_ == RoomState::Joining) settleReply();
   if (state_ != RoomState::Connected) return;
   const Milliseconds raceEvery = maker_ && std::popcount(present_) > kFewGuests + 1 ? kRaceEveryOfMany : kRaceEvery;   // (with many guests each whole tick goes out at once anyway)
   for (int seat = 0; seat < kMostPlayers; ++seat) {
