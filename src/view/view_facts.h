@@ -355,6 +355,11 @@ struct HudNearFacts {
   std::int32_t gap = -1;      // milliseconds between the two cars at one point of the road; -1: not known yet
 };
 
+// RR2 project: the player's place, from 1, among the cars of its class, in a race of two classes; 0: no such race.
+struct HudClassFacts {
+  std::int32_t place = 0, cars = 0;
+};
+
 // The values the HUD shows, as the HUD's record holds them (the simulation's calls folded by the adapter, docs/behaviour/view.md 5): numbers, no layout and no formatting. Times are
 // milliseconds, 0 or less for none. The number of cars is `ViewFacts::carCount`. The persistent part (the dynamics, the place and the times) is the record's value after the tick; the
 // banner, the message flag and the results are what the tick asked for (they are cleared on a tick that asks for none). Interpolation takes the newer tick's (nothing blends).
@@ -390,6 +395,7 @@ struct HudFacts {
   std::int32_t messageShown = -1;   // the clock's value this tick's message line is drawn at, -1 when no line is drawn (the animation: hud.md 9.6)
   std::int32_t startClock = 0;      // the start countdown's clock: the game's frame counter less 0xB4 while the countdown routine runs (1 to 0x11A, 0 when it does not: hud.md 9.14)
   std::array<HudNearFacts, kNearDrivers> nearby{};   // RR2 project: the drivers near the player's; none in a race without the list
+  HudClassFacts ownClass;           // RR2 project: the player's place in its class
   std::int32_t frame = 0;           // RR2 project: the race's frame counter, 60 a second, still while the race stands: what blinks goes by it
   bool shown = false;               // the HUD is on the screen: the race's mode is above 0. The flyover that comes before the countdown has none (the HUD driver, 0x218060, is not called: hud.md 1)
 };

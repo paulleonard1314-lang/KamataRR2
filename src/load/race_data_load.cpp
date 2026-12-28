@@ -54,6 +54,39 @@ core::Status loadExecutableTables(const assets::ExecutableImage& image, const as
 // faster than the STANDARD cars it shares the grid with: that half takes the pace of the cars before it, which keeps the class ahead. The cars keep their own looks.
 constexpr std::array<std::size_t, 11> kExtraPace = {0, 1, 2, 3, 3, 4, 4, 4, 5, 5, 5};
 
+// RR2 project: the record of its class's table that each computer car of a race of one make takes its pace from: the first cars are those of the class on a grid of two classes, the others are slower. No record
+// past the eleventh, which no race of the game reads.
+constexpr std::array<std::size_t, 21> kOneMakePace = {0, 1, 2, 3, 4, 5, 6, 6, 7, 7, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10};
+constexpr std::size_t kTableCars = 11;
+
+// The class table of a race of one make: the paces above, and the looks of the class's own table, then of the other class's, so that no two cars look the same.
+core::Status fillOneMake(const assets::ExecutableImage& image, const RaceSelection& selection, std::int32_t group, const EntryReader& readEntry, Bytes& classTable) {
+  constexpr std::size_t kRecordBytes = 0x114, kData = 4, kLook = 0xF4, kLookBytes = 0x14;   // a record's data starts after its first word and runs over the next record's (load/specification_load.cpp)
+  const std::size_t cars = static_cast<std::size_t>(selection.computerCars);
+  if (cars > kOneMakePace.size()) return core::failed(std::to_string(cars) + " computer cars are more than a race of one make has");
+  std::array<Bytes, 2> tables;   // the class's own, the other's
+  const bool extra = selection.extraCars > 0;
+  for (std::size_t t = 0; t < tables.size(); ++t) {
+    const auto number = classTableEntry(image, {selection.mode, selection.difficulty, extra == (t == 0) ? selection.extraClassWord : selection.standardClassWord, group});
+    if (!number.ok()) return named("the class table's entry", number.error);
+    if (!number.value) return core::failed("the race of one make has no class table");
+    auto table = readNamed(readEntry, *number.value, "the class table of the race of one make");
+    if (!table.ok()) return core::failed(table.error);
+    if (table.value.size() < kTableCars * kRecordBytes + kData) return core::failed("the class table holds fewer cars than the game's grid");
+    tables[t] = std::move(table.value);
+  }
+  Bytes filled(cars * kRecordBytes + kData);
+  std::copy_n(tables[0].begin(), kData, filled.begin());
+  const auto at = [](std::size_t bytes) { return static_cast<std::ptrdiff_t>(bytes); };
+  for (std::size_t car = 0; car < cars; ++car) {
+    const std::size_t to = car * kRecordBytes, pace = kOneMakePace[car * kOneMakePace.size() / cars] * kRecordBytes;
+    std::copy_n(tables[0].begin() + at(pace + kData), kRecordBytes, filled.begin() + at(to + kData));
+    std::copy_n(tables[car / kTableCars].begin() + at(car % kTableCars * kRecordBytes + kLook), kLookBytes, filled.begin() + at(to + kLook));
+  }
+  classTable = std::move(filled);
+  return core::done();
+}
+
 // RR2 project: the computer cars of a grid of two classes (`RaceSelection::extraCars`), put into the race's class table: the EXTRA cars, then the STANDARD ones, each from its own table's first record.
 core::Status mixClasses(const assets::ExecutableImage& image, const RaceSelection& selection, const EntryReader& readEntry, Bytes& classTable) {
   if (selection.extraCars < 0) return core::done();
@@ -61,6 +94,7 @@ core::Status mixClasses(const assets::ExecutableImage& image, const RaceSelectio
   const std::size_t extras = static_cast<std::size_t>(std::min(selection.extraCars, selection.computerCars)), all = static_cast<std::size_t>(std::max(selection.computerCars, 0));
   constexpr std::int32_t kOval = 6, kLending = 2;   // the oval's tables are of few cars, or of none for a class that never races there: its grid is of the cars of the course that lends its own to the RR2 courses
   const std::int32_t group = selection.group == kOval ? kLending : selection.group;
+  if (selection.oneMake) return fillOneMake(image, selection, group, readEntry, classTable);
   if (all > sim::kTableSpecCount || classTable.size() < all * kRecordBytes + 4) classTable.resize(std::min(all, sim::kClassSpecCount) * kRecordBytes + 4);   // a grid of more cars than a table has
   const auto copy = [&](std::int32_t classWord, std::size_t to, std::size_t count) -> core::Status {
     const auto number = classTableEntry(image, {selection.mode, selection.difficulty, classWord, group});
@@ -92,7 +126,7 @@ core::Status loadClassTables(const assets::ExecutableImage& image, const assets:
     const auto classes = loadClassSpecifications(classTable);
     // (entry 143, the Grand Prix's MAXIMUM class on course group 4 at difficulty 1, holds malformed records from 11 on, which a computer car of the race reads: refused, register D1981)
     if (!classes.ok()) return named("the class table (archive entry " + std::to_string(*number.value) + ")", classes.error);
-    const std::size_t extras = static_cast<std::size_t>(std::max(selection.extraCars, 0));
+    const std::size_t extras = selection.oneMake ? 0 : static_cast<std::size_t>(std::max(selection.extraCars, 0));
     for (std::size_t c = 0; c < classes.value.size(); ++c) {
       Specification specification = classes.value[c < extras ? kExtraPace[std::min(c, kExtraPace.size() - 1)] : c];
       if (selection.mate.tuning && selection.mateCar >= 0 && c == static_cast<std::size_t>(selection.mateCar)) applyModHandling(*selection.mate.tuning, specification);   // RR2 project: the car of the team's driver

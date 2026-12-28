@@ -210,6 +210,9 @@ void applyRaceRoles(load::RaceSelection& selection) {
     roles.skill = static_cast<float>(assets::team::drivers()[static_cast<std::size_t>(assets::team::team().season.driver)].skill - 1) / static_cast<float>(assets::team::kTopSkill - 1);
   }
   roles.field = true;
+  selection.oneMake = assets::team::oneMake();
+  for (const assets::team::TeamPaint& paint : assets::team::teamPaints())
+    if (static_cast<std::int32_t>(paint.rival) < selection.computerCars) selection.teamCars.push_back({static_cast<std::int32_t>(paint.rival), paint.number, paint.livery, std::string(paint.badge)});
   for (const auto& [one, other] : assets::team::raceFeuds()) {
     roles.feuds[static_cast<std::size_t>(one)] = static_cast<std::int8_t>(other);
     roles.feuds[static_cast<std::size_t>(other)] = static_cast<std::int8_t>(one);
@@ -228,6 +231,7 @@ std::vector<assets::HudDriver> fieldDrivers(std::int32_t computerCars) {
     driver.name = assets::team::entrantName(k + 1);
     std::transform(driver.name.begin(), driver.name.end(), driver.name.begin(), [](char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c; });
     driver.mate = k == assets::team::mateSlot();
+    driver.otherClass = assets::team::rivalExtra(static_cast<std::size_t>(k)) != assets::team::team().season.extra;
     if (!driver.mate && static_cast<std::size_t>(k) < rivalries.size()) {
       const assets::team::RivalryLevel level = assets::team::rivalryLevel(rivalries[static_cast<std::size_t>(k)]);
       driver.rivalry = assets::team::rivalryName(level);
@@ -320,6 +324,7 @@ core::Outcome<RaceStart> raceStartOfMenus(const MenuRaceChoice& choice, const ca
   if (const core::Status mate = applyTeamsSecondCar(start.value.selection, cars); !mate.ok()) return Result::failure("the team's second car: " + mate.error);
   applyRaceRoles(start.value.selection);
   start.value.selection.drivers = fieldDrivers(start.value.selection.computerCars);
+  if (assets::team::racing() && !assets::team::oneMake()) start.value.selection.className = assets::team::className(assets::team::team().season.extra);
   start.value.config.trackChoice = choice.track;   // the card's music: the set-up `0x213D58` copies `0x1DC0040` to the race's track word, and the sound's load reads its stream (`soundWantsOf`)
   if (const core::Status valid = load::validateSelection(start.value.selection); !valid.ok()) return Result::failure("the menus' race: " + valid.error);
   return start;
