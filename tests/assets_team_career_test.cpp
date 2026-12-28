@@ -741,7 +741,7 @@ int main() {
   std::set<std::int32_t> numbers;
   for (const team::TeamPaint& paint : team::teamPaints()) {
     numbers.insert(paint.number);
-    CHECK(paint.rival < team::kRivals && paint.livery.scheme > 0 && paint.livery.scheme < static_cast<std::int32_t>(kamata::assets::liverySchemes().size()));
+    CHECK(paint.rival < team::kRivals && paint.livery.scheme >= kamata::assets::kSchemeMappy && paint.livery.scheme < kamata::assets::kTeamSchemesEnd && !paint.badge.empty());
   }
   CHECK(numbers == (std::set<std::int32_t>{14, 76, 83}));
   fs::remove_all(mods);

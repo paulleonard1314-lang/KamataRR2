@@ -162,7 +162,9 @@ std::int32_t drawnModCarOf(const RaceSelection& selection, std::size_t n) {
   return n == 0 ? assets::testModCarIndex() : -1;
 }
 
-std::int32_t drawnModCarOf(const RaceSelection& selection, const GridEntries& entries, std::size_t n) {
+namespace {
+// The car as the race draws it for its driver, whichever team that is.
+std::int32_t rivalModCarOf(const RaceSelection& selection, const GridEntries& entries, std::size_t n) {
   if (static_cast<std::int32_t>(n) < selection.playerCount) return drawnModCarOf(selection, n);
   if (isMate(selection, n)) return assets::modCar(selection.mate.modCar) != nullptr ? selection.mate.modCar : -1;
   if (selection.oneMake) return static_cast<std::int32_t>(n) < selection.carCount && assets::modCar(selection.players[0].modCar) != nullptr ? inPaintOf(selection.players[0].modCar, n) : -1;
@@ -196,6 +198,24 @@ std::int32_t drawnModCarOf(const RaceSelection& selection, const GridEntries& en
     used[static_cast<std::size_t>(pick)] = true;
   }
   return pick;
+}
+
+// The same car in the design of the driver's team, where it comes in one.
+std::int32_t inTeamsDesign(const RaceSelection& selection, std::int32_t car, std::size_t n) {
+  const assets::ModCarPack* pack = assets::modCar(car);
+  if (pack == nullptr || isMate(selection, n)) return car;
+  for (const RaceSelection::TeamCar& team : selection.teamCars) {
+    if (n != static_cast<std::size_t>(selection.playerCount + team.car) || pack->team == team.badge) continue;
+    for (std::size_t k = 0; k < assets::modCars().size(); ++k)
+      if (const assets::ModCarPack& other = assets::modCars()[k]; other.team == team.badge && other.name.size() == pack->name.size() && other.name.compare(0, other.name.size() - 1, pack->name, 0, pack->name.size() - 1) == 0) return static_cast<std::int32_t>(k);
+  }
+  return car;
+}
+}  // namespace
+
+std::int32_t drawnModCarOf(const RaceSelection& selection, const GridEntries& entries, std::size_t n) {
+  const std::int32_t car = rivalModCarOf(selection, entries, n);
+  return static_cast<std::int32_t>(n) < selection.playerCount ? car : inTeamsDesign(selection, car, n);
 }
 
 bool isMate(const RaceSelection& selection, std::size_t n) { return selection.mateCar >= 0 && n == static_cast<std::size_t>(selection.playerCount + selection.mateCar); }

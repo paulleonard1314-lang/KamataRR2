@@ -39,6 +39,8 @@ struct State {
   std::string selected;
   std::vector<LiverySticker> stickers;   // by sponsor; one with no picture is empty. Read once, before any car is made
   std::vector<LiverySticker> suppliers;   // of `kSuppliers`
+  std::vector<LiverySticker> badges;      // of `kTeamMarks`, a team after the other
+  std::vector<LiverySticker> mirrored;    // the same, for the flank on which a figure would run backwards
   bool showsLivery = false;
   bool racing = false, noted = false, finished = false;
   std::vector<std::int32_t> order;
@@ -111,6 +113,10 @@ std::int32_t driverNamed(const std::string& name) {
 // RIDGE CITY FM -> RIDGE_CITY_FM
 // The technical suppliers, whose small marks every car of a team carries: no contract and no money. The small contracts' marks come before them.
 constexpr std::array<const char*, 8> kSuppliers = {"ANDORGENESIS WHEELS", "SHEONITE", "WARPMAN", "HYPERKNIGHT", "QUOXS", "TOROID", "GELDRA", "BAKUTOTSU"};
+
+// The lettering of the rival teams with a paint of their own (`TeamScheme`): the flanks', the bonnet's, the boot's and the figure on the flanks.
+constexpr std::size_t kMarksOfTeam = 4;
+constexpr std::array<const char*, kMarksOfTeam * (kTeamSchemesEnd - kSchemeMappy)> kTeamMarks = {"TEAM MAPPY", "TEAM MMM", "TEAM MEWKIES", "TEAM MOUSE", "TEAM PAC-MAN", "TEAM PRC", "TEAM NAMCO", "TEAM EATER", "TEAM DIG DUG", "TEAM DIG", "TEAM FIGER", "TEAM MONSTER"};
 
 std::string fileNameOf(std::string name) {
   std::replace(name.begin(), name.end(), ' ', '_');
@@ -487,6 +493,13 @@ void configure(const std::filesystem::path& modsFolder) {
   for (const Sponsor& sponsor : sponsors()) s.stickers.push_back(stickerOf(sponsor.name));
   s.suppliers.clear();
   for (const char* supplier : kSuppliers) s.suppliers.push_back(stickerOf(supplier));
+  s.badges.clear();
+  s.mirrored.clear();
+  for (const char* mark : kTeamMarks) {
+    s.badges.push_back(stickerOf(mark));
+    LiverySticker& other = s.mirrored.emplace_back(s.badges.back());
+    for (auto row = other.rgba.begin(); row != other.rgba.end(); row += other.width) std::reverse(row, row + other.width);
+  }
 }
 LiveryPick livery() {
   LiveryPick pick = team().livery;
@@ -523,6 +536,10 @@ std::optional<CarLivery> liveryOf(const LiveryPick& pick) {
     if (sponsor >= 0 && static_cast<std::size_t>(sponsor) < stickers.size() && !stickers[static_cast<std::size_t>(sponsor)].rgba.empty()) to.push_back(&stickers[static_cast<std::size_t>(sponsor)]);
   };
   for (const std::int32_t sponsor : pick.sponsors) put(out.stickers, sponsor);
+  if (const std::size_t first = static_cast<std::size_t>(pick.scheme - kSchemeMappy) * kMarksOfTeam; pick.scheme >= kSchemeMappy && pick.scheme < kTeamSchemesEnd && first + kMarksOfTeam <= state().badges.size()) {
+    for (std::size_t k = 0; k < kMarksOfTeam; ++k) out.stickers.push_back(&state().badges[first + k]);
+    out.stickers.push_back(&state().mirrored[first + kMarksOfTeam - 1]);
+  }
   for (const std::int32_t sponsor : pick.small) put(out.marks, sponsor);
   for (const LiverySticker& supplier : state().suppliers) if (!supplier.rgba.empty()) out.marks.push_back(&supplier);
   return out;

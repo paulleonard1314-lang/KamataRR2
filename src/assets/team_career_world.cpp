@@ -154,28 +154,26 @@ std::string ordinal(std::int32_t place) {
   return std::to_string(place) + (last == 1 ? "st" : last == 2 ? "nd" : last == 3 ? "rd" : "th");
 }
 
-// Micro Mouse Mappy is pink, white and light blue with the number 83, the Pac Racing Club red and yellow with 76, the Dig Racing Team light blue and yellow, its sponsors large, with 14.
+// Their numbers there, and their cars' first colours, which the designs of the mod cars leave to the body (car.txt's `team` says whose a design is).
 std::vector<TeamPaint> teamPaints() {
   struct Known {
-    std::string_view team, scheme;
+    std::string_view team, badge;
+    std::int32_t scheme;
     std::array<PaintColour, 4> colours;
     std::int32_t number;
-    std::string_view sponsor;
   };
-  constexpr PaintColour kWhite = {240, 240, 240}, kPink = {238, 92, 156}, kLightBlue = {104, 190, 232}, kRed = {206, 20, 26}, kYellow = {250, 206, 16};
-  constexpr std::array<Known, 3> kKnown = {{{"Micro Mouse Mappy", "WAVE", {kWhite, kPink, kLightBlue, kWhite}, 83, "MAPPY PARTS"},
-                                            {"Pac Racing Club", "SIDE WEDGE", {kRed, kYellow, kWhite, kRed}, 76, ""},
-                                            {"Dig Racing Team", "SLASH", {kLightBlue, kYellow, kWhite, kLightBlue}, 14, "DIG DUG"}}};
-  const auto schemes = liverySchemes();
+  constexpr PaintColour kWhite = {236, 236, 234}, kBlack = {18, 18, 20}, kRed = {199, 18, 13}, kDarkRed = {176, 10, 10}, kBlue = {28, 118, 182}, kTeal = {13, 115, 153}, kYellow = {240, 184, 30};
+  constexpr std::array<Known, 3> kKnown = {{{"Micro Mouse Mappy", "MAPPY", kSchemeMappy, {kRed, kBlue, kWhite, kRed}, 83},
+                                            {"Pac Racing Club", "PRC", kSchemePac, {kDarkRed, kYellow, kBlack, kDarkRed}, 76},
+                                            {"Dig Racing Team", "D.R.T.", kSchemeDig, {kTeal, kYellow, kWhite, kTeal}, 14}}};
   std::vector<TeamPaint> out;
   for (std::size_t k = 0; k < kRivals; ++k) {   // both cars of a team, where the season's race in twos
-    const std::string team = entrantTeam(static_cast<std::int32_t>(k) + 1);
-    const auto known = std::find_if(kKnown.begin(), kKnown.end(), [&](const Known& of) { return of.team == team; });
+    const std::string name = entrantTeam(static_cast<std::int32_t>(k) + 1);
+    const auto known = std::find_if(kKnown.begin(), kKnown.end(), [&](const Known& of) { return of.team == name; });
     if (known == kKnown.end()) continue;
-    TeamPaint paint{k, known->number, {}};
-    paint.livery.scheme = static_cast<std::int32_t>(std::find(schemes.begin(), schemes.end(), known->scheme) - schemes.begin());
+    TeamPaint paint{k, known->number, {}, known->badge};
+    paint.livery.scheme = known->scheme;
     paint.livery.colours = known->colours;
-    for (std::size_t sponsor = 0; sponsor < kSponsorTable.size(); ++sponsor) if (known->sponsor == kSponsorTable[sponsor].name) paint.livery.sponsors[0] = static_cast<std::int32_t>(sponsor);
     out.push_back(paint);
   }
   return out;

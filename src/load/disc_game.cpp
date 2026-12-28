@@ -420,7 +420,8 @@ core::Outcome<assets::RenderAssets> DiscGame::renderAssets(const RaceSelection& 
     if (n < selection.playerCount) request.livery = assets::team::liveryOf(selection.players[static_cast<std::size_t>(n)].livery);
     for (const RaceSelection::TeamCar& team : selection.teamCars) {
       if (selection.playerCount + team.car != n || car.colour < 0) continue;
-      request.livery = assets::team::liveryOf(team.livery);
+      if (const assets::ModCarPack* own = assets::modCar(drawnModCarOf(selection, entries, static_cast<std::size_t>(n))); own != nullptr && own->team == team.badge) request.paint = team.livery.colours[0];
+      else request.livery = assets::team::liveryOf(team.livery);
       request.number = static_cast<std::uint32_t>(team.number);
     }
     if (isMate(selection, static_cast<std::size_t>(n))) request.livery = assets::team::liveryOf(selection.mate.livery);

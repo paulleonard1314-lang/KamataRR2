@@ -84,6 +84,7 @@ struct RaceSelection {
   struct TeamCar {
     std::int32_t car = 0, number = 0;   // the car among the computer cars, from 0
     assets::LiveryPick livery;
+    std::string badge;                  // car.txt's `team` of the designs that are the team's: a mod car that comes in one is drawn in it and in the livery's first colour, any other car in the livery
   };
   std::vector<TeamCar> teamCars;
   std::string className;   // and the player's class, where the grid has two: the list then tells the place in it

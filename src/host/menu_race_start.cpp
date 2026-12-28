@@ -212,7 +212,7 @@ void applyRaceRoles(load::RaceSelection& selection) {
   roles.field = true;
   selection.oneMake = assets::team::oneMake();
   for (const assets::team::TeamPaint& paint : assets::team::teamPaints())
-    if (static_cast<std::int32_t>(paint.rival) < selection.computerCars) selection.teamCars.push_back({static_cast<std::int32_t>(paint.rival), paint.number, paint.livery});
+    if (static_cast<std::int32_t>(paint.rival) < selection.computerCars) selection.teamCars.push_back({static_cast<std::int32_t>(paint.rival), paint.number, paint.livery, std::string(paint.badge)});
   for (const auto& [one, other] : assets::team::raceFeuds()) {
     roles.feuds[static_cast<std::size_t>(one)] = static_cast<std::int8_t>(other);
     roles.feuds[static_cast<std::size_t>(other)] = static_cast<std::int8_t>(one);

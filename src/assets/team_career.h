@@ -40,6 +40,7 @@ struct TeamPaint {
   std::size_t rival;
   std::int32_t number;
   LiveryPick livery;
+  std::string_view badge;   // car.txt's `team` of the mod cars' designs that are the team's: a driver whose car comes in one has that, in the livery's first colour
 };
 std::vector<TeamPaint> teamPaints();
 const Rival& rival(std::size_t which);   // 0 to 20: the computer cars in the order of the race's car list

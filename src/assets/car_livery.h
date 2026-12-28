@@ -44,6 +44,9 @@ std::span<const std::string_view> liverySchemes();   // their names
 inline constexpr std::int32_t kLiveryDesigns = 3;
 std::int32_t liveryDesign(std::int32_t scheme);
 
+// The schemes of the rival teams that have raced in the series' earlier games, near their own there: numbers apart from `liverySchemes`, which the paint shop offers and the saves keep.
+enum TeamScheme : std::int32_t { kSchemeMappy = 100, kSchemePac, kSchemeDig, kTeamSchemesEnd };
+
 // What LiverySheet::kept says of a texel: a number's plate, with its digits; the ground round about it, where no sticker goes, but which is cleaned as the rest of the body; or the whole of both, where the digits have no plate of their own.
 inline constexpr std::uint8_t kPlate = 1, kRound = 2, kUnplated = 3;
 
