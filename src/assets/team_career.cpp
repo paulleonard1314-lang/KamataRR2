@@ -196,6 +196,7 @@ void readLine(Team& t, const std::string& line) {
   else if (word == "drivercar") t.driverCar = restOf(words);
   else if (word == "roads") t.season.gameRoads = t.season.championship >= 0;   // stands after the season's line
   else if (word == "halves") t.season.halves = t.season.championship >= 0;   // stands after the season's line
+  else if (word == "onemake") t.season.oneMake = t.season.championship >= 0;   // stands after the season's line
   else if (word == "mate") t.season.driver = driverNamed(restOf(words));   // stands after the season's line
   else if (word == "sponsor") {
     Contract c;
@@ -211,7 +212,7 @@ void readLine(Team& t, const std::string& line) {
     while (words >> kind && kind.find_first_not_of("0123456789") == std::string::npos)
       if (static_cast<std::size_t>(s.cars) < kEntrants) s.points[static_cast<std::size_t>(s.cars++)] = std::atoi(kind.c_str());
     s.extra = kind == "extra";
-    s.halves = s.round == 0;   // a season begun before the rule and not yet raced takes it
+    s.halves = s.oneMake = s.round == 0;   // a season begun before the rules and not yet raced takes them
     s.championship = seasonNamed(restOf(words));
     if (s.championship >= 0 && s.cars >= kSmallField) t.season = s;   // its round is checked once the team is whole (`read`)
   }
@@ -272,6 +273,7 @@ void writeTeam(std::ostream& out, const std::string& name, const Team& t) {
   for (std::size_t k = 0; k < static_cast<std::size_t>(t.season.cars); ++k) out << " " << t.season.points[k];
   out << (t.season.extra ? " extra " : " standard ") << seasonName(static_cast<std::size_t>(t.season.championship)) << "\n";
   if (t.season.halves) out << "halves\n";
+  if (t.season.oneMake) out << "onemake\n";
   if (t.season.gameRoads) out << "roads\n";
   if (t.season.driver >= 0) out << "mate " << drivers()[static_cast<std::size_t>(t.season.driver)].name << "\n";
 }
@@ -641,7 +643,16 @@ static void fillRace() {
   Rr2Tour& tour = state().raceTour;
   tour.extras = fieldExtras();
   tour.finishPlace = targetPlace();   // the voice at the line is glad of the target met, not of the game's own fourth place
-  tour.goal = "Target: place " + std::to_string(tour.finishPlace);
+  const bool extra = team().season.extra;
+  if (oneMake()) {
+    tour.goal = "Target: " + ordinal(tour.finishPlace);
+    tour.startPlace = static_cast<std::int32_t>(fieldRivals()) / 2;   // as many rivals of the class ahead at the start as on a grid of two classes
+    tour.text = "All " + std::to_string(fieldCars()) + " drivers have the same car. Your place in the race is the one that counts.";
+    return;
+  }
+  tour.goal = "Target: " + ordinal(tour.finishPlace) + " overall";
+  const std::int32_t own = extra ? fieldExtras() + 1 : fieldCars() - fieldExtras();
+  tour.text = "Two classes share the road. Points, prize money and sponsors count your place among the " + std::to_string(own) + " " + className(extra) + " cars only.";
 }
 
 void setRaceCar(std::int32_t row) {
@@ -652,6 +663,12 @@ void setRaceCar(std::int32_t row) {
   }
   if (t.season.championship >= 0 && t.season.round == 0) t.season.extra = isExtra(row);
   if (state().racing) fillRace();   // the runner chooses the car once the race is begun: the grid and the target are of this one
+}
+
+const char* className(bool extra) { return extra ? "EXTRA" : "STANDARD"; }
+bool oneMake() {
+  const Season& season = team().season;
+  return season.championship >= 0 && season.oneMake && championshipAt(static_cast<std::size_t>(season.championship)).loan >= 0;
 }
 
 bool isExtra(std::int32_t row) { return (isModCarRow(row) ? modColumnOfRow(row) : row % kColumns) != 0; }
@@ -691,6 +708,7 @@ std::size_t fieldRivals() { return static_cast<std::size_t>(fieldCars() - 1); }
 std::int32_t fieldExtras() {
   const Season& season = team().season;
   if (season.championship < 0) return 0;
+  if (oneMake()) return season.extra ? season.cars - 1 : 0;
   const std::int32_t small = championshipAt(static_cast<std::size_t>(season.championship)).tour.extras;
   if (season.cars <= kSmallField) return small;
   if (season.halves) return season.cars / 2 - (season.extra ? 1 : 0);
@@ -768,6 +786,7 @@ bool enter(std::size_t championship) {
   t.season.championship = static_cast<std::int32_t>(championship);
   t.season.cars = state().cars;
   t.season.halves = true;
+  t.season.oneMake = true;
   t.season.gameRoads = true;
   t.season.driver = t.driver;
   t.season.extra = isExtra(raceCar());   // until a car is chosen for the first round

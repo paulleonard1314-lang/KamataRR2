@@ -34,6 +34,14 @@ struct Rival {
   const char* name;
   const char* team;
 };
+std::string ordinal(std::int32_t place);   // from 1: "1st"
+// The paint and the number of each car of a rival team that has raced in the series' earlier games, near its own there; none for the others, whose cars look as the game draws them.
+struct TeamPaint {
+  std::size_t rival;
+  std::int32_t number;
+  LiveryPick livery;
+};
+std::vector<TeamPaint> teamPaints();
 const Rival& rival(std::size_t which);   // 0 to 20: the computer cars in the order of the race's car list
 
 struct Championship {
@@ -41,7 +49,7 @@ struct Championship {
   std::int32_t fame = 0;         // what the team needs to be let in
   std::int32_t fee = 0;
   std::int32_t purse = 0;        // the winner's money in each race
-  std::int32_t loan = -1;        // the row of the car the organisers lend and every race must be raced with (the champion keeps it); -1: the team's own cars
+  std::int32_t loan = -1;        // the row of the car the organisers lend to every driver: a race of one make (the champion keeps it); -1: the team's own cars
   std::string loanName;
   bool event = false;            // an open event (below): the car lent goes back
   std::int32_t tier = 0;         // an event's
@@ -145,6 +153,7 @@ struct Season {
   std::int32_t driver = -1;         // of the second car, of `drivers`; -1: the player races alone
   std::int32_t cars = kSmallField;  // of its races, set when it is entered
   bool halves = false;              // of a larger grid, whether half of the cars are EXTRA ones; a season already raced when the rule came keeps its own numbers
+  bool oneMake = false;             // where the championship lends a car, whether every driver has it; a season already raced when the rule came keeps its two classes
   bool gameRoads = false;           // whether its rounds are those with the game's courses among them; one begun before they came keeps `Championship::earlier`
   bool extra = false;               // the class the team races in, set by its car of the first round and kept to the last
   std::array<std::int32_t, kEntrants> points{};
@@ -216,6 +225,8 @@ std::int32_t raceCar();                  // the row of the car the team races (t
 std::int32_t ownCar();                   // the garage's car last raced or picked; -1: none
 std::vector<std::int32_t> raceRows();    // the cars that may race the next round: the one the championship lends, or the garage's, the last raced first (those of the season's class after its first round)
 bool rivalExtra(std::size_t rival);      // in the season's championship
+bool oneMake();                          // whether every car of the season is the one its championship lends: the whole grid is of one class
+const char* className(bool extra);       // "EXTRA" or "STANDARD"
 std::int32_t targetPlace();              // of the next race, overall, from 1, for `raceCar`
 std::int32_t classRival();               // the rival of the player's class with the most points, from 0
 std::int32_t fieldCars();                // of the season's races; with no season, of the next one's

@@ -47,11 +47,12 @@ std::int32_t NearCars::since(const sim::SimState& state, std::size_t ahead, std:
   return -1;
 }
 
-void NearCars::step(const sim::SimState& state, std::array<view::HudNearFacts, view::kNearDrivers>& out) {
+void NearCars::step(const sim::SimState& state, std::array<view::HudNearFacts, view::kNearDrivers>& out, view::HudClassFacts& ownClass) {
   const sim::Race& race = state.race;
   if (list_.on && sim::raceIsPaused(race)) return;
   const std::array<view::HudNearFacts, view::kNearDrivers> before = out;
   out = {};
+  ownClass = {};
   const std::size_t player = poolIndexOf(state, race.playerList[0]);
   if (!list_.on || player == state.cars.size() || race.gameMode < sim::kModeCountdown || race.gameMode >= sim::kModeFinished) {
     ticks_ = 0;   // a race that starts again has its own record
@@ -73,6 +74,15 @@ void NearCars::step(const sim::SimState& state, std::array<view::HudNearFacts, v
     const bool leads = rankOf(car) < own;
     row.gap = leads ? since(state, car, static_cast<std::int32_t>(state.cars[player].trackKey)) : since(state, player, static_cast<std::int32_t>(state.cars[car].trackKey));
   };
+  if (list_.classed) {
+    ownClass = {1, 1};
+    for (std::int32_t k = 0; k < computers; ++k) {
+      const std::size_t car = poolIndexOf(state, race.computerList[static_cast<std::size_t>(k)]);
+      if (car == state.cars.size() || list_.otherClass[static_cast<std::size_t>(k)]) continue;
+      ++ownClass.cars;
+      if (rankOf(car) < own) ++ownClass.place;
+    }
+  }
   bool mateListed = false;
   for (std::int32_t k = 0; k < computers; ++k) {
     const std::size_t car = poolIndexOf(state, race.computerList[static_cast<std::size_t>(k)]);

@@ -17,6 +17,8 @@ namespace kamata::host {
 struct NearList {
   bool on = false;
   std::int32_t mate = -1;
+  bool classed = false;   // the grid has two classes: the player's place in its own is told too
+  std::array<bool, sim::kMaxRaceCars> otherClass{};   // of the computer cars
 };
 
 class NearCars {
@@ -26,7 +28,7 @@ class NearCars {
 
   // The tick's list into `out`. A car that takes a place of the list is there at once; the gaps change `kShownTicks` apart, so that they can be read. The list stands still in the pause and is empty but for the race's
   // start and its laps.
-  void step(const sim::SimState& state, std::array<view::HudNearFacts, view::kNearDrivers>& out);
+  void step(const sim::SimState& state, std::array<view::HudNearFacts, view::kNearDrivers>& out, view::HudClassFacts& ownClass);
 
  private:
   static constexpr std::uint32_t kSampleTicks = 6, kSamples = 600, kShownTicks = 15;   // a tenth of a second, a minute, a quarter of a second

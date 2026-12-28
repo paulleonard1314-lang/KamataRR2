@@ -966,7 +966,7 @@ core::Status prepareRenderCar(GameFiles& game, const ExecutableImage& image, con
     if (request.colour >= 0 && pack != nullptr) {
       if (const auto entry = carColourEntry(mod->baseModel, 0, request.colour); entry.ok()) colours = pack->colours[entry.value];
     }
-    out.modPaint = colours[0];
+    out.modPaint = request.paint.value_or(out.mod->paint.value_or(colours[0]));
     out.modNumber = request.number;
     out.dropHidden = request.dropHidden;
     out.livery = request.livery;
@@ -1139,7 +1139,7 @@ core::Status makeRenderCars(std::vector<PreparedCar>& prepared, RenderAssets& as
         car.car = car.ready->car;
         return;
       }
-      made[block.begin] = car.mod != nullptr ? makeModCarLevels(*car.mod, car.mod->paint.value_or(car.modPaint), car.modNumber, car.livery ? &*car.livery : nullptr, assets.carModels.at(car.car.model), car.car.model, assets, car.dropHidden, pictures[block.begin], car.car)
+      made[block.begin] = car.mod != nullptr ? makeModCarLevels(*car.mod, car.modPaint, car.modNumber, car.livery ? &*car.livery : nullptr, assets.carModels.at(car.car.model), car.car.model, assets, car.dropHidden, pictures[block.begin], car.car)
                                              : makeCarLevels(car.chains, assets.carModels.at(car.car.model), car.car.model, car.name, assets, pictures[block.begin], car.car);
       if (made[block.begin].ok() && car.mod == nullptr && car.livery) made[block.begin] = paintGameCar(car, assets.carModels.at(car.car.model), assets, pictures[block.begin]);
     });

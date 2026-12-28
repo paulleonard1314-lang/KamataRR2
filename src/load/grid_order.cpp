@@ -78,6 +78,18 @@ void giveCarsThePlayersVariant(GridEntries& entries, std::int32_t carCount) {
   }
 }
 
+constexpr std::int32_t kBodyVariants = 3;
+
+// A mod car in another of its paints: the packs of one body differ by the last letter of their names (`fiera_0_s`, `_r`, `_z`). `which` counts round them.
+std::int32_t inPaintOf(std::int32_t car, std::size_t which) {
+  const std::string& name = assets::modCars()[static_cast<std::size_t>(car)].name;
+  if (name.size() < 2 || name[name.size() - 2] != '_') return car;
+  std::vector<std::int32_t> paints;
+  for (std::size_t k = 0; k < assets::modCars().size(); ++k)
+    if (const std::string& other = assets::modCars()[k].name; other.size() == name.size() && other.compare(0, name.size() - 1, name, 0, name.size() - 1) == 0) paints.push_back(static_cast<std::int32_t>(k));
+  return paints.empty() ? car : paints[which % paints.size()];
+}
+
 // The model of a car table's row 0 to 17: the car is row / 3, its model 2 * car + 1 for the second and third columns (measured on the table at 0x304A48).
 std::int32_t modelOfRow(std::int32_t row) { return (row / 3) * 2 + (row % 3 != 0 ? 1 : 0); }
 
@@ -123,6 +135,13 @@ core::Outcome<GridEntries> gridEntries(const RaceSelection& selection, std::span
     entry.model = selection.duelModel;
     entry.number = -1;
   }
+  if (selection.oneMake) {   // the first player's model; the paint, the wheels and the number stay the record's
+    for (std::int32_t c = 0; c < selection.computerCars; ++c) {
+      CarEntry& entry = entries[static_cast<std::size_t>(selection.playerCount + c)];
+      entry.model = entries[0].model;
+      entry.bodyVariant = c % kBodyVariants;
+    }
+  }
   if (selection.mateCar >= 0 && selection.mateCar < selection.computerCars) {
     const auto chosen = modelOfMenuChoice(selection.mate);
     if (!chosen.ok()) return Result::failure("the team's second car: " + chosen.error);
@@ -146,6 +165,7 @@ std::int32_t drawnModCarOf(const RaceSelection& selection, std::size_t n) {
 std::int32_t drawnModCarOf(const RaceSelection& selection, const GridEntries& entries, std::size_t n) {
   if (static_cast<std::int32_t>(n) < selection.playerCount) return drawnModCarOf(selection, n);
   if (isMate(selection, n)) return assets::modCar(selection.mate.modCar) != nullptr ? selection.mate.modCar : -1;
+  if (selection.oneMake) return static_cast<std::int32_t>(n) < selection.carCount && assets::modCar(selection.players[0].modCar) != nullptr ? inPaintOf(selection.players[0].modCar, n) : -1;
   if (assets::modCar(selection.duelCar) != nullptr && static_cast<std::int32_t>(n) == selection.playerCount && selection.computerCars > 0) return selection.duelCar;
   if (selection.duelModel >= 0 && static_cast<std::int32_t>(n) == selection.playerCount) return -1;   // the game's own special car, never drawn as a mod one
   if (assets::modRivals() == 0 || static_cast<std::int32_t>(n) >= selection.carCount || n >= entries.size()) return -1;
