@@ -1,10 +1,10 @@
-"""The WILD GANG with its engine under a lid, which is ours and begins from RR2's secret one, and the sponsors' marks traced from the games' art. Both come out of the secret car's pack that the setup has made (bodies.py),
+"""The WILD GANG with its engine under a lid, which is ours and begins from RR2's secret one, and the marks traced from the games' art. Both come out of the secret car's pack that the setup has made (bodies.py),
 so a game that was set up before them needs no disc again.
 
-    python closed_cars.py make <the secret car.kmc> <folder of <car>/car.kmc> <folder of marks, *.klg> <patch file>     (the maker's side: checks that everything comes back)
+    python closed_cars.py make <the secret car.kmc> <folder of <car>/car.kmc, and clean.kmb where there is one> <folder of marks, *.klg> <patch file>     (the maker's side: checks that everything comes back)
     python closed_cars.py apply <the secret car.kmc> <patch file> <mods folder>                                         (the player's side)
 
-The patch names for every corner the secret car's nearest one and keeps how it differs, and keeps a picture as its difference from the secret car's; the marks are locked with that car's corners.
+The patch names for every corner the secret car's nearest one and keeps how it differs, and keeps a picture as its difference from the secret car's; the marks and the bodies without prints (clean.kmb) are locked with that car's corners.
 Shapes come back bit by bit. The pictures the network draws may be a texel's step apart on another PC, and so may what is made from them."""
 import glob
 import hashlib
@@ -20,7 +20,7 @@ sys.path[:0] = [os.path.join(HERE, "..", "rr2_cars"), HERE]
 import cars  # noqa: E402
 import kmc  # noqa: E402
 
-BASE, PATCH = "wild_gang_x", "own.r2b"
+BASE, PATCH, CLEAN = "wild_gang_x", "own.r2b", "clean.kmb"
 
 
 def corners(pack):
@@ -42,6 +42,11 @@ def locked(data, base):
     """`data` with the secret car's corners laid over it; done twice it is as it was."""
     key = np.frombuffer(corners(base).tobytes(), np.uint8)
     return data ^ np.resize(key, len(data))
+
+
+def packed(path, base):
+    with open(path, "rb") as f:
+        return locked(np.frombuffer(lzma.compress(f.read(), preset=9), np.uint8), base)
 
 
 def make_car(base, pack):
@@ -93,14 +98,16 @@ def make(secret, folder, marks, path):
             key = k, v.tobytes()
             first = seen.setdefault(key, name)
             patches[name][k] = v if first == name else np.array(first)
+        clean = os.path.join(folder, name, CLEAN)
+        if os.path.exists(clean):
+            patches[name][CLEAN] = packed(clean, base)
     drawn = {}
     for f in sorted(glob.glob(os.path.join(marks, "*.klg"))):
-        with open(f, "rb") as g:
-            drawn[os.path.basename(f)[:-4]] = locked(np.frombuffer(lzma.compress(g.read(), preset=9), np.uint8), base)
+        drawn[os.path.basename(f)[:-4]] = packed(f, base)
     cars.save(path, dict(patches, marks=drawn))
     for name, made in everything(base, path):
-        if name.endswith(".klg"):
-            with open(os.path.join(marks, name), "rb") as g:
+        if isinstance(made, bytes):
+            with open(os.path.join(folder if name.endswith(CLEAN) else marks, name), "rb") as g:
                 assert g.read() == made, name
         else:
             with open(os.path.join(folder, name, "car.kmc"), "rb") as g:
@@ -110,11 +117,13 @@ def make(secret, folder, marks, path):
 
 
 def everything(base, path):
-    """(car, its pack) and (mark's file, its bytes), one at a time"""
+    """(car, its pack), (car/clean.kmb, its bytes) and (mark's file, its bytes), one at a time"""
     patches = cars.load(path)
     for name, data in patches.pop("marks").items():
         yield name + ".klg", lzma.decompress(locked(data, base).tobytes())
     for name, patch in patches.items():
+        if CLEAN in patch:
+            yield f"{name}/{CLEAN}", lzma.decompress(locked(patch.pop(CLEAN), base).tobytes())
         whole = {k: v if v.dtype.kind != "U" else patches[str(v)][k] for k, v in patch.items()}
         pack = made_car(base, whole)
         if (digest(pack) != whole["sha256"]).any():
@@ -124,8 +133,8 @@ def everything(base, path):
 
 def apply(secret, path, mods):
     for name, made in everything(kmc.read(secret), path):
-        if name.endswith(".klg"):
-            to = os.path.join(mods, "stickers", name)
+        if isinstance(made, bytes):
+            to = os.path.join(mods, "cars" if name.endswith(CLEAN) else "stickers", name)
             os.makedirs(os.path.dirname(to), exist_ok=True)
             with open(to, "wb") as f:
                 f.write(made)

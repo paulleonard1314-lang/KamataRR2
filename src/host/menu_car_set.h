@@ -27,11 +27,23 @@ core::Outcome<std::unique_ptr<FrameBuilder>> makeEmptyMenuFrames(const render::S
 
 class MenuCarSet {
  public:
+  // RR2 project: the cars and engines of a set as `assets::ReadyCar` and models without texels, which share the set's pictures on the GPU.
+  struct ReadyModels {
+    MenuCarPlan plan;
+    std::vector<std::shared_ptr<const assets::ReadyCar>> cars;   // by the plan's rows
+    std::vector<std::shared_ptr<const assets::RenderMenuModel>> engines;   // by the plan's engines
+  };
+
   // Reads the cars of `plan` and prepares the scene for pictures of `settings`' size, on `threads` threads. Fails, saying which part.
+  // RR2 project: `before`: a set that is in place on the GPU, whose cars and engines this one takes over ready made where it holds the same in the same look (none: all are made). It is read, not changed, and may go
+  // while this one is still being made only if the caller keeps its `ready()`.
   // `colours`: the menus' colour table's words, which the scene's floor tiles take their vertex colours from. `compression`: the device's BC7 support and the store, for `settings.textureCompression`.
   static core::Outcome<std::unique_ptr<MenuCarSet>> make(assets::GameFiles& game, const assets::ExecutableImage& image, const std::vector<std::uint32_t>& colours, const MenuCarPlan& plan, const render::Settings& settings,
-                                                         unsigned threads, const TextureCompressionLoad& compression);
+                                                         unsigned threads, const TextureCompressionLoad& compression, const std::shared_ptr<const ReadyModels>& before = nullptr);
 
+  // RR2 project: what a later set takes over from this one, once its pictures are on the GPU (`FrameBuilder::releaseTexels`).
+  const std::shared_ptr<const ReadyModels>& ready() const { return ready_; }
+  std::uint64_t pictureBytes() const;   // what the scene's pictures take on the GPU, about
   const MenuCarPlan& plan() const { return plan_; }
   std::span<const MenuCarShape> shapes() const { return shapes_; }
   std::span<const std::uint32_t> engines() const { return engines_; }   // the engines of the plan, by the slot the scene holds them in
@@ -57,6 +69,8 @@ class MenuCarSet {
   std::optional<MenuTurntableScene> turntable_;
   MenuFloorArt floor_;
   std::unique_ptr<FrameBuilder> frames_;
+  std::shared_ptr<const ReadyModels> before_;   // (while the set is made)
+  std::shared_ptr<const ReadyModels> ready_;
 };
 
 }  // namespace kamata::host

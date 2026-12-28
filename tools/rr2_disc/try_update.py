@@ -38,6 +38,8 @@ def main(program, work):
     for n, mark in enumerate(game_marks.MARKS.values()):
         put(cars, mark[0], car(100 + n, 4))
     put(ours, "wild_gang_0_s", car(2, 4))
+    with open(os.path.join(ours, "wild_gang_0_s", closed_cars.CLEAN), "wb") as f:
+        f.write(b"KMB1 a body")
     with open(os.path.join(marks, "MARK.klg"), "wb") as f:
         f.write(b"KLG1 a mark")
     closed_cars.make(os.path.join(cars, closed_cars.BASE, "car.kmc"), ours, marks, os.path.join(own, "patch", closed_cars.PATCH))
@@ -49,7 +51,8 @@ def main(program, work):
     subprocess.run([os.path.join(own, "rr2_setup.exe"), game, work], timeout=120, check=True)      # its window closes by itself
     with open(ready) as f:
         assert f"version = {install.RELEASE}\n" in f.read()
-    for a, b in ((os.path.join(ours, "wild_gang_0_s", "car.kmc"), os.path.join(cars, "wild_gang_0_s", "car.kmc")), (os.path.join(marks, "MARK.klg"), os.path.join(game, "mods", "stickers", "MARK.klg"))):
+    made = [(os.path.join(ours, "wild_gang_0_s", n), os.path.join(cars, "wild_gang_0_s", n)) for n in ("car.kmc", closed_cars.CLEAN)]
+    for a, b in (*made, (os.path.join(marks, "MARK.klg"), os.path.join(game, "mods", "stickers", "MARK.klg"))):
         with open(a, "rb") as f, open(b, "rb") as g:
             assert f.read() == g.read(), b
     assert len(os.listdir(os.path.join(game, "mods", "stickers"))) == len(game_marks.MARKS) + 1

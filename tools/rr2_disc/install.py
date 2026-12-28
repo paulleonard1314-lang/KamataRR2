@@ -20,7 +20,7 @@ import courses  # noqa: E402
 import discs  # noqa: E402
 
 VERSION = "1"          # of the notes: another one makes everything again
-RELEASE = 2            # of what the setup makes in all: rr2_setup/version.txt and rr2_ready.txt hold it, and the game runs the setup again where the second is the smaller
+RELEASE = 3            # of what the setup makes in all: rr2_setup/version.txt and rr2_ready.txt hold it, and the game runs the setup again where the second is the smaller
 READY, NOTES = "rr2_ready.txt", "rr2_setup.json"
 DAY_SKIES, NIGHT_SKIES, BALLOONS = ("overpasscity", "lakesidegate", "mythicalcoast", "theextremeoval"), ("edgeoftheearth",), ("brightestnite", "shootinghoops")
 FREE_SPACE = 5 << 30
@@ -201,7 +201,7 @@ class Setup:
         self.tell(1, "Done")
 
     def ours(self):
-        """What is made of the cars that are there: the WILD GANG with a lid, and the marks of the team career."""
+        """What is made of the cars that are there: the WILD GANG with a lid, its body without prints, and the marks of the team career."""
         import closed_cars
         import game_marks
         self.tell(0.99, "Making the WILD GANG and the sponsors' marks")

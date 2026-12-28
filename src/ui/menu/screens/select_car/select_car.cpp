@@ -18,6 +18,7 @@
 #include "ui/menu/kit/ext/runner_tables.h"
 #include "ui/menu/screens/select_car/select_car_state.h"
 #include "ui/menu/kit/ext/prelude.h"
+#include "view/view_facts.h"
 
 namespace kamata::ui::menu {
 
@@ -80,6 +81,7 @@ bool familyOpen(const career::Record& record, std::size_t f) {
 
 // RR2 project: the team career's dealer (assets/team_career.h) shows the cars on sale: no gearbox to choose, and the engine page's decision buys.
 bool atDealer() { return assets::team::showroom() != nullptr && assets::team::showroom()->dealer; }
+bool skipsGearbox() { return atDealer() || (assets::team::showroom() != nullptr && assets::team::showroom()->driver); }   // the team's driver has no choice of it either
 constexpr std::size_t kDealerTexts = 0x100;   // its slots of the career's texts
 
 CarLists buildLists(MenuKit& kit, std::uint32_t mode) {
@@ -170,7 +172,21 @@ CarLists buildLists(MenuKit& kit, std::uint32_t mode) {
     lists.countA = 1;
     lists.a[0] = 0x16;
   }
+  // RR2 project: with the mod cars the lists go by price, cheapest first (a car's Extra and Oval rows are of one price, so they stay side by side, as `variantsOf` needs them); the game alone keeps its own order.
+  if (!assets::modFamilies().empty()) {
+    assets::team::sortByPrice({lists.a, static_cast<std::size_t>(lists.countA)});
+    assets::team::sortByPrice({lists.b, static_cast<std::size_t>(lists.countB)});
+  }
   return lists;
+}
+
+// RR2 project: the place the list opens on: the showroom's car (`Showroom::at`), else the first.
+int openingPlace(const CarLists& lists) {
+  const assets::team::Showroom* const showroom = assets::team::showroom();
+  if (showroom == nullptr || showroom->at < 0) return 0;
+  const int* const end = lists.a + lists.countA;
+  const int* const found = std::find_if(lists.a, end, [car = assets::modModelRow(showroom->at)](int row) { return assets::modModelRow(row) == car; });
+  return found != end ? static_cast<int>(found - lists.a) : 0;
 }
 
 // ---- The library's file loader as the machines use it (`0x222258` and its poll `0x222430`) ----------------------------------------------------------------------------------------------------------------------
@@ -363,7 +379,7 @@ void colourStep(MenuKit& kit, CarState& s, const CarLists& lists) {
   if (v.count == 1) hintSet(kit, kHintColourOne, 0xC);
   else hintSet(kit, kHintColourMany, 1);
   kit.listNav(kColourNav, v.count, 3, 0, 3);
-  if (atDealer()) {
+  if (skipsGearbox()) {
     if (sub == 2 || (sub < 2 && kit.listConfirm(kColourConfirm, 0) != 0)) {
       sub = 2;
       if (kit.fadeOutStep(kGearFadeOut)) {
@@ -389,7 +405,7 @@ void colourStep(MenuKit& kit, CarState& s, const CarLists& lists) {
   kit.word(word::kTextId) = assets::isModCarRow(shown) && assets::modCarText(engineText) != nullptr ? engineText : asWord(baseRowOf(shown) + 0x16);
   // RR2 project: a mod car never claims the game's car it races as (-1: `claimNewCar` claims nothing); its own win is the results' (assets::claimModWin).
   record.new_car_notice = assets::isModCarRow(chosen) ? std::int8_t{-1} : static_cast<std::int8_t>(static_cast<std::int8_t>(record.car_state[static_cast<std::size_t>(baseRowOf(lists.a[place + asInt(s.colourSel)]))]) < 2 ? 0 : -1);
-  if (!(atDealer() && sub == 2) && kit.listCancel(kColourCancel, 0) != 0) {
+  if (!(skipsGearbox() && sub == 2) && kit.listCancel(kColourCancel, 0) != 0) {
     kit.word(word::kSelH) = s.listSel;
     --flag;
     sub = 0;
@@ -472,8 +488,8 @@ void enginePageStep(MenuKit& kit, CarState& s, const CarLists& lists) {
     }
   }
   const std::uint32_t cls = carHalf(kit, shownCar(s, lists, v), 1);
-  const std::vector<int> held = select_car::heldRows(lists.a, lists.countA, s.window);
-  const int slot = static_cast<int>(std::find(held.begin(), held.end(), lists.a[place]) - held.begin());
+  const std::vector<int> rows = select_car::listRows(lists.a, lists.countA);
+  const int slot = static_cast<int>(std::find(rows.begin(), rows.end(), lists.a[place]) - rows.begin()) % static_cast<int>(view::kMaxCars);   // (as the list's cars: `view::car_list_focus_word`)
   select_car::drawEnginePage(kit, s, slot, asInt(modelOf(kit, lists.a[place])), asInt(cls), static_cast<std::int8_t>(kit.record().car_select_choice),
                              assets::isModCarRow(lists.a[place]) ? assets::modCarOfRow(lists.a[place] + asInt(s.colourSel)) : nullptr);
   kit.word(word::kTextId) = 0x41;
@@ -584,14 +600,14 @@ void stepEngineFiles(MenuKit& kit, CarState& s, const CarLists& lists) {
 }
 
 // Flag 6: the second resource; once loaded the help strip, the text, and the music of track 5.
-void stepSecondResource(MenuKit& kit) {
+void stepSecondResource(MenuKit& kit, int opening) {
   const int loaded = resourceLoad(kit, kResourceB, 0x2F4, 1, 2);
   if (loaded == 1) {
     kit.word(word::kPrelude) = kPreludeHelpStrip;
     ++kit.word(word::kFlag);
     kit.word(word::kTextId) = 0x3F;
     kit.word(word::kSubMode) = 0xFFFFFFFEu;
-    kit.word(word::kSelH) = 0;
+    kit.word(word::kSelH) = asWord(opening);
     if (kit.sound(kMusicQueryIn, SoundFn::MusicQuery, {}) != 5) kit.sound(kMusicStartIn, SoundFn::MusicStart, {5, 1});
   }
 }
@@ -629,6 +645,12 @@ MenuResult stepSelectCar(MenuKit& kit, std::size_t row) {
   std::uint32_t& flag = kit.word(word::kFlag);
   CarLists lists = buildLists(kit, s.mode);
   if (flag == 7 && stepPaint(kit, lists)) lists = buildLists(kit, s.mode);
+  if (flag >= 2 && flag < 7) {   // RR2 project: a list that opens on another car than its first: the loads begin round it, and the camera stands at it
+    if (const int opening = openingPlace(lists); opening > 0) {
+      s.listSel = asWord(opening);
+      s.cameraZ = car::bits(static_cast<float>(opening) * 200.0f - 1800.0f);
+    }
+  }
   if (flag >= 2 && flag <= 7) {   // the host's plan, from the car loads to the list's end (playtest 2.3, 2.4): the engines are those case 4 reads
     int engines[kMaxList];
     for (int i = 0; i < lists.countB; ++i) engines[i] = asInt(carHalf(kit, lists.b[i], 1));
@@ -655,7 +677,7 @@ MenuResult stepSelectCar(MenuKit& kit, std::size_t row) {
       if (resourceLoad(kit, kResourceA, 0x2E8, 2, 2) == 1) ++flag;
       break;
     case 6:
-      stepSecondResource(kit);
+      stepSecondResource(kit, openingPlace(lists));
       break;
     case 7:
       listStep(kit, s, lists);

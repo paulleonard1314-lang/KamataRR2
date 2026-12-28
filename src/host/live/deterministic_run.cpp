@@ -222,6 +222,7 @@ int runPrepared(core::Outcome<PreparedRace> race, const RaceOptions& options, St
     for (const std::string& name : materials->unclassifiedCar) std::printf("  %s\n", name.c_str());
     for (const std::string& name : materials->unclassifiedCourse) std::printf("  %s\n", name.c_str());
   }
+  recorder.setHdr(options.hdr);   // --hdr simulated (off: the composition as it is)
   if (options.sceneParts) recorder.setSceneParts(*options.sceneParts, options.sceneMinWeight);   // (a shot of a busy picture in one list and in parts is the same picture: the check of the parts on a real race)
   checkSceneMipsUploaded(recorder, stage.frames(), rayTracing);
   stage.frames().releaseTexels();   // the recorder has uploaded them, as the window's run does

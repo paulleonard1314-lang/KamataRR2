@@ -1,6 +1,8 @@
 #pragma once
 // The load of the player's next race, as the menus' race choice, the pause's retire and the "Now Loading" wait see it (race-flow-host.md 3; register D1045): begun by the menus' choice or the retire, polled and finished by the wait. An
 // interface of its own so that the screens that begin or wait for a load know nothing of the race that is loaded. The implementation is `host::PlayerStage`.
+#include <cstdint>
+#include <span>
 #include <string>
 
 #include "core/live_pad_setups.h"
@@ -16,14 +18,15 @@ class RaceLoads {
   virtual ~RaceLoads() = default;
   // K8 U4d: the two pads' live set-up (the 0xB8 bytes of `0x1DBFAF0`) as the menus' controller pages left it, told before the menus' choice begins its load: the races loaded from now on (a retire's too) play with it. A
   // load that ignores it (the tools' single race) leaves the races on the designed set-up.
-  virtual void usePadSetups(const core::LivePadSetups& setups) { (void)setups; }
+  // (An online race has a record for each of its players.)
+  virtual void usePadSetups(std::span<const std::uint8_t> setups) { (void)setups; }
   // The options' volume settings (the bytes at 0x334380: the menus' sound page and the pause's write them, the race's sound reads them in place), told before a load begins, the menus' choice or a retire: the races loaded from now
   // on play with them. A load that ignores them plays the executable's own (13).
   virtual void useSoundSteps(const core::LiveSoundSteps& steps) { (void)steps; }
   // The career's team name (the record's `name_long`, the buffer 0x1E2D160 the lap and gain signs draw: issue #29), told before a load begins: the races loaded from now on show it. A load that ignores it, or an
   // empty name, shows the executable's default (0x32E6F8).
   virtual void useTeamName(const std::string& name) { (void)name; }
-  // Whether this PC's player looks back at their car (OURS, kamata.ini `look_back_car`): an online race's start takes it from each PC (online_match.h).
+  // Whether this PC's player looks back at their car (OURS, kamata.ini `look_back_car`): an online race's start takes it (online_match.h).
   virtual bool lookBackCar() const { return false; }
   // Starts loading the race `start` names, to be swapped in by `finish`. Nothing to load when the race in place is that one and has not run (the first race of a run, which was prepared at the start).
   virtual void load(const RaceStart& start) = 0;

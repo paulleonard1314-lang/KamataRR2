@@ -27,6 +27,7 @@ struct RaceConfig {
   std::array<std::int32_t, 3> bestSections{kNoSectionTime, kNoSectionTime, kNoSectionTime};  // world +0x868..+0x870: the three section times to beat that 0x27FCD8 copies from the stored record (the time attack's); `kNoSectionTime` where it keeps its start value
   std::int32_t bestLap = 0;                 // world +0x864: the best lap's time (ms) the front end keeps as a record; the rules' start value
   std::int32_t trackChoice = 0;              // world +0xA44 (0x1DC0B74, the copy 0x213D58 makes of the menu's word at 0x1DC0040): the race's track, the stream id minus 6 (-1: none); the flow starts it at the race's start
+  std::int32_t onlinePlayers = 0;           // OURS, an online race: how many players the two-player mode has (2 to `kMaxPlayers`), and `carCount` is then the number of cars, theirs included; 0 in every other race
   std::uint32_t libraryRandom = 0;          // the state of the C library's `rand` when the race starts (setup-and-seed.md 7.7)
 };
 

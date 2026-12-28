@@ -517,7 +517,7 @@ static void aRecordedPauseChoiceIsRead() {
 static void theRecordedPauseChoiceIsAuthoritative() {
   sim::Race race{};
   race.padsHeld = sim::kPauseMenuUp;
-  std::array<sim::Pad, sim::kPadCount> pads{};
+  sim::RacePads pads{};
   sim::PadSamples samples{};
   samples[0].present = true;
   samples[0].buttons = sim::kPadStartButton;

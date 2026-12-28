@@ -14,5 +14,6 @@ void appendRows(Layer2d& layer, const draw::Rows& call, bool mirrored = false); 
 void appendLine(Layer2d& layer, const draw::Line& call);     // 0x253080: a lap row's bar and band with a rule under it
 void appendStroke(Layer2d& layer, const draw::Stroke& call, const Rgba& colour);   // 0x259920: a thin line of the colour the caller resolved (an untextured colour: bytes, not over 128)
 void appendBox(Layer2d& layer, const draw::Box& call, bool twoPlayer = false);       // 0x253410: the dark band behind the position label; in the two-player race it is at the left edge, `call.player * 0xE0` rows down; else `call.player` is not read
+void appendBand(Layer2d& layer, const draw::Band& call, const Rgba& bar);   // RR2 project: a lap row's shapes, `call.width` wide, the bar in the colour the caller resolved
 
 }  // namespace kamata::render::hud

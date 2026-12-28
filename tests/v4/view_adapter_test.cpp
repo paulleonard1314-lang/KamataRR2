@@ -364,7 +364,7 @@ void testCarCountRisesAndIsRefused() {
     const view::ViewFacts b = updated(adapter, *state, data(), *viewOf(camera()), sim::Events{})->value;
   CHECK(b.carCount == 4 && b.cars[3].cut == 0 && b.cars[3].wheels[0].spinStep == 0.0f);
   CHECK(view::carCut(a, b, 3));                                      // absent before, present now: a cut for the renderer
-  state->race.carCount = 15;                                         // more than the pool: refused, and nothing remembered
+  state->race.carCount = view::kMaxCars + 1;                                         // more than the pool: refused, and nothing remembered
   const auto bad = updated(adapter, *state, data(), *viewOf(camera()), sim::Events{});
   CHECK(!bad->ok() && !bad->error.empty());
   state->race.carCount = -1;
@@ -782,7 +782,7 @@ void testHudFold() {
   // A tick that fails (more cars than the pool) carries events and changes nothing: the record is as the first tick left it.
   sim::Events lost;
   lost.hud.push_back(sim::hud_call::Place{0, 2});
-  state->race.carCount = 15;
+  state->race.carCount = view::kMaxCars + 1;
   CHECK(!updated(adapter, *state, data(), *viewOf(camera()), lost)->ok());
   state->race.carCount = 2;
 
@@ -822,7 +822,7 @@ void testDuelAndSectionFacts() {
   CHECK(one.player == 0 && one.timeLimit == state->race.timeLimit);
   TestAdapter royal(setupWith(1, [](host::ViewAdapterSetup& s) { s.classWord = 4; }));
   const view::HudFacts four = updated(royal, *state, data(), *viewOf(camera()), sim::Events{})->value.hud;
-  CHECK(four.opponent == 4 && four.rivals == view::kMaxRivals && four.markers[view::kRivalMarker].shown && four.markers[view::kRivalMarker + 3].shown && four.markers[view::kRivalMarker + 3].x == state->cars[4].bodyPosition.x);
+  CHECK(four.opponent == 4 && four.rivals == view::kBattleRoyalRivals && four.markers[view::kRivalMarker].shown && four.markers[view::kRivalMarker + 3].shown && four.markers[view::kRivalMarker + 3].x == state->cars[4].bodyPosition.x);
   state->race.raceMode = kamata::core::word(kamata::core::RaceMode::GrandPrix);   // no rivals outside the duel
   TestAdapter grandPrix(setupWith(1, [](host::ViewAdapterSetup& s) { s.classWord = 4; }));
   const view::HudFacts none = updated(grandPrix, *state, data(), *viewOf(camera()), sim::Events{})->value.hud;

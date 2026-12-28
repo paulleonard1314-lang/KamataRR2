@@ -124,6 +124,19 @@ class BoundTree final {
   void fadeTrails();                                            // 0x229168 (the second entry of 0x229138)
 
  private:
+  // RR2 project: the computer cars that fight (race_roles.h), in bound_tree_driver.cpp.
+  [[nodiscard]] std::uint32_t roleCar(std::int32_t computer) const;
+  [[nodiscard]] std::optional<std::size_t> hunterOf(std::uint32_t car) const;
+  [[nodiscard]] std::optional<float> roleDrive(std::uint32_t car);
+  [[nodiscard]] Chase chaseOf(std::uint32_t car, std::uint32_t other);
+  [[nodiscard]] float roadOf(std::uint32_t car);
+  [[nodiscard]] std::int32_t fighterOf(std::uint32_t car) const;
+  [[nodiscard]] std::uint32_t feudOf(std::uint32_t car) const;
+  [[nodiscard]] bool outforms(std::uint32_t car, std::uint32_t other);
+  [[nodiscard]] std::uint32_t carInFront(std::uint32_t car);
+  [[nodiscard]] float fieldForce(std::uint32_t car);
+  void pullOut(std::uint32_t car);
+  void mateLine(std::uint32_t car);
   friend struct bound::BodyCallees;  // the body step's callees are the only callers of these four
   void orientationStep(std::uint32_t car, const core::Vec4& change);  // 0x207570
   void wheelsOnGround(std::uint32_t car);                       // 0x2086A0

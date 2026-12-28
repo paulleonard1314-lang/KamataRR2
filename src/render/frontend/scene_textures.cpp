@@ -10,6 +10,7 @@ namespace {
 
 SceneTexture mipLayout(const assets::RenderTexture& texture) {
   SceneTexture out;
+  out.shared = std::static_pointer_cast<PlacedPicture>(texture.shared);
   out.levels.resize(texture.levels.size());
   for (std::size_t l = 0; l < texture.levels.size(); ++l) {
     SceneTextureLevel& level = out.levels[l];
@@ -22,6 +23,11 @@ SceneTexture mipLayout(const assets::RenderTexture& texture) {
 }  // namespace
 
 SceneTexture toSceneTexture(const assets::RenderTexture& texture) {
+  if (const auto shared = std::static_pointer_cast<PlacedPicture>(texture.shared); shared != nullptr && shared->ready) {   // RR2 project: on the GPU already
+    SceneTexture held = shared->held;
+    held.shared = shared;
+    return held;
+  }
   SceneTexture out = mipLayout(texture);
   for (std::size_t l = 0; l < texture.levels.size(); ++l) out.levels[l].texels = texture.levels[l];
   return out;

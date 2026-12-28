@@ -84,10 +84,15 @@ struct ModelMeshes {
   float wheelRadius = 0.0f;
 };
 
-ModelMeshes addModel(SceneBuilder& builder, const geo::CarModel& model, MaterialId shadowMaterial) {
+// `shared`: a mesh equal to one the scene has is that one (RR2 project: a car's paints are models of their own with the same parts, and a menus' list holds many).
+ModelMeshes addModel(SceneBuilder& builder, const geo::CarModel& model, MaterialId shadowMaterial, bool shared) {
   ModelMeshes out;
-  for (const geo::CarPart& part : model.body) out.body.push_back(addPartMesh(builder, part));
-  for (const geo::CarPart& part : model.wheels) out.wheels.push_back(addPartMesh(builder, part));
+  const auto add = [&](const geo::CarPart& part) {
+    const MeshId mesh = addPartMesh(builder, part);
+    return shared ? builder.sharedMesh(mesh) : mesh;
+  };
+  for (const geo::CarPart& part : model.body) out.body.push_back(add(part));
+  for (const geo::CarPart& part : model.wheels) out.wheels.push_back(add(part));
   SceneMesh volume = shadowMesh(model.shadow);
   const auto count = static_cast<std::uint32_t>(volume.indices.size());
   out.shadow.mesh = builder.addMesh(std::move(volume));
@@ -271,7 +276,7 @@ core::Status addCars(SceneBuilder& builder, const assets::RenderAssets& assets, 
     if (models.count(car.model) != 0) continue;
     const auto geometry = assets.carModels.find(car.model);
     if (geometry == assets.carModels.end()) return core::failed("a car of the race is model " + std::to_string(car.model) + ", whose geometry the assets do not hold");
-    models.emplace(car.model, addModel(builder, geometry->second, scene.shadowMaterial));
+    models.emplace(car.model, addModel(builder, geometry->second, scene.shadowMaterial, !assets.menuFloorTile.vertices.empty() && assets::isModCarModel(car.model)));
   }
   for (std::size_t index = 0; index < assets.cars.size(); ++index) {
     const std::int32_t model = assets.cars[index].model;

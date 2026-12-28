@@ -1,6 +1,10 @@
 // The car page `0x2B4458` (VS05, VS09; docs/behaviour/menus/vs_state_05.md): its steps; the drawing is vs_player_car_draw.cpp.
+#include <algorithm>
 #include <array>
+#include <numeric>
 
+#include "assets/mod_car.h"
+#include "assets/team_career.h"
 #include "core/contract.h"
 #include "ui/menu/kit/ext/car_scene_load.h"
 #include "ui/menu/kit/ext/resource_load.h"
@@ -153,24 +157,30 @@ bool carouselStop(const Pool& pool, std::uint32_t player, std::int32_t row) { re
   core::contractViolation("the VS car page's profile owns no car the carousel stops on (the original hangs in 0x2B4370)");
 }
 
+// The car after (`step` 1) or before (-1) `car` that the carousel stops on, wrapping over the rows.
+std::int32_t stopBeside(const Pool& pool, std::uint32_t player, std::int32_t car, std::int32_t step) {
+  std::array<std::int32_t, kCarRows> rows;
+  std::iota(rows.begin(), rows.end(), 0);
+  if (!assets::modFamilies().empty()) assets::team::sortByPrice(rows);   // RR2 project: cheapest first, as in the car select; the game alone goes by its table
+  constexpr std::int32_t kCount = static_cast<std::int32_t>(kCarRows);
+  std::int32_t at = static_cast<std::int32_t>(std::find(rows.begin(), rows.end(), car) - rows.begin());
+  for (std::int32_t tries = 0; tries < kCount; ++tries) {
+    at = (at + step + kCount) % kCount;
+    if (carouselStop(pool, player, rows[static_cast<std::size_t>(at)])) return rows[static_cast<std::size_t>(at)];
+  }
+  noCarouselStop();
+}
+
 }  // namespace
 
 namespace car_page {
 
 std::int32_t nextCar(const Pool& pool, std::uint32_t player, std::int32_t car) {
-  for (std::uint32_t tries = 0; tries < kCarRows; ++tries) {
-    car = car + 1 > static_cast<std::int32_t>(kCarRows) - 1 ? 0 : car + 1;
-    if (carouselStop(pool, player, car)) return car;
-  }
-  noCarouselStop();
+  return stopBeside(pool, player, car, 1);
 }
 
 std::int32_t previousCar(const Pool& pool, std::uint32_t player, std::int32_t car) {
-  for (std::uint32_t tries = 0; tries < kCarRows; ++tries) {
-    car = car - 1 < 0 ? static_cast<std::int32_t>(kCarRows) - 1 : car - 1;
-    if (carouselStop(pool, player, car)) return car;
-  }
-  noCarouselStop();
+  return stopBeside(pool, player, car, -1);
 }
 
 }  // namespace car_page

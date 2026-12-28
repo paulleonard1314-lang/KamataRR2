@@ -45,12 +45,13 @@ enum State : std::uint32_t {
   kJoinCode = 104,     // the guest's: the room's code
   kJoining = 105,
   kRoom = 106,
-  kStarting = 107,     // both PCs' entries of the race are on their way
+  kStarting = 107,     // the players' entries of the race are on their way
   kRaced = 108,        // the race has ended: what the menus come back to
   kNotice = 109,
   kCarLeft = 110,
   kCar = 111,
   kCarChosen = 112,
+  kUpgrades = 113,     // the player's points
 };
 enum Sub : std::uint32_t { kFadingIn = 0, kOpen = 1, kLeaving = 2, kCancelling = 3 };
 enum MenuRow : std::uint32_t { kMake, kJoin, kCarRow, kExit };
@@ -59,10 +60,11 @@ constexpr int kModeListScreen = 0x1A, kModeListGroup = 4;
 constexpr int kHintList = 2, kHintOkCancel = 0xC, kHintOk = 0xB;
 constexpr std::int32_t kRefusedCue = 0x235, kPageCue = 2;
 constexpr std::size_t kTexts = 0x200;   // of the information line's (assets::team::setText), after the career's
-constexpr online::Milliseconds kLongAsked = 60000;   // a guest: by then the two codes have had their time
 constexpr std::uint32_t kNoLetter = 0xFF;
 constexpr std::uint32_t kLetters = static_cast<std::uint32_t>(online::kCodeAlphabet.size());
+constexpr online::SeatMask kFullRoom = static_cast<online::SeatMask>((1u << online::kMostPlayers) - 1);
 constexpr std::int32_t kMostLaps = 9, kMostRivals = 3;
+constexpr online::Milliseconds kLongAsked = 60000;   // a guest: by then the two codes have had their time
 
 // The screen's own words (its pool).
 struct Local {
@@ -73,12 +75,11 @@ struct Local {
   std::uint32_t copied = 0;                // the code shown is in the clipboard
   std::uint32_t inRoom = 0;                // the car select goes back to the room
   std::uint32_t row = 0;                   // the row the page comes back to
-  std::uint32_t otherGame = 0;             // the two PCs' games are not alike: said, and then the room is left
+  std::uint32_t known = 0;                 // who was in the room when the code's page was opened: it stays until somebody else comes
   std::uint32_t started = 0;               // the last race this screen started
   std::array<std::uint32_t, 2> wins{};     // of the room's races: this player's (or the team's), and the others'
 };
 
-std::uint32_t asWord(int v) { return static_cast<std::uint32_t>(v); }
 int asInt(std::uint32_t v) { return static_cast<std::int32_t>(v); }
 void cue(MenuKit& kit, std::int32_t id) { kit.sound(kSite, SoundFn::Cue, {id, 0xFFFF, 3}); }
 void say(MenuKit& kit, std::size_t slot, const std::string& text) { kit.word(word::kTextId) = setText(kTexts + slot, text); }
@@ -164,15 +165,15 @@ std::string ownCar(MenuKit& kit) {
 
 void stepMenu(MenuKit& kit, Local& local) {
   const bool usable = online::room().usable();
-  const std::vector<Row> rows = {{"CREATE ROOM", "make a code for a friend.", usable}, {"JOIN ROOM", "type a friend's code.", usable}, {"CAR", ownCar(kit), true}, {"EXIT", "return to the race modes.", true}};
-  constexpr std::array<const char*, 4> kLines = {"Make a room for two and give its code to a friend. The two games connect directly, with no server and no account.",
+  const std::vector<Row> rows = {{"CREATE ROOM", "make a code for your friends.", usable}, {"JOIN ROOM", "type a friend's code.", usable}, {"CAR", ownCar(kit), true}, {"EXIT", "return to the race modes.", true}};
+  constexpr std::array<const char*, 4> kLines = {"Make a room for up to eight and give its code to your friends. The games connect directly, with no server and no account.",
                                                 "Join the room of a friend with the code it shows.", "Choose the car you race online.", "Return to the race mode menu."};
   moveRow(kit, local, rows.size());
   const std::uint32_t row = kit.word(word::kSelV) % rows.size();
   if (local.refused != 0) say(kit, 9, "The network is not available in this run.");
   else say(kit, row, kLines[row]);
   const Answer answer = stepPage(kit, local, rows[row].open, true);
-  career_pages::drawList(kit, "ONLINE", rows, true, "2 PLAYERS");
+  career_pages::drawList(kit, "ONLINE", rows, true, "UP TO " + std::to_string(online::kMostPlayers) + " PLAYERS");
   if (answer == Answer::None) return;
   if (answer == Answer::Cancelled || row == kExit) {
     kit.enterScreen(kSite, kModeListScreen, kModeListGroup, 1);
@@ -182,6 +183,7 @@ void stepMenu(MenuKit& kit, Local& local) {
   local.started = 0;
   if (row == kMake) {
     local.copied = 0;
+    local.known = online::maskOf(0);
     online::room().make(0);
     openPage(kit, kWaiting);
   } else if (row == kJoin) {
@@ -191,27 +193,68 @@ void stepMenu(MenuKit& kit, Local& local) {
   }
 }
 
+// ---- The room's rows ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+enum class Seat { Mode, Course, Time, Laps, Rivals, Car, Upgrades, Start, Invite };
+
+std::vector<Seat> seatsOf(bool maker) {
+  std::vector<Seat> seats = {Seat::Mode, Seat::Course, Seat::Time, Seat::Laps, Seat::Rivals, Seat::Car, Seat::Upgrades, Seat::Start};
+  if (maker) seats.push_back(Seat::Invite);
+  return seats;
+}
+std::uint32_t rowOf(Seat seat, bool maker) {
+  const std::vector<Seat> seats = seatsOf(maker);
+  return static_cast<std::uint32_t>(std::find(seats.begin(), seats.end(), seat) - seats.begin());
+}
+
 // ---- The codes ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 void leaveRoom(MenuKit& kit) {
   online::room().leave();
   openPage(kit, kMenu, 0);
 }
 
-// What the room's state makes of a page that waits for the other player. True: another page is open.
+struct Said {
+  const char* heading;
+  const char* line;
+};
+Said saidOf(RoomNotice notice, bool open) {   // `open`: the room itself goes on
+  switch (notice) {
+    case RoomNotice::NoNetwork: return {"NO NETWORK", "The game could not reach the network. Check your connection and the firewall."};
+    case RoomNotice::ConnectionLost: return {"CONNECTION LOST", open ? "The other player's game no longer answers. The room is still open." : "The room no longer answers."};
+    case RoomNotice::RoomFull: return {"ROOM FULL", "This room already has its eight players."};
+    case RoomNotice::OtherVersion: return {"DIFFERENT GAMES", "The players need the same version of the game and the same mods folder."};
+    case RoomNotice::RacesParted: return {"RACE STOPPED", open ? "The other player's game stopped agreeing on the race. The room is still open." : "Your game stopped agreeing with the others on the race. Join the room again."};
+    case RoomNotice::None:
+    case RoomNotice::OtherLeft: break;
+  }
+  return {"ROOM CLOSED", open ? "The other player left. The room is still open." : "The player who made the room closed it."};
+}
+
+// The page of the room as it stands: with others in it, with nobody else, or closed.
+void openRoom(MenuKit& kit, Local& local, Seat seat) {
+  const online::Room& room = online::room();
+  if (room.state() == RoomState::Connected) return openPage(kit, kRoom, rowOf(seat, room.maker()));
+  local.known = online::maskOf(0);
+  openPage(kit, room.state() == RoomState::Closed ? kNotice : kWaiting);
+}
+
+// What the room's state makes of a page that waits for another player. True: another page is open.
 bool followRoom(MenuKit& kit, Local& local) {
-  const RoomState state = online::room().state();
-  if (state == RoomState::Connected) {
+  online::Room& room = online::room();
+  local.known &= room.present();   // (one who left and comes back is news)
+  if (room.state() == RoomState::Connected && (room.present() & ~local.known) != 0) {
     cue(kit, kPageCue);
-    local.otherGame = 0;
+    room.clearNotice();
     openPage(kit, kRoom);
     return true;
   }
-  if (state == RoomState::Closed) {
+  if (room.state() == RoomState::Closed) {
     openPage(kit, kNotice);
     return true;
   }
   return false;
 }
+
+std::string playersText(online::SeatMask present) { return std::to_string(online::seatsOf(present).size()) + " OF " + std::to_string(online::kMostPlayers) + " PLAYERS"; }
 
 void copyOnce(Local& local, const std::string& code, std::uint32_t mark) {
   if (local.copied == mark || code.empty()) return;
@@ -219,15 +262,14 @@ void copyOnce(Local& local, const std::string& code, std::uint32_t mark) {
   local.copied = mark;
 }
 
-// What the maker does next, with what stands in the friend's way when the game knows it.
+// What the maker does next, with what stands in the friends' way when the game knows it.
 std::string waitingLine(const online::Room& room) {
-  if (room.notice() == RoomNotice::OtherVersion) return "Your friend has another version of the game. You both need the same one.";
   if (room.knocking()) return "Letting your friend in. This can take a minute.";
   const online::RoomPath path = room.path();
   if (!path.seen && !path.opened) return "The internet did not answer. This code works on your home network only.";
-  if (path.strict && !path.opened) return "Your network may keep your friend out. If they cannot get in, let them create the room.";
-  if (path.walled) return "Windows Firewall is blocking the game. Allow it, or press OK to type the code your friend is shown.";
-  return "Give this code, already copied, to your friend. If they are shown a code too, press OK to type it.";
+  if (path.strict && !path.opened) return "Your network may keep friends out. If they cannot get in, let one of them create the room.";
+  if (path.walled) return "Windows Firewall is blocking the game. Allow it, or press OK to type the code a friend is shown.";
+  return "Give this code, already copied, to your friends. If one is shown a code too, press OK to type it.";
 }
 
 std::string joiningLine(const online::Room& room, bool replies) {
@@ -237,14 +279,19 @@ std::string joiningLine(const online::Room& room, bool replies) {
 }
 
 void stepWaiting(MenuKit& kit, Local& local) {
-  const std::string code = online::room().code();
+  const online::Room& room = online::room();
+  const std::string code = room.code();
+  const bool others = room.state() == RoomState::Connected;   // the page was opened from the room's
   copyOnce(local, code, 1);
   hintSet(kit, kSite, kHintOkCancel);
-  say(kit, 10, code.empty() ? "Looking for the way out of your network." : waitingLine(online::room()));
+  if (code.empty()) say(kit, 10, "Looking for the way out of your network.");
+  else if (!others && room.notice() != RoomNotice::None) say(kit, 14, saidOf(room.notice(), true).line);
+  else say(kit, 15, waitingLine(room));
   const Answer answer = stepPage(kit, local, !code.empty(), true);
-  online_pages::drawCode(kit, "CREATE ROOM", code.empty() ? "OPENING THE ROOM" : "ROOM CODE", code, -1,
-                         code.empty() ? std::vector<std::string>{} : std::vector<std::string>{"waiting for the other player..."}, "");
-  if (answer == Answer::Cancelled) leaveRoom(kit);
+  online_pages::drawCode(kit, others ? "INVITE" : "CREATE ROOM", code.empty() ? "OPENING THE ROOM" : "ROOM CODE", code, -1,
+                         code.empty() ? std::vector<std::string>{} : std::vector<std::string>{others ? "waiting for another player..." : "waiting for the other players..."}, others ? playersText(room.present()) : "");
+  if (answer == Answer::Cancelled && others) openRoom(kit, local, Seat::Invite);
+  else if (answer == Answer::Cancelled) leaveRoom(kit);
   else if (answer == Answer::Chosen) openTyping(kit, local, kReplyCode);
   else followRoom(kit, local);
 }
@@ -302,6 +349,7 @@ void stepTyping(MenuKit& kit, Local& local, bool joins) {
     if (answer == Answer::Cancelled) openPage(kit, kMenu, kJoin);
     if (answer != Answer::Chosen) return;
     local.copied = 0;
+    local.known = 0;
     online::room().join(letters, 0);
     openPage(kit, kJoining);
     return;
@@ -324,8 +372,6 @@ void stepJoining(MenuKit& kit, Local& local) {
 }
 
 // ---- The room ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-enum class Seat { Mode, Course, Time, Laps, Rivals, Car, Start, Exit };
-
 std::vector<int> coursesOf(MenuKit& kit) { return kit::ext::course_list::listedCourses(runner::SlotBytes(kit)); }
 
 // The race of a new room, or one that says what cannot be raced: put right before it is shown.
@@ -351,21 +397,20 @@ void changeRace(MenuKit& kit, online::RaceCard& race, Seat seat, int step) {
       race.rivals = (race.rivals - least + step + count) % count + least;
       break;
     }
+    case Seat::Upgrades: race.upgrades = !race.upgrades; break;
     case Seat::Car:
     case Seat::Start:
-    case Seat::Exit: return;
+    case Seat::Invite: return;
   }
   cue(kit, kPageCue);
 }
 
-// The race begins: a number for it, the draw of its chances, the wait between a controller and the race that the connection needs, and the course's music.
-void startRace(MenuKit& kit, online::RaceCard race) {
+// The race begins, of all who are here: the draw of its chances and the course's music.
+void startRace(MenuKit& kit, online::RaceCard race, online::SeatMask players) {
   constexpr std::int32_t kGameTracks = 14, kFirstRaceTrack = 6;
-  ++race.race;
-  if (race.race == 0) race.race = 1;
+  race.seats = players;
   race.seed = static_cast<std::uint16_t>(runner::gameRandom(kit, kSite));
-  race.delay = online::room().delayFor();
-  race.extraChaseCamera = true;   // the view button has all the cameras for both: whose settings turn the third one on cannot matter here
+  race.extraChaseCamera = true;   // the view button has all the cameras for everybody: whose settings turn the third one on cannot matter here
   race.music = race.seed % kGameTracks;
   if (race.course >= online::kRr2Course) {
     const std::string& music = assets::rr2TourCourses()[static_cast<std::size_t>(race.course - online::kRr2Course)].music;
@@ -373,7 +418,14 @@ void startRace(MenuKit& kit, online::RaceCard race) {
     const auto at = std::find_if(tracks.begin(), tracks.end(), [&](const assets::ModTrack& t) { return t.file.stem().string() == music; });
     if (!music.empty() && at != tracks.end()) race.music = assets::kModStreamIdFirst + static_cast<std::int32_t>(at - tracks.begin()) - kFirstRaceTrack;
   }
-  online::room().setRace(race);
+  online::room().startRace(race);
+}
+
+int pointsLeft() { return online::kUpgradePoints - online::spentPoints(online::room().mine().upgrades); }
+
+std::string upgradesName(const online::RaceCard& race) {
+  const int left = pointsLeft();
+  return !race.upgrades ? "OFF" : left <= 0 ? "ALL SPENT" : std::to_string(left) + (left == 1 ? " POINT LEFT" : " POINTS LEFT");
 }
 
 PaintChoice choiceOf(MenuKit& kit, const online::RaceCard& race, Seat seat, bool maker, bool ready, bool canStart, bool shared) {
@@ -382,81 +434,114 @@ PaintChoice choiceOf(MenuKit& kit, const online::RaceCard& race, Seat seat, bool
     case Seat::Course: return {.label = "COURSE", .value = words::courseName(kit, race.course), .open = maker};
     case Seat::Time: return {.label = "TIME", .value = words::courseHasTimes(race.course) ? words::timeName(race.timeOfDay) : "OF THE COURSE", .open = maker && words::courseHasTimes(race.course)};
     case Seat::Laps: return {.label = "LAPS", .value = std::to_string(race.laps), .open = maker};
-    case Seat::Rivals: return {.label = "RIVALS", .value = words::rivalsName(race.rivals), .open = maker};
+    case Seat::Rivals: return {.label = "RIVALS", .value = words::rivalsName(race, static_cast<std::int32_t>(online::seatsOf(online::room().present()).size())), .open = maker};
     case Seat::Car: return {.label = "CAR", .value = "", .open = maker || !ready};
+    case Seat::Upgrades: return {.label = "UPGRADES", .value = upgradesName(race), .open = maker || (race.upgrades && !ready), .turns = maker};
     case Seat::Start: return maker ? PaintChoice{.label = "START", .value = "", .open = canStart} : PaintChoice{.label = ready ? "NOT READY" : "READY", .value = "", .open = ready || shared};
-    case Seat::Exit: return {.label = "EXIT", .value = ""};
+    case Seat::Invite: return {.label = "INVITE", .value = "", .open = online::room().present() != kFullRoom};
   }
   return {};
 }
 
-const char* lineOf(Seat seat, bool maker, bool ready, bool otherReady, bool shared, const online::RaceCard& race) {
+std::string lineOf(Seat seat, bool maker, bool ready, bool othersReady, bool racing, bool shared, const online::RaceCard& race) {
   if (seat == Seat::Start && !shared) return "Only your game has this car. Choose another one.";
   if (!maker && (seat == Seat::Mode || seat == Seat::Course || seat == Seat::Time || seat == Seat::Laps || seat == Seat::Rivals)) return "The one who made the room chooses the race.";
   switch (seat) {
-    case Seat::Mode: return race.kind == online::MatchKind::Coop ? "The two of you race as one team against the teams of the computer. The points of both cars count." : "The two of you race against each other.";
+    case Seat::Mode: return race.kind == online::MatchKind::Coop ? "The players race as one team against two teams of the computer. The points of all their cars count." : "The players race against each other.";
     case Seat::Course: return "Left and right change the course.";
     case Seat::Time: return words::courseHasTimes(race.course) ? "Left and right change the time of day." : "This course has a time of day of its own.";
     case Seat::Laps: return "Left and right change the number of laps.";
     case Seat::Rivals: return "Left and right change the cars of the computer.";
     case Seat::Car: return ready && !maker ? "Choose NOT READY first." : "Choose the car you race.";
-    case Seat::Start: return !maker ? (ready ? "Waiting for the start of the race." : "Tell the other player that you are ready.") : otherReady ? "Start the race." : "Waiting for the other player to be ready.";
-    case Seat::Exit: return "Leave the room.";
+    case Seat::Upgrades: {
+      const std::string points = std::to_string(online::kUpgradePoints);
+      if (!race.upgrades) return maker ? "Everybody races the car as it is. Left and right give the players " + points + " points for upgrades." : "The one who made the room has turned the upgrades off.";
+      if (ready && !maker) return "Choose NOT READY first.";
+      return "Everybody has " + points + " points for upgrades. OK chooses yours." + (maker ? " Left and right turn them off." : "");
+    }
+    case Seat::Start: {
+      if (racing) return maker || ready ? "The others are still racing. The next race starts after it." : "The others are racing. Say that you are ready for the next race.";
+      const std::string unspent = race.upgrades && pointsLeft() > 0 && !(ready && !maker) ? " You still have points for upgrades." : "";
+      return !maker ? std::string(ready ? "Waiting for the start of the race." : "Tell the others that you are ready.") + unspent : (othersReady ? "Start the race." : "Waiting for everybody to be ready.") + unspent;
+    }
+    case Seat::Invite: return online::room().present() == kFullRoom ? "The room is full." : "Show the room's code, for one more friend, or type the code of a friend who cannot get in.";
   }
   return "";
 }
 
-void drawRoom(MenuKit& kit, const std::vector<PaintChoice>& choices, const online::PlayerCard& mine, const std::optional<online::PlayerCard>& other) {
-  online::Room& room = online::room();
-  std::vector<online_pages::Seat> seats(2);
-  const auto me = static_cast<std::size_t>(room.player());
-  seats[me] = {.name = words::playerName(room.player()), .car = words::carName(kit, mine), .state = me == 0 ? "" : mine.ready ? "READY" : "CHOOSING", .ready = mine.ready};
-  seats[1 - me] = {.name = words::playerName(1 - room.player()), .car = other ? words::carName(kit, *other) : "", .state = me == 1 ? "" : other && other->ready ? "READY" : "CHOOSING", .ready = other && other->ready};
-  online_pages::drawSeats(kit, seats);
-  const std::int32_t row = assets::isModCarRow(assets::chosenModRow()) && assets::modBaseRowOfRow(assets::chosenModRow()) == kit.record().selected_car ? assets::chosenModRow() : kit.record().selected_car;
-  career_pages::drawPaintShop(kit, room.race().kind == online::MatchKind::Coop ? "ONLINE CO-OP" : "ONLINE VS", choices, row, std::to_string(room.roundTrip()) + " MS");
+std::int32_t ownRow(MenuKit& kit) {
+  const std::int32_t mod = assets::chosenModRow();
+  return assets::isModCarRow(mod) && assets::modBaseRowOfRow(mod) == kit.record().selected_car ? mod : kit.record().selected_car;
 }
 
-std::vector<Seat> seatsOf() { return {Seat::Mode, Seat::Course, Seat::Time, Seat::Laps, Seat::Rivals, Seat::Car, Seat::Start, Seat::Exit}; }
+void drawRoom(MenuKit& kit, const std::vector<PaintChoice>& choices) {
+  const online::Room& room = online::room();
+  const online::RaceCard race = room.race();
+  const bool open = room.raceOpen();
+  std::vector<online_pages::Seat> seats;
+  for (const int at : online::seatsOf(room.present())) {
+    const std::optional<online::PlayerCard> card = at == room.seat() ? room.mine() : room.card(at);
+    const bool racing = open && online::hasSeat(race.seats, at) && card && card->left != race.race, ready = card && card->ready;
+    seats.push_back({.name = words::playerName(at), .car = card ? words::carName(kit, *card) : "", .state = racing ? "RACING" : at == 0 ? "" : ready ? "READY" : "CHOOSING", .ready = ready && !racing, .racing = racing});
+  }
+  online_pages::drawSeats(kit, seats);
+  career_pages::drawPaintShop(kit, room.race().kind == online::MatchKind::Coop ? "ONLINE CO-OP" : "ONLINE VS", choices, ownRow(kit), std::to_string(room.roundTrip()) + " MS");
+}
+
+// This PC is through with the room's race, which it has not run.
+void passRace(const online::RaceCard& race) {
+  online::Room& room = online::room();
+  online::PlayerCard mine = room.mine();
+  mine.left = race.race;
+  mine.ready = false;
+  room.show(mine);
+  room.endRace();
+}
+
+bool othersReady() {
+  const online::Room& room = online::room();
+  const std::vector<int> seats = online::seatsOf(room.present());
+  return seats.size() > 1 && !room.raceOpen() && std::all_of(seats.begin(), seats.end(), [&](int at) {
+    const std::optional<online::PlayerCard> card = room.card(at);
+    return at == 0 || (card && card->ready && card->game != 0);
+  });
+}
 
 void stepRoom(MenuKit& kit, Local& local) {
   online::Room& room = online::room();
   if (room.state() != RoomState::Connected) {
-    openPage(kit, kNotice);
+    openRoom(kit, local, Seat::Start);
     return;
   }
   const bool maker = room.maker();
   online::PlayerCard mine = room.mine();
-  const std::optional<online::PlayerCard> other = room.other();
-  if (other && other->game != 0 && mine.game != 0 && other->game != mine.game) {
-    local.otherGame = 1;
-    openPage(kit, kNotice);
-    return;
-  }
   online::RaceCard race = maker ? racePutRight(room.race()) : room.race();
   if (race.race != 0 && race.race != local.started) {
-    local.started = race.race;
-    openPage(kit, kStarting);
-    return;
+    local.started = race.race;   // (one who came while it was on waits for the next)
+    if (online::hasSeat(race.seats, room.seat())) {
+      openPage(kit, kStarting, rowOf(Seat::Start, maker));
+      return;
+    }
   }
-  const std::vector<Seat> seats = seatsOf();
+  const std::vector<Seat> seats = seatsOf(maker);
   moveRow(kit, local, seats.size());
   const Seat seat = seats[kit.word(word::kSelV) % seats.size()];
-  const bool otherReady = other && other->ready && other->game != 0 && mine.game != 0 && (race.race == 0 || other->left == race.race);
   const assets::ModCarPack* car = assets::isModCarRow(mine.row) ? assets::modCarOfRow(mine.row) : nullptr;
-  const bool shared = car == nullptr || !car->onlyHere;   // the other PC has the car too
+  const bool shared = car == nullptr || !car->onlyHere;   // the other PCs have the car too
+  const online::SeatMask players = room.present();
+  const bool canStart = othersReady() && mine.game != 0 && shared;
   std::vector<PaintChoice> choices;
-  for (const Seat s : seats) choices.push_back(choiceOf(kit, race, s, maker, mine.ready, otherReady && shared, shared));
-  if (const int step = sideStep(kit); step != 0 && choices[static_cast<std::size_t>(seat)].open) {
+  for (const Seat s : seats) choices.push_back(choiceOf(kit, race, s, maker, mine.ready, canStart, shared));
+  if (const int step = sideStep(kit); step != 0 && choices[static_cast<std::size_t>(kit.word(word::kSelV) % seats.size())].open) {
     if (maker) changeRace(kit, race, seat, step);
     race = racePutRight(race);
   }
   if (maker) room.setRace(race);
-  say(kit, 20 + static_cast<std::size_t>(seat), lineOf(seat, maker, mine.ready, otherReady, shared, race));
+  say(kit, 40 + static_cast<std::size_t>(seat), lineOf(seat, maker, mine.ready, canStart, room.raceOpen(), shared, race));
 
-  const bool acts = seat == Seat::Car || seat == Seat::Start || seat == Seat::Exit;
+  const bool acts = seat == Seat::Car || (seat == Seat::Upgrades && race.upgrades) || seat == Seat::Start || seat == Seat::Invite;
   const bool toggles = !maker && seat == Seat::Start && (mine.ready || shared);   // the page stays
-  drawRoom(kit, choices, mine, other);
+  drawRoom(kit, choices);
   if (toggles && kit.word(word::kSubMode) == kOpen && kit.pads().pad[0].decision != 0) {
     ++kit.word(word::kCounter);
     cue(kit, kPageCue);
@@ -464,31 +549,93 @@ void stepRoom(MenuKit& kit, Local& local) {
     room.show(mine);
     return;
   }
-  const Answer answer = stepPage(kit, local, acts && choices[static_cast<std::size_t>(seat)].open, true);
+  const Answer answer = stepPage(kit, local, acts && choices[static_cast<std::size_t>(kit.word(word::kSelV) % seats.size())].open, true);
   if (answer == Answer::None) return;
-  if (answer == Answer::Cancelled || seat == Seat::Exit) leaveRoom(kit);
-  else if (seat == Seat::Car) openCarSelect(kit, local, true);
-  else if (otherReady && shared) startRace(kit, race);
-  else openPage(kit, kRoom, kit.word(word::kSelV));   // the other changed their mind while the page faded
+  if (answer == Answer::Cancelled) {
+    leaveRoom(kit);
+  } else if (seat == Seat::Car) {
+    openCarSelect(kit, local, true);
+  } else if (seat == Seat::Upgrades) {
+    openPage(kit, kUpgrades);
+  } else if (seat == Seat::Invite) {
+    local.known = players;
+    openPage(kit, kWaiting);
+  } else if (canStart) {
+    startRace(kit, race, players);
+  } else {
+    openPage(kit, kRoom, kit.word(word::kSelV));   // somebody changed their mind while the page faded
+  }
 }
 
-// The race waits for the two entries, then it is the host's: the menus come back to the page after it.
-MenuResult stepStarting(MenuKit& kit, Local& local) {
+// The player's points: left and right take a level off a part or put one on it, OK puts one on.
+void stepUpgrades(MenuKit& kit, Local& local) {
+  namespace team = assets::team;
   online::Room& room = online::room();
-  const online::PlayerCard mine = room.mine();
-  const std::optional<online::PlayerCard> other = room.other();
+  if (room.state() != RoomState::Connected || !room.race().upgrades) return openRoom(kit, local, Seat::Upgrades);
+  online::PlayerCard mine = room.mine();
+  const std::size_t rows = mine.upgrades.size() + 1;
+  moveRow(kit, local, rows);
+  const std::size_t chosen = kit.word(word::kSelV) % rows;
+  const bool onPart = chosen < mine.upgrades.size();
+  const bool pressed = onPart && kit.word(word::kSubMode) == kOpen && kit.pads().pad[0].decision != 0;
+  if (const int step = pressed ? 1 : sideStep(kit); onPart && step != 0) {
+    std::uint8_t& level = mine.upgrades[chosen];
+    if (step > 0 ? pointsLeft() > 0 && level < team::kTuningLevels : level > 0) {
+      level = static_cast<std::uint8_t>(level + step);
+      room.show(mine);
+      cue(kit, kPageCue);
+      local.refused = 0;
+    } else if (pressed) {
+      cue(kit, kRefusedCue);
+      local.refused = 1;
+    }
+  }
+  std::vector<PaintChoice> choices;
+  for (std::size_t part = 0; part < mine.upgrades.size(); ++part) choices.push_back({.label = team::tuningPart(part).name, .value = "", .level = mine.upgrades[part], .levels = team::kTuningLevels});
+  choices.push_back({.label = "OK", .value = ""});
+  std::string line = "Go back to the room.";
+  if (onPart) {
+    line = team::tuningPart(chosen).text;
+    if (team::weakPoint(ownRow(kit)) == chosen) line += " This car's weak point: the gain is twice as big.";
+    line += local.refused != 0 && pointsLeft() <= 0 ? " All your points are spent. Left takes one back." : " Left and right move your points.";
+  }
+  say(kit, 60 + chosen, line);
+  career_pages::drawPaintShop(kit, "UPGRADES", choices, ownRow(kit), upgradesName(room.race()));
+  if (pressed) {   // the page stays
+    ++kit.word(word::kCounter);
+    return;
+  }
+  if (stepPage(kit, local, !onPart, true) != Answer::None) openRoom(kit, local, Seat::Upgrades);
+}
+
+// The race waits for its players' entries, then it is the host's: the menus come back to the page after it.
+MenuResult stepStarting(MenuKit& kit, Local& local) {
+  constexpr std::uint32_t kLastWordTicks = 120;   // a player has gone: how long their entry may still be on its way through the maker
+  const online::Room& room = online::room();
   const online::RaceCard race = room.race();
-  if (room.state() != RoomState::Connected || !other) {
-    openPage(kit, kNotice);
+  if (room.state() != RoomState::Connected) {
+    passRace(race);
+    openRoom(kit, local, Seat::Start);
     return {};
   }
   say(kit, 30, "Now starting the race.");
   hintSet(kit, kSite, kHintOk);
   ++kit.word(word::kCounter);
   std::vector<PaintChoice> choices;
-  for (const Seat s : seatsOf()) choices.push_back(choiceOf(kit, race, s, false, true, true, true));
-  drawRoom(kit, choices, mine, other);
-  if (mine.entryRace != race.race || other->entryRace != race.race) return {};
+  for (const Seat s : seatsOf(room.maker())) choices.push_back(choiceOf(kit, race, s, room.maker() && s == Seat::Start, true, true, true));
+  drawRoom(kit, choices);
+  bool whole = true;
+  for (const int at : online::seatsOf(race.seats)) {
+    const std::optional<online::PlayerCard> card = room.card(at);
+    if (card && card->entryRace == race.race) continue;
+    whole = false;
+    if (online::hasSeat(room.present(), at)) continue;
+    if (++kit.word(word::kFlag) < kLastWordTicks) return {};
+    passRace(race);   // the race has no car for a player who left before it: another one is started
+    openRoom(kit, local, Seat::Start);
+    return {};
+  }
+  if (!whole) return {};
   local.row = kit.word(word::kSelV);
   openPage(kit, kRaced);
   MenuResult result;
@@ -505,47 +652,29 @@ void stepRaced(MenuKit& kit, Local& local) {
     kit.word(word::kPrelude) = kPreludeProfileAndHelp;
     runner::restoreMenuMusic(kit, kSite, kSite);
     if (!result.finished || result.race != local.started) {   // left before its end
-      openPage(kit, room.state() == RoomState::Connected ? kRoom : kNotice, asWord(static_cast<int>(Seat::Start)));
+      openRoom(kit, local, Seat::Start);
       return;
     }
     const auto teams = words::teamScores(words::finishers(result));
-    const auto first = std::find_if(result.order.begin(), result.order.end(), [](std::int32_t entrant) { return entrant < 2; });
-    const bool won = kind == online::MatchKind::Coop ? !teams.empty() && teams.front().players : first != result.order.end() && *first == room.player();
+    const auto first = std::find_if(result.order.begin(), result.order.end(), [](std::int32_t entrant) { return entrant < online::kFirstComputer; });
+    const bool won = kind == online::MatchKind::Coop ? !teams.empty() && teams.front().players : first != result.order.end() && *first == room.seat();
     ++local.wins[won ? 0 : 1];
   }
   hintSet(kit, kSite, kHintOk);
   say(kit, 31, "OK takes you back to the room.");
   const Answer answer = stepPage(kit, local, true, false);
-  online_pages::drawResult(kit, result, kind, room.player(), asInt(local.wins[0]), asInt(local.wins[1]));
-  if (answer != Answer::None) openPage(kit, room.state() == RoomState::Connected ? kRoom : kNotice, asWord(static_cast<int>(Seat::Start)));
+  online_pages::drawResult(kit, result, kind, room.seat(), asInt(local.wins[0]), asInt(local.wins[1]));
+  if (answer != Answer::None) openRoom(kit, local, Seat::Start);
 }
 
 // ---- What went wrong --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 void stepNotice(MenuKit& kit, Local& local) {
-  struct Said {
-    const char* heading;
-    const char* line;
-  };
-  const auto said = [&]() -> Said {
-    if (local.otherGame != 0) return {"DIFFERENT GAMES", "Both players need the same version of the game and the same mods folder."};
-    switch (online::room().notice()) {
-      case RoomNotice::NoNetwork: return {"NO NETWORK", "The game could not reach the network. Check your connection and the firewall."};
-      case RoomNotice::ConnectionLost: return {"CONNECTION LOST", "The other player's game no longer answers."};
-      case RoomNotice::RoomFull: return {"ROOM FULL", "This room already has its two players."};
-      case RoomNotice::OtherVersion: return {"DIFFERENT GAMES", "Both players need the same version of the game and the same mods folder."};
-      case RoomNotice::RacesParted: return {"RACE STOPPED", "The two games stopped agreeing on the race, so the room was closed. Make another one to go on."};
-      case RoomNotice::None:
-      case RoomNotice::OtherLeft: break;
-    }
-    return {"ROOM CLOSED", "The other player left the room."};
-  }();
+  const Said said = saidOf(online::room().notice(), false);
   hintSet(kit, kSite, kHintOk);
   say(kit, 32, said.line);
   const Answer answer = stepPage(kit, local, true, false);
   career_pages::drawCard(kit, "ONLINE", said.heading, {}, false);
   if (answer == Answer::None) return;
-  if (local.otherGame != 0) online::room().leave();
-  local.otherGame = 0;
   online::room().clearNotice();
   openPage(kit, kMenu);
 }
@@ -569,6 +698,7 @@ MenuResult stepOnline(MenuKit& kit, std::size_t row) {
     case kJoinCode: stepTyping(kit, local, true); break;
     case kJoining: stepJoining(kit, local); break;
     case kRoom: stepRoom(kit, local); break;
+    case kUpgrades: stepUpgrades(kit, local); break;
     case kStarting: result = stepStarting(kit, local); break;
     case kRaced: stepRaced(kit, local); break;
     case kNotice: stepNotice(kit, local); break;

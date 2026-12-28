@@ -145,6 +145,15 @@ OptionTaken takeGraphicsSwitch(std::span<const std::string_view> args, std::size
     o.gpuCrashReport = true;
     return {true, {}};
   }
+  if (a == "--hdr") {
+    const std::optional<render::Hdr> hdr = i + 1 < args.size() ? hdrNamed(args[i + 1]) : std::nullopt;
+    if (!hdr) return {true, "the value of --hdr is off, simulated or display"};
+    if (given.hdr && o.hdr != *hdr) return {true, "--hdr was given two different values"};
+    o.hdr = *hdr;
+    given.hdr = true;
+    ++i;
+    return {true, {}};
+  }
   if (a != "--anti-aliasing") return {};
   const std::optional<render::AntiAliasing> aa = i + 1 < args.size() ? antiAliasingNamed(args[i + 1]) : std::nullopt;
   if (!aa) return {true, "the value of --anti-aliasing is taa, dlaa or fsr"};
@@ -162,6 +171,8 @@ std::string graphicsRefusal(const RaceOptions& o) {
   if ((o.rayShadows || o.rayReflections || o.lighting == render::Lighting::Rt) && o.headless) return "--ray-shadows, --ray-reflections and --rt-lighting need a device, and --headless makes none";
   if (o.textureFiltering && o.headless) return "--texture-filtering needs a device, and --headless makes none";
   if (o.textureCompression && o.headless) return "--texture-compression needs a device, and --headless makes none";
+  if (o.hdr != render::Hdr::Off && o.headless) return "--hdr needs a device, and --headless makes none";
+  if (o.hdr == render::Hdr::Display && (o.deterministic || o.hidden)) return "--hdr display is for a window that is shown: a run without one draws --hdr simulated";
   if (o.rtDebugMaterials && (!o.shot || o.menus)) return "--rt-debug materials is an option of a race's --shot (the picture is the view's)";
   if (o.devCarSplit.has_value() && o.headless) return "--dev-car-split needs a device, and --headless makes none";
   if (o.devStencilRef != StencilRefChoice::Auto && o.headless) return "--dev-stencil-ref needs a device, and --headless makes none";
@@ -793,6 +804,7 @@ const char* raceUsage() {
          "  --rt-lighting (and --no-rt-lighting): the ray-traced lighting look on or off (RT; game's own by default; needs ray queries, else the game's is used; it turns --ray-shadows on; wins over kamata.ini [graphics] lighting; a run nobody plays has it off unless the switch is given)\n"
          "  --rt-debug materials (a developer's switch of a race's --shot, RT M4): the shot's picture is the ray tracer's material-class view, one colour per class, with its legend and the unclassified textures on stdout; it turns --ray-shadows on\n"
          "  --anti-aliasing taa|dlaa|fsr: the anti-aliasing of a run played by hand (kamata.ini anti_aliasing; wins over it); a run nobody plays always uses taa\n"
+         "  --hdr off|simulated|display: the race's picture as the game has it, with simulated HDR for any display, or in HDR on a display that Windows drives in HDR, else simulated (kamata.ini hdr; wins over it); a run nobody plays has it off unless the switch is given\n"
          "  deterministic run (a device, no window):--deterministic [--pictures-per-tick N] [--check-inputs] [--taa|--no-taa] [--adapter name] [--debug], and --shot T [--out file.png] (implies it): draws the whole race on a counter clock\n"
          "  into an offscreen 640x448 target (--size changes it) and writes the last picture of tick T\n"
          "  recording options of the deterministic run, for footage (ours, developer only, --race only; a run that does not use them is what it was):\n"

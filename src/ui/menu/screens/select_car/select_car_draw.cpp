@@ -133,7 +133,7 @@ void titleLetters(MenuKit& kit, std::uint32_t counter) {
   else step = static_cast<std::int8_t>((static_cast<int>(counter) - 0xEF) * 4);
   kit.colourSave(kSaveTitle, 0, 0xF3);
   kit.colourFade(kFadeTitle, 0xF3, step);
-  letters3d(kit, kLettersTitle, exeRef(0x32C4B0), 0xB300, 334.0f, 204.0f, gp(kit, 0x8EDC), true);
+  letters3d(kit, kLettersTitle, assets::team::showroom() != nullptr && assets::team::showroom()->driver ? runtimeText(kit.context().frame, "DRIVER'S CAR") : exeRef(0x32C4B0), 0xB300, 334.0f, 204.0f, gp(kit, 0x8EDC), true);
   kit.colourRestore(kRestoreTitle, 0, 0xF3);
 }
 
@@ -266,6 +266,16 @@ void dealerPrice(MenuKit& kit, int row) {
   kit.text(kSiteAddition, kMoneyFont, kMoneyRight - kit.textWidth(kSiteAddition, kMoneyFont, money), kMoneyY, money, kit.colour(kSiteAddition, 0xFB));
 }
 
+// RR2 project: a car that the team's list has in its STANDARD and its EXTRA version, which most cars name alike: which of the two it is, where the dealer writes a price.
+void versionWord(MenuKit& kit, int row) {
+  const assets::team::Showroom* list = assets::team::showroom();
+  if (list == nullptr || list->dealer) return;
+  const std::int32_t other = assets::modModelRow(assets::team::otherVersion(row));
+  if (other < 0 || std::none_of(list->rows.begin(), list->rows.end(), [other](std::int32_t listed) { return assets::modModelRow(listed) == other; })) return;
+  constexpr int kWordFont = 7, kWordX = 0xB4, kWordY = 0x74;
+  kit.text(kSiteAddition, kWordFont, kWordX, kWordY, runtimeText(kit.context().frame, assets::team::isExtra(row) ? "EXTRA" : "STANDARD"), kit.colour(kSiteAddition, 0xFC));
+}
+
 // The class's data of the colour and the gearbox choices (modes 2 and 3): the class's name in 3D letters, its three bars, the engine label and the neighbouring classes' names.
 void classData(MenuKit& kit, std::uint32_t counter, int cls, int count, int selection, const assets::ModCarPack* mod) {
   using Arg = FormatArg;
@@ -335,24 +345,23 @@ void gearLetters(MenuKit& kit, CarState& s) {
   }
 }
 
-// RR2 project: the slot of the row `row` in the host's scene; their number when it holds no such car.
-std::size_t slotOf(const std::vector<int>& held, int row) { return static_cast<std::size_t>(std::find(held.begin(), held.end(), row) - held.begin()); }
+// RR2 project: a list car's place among the list's rows as the host's view has it (`view::car_list_focus_word`).
+std::uint32_t slotOf(const std::vector<int>& rows, int row) { return static_cast<std::uint32_t>(std::find(rows.begin(), rows.end(), row) - rows.begin()) % static_cast<std::uint32_t>(view::kMaxCars); }
 
 // The cars of the list: those near the camera, a platform and the car on it (and its reflection), as requests.
 void listCars(MenuKit& kit, CarState& s, const int* listA, int count, int selection) {
   const float yaw = real(s.cameraYaw), cz = real(s.cameraZ);
-  const std::vector<int> held = heldRows(listA, count, s.window);
+  const std::vector<int> rows = listRows(listA, count);
   for (int i = 0; i < count; ++i) {
     const float place = static_cast<float>(i) * 200.0f + -1800.0f;
     const bool visible = i == selection ||
                          ((-1.0f < yaw || yaw < -2.0f) && (yaw < 1.0f || 2.0f < yaw) && (cz <= place || yaw < -1.0f || 1.0f < yaw) && (place <= cz || (yaw < 2.0f && -2.0f < yaw)));
     if (!visible) continue;
-    const std::size_t slot = slotOf(held, listA[i]);
-    if (slot >= held.size()) continue;
+    const std::uint32_t slot = slotOf(rows, listA[i]);
     if (static_cast<std::uint32_t>(selection - i + 2) < 5)
-      runner::sceneWords(kit, car::kSceneListCar, kSiteListCar, {static_cast<std::uint32_t>(slot), bits(place), i == selection ? 0u : 0xFFFFFFFFu, 0, bits(gp(kit, 0x8F88)), bits(gp(kit, 0x8F8C)), asWord(listA[i])});
+      runner::sceneWords(kit, car::kSceneListCar, kSiteListCar, {slot, bits(place), i == selection ? 0u : 0xFFFFFFFFu, 0, bits(gp(kit, 0x8F88)), bits(gp(kit, 0x8F8C)), asWord(listA[i])});
     if (static_cast<std::uint32_t>(selection - i + 1) < 3)
-      runner::sceneWords(kit, car::kSceneListCar, kSiteReflection, {static_cast<std::uint32_t>(slot), bits(place), i == selection ? 0u : 0xFFFFFFFFu, 1, bits(gp(kit, 0x8F88)), bits(gp(kit, 0x8F8C)), asWord(listA[i])});
+      runner::sceneWords(kit, car::kSceneListCar, kSiteReflection, {slot, bits(place), i == selection ? 0u : 0xFFFFFFFFu, 1, bits(gp(kit, 0x8F88)), bits(gp(kit, 0x8F8C)), asWord(listA[i])});
   }
 }
 
@@ -395,14 +404,13 @@ void floorTiles(MenuKit& kit, CarState& s) {
 void scene(MenuKit& kit, CarState& s, const int* listA, int p2, int p3, int count, int mode, int selection) {
   std::uint32_t& sub = kit.word(word::kSubMode);
   if (sub == 0xFFFFFFFFu && kit.fadeInStep(kFadeIn) == 1) sub = 1;
-  const std::vector<int> held = mode == 1 ? heldRows(listA, count, s.window) : std::vector<int>{};
+  const std::vector<int> rows = mode == 1 ? listRows(listA, count) : std::vector<int>{};
   for (int i = 0; i < count; ++i) {
     if (static_cast<std::uint32_t>(selection - i + 2) >= 5) continue;
     const int place = mode == 1 ? i : i + p2 - 2;
-    const std::size_t slot = mode == 1 ? slotOf(held, listA[i]) : static_cast<std::size_t>(i);   // RR2 project: a list's platform has its car's slot
-    if (slot >= view::kMaxCars) continue;
+    const std::uint32_t slot = mode == 1 ? slotOf(rows, listA[i]) : asWord(i);   // RR2 project: a list's platform has its car's slot
     kit.colour(kPlatformColour, 0x75);
-    runner::sceneWords(kit, car::kScenePlatform, kSitePlatform, {static_cast<std::uint32_t>(slot), bits(static_cast<float>(place) * 200.0f + -1800.0f), bits(gp(kit, 0x8F84)), asWord(selection)});
+    runner::sceneWords(kit, car::kScenePlatform, kSitePlatform, {slot, bits(static_cast<float>(place) * 200.0f + -1800.0f), bits(gp(kit, 0x8F84)), asWord(selection)});
   }
   if (sub == 0 && car::pulseFade(kit, s.pulse, s.pulseFalling)) sub = 1;
   if (mode == 1) {
@@ -440,7 +448,7 @@ float nameHalfWidth(MenuKit& kit, std::uint32_t address, float scale) {
   return -sum * 0.5f;
 }
 
-// RR2 project: the mod cars' own engines, in more engine sets after the game's (the host joins them): those of the window's families, each in its three classes, so that the colour page finds them built.
+// RR2 project: the mod cars' own engines, in more engine sets after the game's (the host joins them): those of the list's families, each in its three classes, so that the colour page finds them built.
 void modEngineRequests(MenuKit& kit, const int* rows, int count) {
   std::vector<std::uint32_t> engines;
   for (int i = 0; i < count; ++i) {
@@ -460,55 +468,33 @@ void modEngineRequests(MenuKit& kit, const int* rows, int count) {
 
 }  // namespace
 
-std::vector<int> heldRows(const int* listA, int countA, int first) {
+std::vector<int> listRows(const int* listA, int countA) {
   std::vector<int> rows;
-  for (int i = std::max(first, 0); i < countA; ++i) {
+  for (int i = 0; i < countA; ++i) {
     const std::vector<std::int32_t> paints = assets::modPaintRows(listA[i]);
-    if (rows.size() + paints.size() > static_cast<std::size_t>(view::kMaxCars)) break;
     rows.insert(rows.end(), paints.begin(), paints.end());
   }
   return rows;
 }
 
-namespace {
-
-// RR2 project: the first car of a window round the cursor: as many cars before it as after it, more on one side where the list ends on the other.
-int windowRound(const int* listA, int countA, int sel) {
-  int first = sel, last = sel;
-  const auto held = [&](int car) { return static_cast<int>(assets::modPaintRows(listA[car]).size()); };
-  int room = static_cast<int>(view::kMaxCars) - held(sel);
-  for (bool grown = true; grown;) {
-    grown = false;
-    if (last + 1 < countA && held(last + 1) <= room) room -= held(++last), grown = true;
-    if (first > 0 && held(first - 1) <= room) room -= held(--first), grown = true;
-  }
-  return first;
-}
-
-}  // namespace
-
 void planRequests(MenuKit& kit, CarState& s, const int* listA, int countA, const int* engines, int engineCount) {
-  // RR2 project: a list of more cars, in all their paints, than the host holds (view::kMaxCars, the race's pool) is held a window at a time, round the list's cursor; the window moves only when the cursor's drawn
-  // neighbours (two each side) would leave it. The host draws the old window's cars while it makes the new one (host/live/menu_scene_painter.cpp).
-  const int sel = std::clamp(asInt(s.listSel), 0, std::max(countA - 1, 0));
-  std::vector<int> held = heldRows(listA, countA, s.window);
-  const auto holds = [&](int car) { return slotOf(held, listA[std::clamp(car, 0, std::max(countA - 1, 0))]) < held.size(); };
-  if (!holds(sel - 2) || !holds(sel) || !holds(sel + 2)) {
-    s.window = windowRound(listA, countA, sel);
-    held = heldRows(listA, countA, s.window);
-  }
-  int shown = 0;   // the cars of the window
-  while (s.window + shown < countA && holds(s.window + shown)) ++shown;
-  const int* const cars = listA + s.window;
+  const std::vector<int> rows = listRows(listA, countA);
   // K8 R1 (D1460): the cars the host loads for the list (an addition to the requests, no call of the game's).
   // RR2 project: past six cars (the mod cars after the game's) the list goes in more requests of six, which the host joins in order (host/menu_scene_facts.cpp).
   const int most = static_cast<int>(view::car_set_word::kMost);
-  const int slots = static_cast<int>(held.size());
+  const int slots = static_cast<int>(rows.size());
   for (int first = 0; first == 0 || first < slots; first += most) {
     const int here = slots - first < most ? slots - first : most;
     std::uint32_t words[8] = {asWord(here < 0 ? 0 : here), s.course};
-    for (int i = 0; i < here; ++i) words[view::car_set_word::kFirstRow + static_cast<std::size_t>(i)] = asWord(held[static_cast<std::size_t>(first + i)]);
+    for (int i = 0; i < here; ++i) words[view::car_set_word::kFirstRow + static_cast<std::size_t>(i)] = asWord(rows[static_cast<std::size_t>(first + i)]);
     runner::sceneWords(kit, car::kSceneListSet, kSiteAddition, {words[0], words[1], words[2], words[3], words[4], words[5], words[6], words[7]});
+  }
+  // RR2 project: a list of more cars, in all their paints, than one load of the game's: the host makes those round the cursor first and the others behind them (host/menu_scene_facts.h, `menuListWindow`).
+  if (slots > most) {
+    const int sel = std::clamp(asInt(s.listSel), 0, countA - 1);
+    const auto placeOf = [&](int car) { return asWord(static_cast<int>(std::find(rows.begin(), rows.end(), static_cast<int>(assets::modPaintRows(listA[car]).front())) - rows.begin())); };
+    const std::uint32_t end = sel + 3 < countA ? placeOf(sel + 3) : asWord(slots);   // (two neighbours each side are drawn)
+    runner::sceneWords(kit, car::kSceneListFocus, kSiteAddition, {placeOf(sel), placeOf(std::max(sel - 2, 0)), end});
   }
   runner::teamPaint(kit, kSiteAddition);   // the paint of the list's cars: the player's team colours
   // Playtest 2.4: the engines of case 4's loads, so that the host's set holds them before the colour page shows one.
@@ -516,15 +502,15 @@ void planRequests(MenuKit& kit, CarState& s, const int* listA, int countA, const
   std::uint32_t e[1 + view::car_engine_set_word::kMost] = {asWord(engineCount < mostEngines ? engineCount : mostEngines)};
   for (int i = 0; i < engineCount && i < mostEngines; ++i) e[view::car_engine_set_word::kFirst + static_cast<std::size_t>(i)] = asWord(engines[i]);
   runner::sceneWords(kit, car::kSceneEngineSet, kSiteAddition, {e[0], e[1], e[2], e[3], e[4], e[5], e[6]});
-  // RR2 project: the team career's lists mix the classes, so the first six engines are not all the window shows: the rest of the window's, in more sets.
+  // RR2 project: the team career's lists mix the classes, so the first six engines are not all the list shows: the rest, in more sets.
   if (assets::team::showroom() != nullptr) {
-    for (int first = s.window; first < std::min(s.window + shown, engineCount); first += mostEngines) {
+    for (int first = mostEngines; first < engineCount; first += mostEngines) {
       std::uint32_t w[1 + view::car_engine_set_word::kMost] = {};
-      for (int i = first; i < std::min({first + mostEngines, s.window + shown, engineCount}); ++i) w[++w[view::car_engine_set_word::kCount]] = asWord(engines[i]);
+      for (int i = first; i < std::min(first + mostEngines, engineCount); ++i) w[++w[view::car_engine_set_word::kCount]] = asWord(engines[i]);
       runner::sceneWords(kit, car::kSceneEngineSet, kSiteAddition, {w[0], w[1], w[2], w[3], w[4], w[5], w[6]});
     }
   }
-  modEngineRequests(kit, cars, shown);
+  modEngineRequests(kit, listA, countA);
 }
 
 void drawEnginePage(MenuKit& kit, CarState& s, int slot, int model, int cls, int gear, const assets::ModCarPack* mod) {
@@ -622,6 +608,7 @@ void drawCarScreen(MenuKit& kit, CarState& s, const int* listA, int p1, int p2, 
     const std::uint32_t c89b = kit.colour(kColour89b, 0x89);
     gradientLine(kit, kLineB, 0x140, 0x38, 500, 0x38, c89b, 0, 0xFFFFFF);
     dealerPrice(kit, listA[mode == 1 ? selection : p2]);
+    versionWord(kit, listA[mode == 1 ? selection : p2]);
     if (mode == 1) {
       carData(kit, colour, counter, p2, p3);
       paintLine(kit, colour, listA[selection]);

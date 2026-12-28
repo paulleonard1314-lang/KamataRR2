@@ -135,11 +135,21 @@ void loadRr2Gauge(HudArt& art, const ModCarPack* car) {
     if (!sheet) return;
     sheets.push_back(std::move(*sheet));
   }
+  // A gauge may end with one picture more, after a mark of its own: a game from before it stops at the pictures counted above and lights the lamp.
+  std::optional<HudSheet> warning;
+  if (!in.left.empty()) {
+    const auto mark = in.take(4);
+    if (in.ok && std::memcmp(mark.data(), "WARN", 4) == 0) warning = sheetOf(in);
+  }
   const auto first = static_cast<std::int32_t>(art.sheets.size());
   gauge.face = {first, first + 1};
   gauge.pieces = first + 2;
   if (!gauge.edges.empty()) gauge.bars = {first + 3, first + 4};
   art.sheets.insert(art.sheets.end(), std::make_move_iterator(sheets.begin()), std::make_move_iterator(sheets.end()));
+  if (warning) {
+    gauge.warning = static_cast<std::int32_t>(art.sheets.size());
+    art.sheets.push_back(std::move(*warning));
+  }
   art.rr2 = std::move(gauge);
 }
 

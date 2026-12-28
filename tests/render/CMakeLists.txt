@@ -39,7 +39,7 @@ kamata_add_test(screen_quads_unit kamata_screen_quads_tests SOURCES screen_quads
 
 # The race HUD's drawing side (src/render/hud): CPU only, disc-free. One executable, one ctest test (hud_needle_unit): the needle, the fade, the layout, the layer, the coverage, the shapes.
 kamata_add_test(hud_needle_unit kamata_render_hud_tests SOURCES hud_units_main.cpp hud_needle_test.cpp hud_fade_test.cpp hud_layout_test.cpp hud_layer_test.cpp hud_coverage_test.cpp hud_rr2_gauge_test.cpp
-  hud_shapes_test.cpp LIBS kamata_render_hud)
+  hud_shapes_test.cpp hud_near_drivers_test.cpp LIBS kamata_render_hud)
 kamata_add_test(hud_scale_unit kamata_hud_scale_tests SOURCES hud_scale_test.cpp LIBS kamata_render_hud_scale)
 
 # K10 deck pacing: the scene pass's parts, decided from the stream alone (no device).

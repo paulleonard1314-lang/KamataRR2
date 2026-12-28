@@ -46,8 +46,9 @@ void addCarItems(CommandStream& stream, const Scene& scene, const view::CarFacts
 }
 
 core::Status addCar(CommandStream& stream, const Scene& scene, const view::CameraFacts& camera, const view::CarFacts& car, const view::CarFacts& before, unsigned index, bool mirrored = false) {
-  if (index >= scene.cars.size()) return core::failed("car " + std::to_string(index) + " is in the race, and the scene has " + std::to_string(scene.cars.size()) + " cars");
-  const SceneCar& sceneCar = scene.cars[index];
+  const std::size_t held = scene.carIndex(index);
+  if (held >= scene.cars.size()) return core::failed("car " + std::to_string(index) + " is in the race, and the scene has " + std::to_string(scene.cars.size()) + " cars");
+  const SceneCar& sceneCar = scene.cars[held];
   if (car.model != sceneCar.model) {
     return core::failed("car " + std::to_string(index) + " is model " + std::to_string(car.model) + ", and the scene's car " + std::to_string(index) + " is model " + std::to_string(sceneCar.model));
   }
@@ -99,7 +100,7 @@ core::Status addCarDraws(CommandStream& stream, const Scene& scene, const view::
   for (unsigned i = 0; i < drawn.carCount; ++i) {
     const view::CarFacts& car = drawn.cars[i];
     if (!view::carDrawn(car, widening)) continue;
-    const bool hasBefore = before != nullptr && i < before->carCount && view::carDrawn(before->cars[i], widening) && before->cars[i].cut == car.cut;
+    const bool hasBefore = before != nullptr && i < before->carCount && view::carDrawn(before->cars[i], widening) && before->cars[i].cut == car.cut && before->cars[i].model == car.model;
     if (auto s = addCar(stream, scene, drawn.camera, car, hasBefore ? before->cars[i] : car, i); !s.ok()) return s;
   }
   return core::done();

@@ -1,5 +1,7 @@
 #include "ui/menu/screens/online/online_pages.h"
 
+#include <algorithm>
+
 #include "ui/menu/kit/ext/runner_draw.h"
 #include "ui/menu/kit/ext/runner_support.h"
 #include "ui/menu/screens/online/online_words.h"
@@ -50,48 +52,68 @@ void drawCode(MenuKit& kit, const std::string& title, const std::string& heading
   kit::ext::runner::classBackdrop(kit, -1, 0);
 }
 
+// Under the car: a line each, or, when there are more, two columns that say with their colour who is ready.
 void drawSeats(MenuKit& kit, const std::vector<Seat>& seats) {
-  constexpr int kNameX = 0xF0, kCarX = 0x188, kLine = 0x14, kFirstY = 0x126;   // under the car
-  int y = kFirstY;
-  for (const Seat& seat : seats) {
-    write(kit, kLineFont, kNameX, y, seat.name, kText);
-    write(kit, kHintFont, kCarX, y + 1, seat.car, kText);
-    writeRight(kit, kLineFont, kRight, y, seat.state, seat.ready ? kChosen : kText);
-    y += kLine;
+  constexpr std::size_t kLines = 4;
+  constexpr int kNameX = 0xF0, kCarX = 0x188, kFirstY = 0x126, kEndY = 0x152, kLineHeight = 0x14;
+  constexpr int kCellWidth = 0xC4, kCellCar = 0x64, kTightLine = 0x10;
+  const auto count = static_cast<int>(std::min(seats.size(), kLines));
+  if (seats.size() <= kLines) {
+    int y = std::min(kFirstY, kEndY - count * kLineHeight);
+    for (const Seat& seat : seats) {
+      write(kit, kLineFont, kNameX, y, seat.name, kText);
+      write(kit, kHintFont, kCarX, y + 1, seat.car, kText);
+      writeRight(kit, kLineFont, kRight, y, seat.state, seat.ready ? kChosen : kText);
+      y += kLineHeight;
+    }
+    return;
+  }
+  for (std::size_t i = 0; i < seats.size(); ++i) {
+    const int x = kNameX + static_cast<int>(i / kLines) * kCellWidth, y = kEndY - count * kTightLine + static_cast<int>(i % kLines) * kTightLine, colour = seats[i].ready ? kChosen : kText;
+    write(kit, kHintFont, x, y, seats[i].name, colour);
+    write(kit, kHintFont, x + kCellCar, y, seats[i].racing ? seats[i].state : seats[i].car, colour);
   }
 }
 
 void drawResult(MenuKit& kit, const online::MatchResult& result, online::MatchKind kind, int me, int wins, int losses) {
-  constexpr int kNumberRight = 0x34, kNameX = 0x44, kTeamX = 0x130, kFirstY = 0x88, kLineHeight = 0x15, kHeadY = 0x64, kRuleY = 0x7C, kTeamsGap = 0x0A;
+  constexpr int kHeadY = 0x64, kRuleY = 0x7C, kFirstY = 0x88, kLineHeight = 0x15, kTeamsGap = 0x0A;
+  constexpr int kNumberRight = 0x34, kNameX = 0x44, kTeamX = 0x130;
+  constexpr std::size_t kOneColumn = 8, kEasy = 12;                       // more cars: two columns; and more than these: small ones, with the teams side by side
+  constexpr int kColumnStep = 0x128, kColumnRight = 0x128, kTwoColumnLine = 0x12, kSmallLine = 0x0F, kCellStep = 0xC8, kCellRight = 0xB8;
   const bool coop = kind == online::MatchKind::Coop;
   const std::vector<words::Finisher> cars = words::finishers(result);
   const std::vector<words::TeamScore> teams = words::teamScores(cars);
   const int t = tickOf(kit);
-  int winner = -1;   // of the two players
-  for (const words::Finisher& car : cars)
-    if (car.entrant < 2 && winner < 0) winner = car.entrant;
-  const bool won = coop ? !teams.empty() && teams.front().players : winner == me;
-  header(kit, coop ? "CO-OP RESULT" : "VS RESULT", (coop ? "WON " : "") + std::to_string(wins) + (coop ? " / LOST " : " - ") + std::to_string(losses));
+  const auto first = std::find_if(cars.begin(), cars.end(), [](const words::Finisher& car) { return car.player; });
+  const bool won = coop ? !teams.empty() && teams.front().players : first != cars.end() && first->entrant == me;
+  header(kit, coop ? "CO-OP RESULT" : "VS RESULT", "WON " + std::to_string(wins) + " / LOST " + std::to_string(losses));
   write(kit, kLabelFont, kLeft, kHeadY, won ? (coop ? "YOUR TEAM WINS" : "YOU WIN") : coop ? "YOUR TEAM LOSES" : "YOU LOSE", won ? kChosen : kText, levelAt(kit, t));
   rule(kit, kLeft, kRight, kRuleY);
-  int y = kFirstY, at = 1;
-  for (std::size_t i = 0; i < cars.size(); ++i, y += kLineHeight) {
+  const bool twoColumns = cars.size() > kOneColumn, small = cars.size() > kEasy;
+  const int font = small ? kHintFont : kLineFont;
+  const std::size_t rows = twoColumns ? (cars.size() + 1) / 2 : cars.size();
+  const int height = small ? kSmallLine : twoColumns ? kTwoColumnLine : kLineHeight;
+  int at = 1;
+  for (std::size_t i = 0; i < cars.size(); ++i) {
     const words::Finisher& car = cars[i];
-    const int level = levelAt(kit, t - at++ * 4), colour = car.entrant == me ? kChosen : car.entrant < 2 ? kSpecial : kText;
-    writeRight(kit, kLineFont, kNumberRight, y, std::to_string(i + 1), colour, level);
-    write(kit, kLineFont, kNameX, y, car.name, colour, level);
+    const int x = static_cast<int>(i / rows) * kColumnStep, y = kFirstY + static_cast<int>(i % rows) * height;
+    const int level = levelAt(kit, t - at++ * (small ? 1 : twoColumns ? 2 : 4)), colour = car.entrant == me ? kChosen : car.player ? kSpecial : kText;
+    writeRight(kit, font, x + kNumberRight, y, std::to_string(i + 1), colour, level);
+    write(kit, font, x + kNameX, y, car.name, colour, level);
     if (!coop) continue;
-    write(kit, kLineFont, kTeamX, y, car.entrant < 2 ? "YOUR TEAM" : car.team, colour, level);
-    writeRight(kit, kLineFont, kRight, y, std::to_string(car.points), colour, level);
+    if (!twoColumns) write(kit, kLineFont, kTeamX, y, car.player ? "YOUR TEAM" : car.team, colour, level);
+    writeRight(kit, font, twoColumns ? x + kColumnRight : kRight, y, std::to_string(car.points), colour, level);
   }
   if (coop) {
+    int y = kFirstY + static_cast<int>(rows) * height;
     rule(kit, kLeft, kRight, y);
     y += kTeamsGap;
-    for (std::size_t i = 0; i < teams.size(); ++i, y += kLineHeight) {
-      const int level = levelAt(kit, t - at++ * 4), colour = teams[i].players ? kChosen : kText;
-      writeRight(kit, kLineFont, kNumberRight, y, std::to_string(i + 1), colour, level);
-      write(kit, kLineFont, kNameX, y, teams[i].name, colour, level);
-      writeRight(kit, kLineFont, kRight, y, std::to_string(teams[i].points), colour, level);
+    for (std::size_t i = 0; i < teams.size(); ++i) {
+      const int level = levelAt(kit, t - at++ * 4), colour = teams[i].players ? kChosen : kText, x = small ? static_cast<int>(i) * kCellStep : 0;
+      writeRight(kit, font, x + kNumberRight, y, std::to_string(i + 1), colour, level);
+      write(kit, font, x + kNameX, y, teams[i].name, colour, level);
+      writeRight(kit, font, small ? x + kCellRight : kRight, y, std::to_string(teams[i].points), colour, level);
+      if (!small) y += height;
     }
   }
   kit::ext::runner::classBackdrop(kit, -1, 0);

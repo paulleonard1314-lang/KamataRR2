@@ -23,7 +23,7 @@ Python 3 with numpy and Pillow; the cars' last step also needs what `tools/rr2_c
 
 - `bodies.py`: those cars through the steps of `tools/rr2_cars`, as the mod has them. Shape, measures and corners are checked against their SHA-256; the pictures a network draws are not.
 - `courses.py`: the 38 courses, by the steps of `tools/rr2_tracks` and a small patch each: the scene, the road, the lists, the background picture.
-- `closed_cars.py`: the WILD GANG with its engine under a lid (ours, begun from the secret one) and the sponsors' marks traced from the games' art, both out of the secret car's finished pack and a patch, `own.r2b`.
+- `closed_cars.py`: the WILD GANG with its engine under a lid (ours, begun from the secret one), its body without prints (`clean.kmb`) and the marks traced from the games' art, all out of the secret car's finished pack and a patch, `own.r2b`.
 - `model.py`: RR2's models and pictures. `discs.py`: the files of an ISO, a CSO or a PSP_GAME folder, and of the unpacked Ridge Racer V disc.
 - `steady.py`: the same numbers on every processor and system, bit by bit, without which no patch would fit. The workflow compares `steady.txt` with what Windows gives.
 

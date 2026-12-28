@@ -7,6 +7,19 @@
 
 namespace kamata::career {
 
+std::int8_t nextLevel(std::int8_t level, bool extremeOpen) {
+  const std::int8_t last = extremeOpen ? kExtremeLevel : kHardLevel;
+  return level < 0 || level >= last ? std::int8_t{0} : static_cast<std::int8_t>(level + 1);
+}
+
+void changeLevel(Record& record, std::int8_t level) {
+  const std::int8_t chosen = std::clamp<std::int8_t>(level, 0, kExtremeLevel);
+  if (chosen == levelOf(record)) return;
+  record.difficulty = std::min(chosen, kHardLevel);
+  record.extreme = chosen == kExtremeLevel ? 1 : 0;
+  record.difficulty_changed = 1;
+}
+
 Record fresh_record(const RecordDefaults& defaults, const Record& previous, std::int8_t difficulty) {
   const std::int8_t clamped = std::clamp<std::int8_t>(difficulty, 0, static_cast<std::int8_t>(kDifficultyCount) - 1);
   const std::size_t index = static_cast<std::size_t>(clamped);

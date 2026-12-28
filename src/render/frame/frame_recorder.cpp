@@ -20,6 +20,7 @@
 #include "render/hud_pass/hud_pass.h"
 #include "render/pass_names.h"
 #include "render/post/compose_pass.h"
+#include "render/post/hdr_pass.h"
 #include "render/post/dof_pass.h"
 #include "render/post/fade_pass.h"
 #include "render/post/grade_pass.h"
@@ -79,6 +80,7 @@ struct SizedPasses {
   std::shared_ptr<rhi::Texture> hud;
   bool hudBlank = false;   // the HUD target holds nothing (the last pass over it was a layer with no quad and no triangle): the next empty layer needs no pass to clear it again (the menus' scene pictures draw their layer elsewhere)
   ComposePass compose;
+  std::optional<HdrPass> hdr;   // the composition with HDR (`FrameRecorder::setHdr`), made at the first picture that has it
   std::optional<OverlayLayer> overlay;   // after the passes that hold the targets: released before them
   std::uint64_t user = 0;   // the recorder that drew with the part last (`FrameRecorder::Impl::id`; `FrameTargetPool`: another's picture is in the history pictures)
 };
@@ -271,6 +273,8 @@ struct FrameRecorder::Impl {
   float fixedInterval = 0.0f;          // `setFixedPictureInterval`: 0 uses the clock
   bool sceneInPlace = false;           // a scene with something in it is in place (the recorder was made with one, or `replaceScene`; `dropScene` takes it away): only then is a context worth warming
   bool released = false;               // `noteGpuDone` was called: nothing is recorded or submitted any more
+  Hdr hdr = Hdr::Off;                          // `setHdr`
+  HdrFrame* hdrFrame = nullptr;
   unsigned sceneParts = 1;                     // `setSceneParts`: one list until the host asks for more (the windowed run asks for the race's, the menus', the cinematic's and the demos')
   std::uint32_t minPartWeight = kMinWeightPerPart;
 
@@ -300,6 +304,10 @@ FrameRecorder::~FrameRecorder() = default;
 AntiAliasing FrameRecorder::antiAliasing() const { return impl_->aa; }
 const std::string& FrameRecorder::antiAliasingNote() const { return impl_->aaNote; }
 void FrameRecorder::setFixedPictureInterval(float seconds) { impl_->fixedInterval = seconds; }
+void FrameRecorder::setHdr(Hdr hdr, HdrFrame* display) {
+  impl_->hdr = hdr;
+  impl_->hdrFrame = display;
+}
 void FrameRecorder::setSceneParts(unsigned parts, std::uint32_t minWeight) {
   impl_->sceneParts = parts;
   impl_->minPartWeight = minWeight;
@@ -363,10 +371,10 @@ core::Status FrameRecorder::noteGpuDone() {
   return status;
 }
 
-void FrameRecorder::replaceScene(StagedScene& staged) {
+void FrameRecorder::replaceScene(StagedScene& staged, bool sameView) {
   impl_->refuseReleased();
   impl_->executor.replaceScene(staged);
-  impl_->dropHistory();   // the old scene's picture: the next one is a cut
+  if (!sameView) impl_->dropHistory();   // the old scene's picture: the next one is a cut
   impl_->sceneInPlace = true;
   impl_->warmWhereCold();   // a scene is put in place while its screen is still behind a wait: the vendor context is made here (if the view has none), not by the first picture of the scene. A failed warm-up falls back through
                           // `checkVendorFailure`, which waits for the GPU and rebuilds the sized parts with the own TAA.
@@ -513,7 +521,13 @@ core::Status FrameRecorder::Impl::recordPostScene(rhi::CommandList& cl, const Co
 
   const rhi::Texture& resolved = *passes.taa->resolved(plan);
   if (whole && stream.mirrored) return core::failed("a mirrored picture is a view of a split frame, never the whole output");
-  if (auto s = whole ? passes.compose.record(cl, resolved, output) : passes.compose.record(cl, resolved, output, x, y, stream.mirrored); !s.ok()) return s;
+  HdrFrame* const display = hdr == Hdr::Display && hdrFrame != nullptr && hdrFrame->picture.get() == &output ? hdrFrame : nullptr;
+  if (hdr == Hdr::Simulated || display != nullptr) {
+    if (!passes.hdr) passes.hdr.emplace(device, passes.taa->pictures(), passes.hud);
+    if (auto s = passes.hdr->record(cl, resolved, output, x, y, stream.mirrored, display); !s.ok()) return s;
+  } else if (auto s = whole ? passes.compose.record(cl, resolved, output) : passes.compose.record(cl, resolved, output, x, y, stream.mirrored); !s.ok()) {
+    return s;
+  }
   since(LoggedPass::Compose);
   return core::done();
 }

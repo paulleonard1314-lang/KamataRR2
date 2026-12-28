@@ -33,16 +33,17 @@ SoundReadBack soundReadBackFor(const RaceSource& source, std::uint64_t tick, con
   return sound != nullptr ? sound->readBack() : SoundReadBack{};
 }
 
-sim::PauseInput pauseChoiceOfTick(const RaceSource& source, std::uint64_t tick, const sim::Race& race, const std::array<sim::Pad, sim::kPadCount>& pads, const sim::PadSamples& samples) {
+sim::PauseInput pauseChoiceOfTick(const RaceSource& source, std::uint64_t tick, const sim::Race& race, const sim::RacePads& pads, const sim::PadSamples& samples) {
   if (const std::optional<sim::PauseInput> recorded = source.pauseChoice(tick)) return *recorded;
   return sim::pauseChoiceFromPads(race, pads, samples);
 }
 
 TickResult stepTickCritical(RaceSession& session, const RaceSource& source, std::uint64_t tick, std::optional<ControlState> live, const RaceSound* sound, std::optional<sim::PauseInput> pause, std::optional<core::LiveSoundSteps> steps,
-                            const sim::PadSamples* given) {
+                            const OnlinePads* given) {
   if (const sim::RaceOutcome outcome = session.outcome(); outcome != sim::RaceOutcome::Running) return {.kind = TickKind::Ended, .message = "the race ended", .outcome = outcome};
-  auto input = given != nullptr ? core::Outcome<sim::TickInput>::success(tickInput(source.start(), *given, tick)) : source.input(tick, live);
+  auto input = given != nullptr ? core::Outcome<sim::TickInput>::success(tickInput(source.start(), given->pads, tick)) : source.input(tick, live);
   if (!input.ok()) return {.kind = TickKind::BadInput, .message = input.error};
+  if (given != nullptr) input.value.goneDrivers = given->gone;
   const SoundReadBack readBack = soundReadBackFor(source, tick, sound);
   input.value.soundReport = readBack.report;
   input.value.streamProgress = readBack.progress;
@@ -60,7 +61,7 @@ TickResult stepTickCritical(RaceSession& session, const RaceSource& source, std:
   g_placeLap.store(static_cast<std::int32_t>(session.state().cars[0].lap), std::memory_order_relaxed);
   g_placeTick.store(tick + 1, std::memory_order_relaxed);
   const bool paused = sim::raceIsPaused(session.state().race);
-  const std::size_t me = session.setup().onlinePlayer == 1 ? 1 : 0;   // whose controller this PC's is
+  const std::size_t me = static_cast<std::size_t>(std::max(session.setup().onlinePlayer, 0));   // whose controller this PC's is
   const RumbleLevels motors = paused ? RumbleLevels{} : withRoad(rumbleOf(session.state().pads[me]), session.state(), session.data().course, session.setup().setups[me], assets::modRoadRumble(), me);
   return {.kind = TickKind::Stepped,
           .pads = input.value.pads,
