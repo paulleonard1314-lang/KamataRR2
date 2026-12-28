@@ -29,6 +29,7 @@ struct NearDriverArt {
   std::int32_t rivalryWidth = 0;
   assets::HudRivalry heat = assets::HudRivalry::None;
   bool mate = false;
+  bool otherClass = false;
 };
 
 // What the layout takes of the art: the width of the speed digit's sprite, and the sign's text and number (the executable's string and the first entry of its rank table).
@@ -44,6 +45,7 @@ struct LayoutArt {
   std::array<std::int32_t, assets::kRevBandWords> revBands{};   // the two-player tachometer's red zones by the car's class and variant (the executable's table at `0x32B6B8` and its two last words)
   bool externalGauge = false;   // RR2 project: the tachometer is an RR2 car's, drawn apart (rr2_gauge_layer.h)
   bool kmh = false;             // RR2 project: the speed's digits in km/h, not the original's mph
+  std::string className;        // RR2 project: the player's class, for the list's own row; empty: the race is of one
   std::vector<NearDriverArt> drivers;   // RR2 project: the race's computer cars' drivers, none in a race without the list
 };
 

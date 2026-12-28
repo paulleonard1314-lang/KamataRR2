@@ -319,6 +319,7 @@ view::HudFacts foldHud(view::HudFacts record, const sim::SimState& state, const 
   for (const sim::HudEvent& call : events.hud) std::visit(Fold{record, player}, call);
   foldMessageClock(record, state.race, player);
   record.startClock = sim::startCountdownClock(state.race);   // the countdown routine's clock (start_countdown_clock.h)
+  record.frame = state.race.frameCounter;
   record.bestLap = state.race.bestLap;
   record.lapRowCount = sim::hudLapRowCount(state.race.lapThreshold);
   record.raceMode = sim::raceModeOf(state.race);
@@ -707,7 +708,7 @@ core::Status ViewAdapter::update(const sim::SimState& state, const sim::ViewRun&
   // the first view's own part (the second's is made with `makeTwoViews`)
   if (const core::Status part = applyViewPart(facts, state, view.carFrames, camera, selection, view.trails, 0, kHalfFieldLines, billboard_, scales_, choices_, draw_); !part.ok()) return part;
   hud_ = foldHud(hud_, state, events, onlinePlayer_ > 0 ? static_cast<std::size_t>(onlinePlayer_) : 0, classWord_);
-  if (!replayTick) nearCars_.step(state, hud_.nearby);
+  if (!replayTick) nearCars_.step(state, hud_.nearby, hud_.ownClass);
   facts.hud = hud_;
   // The flyover before the countdown has no HUD, and neither the demo's wrapper nor the replay handler `0x216620` calls the HUD's driver `0x218060` (its one caller is the race handler `0x212748`;
   // playtest 2 B): the record keeps folding, only its picture is off.

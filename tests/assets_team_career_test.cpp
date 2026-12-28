@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <set>
 #include <vector>
 
 #include "assets/mod_car.h"
@@ -42,6 +43,7 @@ fs::path modsFolder() {
 
 // The four EXTRA rivals of the championship, then the player, then the STANDARD ones.
 constexpr Order kBestStandard = {1, 2, 3, 4, 0, 5, 6, 7, 8, 9, 10, 11};
+constexpr Order kBestOfAll = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
 // The player behind everyone.
 constexpr Order kLast = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0};
 
@@ -273,12 +275,22 @@ void lentCar() {
   CHECK(team::enter(1));
   CHECK(team::raceRows().size() == 1 && team::raceRows()[0] == kToreador && team::raceCar() == kToreador);
   team::setRaceCar(kToreador);
-  CHECK(!team::owns(kToreador) && race(kBestStandard, true).classPlace == 0);
+  // Every driver has that car: one class, whose places are the race's, with half of the rivals ahead of the player at the start.
+  CHECK(team::oneMake() && team::fieldExtras() == 0 && !team::rivalExtra(0) && team::targetPlace() <= 4 && team::standings().size() == static_cast<std::size_t>(team::kSmallField));
+  team::beginRace();
+  CHECK(kamata::assets::activeRr2Tour()->extras == 0 && kamata::assets::activeRr2Tour()->startPlace == 5 && kamata::assets::activeRr2Tour()->finishPlace == team::targetPlace());
+  team::endRace();
+  CHECK(!team::owns(kToreador) && race(kBestOfAll, true).classPlace == 0);
+  CHECK(team::report().gained[1] == team::kPoints[1] && team::report().gained[11] == 0);
+  const auto points = team::team().season.points;
+  team::configure(fs::temp_directory_path() / "kamata_team_career_test");   // the file keeps the rule
+  team::select("Test");
+  CHECK(team::oneMake() && team::team().season.points == points);
   CHECK(team::raceCar() == kToreador);   // the second round too
-  const team::Report last = race(kBestStandard, true);
+  const team::Report last = race(kBestOfAll, true);
   CHECK(last.standing == 0 && last.wonCar == kToreador && team::owns(kToreador));   // the champion keeps it
   team::closeSeason();
-  CHECK(team::enter(0) && team::raceRows().size() == 2);
+  CHECK(team::enter(0) && team::raceRows().size() == 2 && !team::oneMake());
   // A championship won before pays half, and little fame.
   team::setRaceCar(kFiaro);
   const std::int32_t fame = team::team().fame;
@@ -288,6 +300,17 @@ void lentCar() {
 }
 
 // Leaving a championship: the entry comes back before the first race only.
+// A one-make season with races behind it from before the rule keeps its two classes; one not raced yet takes it.
+void olderSeason() {
+  const fs::path mods = fs::temp_directory_path() / "kamata_team_career_test", file = mods / "team_career.txt";
+  for (const int round : {0, 1}) {
+    std::ofstream(file) << "[Test]\nmoney 100\nfame 50\nseason " << round << " 5 0 0 0 0 0 0 0 0 0 0 0 standard Toreador Challenge\nhalves\nroads\n";
+    team::configure(mods);
+    team::select("Test");
+    CHECK(team::team().season.championship == 1 && team::oneMake() == (round == 0) && team::fieldExtras() == (round == 0 ? 0 : 4));
+  }
+}
+
 void leaving() {
   std::size_t paid = team::championships().size();
   for (std::size_t i = 0; i < team::championships().size(); ++i) if (team::canEnter(i) && team::championshipAt(i).fee > 0) paid = i;
@@ -502,12 +525,12 @@ void openEvents() {
   const std::size_t titles = team::team().titles.size(), cars = team::team().cars.size();
   CHECK(lent.loan >= 0 && lent.fee == 0 && team::enter(event) && team::raceCar() == lent.loan);
   if (lent.tour.races.size() > 1) {
-    race(kBestStandard, true);
+    race(kBestOfAll, true);
     team::configure(mods);
     team::select("Test");
     CHECK(team::team().season.championship == static_cast<std::int32_t>(event) && team::team().season.round == 1);
   }
-  while (team::team().season.round < static_cast<std::int32_t>(lent.tour.races.size())) race(kBestStandard, true);
+  while (team::team().season.round < static_cast<std::int32_t>(lent.tour.races.size())) race(kBestOfAll, true);
   CHECK(team::report().last && team::report().standing == 0 && team::report().wonCar < 0);
   const team::EventSlot before = team::team().events[kLentKind][kSlot];
   team::closeSeason();
@@ -601,8 +624,19 @@ void rivalries() {
     team::endRace();
   }
   CHECK(team::rivalryLevel(heat) >= team::RivalryLevel::Rival && team::raceRival() >= 0);
+  // The race's rival comes after the player, with less than a nemesis's push while it is none; the other teams fight in pairs of one class, each driver in one at most.
+  const std::vector<team::Hunter> hunters = team::raceHunters();
+  CHECK(!hunters.empty() && hunters[0].rival == team::raceRival() && hunters[0].push > 0 && (hunters[0].push == team::nemesisPush()) == (team::rivalryLevel(heat) == team::RivalryLevel::Nemesis));
+  std::vector<std::int32_t> fighting;
+  for (const auto& [one, other] : team::raceFeuds()) {
+    CHECK(team::rivalExtra(static_cast<std::size_t>(one)) == team::rivalExtra(static_cast<std::size_t>(other)) && one != hunters[0].rival && other != hunters[0].rival);
+    fighting.push_back(one);
+    fighting.push_back(other);
+  }
+  std::sort(fighting.begin(), fighting.end());
+  CHECK(!fighting.empty() && std::adjacent_find(fighting.begin(), fighting.end()) == fighting.end());
   team::closeSeason();
-  CHECK(team::raceRival() < 0);
+  CHECK(team::raceRival() < 0 && team::raceHunters().empty() && team::raceFeuds().empty());
   team::configure(mods);
   team::select("Test");
   CHECK(team::team().rivalry[foe] == heat);
@@ -612,7 +646,7 @@ void rivalries() {
 void largeGrid() {
   const fs::path mods = fs::temp_directory_path() / "kamata_team_career_test";
   CHECK(team::enter(0) && team::fieldCars() == team::kSmallField);
-  std::ofstream(mods / "options.txt") << "; cars\nteam_cars = 40\nrival_push = 20\n";
+  std::ofstream(mods / "options.txt") << "; cars\nteam_cars = 40\nrival_push = 20\nnemesis_push = 30\n";
   team::configure(mods);
   team::select("Test");
   CHECK(team::team().season.championship == 0 && team::fieldCars() == team::kSmallField);
@@ -630,7 +664,7 @@ void largeGrid() {
   order.push_back(0);
   team::beginRace();
   const kamata::assets::Rr2Tour* tour = kamata::assets::activeRr2Tour();
-  CHECK(tour != nullptr && tour->extras == extras && tour->gridGap > 0.0f && tour->closeRivals == 0.2f && tour->races[0].rivals == kMost - 1 && tour->races[0].place == kMost);
+  CHECK(tour != nullptr && tour->extras == extras && tour->gridGap > 0.0f && tour->closeRivals == 0.2f && team::nemesisPush() == 30 && tour->races[0].rivals == kMost - 1 && tour->races[0].place == kMost);
   // The other class chosen for the first round, once the race is begun: still half and half, with the target of that car.
   const std::int32_t own = team::ownCar(), other = own % 2 == 0 ? own + 1 : own - 1;
   team::setRaceCar(other);
@@ -702,7 +736,16 @@ int main() {
   extraCarsAskForFame();
   extraUpgrade();
   engineSwap();
+  olderSeason();
+  // The teams of the series' earlier games: every car of theirs, in a paint and in no other team's.
+  std::set<std::int32_t> numbers;
+  for (const team::TeamPaint& paint : team::teamPaints()) {
+    numbers.insert(paint.number);
+    CHECK(paint.rival < team::kRivals && paint.livery.scheme >= kamata::assets::kSchemeMappy && paint.livery.scheme < kamata::assets::kTeamSchemesEnd && !paint.badge.empty());
+  }
+  CHECK(numbers == (std::set<std::int32_t>{2, 14, 76, 83}));
   fs::remove_all(mods);
+  CHECK(team::ordinal(1) == "1st" && team::ordinal(12) == "12th" && team::ordinal(22) == "22nd");
   if (g_failures == 0) std::printf("team career: ok\n");
   return g_failures == 0 ? 0 : 1;
 }

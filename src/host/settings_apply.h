@@ -1,7 +1,7 @@
 #pragma once
 // What a change in the settings menu does to the running game (ours, docs/SETTINGS_PLAN.md 2.3, piece S4): the row's new value, as kamata.ini writes it, goes to the run through `LiveSettings`, or waits for a restart.
 // Which settings change live is decided here, by value and not by row (owner, 2026-12-04):
-//  - the screen mode, the full-screen resolution, the window size, the pad layout and the rumble switch change at once;
+//  - the screen mode, the full-screen resolution, the window size, the pad layout, the rumble switch and HDR change at once;
 //  - a plain rate (the display's or a fixed one) changes at once; **uncapped and VRR are saved and take a restart**, even where the call would work;
 //  - the extra chase camera and the graphics choices made at a race's load (texture filtering, ray-traced shadows and reflections, lighting) are in force **for the next race**: the player's races are prepared with the options
 //    the player stage holds, which the run's `LiveSettings` calls update (a device without ray queries still falls back at that load, with a line); the race in place keeps its own;

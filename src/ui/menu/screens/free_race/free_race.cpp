@@ -134,7 +134,7 @@ std::string lineOf(Choice choice) {
   return "";
 }
 
-// The cars the player may race in a class.
+// The cars the player may race in a class, cheapest first.
 std::vector<std::int32_t> carsOf(MenuKit& kit, rules::Cars cars) {
   constexpr std::int32_t kFirstSpecialRow = 18;
   const career::Record& record = kit.record();
@@ -143,6 +143,7 @@ std::vector<std::int32_t> carsOf(MenuKit& kit, rules::Cars cars) {
     return row < kFirstSpecialRow ? row % 3 == 0 || state > 0 : state > 1;   // the Grand Prix's rules, and the special cars once they are won
   });
   std::erase_if(rows, [&](std::int32_t row) { return !rules::inClass(row, cars); });
+  assets::team::sortByPrice(rows);
   return rows;
 }
 
@@ -204,12 +205,9 @@ void keepListedCourse(MenuKit& kit) {
 }
 
 void openCarSelect(MenuKit& kit, Local& local) {
-  std::vector<std::int32_t> rows = carsOf(kit, rules::settings().cars);
-  if (const auto last = std::find_if(rows.begin(), rows.end(), [car = assets::modModelRow(chosenCar(kit))](std::int32_t row) { return assets::modModelRow(row) == car; }); last != rows.end())
-    std::rotate(rows.begin(), last, last + 1);   // the car it raced last stands first
   local.row = kit.word(word::kSelV);
   runner::setPrefixHalf(kit, kClassSideAddress, 0);
-  assets::team::openShowroom(std::move(rows), false);
+  assets::team::openShowroom(carsOf(kit, rules::settings().cars), false, false, chosenCar(kit));   // on the car it raced last
   enterSelectCar(kit, static_cast<std::size_t>(findScreenByName("select_car")), SelectCarArgs{});
   openPage(kit, kCar);
 }

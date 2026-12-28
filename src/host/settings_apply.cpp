@@ -36,6 +36,10 @@ Applied callFor(LiveSettings& live, std::string_view name, const PlayerSettings&
     report = live.setFullScreenMode(value.fullScreenMode);
     return Applied::Now;
   }
+  if (name == "graphics.hdr" || name == "graphics.hdr_white") {
+    report = name == "graphics.hdr" ? live.setHdr(value.hdr) : live.setHdrWhite(value.hdrWhite);
+    return Applied::Now;
+  }
   if (name == "controls.pad_layout") return outcomeOf(live.setPadLayout(value.padLayout), report);
   if (name == "controls.wheel_lock") return outcomeOf(live.setWheelLock(value.wheelLock), report);
   if (name == "controls.wheel_force") return outcomeOf(live.setWheelForce(value.wheelForce), report);

@@ -98,6 +98,24 @@ void theSecondCarIsGreenAndARivalHasTheWord() {
   CHECK(bands[3].bar == kGreen && !(bands[0].bar == kGreen) && bands[0].bar == bands[2].bar);
 }
 
+void aRaceOfTwoClassesHasTheOwnRow() {
+  view::HudFacts hud;
+  hud.countdown = -1;
+  for (std::size_t slot = 0; slot < hud.nearby.size(); ++slot) hud.nearby[slot] = {0, static_cast<std::int32_t>(slot) + 1, 0};
+  hud.ownClass = {4, 11};
+  CHECK(all<draw::Band>(layout(hud, art())).size() == 5);   // the race's art has no class
+  LayoutArt classed = art();
+  classed.className = "STANDARD";
+  classed.drivers[0].otherClass = true;
+  const auto draws = layout(hud, classed);
+  const auto bands = all<draw::Band>(draws);
+  const auto text = all<draw::Text>(draws);
+  CHECK(bands.size() == 6 && text.size() == 7);
+  if (bands.size() != 6 || text.size() != 7) return;
+  CHECK(bands[2].bar == kYellow && bands[2].y > bands[1].y && bands[2].y < bands[3].y && bands[5].y + 17 < 342);
+  CHECK(text[2].text == "STANDARD" && text[3].text == "4/11" && text[2].colour == kYellow && !(text[0].colour == kWhiteText));
+}
+
 }  // namespace
 
 // One suite of a merged test executable: its runner's main calls it (tests/suite_runner.h).
@@ -106,6 +124,7 @@ int runHudNearDriversUnit() {
   everyPlaceHasItsRow();
   theTimeHasThreeDigits();
   theSecondCarIsGreenAndARivalHasTheWord();
+  aRaceOfTwoClassesHasTheOwnRow();
   if (g_failures != 0) std::printf("%d check(s) failed\n", g_failures);
   return g_failures == 0 ? 0 : 1;
 }

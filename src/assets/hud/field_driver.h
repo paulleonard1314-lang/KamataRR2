@@ -11,6 +11,7 @@ struct HudDriver {
   std::string rivalry;   // the word of `heat`, empty for none
   HudRivalry heat = HudRivalry::None;
   bool mate = false;     // the player's team's second car
+  bool otherClass = false;   // not of the player's class
 };
 
 }  // namespace kamata::assets

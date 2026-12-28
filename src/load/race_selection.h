@@ -3,6 +3,7 @@
 // modes as `core::RaceMode`. Every part of the loader that picks an entry takes these words.
 #include <array>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "assets/car_livery.h"
@@ -58,6 +59,8 @@ struct RaceSelection {
   float gridGap = 0.0f;
   // RR2 project: how much harder the computer cars push beside the player's (sim/close_rival.h); 0: as the game's, or as an EXTREME field's; below 0: not at all.
   float closeRivals = 0.0f;
+  // RR2 project: the computer cars with a part to play beside the player's, the team career's (sim/race_roles.h). Not in the replay's words.
+  sim::RaceRoles roles;
   // RR2 project, the free race's (assets/free_race.h): the player's place on the grid, from 0, the front (-1: the last), and the race's time limit in minutes (0: the game's).
   std::int32_t startPlace = -1, minutes = 0;
   // RR2 project: the course group whose class table the computer cars are read from, where the course's own has too few cars (the oval's, for the cars of the other classes); -1: the course's.
@@ -69,11 +72,22 @@ struct RaceSelection {
   std::int32_t duelCar = -1;   // RR2 project: the mod car (`assets::modCars`) the first computer car is, in a World Tour's duel (`assets::Rr2Tour::duel`); -1: none
   std::int32_t duelModel = -1; // RR2 project: the same for one of the game's own special cars, by its model (`assets::Rr2Tour::duelModel`); -1: none
   PlayerMenu mate;
+  // RR2 project: a race of one make (the team career's): every computer car is the first player's, in a paint of its own, and all of them take their pace from that car's class. Asked together with `extraCars`:
+  // every one of them where it is an EXTRA car, else 0.
+  bool oneMake = false;
   // OURS, an online race (src/online): which of the players sits at this PC (0 the one who made the room); -1 in every other race. Their car's HUD is loaded and their view fills the picture. It differs
   // between the PCs, so nothing the race itself reads may depend on it. Not in the replay's words.
   std::int32_t onlinePlayer = -1;
   // RR2 project: who drives the computer cars, in their order, for the HUD's list of the drivers near the player's (the team career's races); empty: no list. Not in the replay's words.
   std::vector<assets::HudDriver> drivers;
+  // RR2 project: the computer cars in a paint of their team's own (the team career's), each with its number. Not in the replay's words.
+  struct TeamCar {
+    std::int32_t car = 0, number = 0;   // the car among the computer cars, from 0
+    assets::LiveryPick livery;
+    std::string badge;                  // car.txt's `team` of the designs that are the team's: a mod car that comes in one is drawn in it and in the livery's first colour, any other car in the livery
+  };
+  std::vector<TeamCar> teamCars;
+  std::string className;   // and the player's class, where the grid has two: the list then tells the place in it
 };
 
 // RR2 project: whether the race has the EXTREME difficulty's field: a Grand Prix of one class (the team career's grids are of two) with more computer cars than the game's grid. The loader then fills the class table for them

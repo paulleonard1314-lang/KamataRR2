@@ -23,6 +23,8 @@ constexpr std::int32_t kGlyphMinute = 0xA, kGlyphSecond = 0xB, kGlyphDash = 0xC;
 constexpr std::array<std::int32_t, 4> kEarlyMarkX = {0, 0xF, 0x1A, 0x2A}, kLateMarkX = {0, 0x10, 0x1F, 0x2A};   // `1"23` and `12"3`: the mark is narrower than a digit, as in the lap times
 
 constexpr std::uint32_t kGreen = 0xEC;
+constexpr ColourRef kGrey = immediate(0x80404040u);         // a driver of the other class
+constexpr ColourRef kBarYellow = kLabelColour;               // the player's own row
 constexpr ColourRef kBarRed = immediate(0x80000078u);   // the lap rows' bar, (240, 0, 0) over 255
 constexpr ColourRef kBarGreen = table(kGreen);
 
@@ -44,7 +46,7 @@ void gapTime(DrawList& out, std::int32_t x, std::int32_t y, std::int32_t gap, Co
 }
 
 void row(DrawList& out, const view::HudNearFacts& car, const NearDriverArt& driver, std::int32_t y) {
-  const ColourRef text = driver.mate ? table(kGreen) : kTextColour;
+  const ColourRef text = driver.mate ? table(kGreen) : driver.otherClass ? kGrey : kTextColour;
   if (car.place >= 10) sprite(out, kTimeGlyphs, kPlaceX, y + kDigitsDown, car.place / 10, 0, kLabelColour);
   sprite(out, kTimeGlyphs, kPlaceX + kPlaceStep, y + kDigitsDown, car.place % 10, 0, kLabelColour);
   out.push_back(draw::Text{assets::kNameFont, kNameX, y + kNameDown, driver.name, text});
@@ -57,6 +59,13 @@ void row(DrawList& out, const view::HudNearFacts& car, const NearDriverArt& driv
   out.push_back(draw::Band{0, y, width, driver.mate ? kBarGreen : kBarRed});
 }
 
+// The player's: the class, and the place among its cars.
+void ownRow(DrawList& out, const view::HudClassFacts& own, const std::string& className, std::int32_t y) {
+  out.push_back(draw::Text{assets::kNameFont, kNameX, y + kNameDown, className, kLabelColour});
+  out.push_back(draw::Text{assets::kNameFont, kGapX, y + kNameDown, std::to_string(own.place) + "/" + std::to_string(own.cars), kLabelColour});
+  out.push_back(draw::Band{0, y, kBandWidth, kBarYellow});
+}
+
 }  // namespace
 
 void layoutNearDrivers(DrawList& out, const view::HudFacts& hud, const LayoutArt& art) {
@@ -64,6 +73,10 @@ void layoutNearDrivers(DrawList& out, const view::HudFacts& hud, const LayoutArt
   std::int32_t y = hud.countdown == -1 ? kTop : kTopUnderCountdown;
   for (int slot = 0; slot < view::kNearDrivers; ++slot, y += kStep) {   // every place of the list has its row, so that none moves when another is empty
     if (slot == view::kNearAhead || slot == view::kNearMate) y += kGroupGap;
+    if (slot == view::kNearAhead && !art.className.empty()) {
+      if (hud.ownClass.cars > 0) ownRow(out, hud.ownClass, art.className, y);
+      y += kStep + kGroupGap;
+    }
     const view::HudNearFacts& at = hud.nearby[static_cast<std::size_t>(slot)];
     if (at.driver < 0 || static_cast<std::size_t>(at.driver) >= art.drivers.size()) continue;
     row(out, at, art.drivers[static_cast<std::size_t>(at.driver)], y);

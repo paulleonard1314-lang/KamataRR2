@@ -32,7 +32,10 @@ constexpr std::uint32_t kFirstSceneCut = 1;
 // RR2 project: a race whose drivers are known has the HUD's list of those near the player's.
 NearList nearListOf(const load::RaceSelection& selection) {
   const auto mate = std::find_if(selection.drivers.begin(), selection.drivers.end(), [](const assets::HudDriver& driver) { return driver.mate; });
-  return {!selection.drivers.empty(), mate == selection.drivers.end() ? -1 : static_cast<std::int32_t>(mate - selection.drivers.begin())};
+  NearList list{!selection.drivers.empty(), mate == selection.drivers.end() ? -1 : static_cast<std::int32_t>(mate - selection.drivers.begin())};
+  list.classed = !selection.className.empty();
+  for (std::size_t k = 0; k < std::min(selection.drivers.size(), list.otherClass.size()); ++k) list.otherClass[k] = selection.drivers[k].otherClass;
+  return list;
 }
 
 // What the race's HUD takes from the start: its kind and the players' cars (one source for both).
@@ -142,7 +145,7 @@ core::Outcome<PreparedRace> prepareFrom(RaceSource source, const RaceOptions& op
   carryGraphicsChoices(options, settings);
   const core::Nanoseconds sceneBegin = clock.now();
   loaded.value.hudArt.signTexts.rival = hudTeamName(loaded.value.hudArt, teamName);
-  if (player) loaded.value.hudArt.drivers = race.source.start().selection.drivers;
+  if (player) loaded.value.hudArt.drivers = race.source.start().selection.drivers, loaded.value.hudArt.className = race.source.start().selection.className;
   auto frames = FrameBuilder::make(loaded.value.assets, std::move(loaded.value.hudArt), settings, render::MipRule::Lifted);
   if (!frames.ok()) return Result::failure(frames.error);
   race.frames = std::move(frames.value);

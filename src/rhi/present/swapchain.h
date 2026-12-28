@@ -29,6 +29,13 @@ struct SwapchainDesc
     bool allowTearing = false;      // asks for the tearing flag where the system has it (VRR, unlocked rate): see tearingAvailable()
 };
 
+// What the display under the window can do for HDR (RR2 project). `on`: the system drives it in HDR now; `peakNits`: the brightest it says it shows (0: it does not say).
+struct HdrDisplayInfo
+{
+    bool on = false;
+    float peakNits = 0.0f;
+};
+
 // What present() found: Shown, or Occluded (the window is minimised, hidden or covered: the system took the frame and showed nothing, and the call
 // returned at once, so a pacer that only waits on presents must sleep instead of spinning).
 enum class PresentStatus : uint8_t
@@ -103,7 +110,7 @@ public:
     virtual bool tearingAvailable() const = 0; // allowTearing was asked for and the system supports it
     // Waits until the swap chain takes another frame; false if `timeoutMs` passed first.
     virtual bool waitForFrame(uint32_t timeoutMs) = 0;
-    // The buffer to draw this frame into: a Texture of the RHI (RGBA8Unorm, render target and copy source). The pointer names the current buffer of the
+    // The buffer to draw this frame into: a Texture of the RHI (RGBA8Unorm, or RGBA16F after setHdr(true); render target and copy source). The pointer names the current buffer of the
     // chain and changes at every present(); each pointer stays valid until resize() or the swap chain's destruction.
     virtual Texture *backBuffer() = 0;
     // The default is on this base declaration, which every caller holding a Swapchain& sees (the overrides repeat no default; a default is chosen by the static type). `plan`, when given, says what the pacer predicted for this picture; a backend that cannot time a present ignores it (the Direct3D 12 chain does).
@@ -113,6 +120,10 @@ public:
     // Waits for the GPU, then makes the buffers `w` x `h`. The Texture pointers of before are gone.
     virtual void resize(uint32_t w, uint32_t h) = 0;
     virtual DisplayTiming displayTiming() = 0;
+    // HDR (RR2 project). hdrDisplay asks the system about the display the window is on. setHdr waits for the GPU and makes the buffers again: on, they are RGBA16F, linear with 1.0 at 80 nits (scRGB); off, RGBA8 as the chain
+    // is created. It returns whether the chain is what was asked; a chain that cannot stays RGBA8. The Texture pointers of before are gone. A backend without it (the defaults here) has no HDR display.
+    virtual HdrDisplayInfo hdrDisplay() { return {}; }
+    virtual bool setHdr(bool on) { return !on; }
 };
 
 } // namespace kamata::rhi

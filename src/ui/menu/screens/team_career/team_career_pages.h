@@ -56,6 +56,7 @@ void drawContracts(MenuKit& kit);   // the sponsors' contracts it ended, and tho
 void drawStandings(MenuKit& kit);   // the season's points
 void drawRivals(MenuKit& kit);      // the rivals, the hottest rivalry first
 void drawTeams(MenuKit& kit);       // and the teams', with a second car
+void drawRules(MenuKit& kit);       // how the season's races count
 void drawLoading(MenuKit& kit);
 
 }  // namespace kamata::ui::menu::career_pages

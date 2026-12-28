@@ -84,6 +84,13 @@ void dealerAndGarage(const fs::path& mods) {
   const auto times = [&](std::int32_t row) { return std::count_if(sold.begin(), sold.end(), [&](std::int32_t other) { return assets::modModelRow(other) == assets::modModelRow(row); }); };
   CHECK(times(rowOf(kFastZ)) == 1 && times(rowOf(kFastZ, 1)) == 1 && times(rowOf(kLone)) == 1);
   CHECK(team::carPrice(rowOf(kFastZ)) == team::carPrice(rowOf(kFastS)));
+  // Every list goes by price, cheapest first: cars of one price keep their order, and the game's special cars, which have none, come last in theirs.
+  Rows listed = {20, 18, 6, rowOf(kFastS, 1), rowOf(kFastS, 2), rowOf(kLone), 9, 0, 1, 2};
+  team::sortByPrice(listed);
+  CHECK(listed == Rows({9, 0, rowOf(kLone), 1, 2, rowOf(kFastS, 1), rowOf(kFastS, 2), 6, 20, 18}));
+  team::openShowroom({6, rowOf(kLone), 0}, false, false, 6);
+  CHECK(team::showroom()->rows == Rows({0, rowOf(kLone), 6}) && team::showroom()->at == 6);
+  team::closeShowroom();
   // A garage from before: the car in two paints, each with work of its own.
   std::ofstream(mods / "team_career.txt") << "[Old]\nmoney 90000\ncar fast_0_r 0\ncar rr5 0\ncar fast_0_z 0\ntuning 1 0 2 0 fast_0_r 0\ntuning 0 1 0 0 fast_0_z 0\n";
   team::configure(mods);
