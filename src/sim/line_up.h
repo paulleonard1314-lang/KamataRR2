@@ -21,6 +21,7 @@ struct LineUpInput {
   core::RaceMode mode;
   std::int32_t classWord;
   std::int32_t classCount;
+  std::int32_t onlinePlayers = 0;   // ours (`RaceConfig::onlinePlayers`): the players of an online race, whose cars and the computer's are `Race::carCount`
 };
 
 namespace line_up_detail {
@@ -65,13 +66,14 @@ inline bool lineUpInto(Race& race, const LineUpInput& in) {
       race.playerList[0] = poolCarRef(0);
       setCounts(race, 1, 0);
       return true;
-    case core::RaceMode::TwoPlayers: {  // two players, against no other car, or four
-      race.carCount = in.classWord == 0 ? 2 : 6;
-      if (!fillAllCars(race, race.carCount)) return false;
-      race.playerList[0] = poolCarRef(0);
-      race.playerList[1] = poolCarRef(1);
-      if (!fillComputers(race, 2, race.carCount - 2)) return false;
-      setCounts(race, 2, race.carCount - 2);
+    case core::RaceMode::TwoPlayers: {  // two players, against no other car, or four (an online race: as many as it says)
+      const std::int32_t players = in.onlinePlayers > 0 ? in.onlinePlayers : 2;
+      if (players > static_cast<std::int32_t>(std::size(race.playerList))) return false;
+      if (in.onlinePlayers <= 0) race.carCount = in.classWord == 0 ? 2 : 6;
+      if (race.carCount < players || !fillAllCars(race, race.carCount)) return false;
+      for (std::int32_t p = 0; p < players; ++p) race.playerList[static_cast<std::size_t>(p)] = poolCarRef(static_cast<std::size_t>(p));
+      if (!fillComputers(race, players, race.carCount - players)) return false;
+      setCounts(race, players, race.carCount - players);
       return true;
     }
     case core::RaceMode::Demo:  // no player: every car is the computer's

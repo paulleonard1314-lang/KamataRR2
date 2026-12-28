@@ -662,12 +662,6 @@ void testRumbleAndCountdown() {
   CHECK(stepCarCountdown(car, countdownBody, race, callees) == CountdownOutcome::Done);
   CHECK(callees.storeCount == 2 && callees.stores[0] == std::make_pair(0x1234u, 0u) && callees.stores[1] == std::make_pair(0x1234u, 1u));
   CHECK(callees.soundCount == 1 && callees.sounds[0] == kBeepFirst && race.countdownSlots[1] == 300 && race.beepFlag == 1 && race.countdownSlots[0] == 0);
-  // the third index is the beep flag itself: it is cleared, counts to 300 and, being nonzero then, asks for the second beep and clears itself
-  countdownBody.variant = 2;
-  race.beepFlag = 299;
-  callees = RecordingCountdownCallees{};
-  CHECK(stepCarCountdown(car, countdownBody, race, callees) == CountdownOutcome::Done);
-  CHECK(callees.soundCount == 1 && callees.sounds[0] == kBeepSecond && race.beepFlag == 0);
   // the silence word blocks the beep (and no other zero word does: the input mode is 1 here)
   countdownBody.variant = 1;
   race.countdownSlots[1] = 299;
@@ -679,7 +673,7 @@ void testRumbleAndCountdown() {
   CHECK(callees.soundCount == 0 && race.countdownSlots[1] == 300 && race.beepFlag == 0);
   race.silence = 0;
   // a variant beyond the run: nothing is called or stored
-  countdownBody.variant = 3;
+  countdownBody.variant = kMaxPlayers;
   race.beepFlag = 7;
   callees = RecordingCountdownCallees{};
   CHECK(stepCarCountdown(car, countdownBody, race, callees) == CountdownOutcome::SlotOutsideRace && callees.storeCount == 0 && race.beepFlag == 7);
@@ -858,7 +852,7 @@ void testPlayerSound() {
   CHECK(race.halfwayStage == 1 && race.finalCrossingCalled == 1 && race.steadyTicks[0] == 5);
   // a player beyond the race's list: nothing is called
   callees = RecordingSoundCallees{};
-  CHECK(stepPlayerSound(race, 2, record, second, setup, 100, carOf, callees) == PlayerSoundOutcome::PlayerOutsideList && callees.snapshots == 0);
+  CHECK(stepPlayerSound(race, kMaxPlayers, record, second, setup, 100, carOf, callees) == PlayerSoundOutcome::PlayerOutsideList && callees.snapshots == 0);
   // a course without nodes is the original's break 7, after the records are written
   race.halfwayStage = 0;
   race.finalCrossingCalled = 0;

@@ -25,6 +25,7 @@ struct RaceCarRequest {
   std::int32_t colour = 0;
   CarColours ownColours{};  // used when `colour` is negative
   std::optional<std::uint32_t> number;
+  std::optional<std::array<std::uint8_t, 3>> paint;   // RR2 project: a mod car's paint in place of its pack's
   std::optional<CarLivery> livery;   // RR2 project: the team career's paint and stickers, over the car's own design (assets/car_livery.h)
   std::shared_ptr<const ReadyCar> ready;   // RR2 project: the same car as an earlier menus' set made it: its pictures are taken from there, none is painted again
   bool dropHidden = false;                 // RR2 project: the menus': a mod car's picture that a state holds at alpha 0 throughout (`makeModCarLevels`) is one texel, not a copy of its size

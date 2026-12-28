@@ -27,10 +27,12 @@ inline constexpr std::int32_t kIntroSkipWait = 110;                    // the wa
 inline constexpr std::int32_t kIntroRampFade = 100, kIntroRamp = 3;    // the ramp the end fades (0x299418's arguments)
 inline constexpr std::int32_t kIntroCue = 0x26, kIntroCueFlag = 1;     // the cue the wait's last tick starts (0x2A1118's arguments)
 
-// Whether a player pressed Start this tick: player 0, and in a two-player race player 1 too.
+// Whether a player pressed Start this tick: player 0, and in a two-player race the other players too.
 inline bool introStartPressed(const SimState& state) {
-  if ((state.pads[0].pressedButtons & kPadStartButton) != 0) return true;
-  return raceModeOf(state.race) == core::RaceMode::TwoPlayers && (state.pads[1].pressedButtons & kPadStartButton) != 0;
+  const std::int32_t players = raceModeOf(state.race) == core::RaceMode::TwoPlayers ? state.race.playerCount : 1;
+  for (std::int32_t p = 0; p < players && static_cast<std::size_t>(p) < state.pads.size(); ++p)
+    if ((state.pads[static_cast<std::size_t>(p)].pressedButtons & kPadStartButton) != 0) return true;
+  return false;
 }
 
 inline void stepIntro(SimState& state, const SimData& data, Events& events) {

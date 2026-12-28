@@ -88,6 +88,10 @@ std::vector<SettingsRow> makeRows() {
                                     SettingWhen::NextRace);
   reflections.needsRayQueries = true;
   rows.push_back(std::move(reflections));
+  rows.push_back(listRow(Page::Graphics, "graphics", "hdr", "HDR", "Simulated works on any display: glowing lights and clearer shadows. HDR display needs one, with HDR on in Windows.",
+                         {{"off", "Off"}, {"simulated", "Simulated"}, {"display", "HDR display"}}, SettingWhen::Now));
+  rows.push_back(listRow(Page::Graphics, "graphics", "hdr_white", "HDR brightness", "For HDR display alone: how bright a plain white is, in nits. The lights of the race are brighter still.",
+                         {{"100", "100"}, {"150", "150"}, {"200", "200"}, {"250", "250"}, {"300", "300"}, {"400", "400"}}, SettingWhen::Now));
   rows.push_back(suppliedRow(Page::Graphics, "display", "adapter", "Graphics card", "The graphics card Kamata draws with. Automatic picks the best one that can run it.", SettingsSupplier::Adapters, SettingWhen::Restart));
   // Controls
   SettingsRow rumble = listRow(Page::Controls, "controls", "rumble", "Rumble", "Whether the controller vibrates.", onOff("On", "Off", true), SettingWhen::NextRace);

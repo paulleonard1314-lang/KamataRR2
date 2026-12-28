@@ -386,6 +386,9 @@ core::Outcome<sim::CarModel> DiscGame::carModel(std::int32_t model) {
   return loadCarModel(body.value);
 }
 
+// RR2 project: the paints of a mod car's race of one make, a car after the other (a game car has the course's own table of colours). No number of them divides by the three designs, so each colour comes in all.
+constexpr std::array<std::array<std::uint8_t, 3>, 11> kOneMakePaints = {{{200, 20, 26}, {20, 56, 172}, {236, 236, 236}, {246, 208, 20}, {12, 84, 44}, {240, 120, 16}, {28, 28, 32}, {110, 200, 236}, {104, 44, 168}, {168, 214, 32}, {150, 156, 164}}};
+
 core::Outcome<assets::RenderAssets> DiscGame::renderAssets(const RaceSelection& selection, const GridEntries& entries, unsigned threads) {
   assets::selectModCourseFor(selection.group, selection.courseSub, selection.mode == core::RaceMode::Demo);
   using Result = core::Outcome<assets::RenderAssets>;
@@ -413,7 +416,14 @@ core::Outcome<assets::RenderAssets> DiscGame::renderAssets(const RaceSelection& 
         }
       }
     }
+    if (selection.oneMake && n >= selection.playerCount) request.paint = kOneMakePaints[static_cast<std::size_t>(n) % kOneMakePaints.size()];
     if (n < selection.playerCount) request.livery = assets::team::liveryOf(selection.players[static_cast<std::size_t>(n)].livery);
+    for (const RaceSelection::TeamCar& team : selection.teamCars) {
+      if (selection.playerCount + team.car != n || car.colour < 0) continue;
+      if (const assets::ModCarPack* own = assets::modCar(drawnModCarOf(selection, entries, static_cast<std::size_t>(n))); own != nullptr && own->team == team.badge) request.paint = team.livery.colours[0];
+      else request.livery = assets::team::liveryOf(team.livery);
+      request.number = static_cast<std::uint32_t>(team.number);
+    }
     if (isMate(selection, static_cast<std::size_t>(n))) request.livery = assets::team::liveryOf(selection.mate.livery);
     cars.push_back(request);
   }
@@ -442,7 +452,7 @@ core::Outcome<assets::HudArt> DiscGame::hudArt(const RaceSelection& selection, s
   if (art.ok() && selection.finishPlace > 0) art.value.rankLimit = selection.finishPlace;
   if (art.ok() && assets::speedInKmh()) assets::showKmh(art.value);   // RR2 project: the speed's unit
   if(art.ok() && (selection.mode!=core::RaceMode::TwoPlayers || selection.onlinePlayer>=0))
-    assets::loadRr2Gauge(art.value,assets::modCar(drawnModCarOf(selection,selection.onlinePlayer==1 ? 1 : 0)));
+    assets::loadRr2Gauge(art.value,assets::modCar(drawnModCarOf(selection,static_cast<std::size_t>(std::max(selection.onlinePlayer,0)))));
   return art;
 }
 

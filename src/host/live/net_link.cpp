@@ -20,6 +20,7 @@ namespace {
 constexpr int kTurnMilliseconds = 4;     // the longest between two turns of the room
 constexpr int kMostAtOnce = 64;          // datagrams read between two turns
 constexpr std::size_t kMostBytes = 1500;
+constexpr int kNearHops = 5;             // the routers a datagram of `sendNear` passes: the home's and the provider's own
 
 online::Milliseconds clockNow() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() + 1; }
 
@@ -98,12 +99,13 @@ void NetLink::open(bool makesRoom) {
   }
   socket_ = s == net::kNone ? std::intptr_t{-1} : static_cast<std::intptr_t>(s);
   stop_ = false;
-  if (makesRoom && s != net::kNone) {
+  if (s != net::kNone) {   // (a guest's router too: the maker may be the one who can only write first)
     auto job = std::make_shared<RouterJob>();
     job->local = {net::ownIp(), portOf(s)};
+    job->ownPort = makesRoom;
     workers_.push_back({job, std::thread([job] { runRouterJob(*job); })});
   }
-  thread_ = std::thread([this, makesRoom] { run(makesRoom); });
+  thread_ = std::thread([this] { run(); });
 }
 
 void NetLink::close() {
@@ -121,7 +123,18 @@ void NetLink::send(const online::Address& to, std::span<const std::uint8_t> byte
   ::sendto(static_cast<net::Socket>(s), reinterpret_cast<const char*>(bytes.data()), static_cast<net::Length>(bytes.size()), 0, reinterpret_cast<const sockaddr*>(&at), sizeof at);
 }
 
-void NetLink::run(bool makesRoom) {
+void NetLink::sendNear(const online::Address& to, std::span<const std::uint8_t> bytes) {
+  const std::intptr_t handle = socket_;
+  if (handle == -1) return;
+  const auto s = static_cast<net::Socket>(handle);
+  int whole = 0;
+  net::Length size = sizeof whole;
+  if (::getsockopt(s, IPPROTO_IP, IP_TTL, reinterpret_cast<char*>(&whole), &size) != 0 || ::setsockopt(s, IPPROTO_IP, IP_TTL, reinterpret_cast<const char*>(&kNearHops), sizeof kNearHops) != 0) return;
+  send(to, bytes);   // (the room sends under its lock: no other datagram goes between)
+  ::setsockopt(s, IPPROTO_IP, IP_TTL, reinterpret_cast<const char*>(&whole), sizeof whole);
+}
+
+void NetLink::run() {
   const std::intptr_t handle = socket_;
   if (handle == -1) {   // the room is told, and there is nothing more to do
     room_.poll(clockNow());
@@ -130,14 +143,18 @@ void NetLink::run(bool makesRoom) {
   const auto s = static_cast<net::Socket>(handle);
   online::LinkReport report;
   if (const std::uint32_t ip = net::ownIp(); ip != 0) report.local = online::Address{ip, portOf(s)};
-  const std::shared_ptr<RouterJob> job = makesRoom ? workers_.back().job : nullptr;
+  report.homes = net::homeBroadcasts();
+  const std::shared_ptr<RouterJob> job = workers_.back().job;
   const std::shared_ptr<NamesJob> names = names_;
-  report.mappingDone = job == nullptr;
   room_.report(report);
   room_.poll(clockNow());
   std::array<std::uint8_t, kMostBytes> bytes;
   while (!stop_) {
-    if (job != nullptr && !report.mappingDone && job->answered) {
+    if (report.walled != job->walled) {
+      report.walled = job->walled;
+      room_.report(report);
+    }
+    if (!report.mappingDone && job->answered) {
       report.mapped = job->mapped();
       report.mappingDone = true;
       room_.report(report);

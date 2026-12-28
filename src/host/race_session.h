@@ -44,6 +44,7 @@ struct SessionSetup {
   bool extraChaseCamera = false;      // OURS (the race start's, `RaceStart::extraChaseCamera`): the view button has the extra chase camera (`sim::ViewRun::extraChaseCycle`), for this race and its restarts
   std::array<bool, 2> lookBackCar{};  // OURS (the race start's, `RaceStart::lookBackCar`): the look back shows the car (`sim::ViewRun::lookBackCar`), for this race and its restarts
   std::int32_t onlinePlayer = -1;     // OURS (`load::RaceSelection::onlinePlayer`): the player of an online race who sits at this PC; -1 in every other race
+  NearList nearList;                  // RR2 project: the HUD's list of the drivers near the player's (host/near_cars.h), of the team career's races
 };
 
 struct TickHashes {

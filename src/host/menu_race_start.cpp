@@ -187,6 +187,7 @@ core::Status applyTeamsSecondCar(load::RaceSelection& selection, const MenuCarRo
   load::PlayerMenu& mate = selection.mate;
   mate = player;
   mate.engine.reset();
+  mate.tuning = assets::team::mateTuning();
   mate.carClass = cars[static_cast<std::size_t>(base)][ui::menu::kit::ext::exe::kCarRowClass];
   mate.variant = cars[static_cast<std::size_t>(base)][ui::menu::kit::ext::exe::kCarRowVariant];
   mate.modCar = assets::modPackOfRow(row);
@@ -194,6 +195,54 @@ core::Status applyTeamsSecondCar(load::RaceSelection& selection, const MenuCarRo
   mate.number = (player.number + 1) % kNumbers;
   selection.mateCar = assets::team::mateSlot();
   return core::done();
+}
+
+// RR2 project: how the computer cars of the team career's race fight (sim/race_roles.h): the player's rival and nemeses come after them, the hired driver helps, the other teams have rivalries of their own, and the EXTRA cars
+// leave a STANDARD player's class behind.
+void applyRaceRoles(load::RaceSelection& selection) {
+  if (!assets::team::racing()) return;
+  constexpr float kPercent = 100.0f;
+  sim::RaceRoles& roles = selection.roles;
+  const std::vector<assets::team::Hunter> hunters = assets::team::raceHunters();
+  for (std::size_t k = 0; k < std::min(hunters.size(), roles.hunters.size()); ++k) roles.hunters[k] = {hunters[k].rival, static_cast<float>(hunters[k].push) / kPercent};
+  if (const std::int32_t mate = assets::team::mateSlot(); mate >= 0) {
+    roles.mate = mate;
+    roles.skill = static_cast<float>(assets::team::drivers()[static_cast<std::size_t>(assets::team::team().season.driver)].skill - 1) / static_cast<float>(assets::team::kTopSkill - 1);
+  }
+  roles.field = true;
+  selection.oneMake = assets::team::oneMake();
+  for (const assets::team::TeamPaint& paint : assets::team::teamPaints())
+    if (static_cast<std::int32_t>(paint.rival) < selection.computerCars) selection.teamCars.push_back({static_cast<std::int32_t>(paint.rival), paint.number, paint.livery, std::string(paint.badge)});
+  for (const auto& [one, other] : assets::team::raceFeuds()) {
+    roles.feuds[static_cast<std::size_t>(one)] = static_cast<std::int8_t>(other);
+    roles.feuds[static_cast<std::size_t>(other)] = static_cast<std::int8_t>(one);
+  }
+  roles.extras = std::clamp(assets::team::fieldExtras(), 0, selection.computerCars);
+  roles.extrasPull = !assets::team::team().season.extra;
+}
+
+// RR2 project: the drivers of the team career's race, for the HUD's list of those near the player's car: each computer car's, with its rivalry with the player.
+std::vector<assets::HudDriver> fieldDrivers(std::int32_t computerCars) {
+  std::vector<assets::HudDriver> out;
+  if (!assets::team::racing()) return out;
+  const assets::team::Rivalries& rivalries = assets::team::team().rivalry;
+  for (std::int32_t k = 0; k < computerCars; ++k) {
+    assets::HudDriver driver;
+    driver.name = assets::team::entrantName(k + 1);
+    std::transform(driver.name.begin(), driver.name.end(), driver.name.begin(), [](char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c; });
+    driver.mate = k == assets::team::mateSlot();
+    driver.otherClass = assets::team::rivalExtra(static_cast<std::size_t>(k)) != assets::team::team().season.extra;
+    if (!driver.mate && static_cast<std::size_t>(k) < rivalries.size()) {
+      const assets::team::RivalryLevel level = assets::team::rivalryLevel(rivalries[static_cast<std::size_t>(k)]);
+      driver.rivalry = assets::team::rivalryName(level);
+      driver.heat = level == assets::team::RivalryLevel::Nemesis ? assets::HudRivalry::Nemesis
+                    : level == assets::team::RivalryLevel::Rival ? assets::HudRivalry::Rival
+                    : level == assets::team::RivalryLevel::Tense ? assets::HudRivalry::Tense
+                                                                 : assets::HudRivalry::None;
+    }
+    out.push_back(std::move(driver));
+  }
+  return out;
 }
 
 // The records the race starts from, as `0x27FCD8` copies them from the career's tables at the race's set-up (the rule is `career::recordedStart`; hub +0x994 the best lap, +0x998 the Time Attack's three sections).
@@ -273,6 +322,9 @@ core::Outcome<RaceStart> raceStartOfMenus(const MenuRaceChoice& choice, const ca
   // `0x283308`, `0x2836F8`, `0x2839E0`), the word the grid entry paints on the car (a model under 12: `grid_order.cpp`). Until then the player's car was number 0 whatever the factory set.
   start.value.selection.players[0].number = static_cast<std::int32_t>(choice.number);
   if (const core::Status mate = applyTeamsSecondCar(start.value.selection, cars); !mate.ok()) return Result::failure("the team's second car: " + mate.error);
+  applyRaceRoles(start.value.selection);
+  start.value.selection.drivers = fieldDrivers(start.value.selection.computerCars);
+  if (assets::team::racing() && !assets::team::oneMake()) start.value.selection.className = assets::team::className(assets::team::team().season.extra);
   start.value.config.trackChoice = choice.track;   // the card's music: the set-up `0x213D58` copies `0x1DC0040` to the race's track word, and the sound's load reads its stream (`soundWantsOf`)
   if (const core::Status valid = load::validateSelection(start.value.selection); !valid.ok()) return Result::failure("the menus' race: " + valid.error);
   return start;

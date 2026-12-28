@@ -30,7 +30,7 @@ void BoundTree::computerCarUpdate(std::uint32_t car) { stepComputerCarUpdate(car
 
 void BoundTree::excursionMark(std::uint32_t index) {
   const std::optional<ExcursionRefs> refs = excursionRefs(state_.race, index);
-  const std::size_t record = kFirstComputerRecord + index;
+  const std::size_t record = firstComputerRecord(state_.race) + index;
   if (!refs || record >= state_.playerSounds.size()) fail("excursionMark", "asks for a car beyond the race's lists");
   stepExcursionMark(carAt(refs->listed), carAt(refs->computer), state_.playerSounds[record], data_.constants.excursionMark);
 }

@@ -23,6 +23,8 @@ struct PlayerStepWorld {
   // Test and developer only (K6 M1b, the oracle's RRV_ORACLE_AUTODRIVE; the host's --autodrive for footage): while the race runs (game modes 2 to 4) the player's car is driven by the autopilot with full throttle instead of the pad
   // source, which a recording whose pad stream completes no lap needs to cross a section. Never set by a race the player plays or records.
   bool autodrive = false;
+  // OURS, an online race: the player has left it, and the autopilot drives their car from the race's start to its end, in the same way (`GlobalWords::goneDrivers`).
+  bool driverGone = false;
 };
 // The game modes the oracle's autodrive drives in: the race's start, run and end, not the flyover and the countdown (below 2) nor the autopilot's own (5 on).
 inline constexpr std::int32_t kAutodriveFirstMode = 2;
@@ -32,7 +34,7 @@ inline constexpr std::int32_t kAutodriveFirstMode = 2;
 template <class Callees>
 void stepCarAndPlayer(Car& car, std::uint32_t player, const PlayerStepWorld& world, Callees&& callees) {
   if (autopilotSteers(world.gameMode)) callees.autopilot(player);
-  else if (world.autodrive && world.gameMode >= kAutodriveFirstMode) {
+  else if ((world.autodrive || world.driverGone) && world.gameMode >= kAutodriveFirstMode) {
     callees.autopilot(player);
     setAutopilotPadWord(car, static_cast<std::uint16_t>(autopilotPadWord(car) | kThrottleBits));   // the oracle's overlay ors the full throttle into the car's own pad word
   } else callees.padSource(player);

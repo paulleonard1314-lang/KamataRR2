@@ -13,11 +13,12 @@ struct GlobalWords {
   std::uint32_t randomSecond;  // State
   std::uint32_t frameWord;     // External
   std::uint32_t trailCounter;  // State
-  std::uint16_t padWord[2];    // State
-  std::uint16_t livePad[2];    // State
-  std::uint8_t padExtras[4];   // State
+  std::uint16_t padWord[8];    // State
+  std::uint16_t livePad[8];    // State
+  std::uint8_t padExtras[16]; // State
+  std::uint32_t goneDrivers;   // External; ours: a bit for each player of an online race who has left it, whose car the autopilot drives
 };
 
-static_assert(sizeof(GlobalWords) == 32, "the record is its fields and nothing else: no padding, so a comparison by bytes is a comparison of the fields");
+static_assert(sizeof(GlobalWords) == 72, "the record is its fields and nothing else: no padding, so a comparison by bytes is a comparison of the fields");
 
 }  // namespace kamata::sim

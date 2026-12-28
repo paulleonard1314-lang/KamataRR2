@@ -25,6 +25,7 @@ inline constexpr std::int32_t kStartMoney = 16000;   // the price of one of the 
 inline constexpr std::size_t kRivals = 21, kEntrants = kRivals + 1;   // the most of a championship: the player's car is entrant 0
 inline constexpr std::int32_t kSmallField = 12;   // the cars of a small grid, the least `options.txt` may ask for (`team_cars = 12 to 22`); the championships' numbers of EXTRA cars are of this one
 inline constexpr float kGridGap = 14.0f;          // metres between a car and the next on the start grid
+inline constexpr std::int32_t kNemesisPush = 60;   // percent: the most a nemesis's engine gains on its way to the player's car (sim/race_roles.h); `options.txt` may say another (`nemesis_push = 0 to 100`)
 inline constexpr std::int32_t kRivalPush = 10;   // percent: what the rivals' engines gain beside the player's car (sim/close_rival.h); `options.txt` may say another (`rival_push = 0 to 30`)
 inline constexpr std::array<std::int32_t, 8> kPoints = {10, 8, 6, 5, 4, 3, 2, 1};          // of a class, by place
 inline constexpr std::array<std::int32_t, 10> kLargePoints = {15, 12, 10, 8, 6, 5, 4, 3, 2, 1};   // in a race of more cars than a small grid's
@@ -33,6 +34,15 @@ struct Rival {
   const char* name;
   const char* team;
 };
+std::string ordinal(std::int32_t place);   // from 1: "1st"
+// The paint and the number of each car of a rival team that has raced in the series' earlier games, near its own there; none for the others, whose cars look as the game draws them.
+struct TeamPaint {
+  std::size_t rival;
+  std::int32_t number;
+  LiveryPick livery;
+  std::string_view badge;   // car.txt's `team` of the mod cars' designs that are the team's: a driver whose car comes in one has that, in the livery's first colour
+};
+std::vector<TeamPaint> teamPaints();
 const Rival& rival(std::size_t which);   // 0 to 20: the computer cars in the order of the race's car list
 
 struct Championship {
@@ -40,7 +50,7 @@ struct Championship {
   std::int32_t fame = 0;         // what the team needs to be let in
   std::int32_t fee = 0;
   std::int32_t purse = 0;        // the winner's money in each race
-  std::int32_t loan = -1;        // the row of the car the organisers lend and every race must be raced with (the champion keeps it); -1: the team's own cars
+  std::int32_t loan = -1;        // the row of the car the organisers lend to every driver: a race of one make (the champion keeps it); -1: the team's own cars
   std::string loanName;
   bool event = false;            // an open event (below): the car lent goes back
   std::int32_t tier = 0;         // an event's
@@ -144,6 +154,7 @@ struct Season {
   std::int32_t driver = -1;         // of the second car, of `drivers`; -1: the player races alone
   std::int32_t cars = kSmallField;  // of its races, set when it is entered
   bool halves = false;              // of a larger grid, whether half of the cars are EXTRA ones; a season already raced when the rule came keeps its own numbers
+  bool oneMake = false;             // where the championship lends a car, whether every driver has it; a season already raced when the rule came keeps its two classes
   bool gameRoads = false;           // whether its rounds are those with the game's courses among them; one begun before they came keeps `Championship::earlier`
   bool extra = false;               // the class the team races in, set by its car of the first round and kept to the last
   std::array<std::int32_t, kEntrants> points{};
@@ -156,6 +167,7 @@ struct Team {
   std::vector<std::string> titles;  // championships won, by name
   std::vector<Contract> contracts;
   std::int32_t driver = -1;         // of `drivers`, on contract; -1: none
+  std::string driverCar;            // the car chosen for the driver, by `carKey`; empty: none chosen yet
   Season season;
   EventSlots events{};
   Rivalries rivalry{};              // 0 to 100
@@ -170,6 +182,9 @@ std::string carKey(std::int32_t row);
 std::int32_t rowOfKey(const std::string& key);   // -1: a car that is not installed
 std::int32_t carPrice(std::int32_t row);
 std::int32_t standardPrice(std::int32_t row);   // of its STANDARD version
+// Cheapest first, the order every list of cars is shown in. Cars of one price keep the order they had; the game's special cars, which nobody sells, come last.
+void sortByPrice(std::span<std::int32_t> rows);
+std::int32_t worthOf(std::int32_t row, std::int32_t engine);   // the same with a dearer car's engine in it (-1: its own): what the engine is worth above its own is added
 // Every car the dealer sells, cheapest first: the game's and the mod cars' STANDARD and EXTRA. A mod car is one car whatever its paint (`modModelRow`): here in its first paint, and the functions below take
 // a row of any of them.
 std::vector<std::int32_t> dealerRows();
@@ -211,6 +226,8 @@ std::int32_t raceCar();                  // the row of the car the team races (t
 std::int32_t ownCar();                   // the garage's car last raced or picked; -1: none
 std::vector<std::int32_t> raceRows();    // the cars that may race the next round: the one the championship lends, or the garage's, the last raced first (those of the season's class after its first round)
 bool rivalExtra(std::size_t rival);      // in the season's championship
+bool oneMake();                          // whether every car of the season is the one its championship lends: the whole grid is of one class
+const char* className(bool extra);       // "EXTRA" or "STANDARD"
 std::int32_t targetPlace();              // of the next race, overall, from 1, for `raceCar`
 std::int32_t classRival();               // the rival of the player's class with the most points, from 0
 std::int32_t fieldCars();                // of the season's races; with no season, of the next one's
@@ -219,10 +236,12 @@ std::int32_t fieldExtras();              // of the season's rivals, those in EXT
 
 // The cars the car select lists in place of the career's own: the dealer's, each with its price (its engine page then sells it), or the team's. None: the game's lists.
 struct Showroom {
-  std::vector<std::int32_t> rows;
+  std::vector<std::int32_t> rows;   // cheapest first
   bool dealer = false;
+  bool driver = false;   // the garage, for the driver's car: no gearbox to choose
+  std::int32_t at = -1;  // the car the list opens on, in any of its paints; -1, or a car it has not: the first
 };
-void openShowroom(std::vector<std::int32_t> rows, bool dealer);
+void openShowroom(std::vector<std::int32_t> rows, bool dealer, bool driver = false, std::int32_t at = -1);
 void closeShowroom();
 const Showroom* showroom();
 std::string moneyText(std::int32_t money);   // "12,500 CR"
@@ -264,7 +283,12 @@ bool hire(std::size_t driver);   // in the place of the one on contract; races f
 void dismiss();
 // The second car in the season's championship.
 std::int32_t mateSlot();                          // the rival whose place it takes; -1: none
-std::int32_t mateCar();                           // its row: another car of the team in the class of the player's, else one like it
+std::int32_t mateCar();                           // its row: the lent car where the championship lends one; else the car chosen for the driver, in the version of the player's class; else another car of the team in that class, or one like the player's
+std::optional<ModHandling> mateTuning();          // what that car is worth over the pace of the driver's skill: its price, its parts and its engine; none for a lent one
+// The car for the driver, one of the garage's; the player may race the same one.
+std::int32_t driverCar();                         // -1: none chosen
+std::vector<std::int32_t> driverRows();           // those to choose from, a car in two versions once; in a championship under way those of its class alone
+bool setDriverCar(std::int32_t row);
 std::string entrantName(std::int32_t entrant);    // of the season; empty for the player
 std::string entrantTeam(std::int32_t entrant);    // empty for the player's team
 struct TeamStanding {
@@ -274,6 +298,14 @@ struct TeamStanding {
 std::vector<TeamStanding> teamStandings();   // the season's; empty when the player races alone
 
 // The rivalries' part in a race.
+// The other fights of the race (sim/race_roles.h). The drivers who come after the player: the race's rival, then the class's other nemeses, each with what its engine may gain in percent.
+struct Hunter {
+  std::int32_t rival, push;
+};
+std::vector<Hunter> raceHunters();
+// The teams' own rivalries: the rivals two by two, neighbours in the pace of their class, the same all season. Neither the team's driver nor a hunter is in one.
+std::vector<std::array<std::int32_t, 2>> raceFeuds();
+std::int32_t nemesisPush();     // percent: `kNemesisPush`, or what options.txt says
 std::int32_t raceRival();   // the driver of the player's class with the hottest rivalry, once it is one; -1: none
 struct RivalryRace {
   std::vector<std::int32_t> classOrder;   // the entrants of the player's class as they finished
@@ -296,6 +328,7 @@ void noteFinish(std::span<const std::int32_t> order, bool finished, std::span<co
 struct SponsorReport {
   std::int32_t sponsor = 0;
   std::int32_t paid = 0;
+  std::int32_t racesLeft = 0;          // of the contract, after this race
   bool objective = false, demand = true, ended = false;
 };
 struct Report {
@@ -324,6 +357,8 @@ struct Report {
 // Settles the race last noted: the points, the money, the sponsors, and at the last round the championship. Once for each race.
 const Report& settle();
 const Report& report();
+std::vector<SponsorReport> endingContracts();   // of the race just settled: those that are over, then those with one race left
+std::size_t lastRaceContracts();                // the team's contracts whose last race is the next one
 struct Standing {
   std::int32_t entrant = 0, points = 0;
 };

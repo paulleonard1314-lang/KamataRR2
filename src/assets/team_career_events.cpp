@@ -184,7 +184,7 @@ Championship makeEvent(std::string_view teamName, std::size_t kindIndex, std::si
   c.tour.series = "TEAM CAREER";
   c.tour.level = tier.level;
   c.tour.extras = tier.extras;
-  c.tour.text = (rounds == 1 ? std::string("A single long race on ") : std::to_string(rounds) + " races on ") + kind.shown.roads + "." + (kind.lent ? " Every round is raced in the car the organizers lend." : "");
+  c.tour.text = (rounds == 1 ? std::string("A single long race on ") : std::to_string(rounds) + " races on ") + kind.shown.roads + "." + (kind.lent ? " Every driver has the same car, lent by the organizers." : "");
   c.fame = tier.fame;
   c.purse = purse;
   c.fee = kind.lent || tierIndex < kFirstFeeTier ? 0 : rounded(purse * rounds * kFeeShare / 100);

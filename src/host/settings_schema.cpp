@@ -76,6 +76,32 @@ Key antiAliasingKey() {
           "; at the picture's own size (--anti-aliasing, --taa and --no-taa win over it).", "taa"};
 }
 
+// The HDR keys (RR2 project).
+Key hdrKey() {
+  return {"graphics", "hdr",
+          [](const std::string& v, PlayerSettings& s, std::string& why) {
+            why = "hdr is off, simulated or display";
+            const auto hdr = hdrNamed(lowerAscii(v));
+            if (!hdr) return false;
+            s.hdr = *hdr;
+            return true;
+          },
+          "; off: the game's own picture. simulated: for any display, the lights glow and keep their detail, and the dark places show a little more. display: real HDR, for an HDR display with HDR turned on in\n"
+          "; Windows' display settings (on any other display the simulated one is used). The HUD and the menus keep their colours (--hdr wins over it).", "off"};
+}
+
+Key hdrWhiteKey() {
+  return {"graphics", "hdr_white",
+          [](const std::string& v, PlayerSettings& s, std::string& why) {
+            why = "hdr_white is 80 to 500";
+            std::uint64_t n = 0;
+            if (!readCount(v, n) || n < static_cast<std::uint64_t>(kLowestHdrWhite) || n > static_cast<std::uint64_t>(kHighestHdrWhite)) return false;
+            s.hdrWhite = static_cast<int>(n);
+            return true;
+          },
+          "; With hdr = display alone: how bright a plain white is shown, in nits. The lights of the race go over it, up to what the display can do.", "200"};
+}
+
 // The [display] key of the full-screen mode, apart so that `keys()` stays short.
 Key fullScreenModeKey() {
   return {"display", "fullscreen_resolution",
@@ -217,6 +243,7 @@ const std::vector<Key>& keys() {
        "; on: ray-traced reflections on the cars and the scenery (needs a graphics card with ray queries; changes at the next race). Off: the game's own reflections alone. (--ray-reflections and --no-ray-reflections win over it.)", "off"},
       lightingKey(),
       antiAliasingKey(),
+      hdrKey(), hdrWhiteKey(),
       {"sound", "sound",[](const std::string& v, PlayerSettings& s, std::string& why) { why = "sound is true or false"; return readBool(v, s.sound); },
        "; false: no sound device is opened (--sound and --no-sound win over it).", "true"},
       {"controls", "rumble", [](const std::string& v, PlayerSettings& s, std::string& why) { why = "rumble is true or false"; return readBool(v, s.rumble); },

@@ -17,6 +17,8 @@ namespace kamata::sim {
 // the cars over (`DrawSelection::handed`), the viewer's slot (the view's) when the viewer is handed over (`0x229138(view, view)`), and each car's entry is written (`0x229290`). The viewer's refresh is `selection.refreshesViewer` (false for the demo, whose wrapper 0x2191F8 has no such call). Throws `SimFault` for a car that has no listed
 // status slot, for a viewer whose slot is not the view's and for a counter outside 0 to 15 when a car is drawn after a refresh-free tick; on a refusal the record and the state stay as they were.
 // `view` is the view's bank (0, or 1 for the second view of the two-player race, K6 M2: its ring, its trail levels `trailLevels[1]` and its viewer's status slot 1: `0x229138(1, 1)`); the ring's counter is the one word both passes share.
-void stepLightTrails(LightTrails& trails, SimState& state, const SimData& data, const CarDrawFrames& frames, const DrawData& draw, const DrawSelection& selection, const CameraState& camera, bool lampRefreshed, std::int32_t view = 0);
+// `view` names the viewer's status slot (the player's) and `bank` the bank: they are the same number but in an online race, whose one view is a player's of any number over the first bank.
+void stepLightTrails(LightTrails& trails, SimState& state, const SimData& data, const CarDrawFrames& frames, const DrawData& draw, const DrawSelection& selection, const CameraState& camera, bool lampRefreshed, std::int32_t view = 0,
+                     std::int32_t bank = 0);
 
 }  // namespace kamata::sim

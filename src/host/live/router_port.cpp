@@ -5,7 +5,9 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <random>
 
+#include "host/live/firewall_state.h"
 #include "host/live/net_socket.h"
 
 namespace kamata::host::live {
@@ -15,6 +17,7 @@ namespace {
 constexpr int kSearchMilliseconds = 1800, kHttpMilliseconds = 1500;
 constexpr std::size_t kMostReply = 256 * 1024;
 constexpr int kLeaseSeconds = 4 * 3600;
+constexpr int kPortTries = 3, kFirewallEvery = 3000;
 
 std::string ipText(std::uint32_t ip) { return std::to_string(ip >> 24) + "." + std::to_string(ip >> 16 & 255) + "." + std::to_string(ip >> 8 & 255) + "." + std::to_string(ip & 255); }
 
@@ -120,9 +123,9 @@ bool worked(const std::string& answer, const std::string& action) { return answe
 
 std::string portArguments(std::uint16_t port) { return "<NewRemoteHost></NewRemoteHost><NewExternalPort>" + std::to_string(port) + "</NewExternalPort><NewProtocol>UDP</NewProtocol>"; }
 
-bool openPort(const online::Address& router, const RouterService& service, const online::Address& local, int lease) {
+bool openPort(const online::Address& router, const RouterService& service, std::uint16_t outer, const online::Address& local, int lease) {
   return worked(call(router, service, "AddPortMapping",
-                     portArguments(local.port) + "<NewInternalPort>" + std::to_string(local.port) + "</NewInternalPort><NewInternalClient>" + ipText(local.ip) +
+                     portArguments(outer) + "<NewInternalPort>" + std::to_string(local.port) + "</NewInternalPort><NewInternalClient>" + ipText(local.ip) +
                          "</NewInternalClient><NewEnabled>1</NewEnabled><NewPortMappingDescription>Kamata</NewPortMappingDescription><NewLeaseDuration>" + std::to_string(lease) + "</NewLeaseDuration>"),
                 "AddPortMapping");
 }
@@ -211,6 +214,13 @@ bool RouterJob::waitForEnd(int milliseconds) {
   return change_.wait_for(held, std::chrono::milliseconds(milliseconds), [this] { return closed_; });
 }
 
+// A while of the room's, at the end of which the firewall is asked. True: the room has closed.
+static bool watchUntilEnd(RouterJob& job) {
+  if (job.waitForEnd(kFirewallEvery)) return true;
+  job.walled = firewallShuts(job.local.port);
+  return false;
+}
+
 static void askRouter(RouterJob& job) {
   if (job.local.ip == 0 || !online::isPrivateIp(job.local.ip)) return;   // no router between: the address is the PC's own
   const auto place = findRouter();
@@ -218,22 +228,33 @@ static void askRouter(RouterJob& job) {
   const std::string where = ipText(place->address.ip) + ":" + std::to_string(place->address.port);
   const auto service = routerServiceOf(httpAsk(place->address, "GET " + place->path + " HTTP/1.0\r\nHOST: " + where + "\r\nCONNECTION: close\r\n\r\n"));
   if (!service || job.closed()) return;
-  const auto outer = xmlValue(call(place->address, *service, "GetExternalIPAddress", ""), "NewExternalIPAddress");
-  const auto ip = outer ? ipOf(*outer) : std::nullopt;
+  const auto outside = xmlValue(call(place->address, *service, "GetExternalIPAddress", ""), "NewExternalIPAddress");
+  const auto ip = outside ? ipOf(*outside) : std::nullopt;
   if (!ip || online::isPrivateIp(*ip) || job.closed()) return;
   int lease = kLeaseSeconds;
-  bool opened = openPort(place->address, *service, job.local, lease);
-  if (!opened) opened = openPort(place->address, *service, job.local, lease = 0);   // (a router that keeps ports for good only)
+  std::random_device device;
+  const auto anyPort = [&] { return static_cast<std::uint16_t>(20000 + device() % 27000); };
+  std::uint16_t outer = job.ownPort ? job.local.port : anyPort();
+  bool opened = false;
+  for (int i = 0; i < kPortTries && !opened && !job.closed(); ++i) {   // (the port may be another PC's, or be left from a game that ended badly)
+    if (i != 0) outer = anyPort();
+    opened = openPort(place->address, *service, outer, job.local, lease = kLeaseSeconds) || openPort(place->address, *service, outer, job.local, lease = 0);   // (a router that keeps ports for good only)
+  }
   if (!opened) return;
-  job.answer(online::Address{*ip, job.local.port});
-  while (!job.waitForEnd(lease == 0 ? 3600 * 1000 : lease * 500))   // half the time it was given: asked for again
-    if (lease != 0) openPort(place->address, *service, job.local, lease);
-  call(place->address, *service, "DeletePortMapping", portArguments(job.local.port));
+  job.answer(online::Address{*ip, outer});
+  for (int waited = 0; !watchUntilEnd(job); waited += kFirewallEvery)
+    if (lease != 0 && waited >= lease * 500) {   // half the time it was given: asked for again
+      openPort(place->address, *service, outer, job.local, lease);
+      waited = 0;
+    }
+  call(place->address, *service, "DeletePortMapping", portArguments(outer));
 }
 
 void runRouterJob(RouterJob& job) {
   if (net::begin()) askRouter(job);
   if (!job.answered) job.answer(std::nullopt);
+  while (!watchUntilEnd(job)) {
+  }
   job.ended = true;
 }
 

@@ -12,6 +12,10 @@ namespace kamata::render {
 // player chose, the deterministic runs (--deterministic, --shot, --expect, the pins) are drawn with Taa.
 enum class AntiAliasing : std::uint8_t { Taa, Dlaa, Fsr };
 
+// The high dynamic range the player chose (RR2 project, kamata.ini `hdr`; render/post/hdr_pass.h): none (the picture as the game composes it), the simulated one for any display, or the real one on a display Windows
+// drives in HDR (the simulated one where it does not). As the anti-aliasing it is the recorder's, not a frame setting.
+enum class Hdr : std::uint8_t { Off, Simulated, Display };
+
 // The lighting the player chose (RT piece S, kamata.ini `lighting`): the game's own, or the ray-traced look (one look: RT_PLAN decision 5). Taken at the race's load like the K9 options; `Rt` turns the ray-traced
 // shadows on and falls back to `Game` (with a line) where the device has no ray queries. Every run nobody plays has `Game` unless a command-line switch says otherwise.
 enum class Lighting : std::uint8_t { Game, Rt };

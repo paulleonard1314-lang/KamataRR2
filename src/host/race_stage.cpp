@@ -20,7 +20,7 @@ RaceStage::RaceStage(PreparedRace race, RumbleSink* rumble, bool record, bool de
   }
 }
 
-TickResult RaceStage::tick(const std::optional<ControlState>& live, std::optional<sim::PauseInput> pause, std::optional<core::LiveSoundSteps> steps, const sim::PadSamples* given) {
+TickResult RaceStage::tick(const std::optional<ControlState>& live, std::optional<sim::PauseInput> pause, std::optional<core::LiveSoundSteps> steps, const OnlinePads* given) {
   if (closed_) core::contractViolation("RaceStage::tick on a stage that was closed: a race that is over is not stepped");
   joinTail();   // the last tick's tail reads the state and the sound this tick changes
   assert(tail_.idle());

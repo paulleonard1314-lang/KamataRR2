@@ -18,6 +18,7 @@ void applyPlayerSettings(RaceOptions& o, const PlayerSettings& settings, const G
   if (!given.rumble) o.rumble = settings.rumble;
   if (!given.padLayout) o.padLayout = settings.padLayout;
   o.bindings = settings.bindings;
+  o.hdrWhite = settings.hdrWhite;
   o.wheel = settings.wheel;
   o.wheelLock = settings.wheelLock;
   o.wheelForce = settings.wheelForce;
@@ -35,6 +36,7 @@ void applyPlayerSettings(RaceOptions& o, const PlayerSettings& settings, const G
       o.antiAliasing = vendorUpscalers || settings.antiAliasing == render::AntiAliasing::Taa ? settings.antiAliasing : render::AntiAliasing::Taa;
       o.temporal = settings.temporal;
     }
+    if (!given.hdr) o.hdr = settings.hdr;
     if (!given.frameLatency && settings.frameLatency != FrameLatencySetting::Auto) o.frameLatency = {settings.frameLatency, FrameLatencySource::Ini};   // auto stays the default's
   }
   if (!given.size) {

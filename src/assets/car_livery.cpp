@@ -303,6 +303,57 @@ std::array<float, 2> printedSchemeAt(std::int32_t scheme, const Spot& p, float h
   }
 }
 
+// The rival teams' own (`TeamScheme`), after their cars in the series' fourth game.
+std::array<float, 2> teamSchemeAt(std::int32_t scheme, const Spot& p, float half, float length, float height) {
+  const float t = p.unit, up = p.h * height, along = p.l * length;
+  const float on = std::clamp((0.5f - p.side) * 6 + 0.5f, 0.0f, 1.0f);   // the top, in place of the flanks
+  switch (scheme) {
+    case kSchemeMappy: {   // white below and at both ends, under a blue band whose upper edge is jagged
+      constexpr float kTooth = 2.2f;
+      const float over = p.side > 0.5f ? along : p.x + 100 * kTooth, ends = std::min(p.l, 1 - p.l);
+      const float teeth = 0.5f * static_cast<float>(static_cast<std::int32_t>(std::floor(over / kTooth)) & 1) + 0.35f * static_cast<float>(static_cast<std::int32_t>(std::floor(over / (kTooth * 0.37f))) & 1);
+      const float flank = height * (0.36f + 0.16f * std::max(0.0f, 1 - p.l * 3)) - up, top = length * 0.09f - ends * length;   // how far under the band's lower edge
+      const float under = p.side * flank + (1 - p.side) * top;
+      return {cover(under + 1.9f + teeth, t), cover(under, t)};
+    }
+    case kSchemePac: {   // a yellow tail with stepped edges, and a yellow wing at one side of the nose
+      constexpr float kStep = 1.1f;
+      const float beside = p.side > 0.5f ? up : p.x + 100 * kStep;
+      const bool odd = (static_cast<std::int32_t>(std::floor(beside / kStep)) & 1) != 0;
+      return {std::max(cover(length * 0.17f + (odd ? 0.55f : 0.0f) + up * 0.2f - along, t), cover(along - length * 0.80f - (half - p.x) * 1.1f, t)), 0};
+    }
+    case kSchemeDig: {   // yellow waves with a white line beside them, down the bonnet, over the roof and round the doors
+      float yellow = 0, white = 0;
+      const auto wave = [&](float off, float wide, float shown) {   // `off`: from the wave's middle, outwards
+        if (wide <= 0) return;
+        yellow = std::max(yellow, shown * cover(wide - std::abs(off), t));
+        white = std::max(white, shown * band(off, wide + 0.25f, wide + 0.25f + wide * 0.35f, t));
+      };
+      const float bonnet = (p.l - 0.66f) / 0.33f, taper = bonnet > 0 && bonnet < 1 ? std::sin(bonnet * 3.1416f) : 0.0f;
+      wave(std::abs(p.x) - half * (0.40f + 0.34f * std::sin(bonnet * 2.6f)), half * 0.075f * taper, on);
+      const auto arc = [&](float l, float h, float wide, float towards, float shown) {   // a crescent round a point of the flank, open towards the other end
+        const float x = along - l * length, y = up - h * height, far = std::sqrt(x * x + y * y), round = height * 0.33f;
+        wave(far - round, height * 0.05f * wide * std::max(0.0f, x * towards / std::max(far, 0.01f)), shown);
+      };
+      arc(0.40f, 0.34f, 1.2f, -1.0f, p.side);
+      arc(0.60f, 0.34f, 0.8f, 1.0f, p.side);
+      if (p.l > 0.25f && p.l < 0.62f) {   // the roof's, from one side to the other
+        const float x = p.x + half * 0.55f, y = along - length * 0.47f, far = std::sqrt(x * x + y * y);
+        wave(far - half * 0.85f, half * 0.12f * std::max(0.0f, x / std::max(far, 0.01f)), on);
+      }
+      return {yellow, white};
+    }
+    case kSchemeSolvalou: {   // a white stripe between two blue ones from the nose to the tail, a blue line along the sills, and a blue band that leans back behind the front wheel
+      const float x = std::abs(p.x);
+      const float lean = along - length * 0.60f - (up - height * 0.35f) * 0.55f;
+      const float tail = std::max(0.0f, 1 - p.l / 0.16f) * height * 0.10f;   // the sills' line rises round the tail
+      const float sill = cover(height * 0.03f - std::abs(up - height * 0.17f - tail), t);
+      return {std::max(on * band(x, half * 0.12f, half * 0.36f, t), p.side * std::max(sill, band(std::abs(lean), -1.0f, 1.3f, t))), std::max(on * cover(half * 0.12f - x, t), p.side * band(lean, -2.5f, -1.8f, t))};
+    }
+    default: return {0, 0};
+  }
+}
+
 // The shares of the second and the third colour, the third over the second.
 std::array<float, 2> schemeAt(std::int32_t scheme, const Spot& p, float half, float length, float height) {
   const float t = p.unit, ax = std::abs(p.x);
@@ -345,7 +396,7 @@ std::array<float, 2> schemeAt(std::int32_t scheme, const Spot& p, float half, fl
       return {cover(line - up, t), band(up, line + 0.35f, line + 0.95f, t) * std::clamp((p.side - 0.45f) / 0.1f, 0.0f, 1.0f)};   // a nearly flat bonnet or deck at the line's height would be its colour all over
     }
     case 11: return {cover(p.x, t), band(p.x, -0.5f, 0.0f, t)};
-    default: return printedSchemeAt(scheme, p, half, length, height);
+    default: return scheme >= kSchemeMappy ? teamSchemeAt(scheme, p, half, length, height) : printedSchemeAt(scheme, p, half, length, height);
   }
 }
 
@@ -704,14 +755,16 @@ std::vector<Placed> placeStickers(const Body& body, const CarLivery& livery) {
   add(View::Roof, 0.25f, 0.62f, 11, 5, true);
   add(View::Roof, 0.0f, 0.25f, 15, 5, true);
   add(View::Tail, 0.0f, 0.2f, 13, 4, true);
-  // Each sponsor's sides in its order: the first gets the flanks' best place, the second the bonnet's, the third the boot's; then what is left.
-  constexpr std::array<std::array<std::size_t, 6>, 3> kOrder = {{{0, 1, 5, 6, 6, 6}, {2, 3, 6, 6, 6, 6}, {4, 0, 1, 6, 6, 6}}};
-  for (std::size_t k = 0; k < livery.stickers.size() && k < kOrder.size(); ++k) {
+  // Each sponsor's sides in its order: the first gets the flanks' best place, the second the bonnet's, the third the boot's; then what is left. The fourth and the fifth are a team's figure as it runs forwards on either flank, before all else.
+  constexpr std::array<std::array<std::size_t, 6>, 5> kOrder = {{{0, 1, 5, 6, 6, 6}, {2, 3, 6, 6, 6, 6}, {4, 0, 1, 6, 6, 6}, {1, 6, 6, 6, 6, 6}, {0, 6, 6, 6, 6, 6}}};
+  constexpr float kFigure = 8;
+  for (const std::size_t k : {3, 4, 0, 1, 2}) {
+    if (k >= livery.stickers.size()) continue;
     if (livery.stickers[k] == nullptr || livery.stickers[k]->rgba.empty()) continue;
     for (const std::size_t s : kOrder[k]) {
       if (s >= sides.size()) break;
       Side& side = sides[s];
-      if (auto p = place(side.field, side.view, *livery.stickers[k], k == 0 || s > 1 ? side.most : side.most * 0.55f, side.least, side.centred, s < 2)) placed.push_back(*p);
+      if (auto p = place(side.field, side.view, *livery.stickers[k], k >= 3 ? kFigure : k == 0 || s > 1 ? side.most : side.most * 0.55f, k >= 3 ? kFigure * 0.45f : side.least, side.centred, s < 2)) placed.push_back(*p);
     }
   }
   placeMarks(placed, body, livery.marks);

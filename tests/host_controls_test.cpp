@@ -291,7 +291,7 @@ void theSetupRecordGoesToTheFileAndBack() {
   const auto back = sim::padSetupsFromRecords(block);   // the simulation's own reader of the record
   CHECK(back.has_value());
   if (!back) return;
-  for (std::size_t player = 0; player < back->size(); ++player) {
+  for (std::size_t player = 0; player < sim::kPadCount; ++player) {
     const sim::PadSetup &a = setups[player], &b = (*back)[player];
     CHECK(a.schemes == b.schemes && a.vibrationOff == b.vibrationOff && a.steeringMode == b.steeringMode && a.throttleRow == b.throttleRow && a.brakeRow == b.brakeRow);
     CHECK(a.centre == b.centre && a.steerLower == b.steerLower && a.steerUpper == b.steerUpper && a.throttleLower == b.throttleLower && a.throttleUpper == b.throttleUpper);

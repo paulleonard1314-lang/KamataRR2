@@ -44,7 +44,7 @@ core::Outcome<sim::TickInput> tickInputOf(const PadDriverReplay& r, std::size_t 
   using Result = core::Outcome<sim::TickInput>;
   if (t >= r.replay.tickCount()) return Result::failure("replay: record " + std::to_string(t) + " is past the file's " + std::to_string(r.replay.tickCount()));
   sim::PadSamples pads;
-  for (std::size_t p = 0; p < pads.size(); ++p) {
+  for (std::size_t p = 0; p < sim::kPadCount; ++p) {
     const auto record = r.replay.record(t, p);
     if (!sim::decodePadSample(std::span<const std::uint8_t, sim::kPadSampleBytes>(record.data(), sim::kPadSampleBytes), pads[p]))
       return Result::failure("replay: record " + std::to_string(t) + " of player " + std::to_string(p) + " is not a pad sample");
