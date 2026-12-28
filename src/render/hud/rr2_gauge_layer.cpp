@@ -105,6 +105,12 @@ float boostAt(const Gauge& gauge, float revs) {
   return kIdle + (0.94f - kIdle) * way * way * (3.0f - 2.0f * way);
 }
 
+// Whether the picture that warns is shown now: five times a second, by the race's frame counter (60 a second), which runs from the countdown on; the race's time does not run before the start line is crossed. It stands still with the race.
+bool warningLit(const view::HudFacts& hud) {
+  constexpr std::int32_t kHalfTicks = 6;
+  return hud.frame / kHalfTicks % 2 == 0;
+}
+
 }  // namespace
 
 void appendRr2Gauge(Layer2d& layer, const assets::HudArt& art, const view::HudFacts& hud, float width) {
@@ -113,12 +119,18 @@ void appendRr2Gauge(Layer2d& layer, const assets::HudArt& art, const view::HudFa
   const std::size_t night = hud.lit ? 1 : 0;
   const float revs = static_cast<float>(std::max(hud.revs, 0));
   Painter paint(layer, gauge, width);
+  const bool over = revs >= gauge.redline, blinks = over && gauge.warning >= 0;
   paint.whole(gauge.face[night]);
-  if (!gauge.edges.empty()) {
+  if (blinks && gauge.edges.empty()) {
+    if (warningLit(hud)) paint.whole(gauge.warning);
+  } else if (blinks) {
+    if (warningLit(hud))
+      for (std::size_t k = 0; k + 1 < gauge.edges.size(); ++k) paint.bar(gauge.warning, gauge.edges[k], gauge.edges[k + 1]);
+  } else if (!gauge.edges.empty()) {
     const auto lit = std::clamp(static_cast<std::int32_t>(gauge.reading(revs)), 0, static_cast<std::int32_t>(gauge.edges.size()) - 1);
     for (std::size_t k = 0; k < static_cast<std::size_t>(lit); ++k) paint.bar(gauge.bars[night], gauge.edges[k], gauge.edges[k + 1]);
   }
-  if (revs >= gauge.redline) paint.piece({32, 48, 16, 16}, {gauge.lamp[0] - 4.0f, gauge.lamp[1] - 4.0f});   // the light around the 8 x 8 lamp
+  if (over && !blinks) paint.piece({32, 48, 16, 16}, {gauge.lamp[0] - 4.0f, gauge.lamp[1] - 4.0f});   // the light around the 8 x 8 lamp
   const std::size_t box = hud.manual != 0 ? 0 : 1;
   paint.piece({16.0f * static_cast<float>(box), 48, 16, 8}, gauge.shift[box]);
   const std::int32_t gear = std::clamp(hud.gear, 0, static_cast<std::int32_t>(gauge.gears.size()) - 1);   // the car's gear counts from 0: first is 0, as in the game's own HUDs

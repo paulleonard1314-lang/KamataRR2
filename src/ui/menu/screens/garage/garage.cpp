@@ -1,5 +1,10 @@
 #include "ui/menu/screens/garage/garage.h"
 
+#include <algorithm>
+#include <vector>
+
+#include "assets/mod_car.h"
+#include "assets/team_career.h"
 #include "ui/menu/kit/ext/car_class_page.h"
 #include "ui/menu/kit/ext/car_scene_load.h"
 #include "ui/menu/kit/ext/draw_primitives.h"
@@ -66,6 +71,11 @@ Lists listsOf(MenuKit& kit) {
     const bool inClass = carClass == 0 ? (row < 18 && row % 3 == 0) : carClass == 1 ? (row < 18 && row % 3 == 1) : carClass == 2 ? row >= 18 : false;
     if (inClass && owned(record.car_state[row])) out.cars[out.carCount++] = row;
     if (owned(record.car_state[row])) out.engines[out.engineCount++] = row;
+  }
+  if (!assets::modFamilies().empty()) {   // RR2 project: cheapest first, as in the car select
+    std::vector<std::int32_t> rows(out.cars.begin(), out.cars.begin() + out.carCount);
+    assets::team::sortByPrice(rows);
+    std::copy(rows.begin(), rows.end(), out.cars.begin());
   }
   bool groups[3] = {false, false, false};
   for (std::uint32_t row = 0; row < kCarRows; ++row) {

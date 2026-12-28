@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <optional>
 #include <sstream>
@@ -414,8 +415,8 @@ struct PackPrice {
   std::string_view name;
   std::int32_t price;
 };
-constexpr std::array<PackPrice, 21> kPackPrices = {{{"abeille", 14000}, {"bonfire", 15500}, {"wild_gang_0", 22000}, {"fiera", 28000}, {"prophetie", 34000}, {"wildboar", 38000}, {"esperanza", 46000}, {"troop", 56000}, {"bayonet", 62000},
-                                                    {"magnifico", 68000}, {"licorne", 72000}, {"dignistar", 76000}, {"promessa", 82000}, {"bisonte", 88000}, {"rc410", 90000}, {"meltfire", 95000}, {"tramonto", 110000}, {"eo", 125000}, {"fatalita_vita", 140000}, {"fatalita", 130000}, {"raggio", 150000}}};   // the longer of two names that start alike first
+constexpr std::array<PackPrice, 23> kPackPrices = {{{"abeille", 14000}, {"bonfire", 15500}, {"wild_gang_0", 22000}, {"fiera", 28000}, {"prophetie", 34000}, {"wildboar", 38000}, {"esperanza", 46000}, {"troop", 56000}, {"bayonet", 62000},
+                                                    {"magnifico", 68000}, {"licorne", 72000}, {"dignistar", 76000}, {"promessa", 82000}, {"bisonte", 88000}, {"rc410", 90000}, {"meltfire", 95000}, {"tramonto", 110000}, {"eo", 125000}, {"fatalita_vita", 140000}, {"fatalita11", 140000}, {"rondine", 145000}, {"fatalita", 130000}, {"raggio", 150000}}};   // the longer of two names that start alike first
 
 static std::int32_t packPrice(std::int32_t row) {
   static constexpr std::array<std::int32_t, 3> kClass = {30000, 75000, 130000};
@@ -437,6 +438,11 @@ std::int32_t carPrice(std::int32_t row) {
 std::int32_t standardPrice(std::int32_t row) { return isExtra(row) ? carPrice(row) / kExtraPrice : carPrice(row); }
 std::int32_t worthOf(std::int32_t row, std::int32_t engine) { return standardPrice(row) + (engine < 0 ? 0 : std::max(standardPrice(engine) - standardPrice(row), 0) / 100 * kEnginePrice); }
 
+void sortByPrice(std::span<std::int32_t> rows) {
+  const auto priceOf = [](std::int32_t row) { return !isModCarRow(row) && row >= kGameCars ? std::numeric_limits<std::int32_t>::max() : carPrice(row); };
+  std::stable_sort(rows.begin(), rows.end(), [&](std::int32_t a, std::int32_t b) { return priceOf(a) < priceOf(b); });
+}
+
 std::vector<std::int32_t> dealerRows() {
   std::vector<std::int32_t> rows;
   for (std::int32_t row = 0; row < kGameCars; ++row)
@@ -444,7 +450,7 @@ std::vector<std::int32_t> dealerRows() {
   for (std::size_t f = 0; f < modFamilies().size(); ++f)
     for (std::int32_t column = 0; column < 2; ++column)
       if (const std::int32_t row = modRowOf(static_cast<std::int32_t>(f), column); modModelRow(row) == row && (modFamilies()[f].openedBy != kOpenedByDuel || modRowState(row) > 0)) rows.push_back(row);   // RR2's special cars once their duels are won
-  std::stable_sort(rows.begin(), rows.end(), [](std::int32_t a, std::int32_t b) { return carPrice(a) < carPrice(b); });
+  sortByPrice(rows);
   return rows;
 }
 
@@ -728,7 +734,10 @@ void closeSeason() {
   save();
 }
 
-void openShowroom(std::vector<std::int32_t> rows, bool dealer, bool driver) { state().showroom = Showroom{std::move(rows), dealer, driver}; }
+void openShowroom(std::vector<std::int32_t> rows, bool dealer, bool driver, std::int32_t at) {
+  sortByPrice(rows);
+  state().showroom = Showroom{std::move(rows), dealer, driver, at};
+}
 void closeShowroom() { state().showroom.reset(); }
 const Showroom* showroom() { return state().showroom ? &*state().showroom : nullptr; }
 
