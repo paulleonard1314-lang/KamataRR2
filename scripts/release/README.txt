@@ -37,7 +37,7 @@ Everything is kept in the folder of kamata.exe, so the folder can be moved or co
 - rr2_setup\   the Ridge Racer 2 setup
 If that folder cannot be written (for example under Program Files), these go to %APPDATA%\Kamata\Kamata instead.
 Nothing about you is sent anywhere. The program makes four kinds of network connection: at the start it asks GitHub for the number of the latest Kamata release (nothing beyond what any HTTPS request carries); if a newer one is out it asks you once whether to update, and only on Yes it downloads that release's zip from GitHub (github.com/paulleonard1314-lang/KamataRR2), checks it against the SHA-256 GitHub gives for it, puts kamata.exe, README.txt, LICENSE and THIRD_PARTY_NOTICES.txt in place of the old ones and starts again (your settings, career, replays, logs and unpacked disc are never touched); the optional download below; and, only while an online room is open, it asks a public STUN server for the address your
-friend's PC can reach and then talks to that PC directly: the two of you see each other's internet address, so share a room's code only with someone you know.
+friends' PCs can reach, may ask your router to open a port for the room (UPnP), and then the PC of the room's maker and each guest's PC talk directly: they see each other's internet address, so share a room's code only with people you know.
 To turn the start-up check off, set check_updates = false in kamata.ini (under [kamata]). Where the program cannot update itself (a folder that cannot be written, kamata-console.exe, Wine or Proton) it offers the download page instead.
 
 Optional: DLAA on NVIDIA cards
