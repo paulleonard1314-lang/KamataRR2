@@ -122,6 +122,7 @@ void runLogic(MenuKit& kit) {
       const kit::ext::exe::ExeTables* tables = kit.context().tables.exe;
       if (tables && tables->recordDefaults) kit.record() = career::fresh_record(*tables->recordDefaults, kit.record(), difficulty);
       else kit.record().difficulty = std::min(difficulty, career::kHardLevel), kit.record().extreme = difficulty == career::kExtremeLevel ? 1 : 0;
+      kit.record().mod_career = assets::newModCareer();   // RR2 project: its own mod cars and World Tours, none won yet
       kit.enterScreen(kEnterNames, 0x13, -1, 1);
       kit.word(word::kState) = 0;
       subMode = 0;

@@ -87,7 +87,6 @@ struct ReservedBytes {
   std::uint8_t after_course_unlock_count = 0;            // 0x057
   std::array<std::uint8_t, 2> after_challenge_open{};    // 0x05E
   std::array<std::uint8_t, 2> after_ta_total_beaten{};   // 0x1F1A
-  std::array<std::uint8_t, 4> after_sound_bytes{};       // 0x229C
   std::array<std::uint8_t, 0x20> tail{};                 // 0x2320
   bool operator==(const ReservedBytes&) const = default;
 };
@@ -164,6 +163,8 @@ struct Record {
   std::uint8_t volume_2 = 0;
   std::uint8_t volume_0 = 0;
   std::uint8_t volume_1 = 0;
+  std::uint32_t mod_career = 0;               // RR2 project: which progress of the mod cars and World Tours is this career's (`assets::useModCareer`); 0, as in every save from before it: the one in the mods folder itself.
+                                              // 0x229C: four bytes the game leaves alone
   std::array<EventLogEntry, 30> event_log{};
   std::uint32_t event_log_count = 0;                   // 0 to 28
   std::uint32_t list_unlock_level = 0;

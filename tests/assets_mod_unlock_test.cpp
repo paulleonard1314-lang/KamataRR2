@@ -113,6 +113,47 @@ void aTourGivesItsCar() {
   fs::remove_all(mods, ignored);
 }
 
+// Each career has its own cars and World Tours: the ones from before that keep what is in the mods folder, a new entry starts with none, and loading either brings its own back.
+void eachCareerHasItsOwn() {
+  const fs::path mods = modsFolder();
+  std::ofstream(mods / "cars.txt") << "near_0_s class = 1 opened_by = eo opened_by_tour = Drift Time\nfar_0_r class = 1 opened_by = eo opened_by_tour = Opus 1\nold_x class = 1\n";
+  std::ofstream(mods / "rr2_tours.txt") << "game short 0 0 0 -\ntour 0 1 Drift Time\ntext A series.\nrace short 3 1 11\ntour 0 1 Opus 1\ntext The first.\nrace short 3 1 11\n";
+  std::ofstream(mods / "rr2_tours_won.txt") << "Drift Time\n";
+  std::ofstream(mods / "progress.txt") << "far_0_r 0 1\n";
+  std::ofstream(mods / "hard_wins.txt") << "tour 2 Drift Time\n";
+  const auto start = [&] { assets::configureModCars(mods), assets::configureRr2Tours(mods); };
+  const auto is = [](std::int32_t near, std::int32_t far, bool first, bool second) {
+    return assets::modRowState(rowOf(0)) == near && assets::modRowState(rowOf(1)) == far && assets::modRowState(rowOf(2)) == 2 && assets::rr2TourWon(0) == first && assets::rr2TourWon(1) == second;
+  };
+  start();
+  CHECK(is(2, 1, true, false) && assets::rr2TourText(assets::kRr2TourTextFirst)->ends_with("Won on HARD."));
+  assets::useModCareer(0), assets::useModCareer(0x01020304);   // an old save, and one with something else in those bytes
+  CHECK(is(2, 1, true, false));
+
+  assets::setChosenModRow(rowOf(0));
+  const std::uint32_t career = assets::newModCareer();
+  CHECK(career != 0 && career != assets::newModCareer());
+  assets::useModCareer(career);
+  CHECK(is(0, 0, false, false) && assets::rr2TourOpen(0) && !assets::rr2TourOpen(1) && assets::chosenModRow() == -1);
+  CHECK(!assets::rr2TourText(assets::kRr2TourTextFirst)->ends_with("Won on HARD."));
+  CHECK(!fs::exists(mods / "careers"));   // nothing won, nothing written
+  assets::chooseRr2Tour(0);
+  CHECK(assets::winActiveRr2Tour() == rowOf(0) && is(2, 0, true, false));
+  assets::chooseRr2Tour(1);
+  CHECK(assets::winActiveRr2Tour() == rowOf(1) && is(2, 2, true, true));
+
+  assets::useModCareer(0);
+  CHECK(is(2, 1, true, false));
+  start();   // from the files, as at the next run
+  CHECK(is(2, 1, true, false));
+  assets::useModCareer(career);
+  CHECK(is(2, 2, true, true));
+  std::error_code ignored;
+  fs::remove_all(mods, ignored);
+  assets::configureModCars(mods), assets::configureRr2Tours(mods);
+  CHECK(assets::newModCareer() == 0);   // no mod
+}
+
 // The information line's text for a car's engine, in the game's words.
 void anEngineHasItsText() {
   const fs::path mods = modsFolder();
@@ -168,6 +209,7 @@ int main() {
   theClassRuleStaysForTheRest();
   aDuelGivesItsCar(mods);
   aTourGivesItsCar();
+  eachCareerHasItsOwn();
   anEngineHasItsText();
   aLongListIsReadWhole();
   std::error_code ignored;

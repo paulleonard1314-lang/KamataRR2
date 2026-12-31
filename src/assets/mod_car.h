@@ -225,6 +225,9 @@ inline constexpr std::string_view kOpenedByDuel = "duel";
 // The mod families' own progression (mods/progress.txt beside the cars, written when it changes), as the game's cars': 0 locked, 1 available (it can be raced in the Grand Prix to win it), 2 won.
 // Unsaid: the RR2 class 1 families' Standard rows won (but the `opened_by` ones), the rest locked. A car's paints share it: what one has, all have.
 std::int32_t modRowState(std::int32_t row);
+// Each career has a progression of its own, with the World Tours it won (rr2_tours.cpp's `useModCareer` changes both): mods/careers/<id>/progress.txt. Career 0 is every save from before that: mods/progress.txt.
+std::filesystem::path modCareerFolder(const std::filesystem::path& modsFolder, std::uint32_t career);
+void loadModProgress(const std::filesystem::path& folder);   // the progression in that folder from now on, none where it has no file; written there when it changes
 // A Grand Prix class won with the mod row `row`: the row won (if it was not), its next class (Standard to Extra, Extra to Oval) available, and the Standard of what the car opens
 // available: the cars whose `opened_by` names it, and the family of the next RR2 class in the same place (when that one has no `opened_by`). Saved. Returns the row to show as the new car, or -1.
 std::int32_t claimModWin(std::int32_t row);

@@ -366,6 +366,8 @@ void checkOpeners() {
 
 void saveProgress() {
   if (g_progressFile.empty()) return;
+  std::error_code ignored;   // (a folder that cannot be made: the file is not written, as ever)
+  std::filesystem::create_directories(g_progressFile.parent_path(), ignored);
   std::ofstream out(g_progressFile);
   out << "; RR2 mod: the families' progression (standard pack, column 0 Standard / 1 Extra / 2 Oval, state 0 locked / 1 available / 2 won)\n";
   for (std::size_t f = 0; f < g_families.size(); ++f)
@@ -771,6 +773,17 @@ void saveModPaints() {
   if (!g_paintsChanged) return;
   g_paintsChanged = false;
   saveProgress();
+}
+
+std::filesystem::path modCareerFolder(const std::filesystem::path& modsFolder, std::uint32_t career) {
+  if (career == 0) return modsFolder;
+  char id[9];
+  std::snprintf(id, sizeof id, "%08x", static_cast<unsigned>(career));
+  return modsFolder / "careers" / id;
+}
+void loadModProgress(const std::filesystem::path& folder) {
+  loadProgress(folder / "progress.txt");
+  g_chosenRow = -1;   // the car another career chose
 }
 
 std::int32_t modRowState(std::int32_t row) {

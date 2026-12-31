@@ -111,6 +111,9 @@ void changed_difficulty() {
   after[0x2D] = 0;
   CHECK(after == before);
   CHECK(fresh_record(made_up_defaults(), r, 2).difficulty_changed == 0);   // a new entry starts clean
+  r.mod_career = 0x52030201;   // the career's own mod cars: four bytes at 0x229C
+  const auto own = encode_record(r);
+  CHECK(own[0x229B] == r.volume_1 && own[0x229C] == 1 && own[0x229F] == 0x52 && decode_record(own).mod_career == r.mod_career);
 }
 
 void new_record_refusals() {
