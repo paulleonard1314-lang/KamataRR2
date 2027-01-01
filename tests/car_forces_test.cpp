@@ -159,7 +159,10 @@ void testSteepStart() {
   // a stronger pull is kept; no throttle, a gentle slope or the nose down the bank: nothing changes
   CHECK(steepStart(6.0f, 0.5f, 0.0f, 1.0f) == 6.0f);
   CHECK(steepStart(-3.0f, 0.5f, 0.0f, 0.0f) == -3.0f);
-  CHECK(steepStart(-3.0f, 0.2f, 0.0f, 1.0f) == -3.0f && steepStart(-3.0f, -0.5f, 0.0f, 1.0f) == -3.0f);
+  CHECK(steepStart(-3.0f, 0.05f, 0.0f, 1.0f) == -3.0f && steepStart(-3.0f, -0.5f, 0.0f, 1.0f) == -3.0f);
+  // between the two slopes the help grows with the slope
+  CHECK(std::abs(steepStart(-3.0f, (kSteepStartLeast + kSteepStartRise) * 0.5f, 0.0f, 1.0f) - kSteepStartPull * 0.5f) < 1.0e-5f);
+  CHECK(steepStart(-3.0f, kSteepStartRise, 0.0f, 1.0f) == kSteepStartPull);
 }
 
 }  // namespace
