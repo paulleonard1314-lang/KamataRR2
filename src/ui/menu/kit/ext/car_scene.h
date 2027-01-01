@@ -18,6 +18,7 @@ inline constexpr std::uint16_t kSceneListCar = view::kindOf(view::MenuSceneKind:
 inline constexpr std::uint16_t kSceneListSet = view::kindOf(view::MenuSceneKind::CarListSet);
 inline constexpr std::uint16_t kSceneChoiceCar = view::kindOf(view::MenuSceneKind::CarChoiceCar);
 inline constexpr std::uint16_t kSceneEngine = view::kindOf(view::MenuSceneKind::CarEngineCar);
+inline constexpr std::uint16_t kSceneListFocus = view::kindOf(view::MenuSceneKind::CarListFocus);
 inline constexpr std::uint16_t kSceneEngineSet = view::kindOf(view::MenuSceneKind::CarEngineSet);
 
 inline std::uint32_t bits(float value) {

@@ -127,9 +127,16 @@ struct Stroke {
   bool operator==(const Stroke&) const = default;
 };
 
+// RR2 project (ours): a lap row's bar, band and rule of any width, the bar in any colour (the list of the drivers near the player's).
+struct Band {
+  std::int32_t x = 0, y = 0, width = 0;
+  ColourRef bar;
+  bool operator==(const Band&) const = default;
+};
+
 }  // namespace draw
 
-using HudDraw = std::variant<draw::Sprite, draw::Pointer, draw::Upload, draw::Frame, draw::Rows, draw::Line, draw::Box, draw::Map, draw::Text, draw::MeshText, draw::PosedText, draw::Dash, draw::Panel, draw::Stroke>;
+using HudDraw = std::variant<draw::Sprite, draw::Pointer, draw::Upload, draw::Frame, draw::Rows, draw::Line, draw::Box, draw::Map, draw::Text, draw::MeshText, draw::PosedText, draw::Dash, draw::Panel, draw::Stroke, draw::Band>;
 
 // Where an element of the HUD is pinned on a screen wider than the original's (docs/behaviour/hud.md 9.12; Fukami's rule): to the left edge, the right edge, or the centre, keeping its size and its
 // distance to that place; `Stretch` is for what spans the whole width (the message line's two lines), which grows with the screen.

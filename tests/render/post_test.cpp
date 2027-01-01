@@ -27,6 +27,7 @@
 #include "render/post/dof_grid.h"
 #include "render/post/dof_pass.h"
 #include "render/post/fade_pass.h"
+#include "render/post/hdr_pass.h"
 #include "render/post/hud_target.h"
 #include "render/post/menu_over_pass.h"
 #include "render/targets/scene_targets.h"
@@ -285,6 +286,63 @@ void checkJitterSign(rhi::Device& device) {
 }
 
 std::uint8_t byteOf(const std::vector<std::uint8_t>& image, std::uint32_t x, std::uint32_t y, unsigned channel) { return image[(std::size_t{y} * kSize + x) * 4 + channel]; }
+
+// HDR (RR2 project). A picture of one grey, `value`, with an opaque HUD of its own colour over the first rows. Simulated: the HUD keeps its bytes, a grey stays near itself and a strong light is white. On a display of 200 nits
+// white and 1000 at most: the HUD is at its own light against that white, a grey as it is on any display (its RGBA8 picture the plain composition's), a light over the white and never over what the display does; and what is
+// drawn over the scene afterwards gets none of that light.
+void checkHdr(rhi::Device& device, float value) {
+  const bool strong = value > 1.0f;
+  Scene scene(device);
+  TaaPass pass(device, scene.targets);
+  scene.setColour(device, [&](std::uint32_t, std::uint32_t) { return value; }, true);
+  const TaaPlan plan = resolve(device, pass, frameOf(0, true), {});
+  const std::shared_ptr<rhi::Texture> hud = makeHudTarget(device, kSize, kSize);
+  upload(device, *hud, 4, [](std::uint32_t, std::uint32_t y, std::uint8_t* texel) {
+    const std::uint8_t over[4] = {200, 100, 50, 255}, none[4] = {0, 0, 0, 0};
+    std::memcpy(texel, y < 8 ? over : none, 4);
+  });
+  HdrPass hdr(device, pass.pictures(), hud);
+  const std::shared_ptr<rhi::Texture> output = makeTexture(device, rhi::Format::RGBA8Unorm, rhi::UseRenderTarget | rhi::UseShaderRead, "test output");
+  rhi::CommandList* cl = device.begin();
+  CHECK(hdr.record(*cl, *pass.resolved(plan), *output, 0, 0, false, nullptr).ok());
+  device.wait(device.submit(cl));
+  std::vector<std::uint8_t> image = readTexture(device, *output);
+  CHECK(byteOf(image, 4, 4, 0) == 200 && byteOf(image, 28, 4, 1) == 100 && byteOf(image, 28, 4, 2) == 50 && byteOf(image, 4, 4, 3) == 255);
+  CHECK(strong ? byteOf(image, 28, 24, 0) >= 254 : std::abs(byteOf(image, 28, 24, 0) / 255.0f - value) < 0.05f);
+
+  constexpr float kWhite = 200.0f, kPeak = 1000.0f;
+  HdrDisplay display(device, kSize, kSize, kWhite, kPeak);
+  const std::shared_ptr<rhi::Texture> buffer = makeTexture(device, rhi::Format::RGBA16F, rhi::UseRenderTarget | rhi::UseCopySrc, "test buffer");
+  const auto shown = [&](bool overlay) {   // the light of a texel of the buffer, in nits
+    cl = device.begin();
+    CHECK(hdr.record(*cl, *pass.resolved(plan), *display.frame().picture, 0, 0, false, &display.frame()).ok());
+    device.wait(device.submit(cl));
+    if (overlay) upload(device, *display.frame().picture, 4, [](std::uint32_t, std::uint32_t, std::uint8_t* texel) { std::memset(texel, 0, 3); texel[3] = 255; });
+    cl = device.begin();
+    CHECK(display.record(*cl, *buffer).ok() && !display.frame().lit);
+    device.wait(device.submit(cl));
+    return readTexture(device, *buffer);
+  };
+  std::vector<std::uint8_t> light;
+  const auto nits = [&](std::uint32_t x, std::uint32_t y, std::uint32_t channel) {
+    std::uint16_t half = 0;
+    std::memcpy(&half, light.data() + (std::size_t{y} * kSize + x) * 8 + std::size_t{channel} * 2, 2);
+    return halfToFloat(half) * 80.0f;
+  };
+  light = shown(false);
+  image = readTexture(device, *display.frame().picture);
+  CHECK(byteOf(image, 28, 4, 0) == 200 && std::abs(nits(28, 4, 0) - kWhite * std::pow(200.0f / 255.0f, 2.2f)) < 2.0f);
+  if (strong) {
+    CHECK(nits(28, 24, 0) > 2.0f * kWhite && nits(28, 24, 0) <= kPeak * 1.01f);
+  } else {
+    CHECK(std::abs(byteOf(image, 28, 24, 0) / 255.0f - value) < 0.005f && std::abs(nits(28, 24, 0) - kWhite * std::pow(value, 2.2f)) < 2.0f);
+  }
+  light = shown(true);
+  CHECK(nits(28, 24, 0) == 0.0f);
+  cl = device.begin();
+  CHECK(!display.record(*cl, *output).ok());   // (a buffer that is not a float one)
+  device.submit(cl);
+}
 
 // The composition: the resolved grey with a premultiplied HUD over its left half (red at half alpha: colour (0.5, 0, 0), alpha 0.5), and nothing over the
 // right half; then the HUD's pass clears the target and the same composition shows the grey alone.
@@ -1157,11 +1215,13 @@ void checkFade(rhi::Device& device) {
   }
   scene.setColour(device, [](std::uint32_t, std::uint32_t) { return 0.5f; }, true);
   ScreenFades red;
+  red.colour[0] = {0.0f, 1.0f, 0.0f, 0.75f};   // hidden by the opaque fade
   red.colour[1] = {1.0f, 0.0f, 0.0f, 1.0f};   // opaque: the picture is the colour
   CHECK(run(red));
   const std::array<float, 4> opaque = sceneColourAt(device, scene.targets, 9, 9);
   CHECK(opaque[0] == 1.0f && opaque[1] == 0.0f && opaque[2] == 0.0f);
   ScreenFades bad;
+  bad.colour[1] = red.colour[1];   // hidden fades still require validation
   bad.colour[0] = {0.0f, 0.0f, 0.0f, 1.5f};
   rhi::CommandList* cl = device.begin();
   CHECK(!fade.record(*cl, bad).ok());
@@ -1288,6 +1348,8 @@ int runOn(std::size_t adapter) {
     checkClip(*device);
     checkJitterSign(*device);
     checkCompose(*device);
+    checkHdr(*device, 0.4f);
+    checkHdr(*device, 2.0f);
     checkFade(*device);
     checkDissolve(*device);
     checkDepthOfField(*device);

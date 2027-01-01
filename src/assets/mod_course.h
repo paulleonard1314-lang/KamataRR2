@@ -167,6 +167,13 @@ struct ModGrandPrixRound {
 std::optional<ModGrandPrixRound> rr2GrandPrixRound(std::uint32_t classId, std::uint32_t round);
 // The mod course the race takes, or null.
 const ModCourse* activeModCourse();
+// Where the sky of an RR2 course shows its sun, and the glare's tint (0 to 255).
+struct ModSun {
+  std::array<float, 3> direction{};   // towards the sun, unit, y down
+  std::array<float, 3> colour{};
+};
+// The sun of a mod course's sky (sky.kcs), by its folder; a reversed course (`_r`) has the same one. None by night, and where clouds cover it.
+std::optional<ModSun> modCourseSun(const std::string& folder);
 // The mod's pack with its group word (the flags section's first word, which the loader checks against the race's group) set to `group`.
 std::vector<std::uint8_t> modCoursePackFor(const ModCourse& course, std::uint32_t group);
 inline constexpr std::size_t kMostModKinds = 0x80;   // the types a scene holds (view::kSceneryTypesHeld)

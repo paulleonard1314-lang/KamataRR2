@@ -91,14 +91,19 @@ StartSignalInput startSignalInputOf(const SimState& state, const SimData& data) 
   in.finishedLaps = static_cast<std::int32_t>(car.finishedLaps);
   in.node = static_cast<std::int32_t>(car.node);
   in.rank = static_cast<std::int32_t>(car.rank);
-  if (in.raceMode == core::RaceMode::TwoPlayers) {   // 0x2210C8 reads both players' cars (the two players' cars, `playerList`): the larger lap, and the node and laps done of the one further along the course (the second only when strictly further)
-    const std::uint32_t secondRef = race.playerList[1];
-    if (secondRef == 0 || poolIndexOfRef(secondRef) >= state.cars.size()) throw SimFault("start signal: the two-player race's second player has no car of the pool");
-    const Car& second = state.cars[poolIndexOfRef(secondRef)];
-    const Car& ahead = car.segmentKey < second.segmentKey ? second : car;
-    in.lap = static_cast<std::int32_t>(std::max(car.lap, second.lap));
-    in.finishedLaps = static_cast<std::int32_t>(ahead.finishedLaps);
-    in.node = static_cast<std::int32_t>(ahead.node);
+  if (in.raceMode == core::RaceMode::TwoPlayers) {   // 0x2210C8 reads both players' cars (`playerList`; an online race: every player's): the larger lap, and the node and laps done of the one further along the course (the second only when strictly further)
+    const Car* ahead = &car;
+    std::uint32_t lap = car.lap;
+    for (std::int32_t p = 1; p < std::max(race.playerCount, 2) && p < kMaxPlayers; ++p) {
+      const std::uint32_t otherRef = race.playerList[static_cast<std::size_t>(p)];
+      if (otherRef == 0 || poolIndexOfRef(otherRef) >= state.cars.size()) throw SimFault("start signal: a further player of the two-player race has no car of the pool");
+      const Car& other = state.cars[poolIndexOfRef(otherRef)];
+      if (ahead->segmentKey < other.segmentKey) ahead = &other;
+      lap = std::max(lap, other.lap);
+    }
+    in.lap = static_cast<std::int32_t>(lap);
+    in.finishedLaps = static_cast<std::int32_t>(ahead->finishedLaps);
+    in.node = static_cast<std::int32_t>(ahead->node);
   }
   return in;
 }

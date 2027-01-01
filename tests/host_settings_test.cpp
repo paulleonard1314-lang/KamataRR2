@@ -780,6 +780,20 @@ void testGraphics() {
     CHECK(parse({"--race", "--shot", "5", "--dev-stencil-ref", "off", "--debug"}, ini).ok());
     CHECK(parse({"--race", "--shot", "5", "--dev-stencil-ref", "on"}, ini).ok());
   }
+  {   // [graphics] hdr and hdr_white: off and 200 in a fresh file, a bad word names its line; --hdr wins; a run nobody plays has it off unless the switch says so, and never the display's
+    using kamata::render::Hdr;
+    CHECK(defaults.settings.hdr == Hdr::Off && defaults.settings.hdrWhite == 200 && fresh.value("graphics", "hdr") == std::optional<std::string>("off") && fresh.value("graphics", "hdr_white") == std::optional<std::string>("200"));
+    const PlayerSettings read = readPlayerSettings(IniDocument::parse("[graphics]\nhdr = Display\nhdr_white = 300\n", problems)).settings;
+    CHECK(read.hdr == Hdr::Display && read.hdrWhite == 300);
+    CHECK(readPlayerSettings(IniDocument::parse("[graphics]\nhdr = lots\nhdr_white = 79\n", problems)).problems.size() == 2 && readPlayerSettings(IniDocument::parse("[graphics]\nhdr_white = 501\n", problems)).settings.hdrWhite == 200);
+    PlayerSettings hdrIni;
+    hdrIni.hdr = Hdr::Display;
+    hdrIni.hdrWhite = 300;
+    CHECK(parse({}, hdrIni).value.hdr == Hdr::Display && parse({}, hdrIni).value.hdrWhite == 300 && parse({"--hdr", "off"}, hdrIni).value.hdr == Hdr::Off && parse({"--hdr", "simulated"}, {}).value.hdr == Hdr::Simulated);
+    for (const auto& args : unplayed) CHECK(parse(args, hdrIni).value.hdr == Hdr::Off);
+    CHECK(parse({"--race", "--shot", "5", "--hdr", "simulated"}, {}).value.hdr == Hdr::Simulated && !parse({"--race", "--shot", "5", "--hdr", "display"}, {}).ok() && !parse({"--race", "--headless", "--hdr", "simulated"}, {}).ok());
+    CHECK(!parse({"--hdr"}, {}).ok() && !parse({"--hdr", "lots"}, {}).ok() && !parse({"--hdr", "off", "--hdr", "display"}, {}).ok());
+  }
   {   // [graphics] texture_filtering: on in a fresh file (the player's default), off by word, a bad word names its line; --texture-filtering on|off wins; every run nobody plays has it off unless the switch says on
     CHECK(defaults.settings.textureFiltering && fresh.value("graphics", "texture_filtering") == std::optional<std::string>("on") && PlayerSettings{}.textureFiltering);
     CHECK(!readPlayerSettings(IniDocument::parse("[graphics]\ntexture_filtering = OFF\n", problems)).settings.textureFiltering && readPlayerSettings(IniDocument::parse("[graphics]\ntexture_filtering = on\n", problems)).settings.textureFiltering);

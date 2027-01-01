@@ -1,8 +1,8 @@
 # The adapter from the simulation's records to the view contract (docs/behaviour/view.md 8): no SDL, so it is built whether or not the shell is,
 # and the tests link it.
-add_library(kamata_view_adapter STATIC view_adapter.cpp light_facts.cpp)
+add_library(kamata_view_adapter STATIC view_adapter.cpp near_cars.cpp light_facts.cpp)
 target_include_directories(kamata_view_adapter PUBLIC ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(kamata_view_adapter PUBLIC kamata_core kamata_sim kamata_view)
+target_link_libraries(kamata_view_adapter PUBLIC kamata_assets kamata_core kamata_sim kamata_view)
 kamata_sim_target(kamata_view_adapter)
 kamata_warnings(kamata_view_adapter)
 kamata_sanitize(kamata_view_adapter)
@@ -203,7 +203,7 @@ if(KAMATA_BUILD_HOST)
   # The windowed run (K3 G slice 2): the SDL window, the device, the swap chain and the loop the presenter paces. The only host code that sees SDL or the RHI (the layering
   # check: `src/host/live/` and `main.cpp`).
   # The files of both platforms. The platform's own are added below: Windows has the shell's dialogs, the console, DLSS and the update check (live/dll_search.cpp is in both: the DLL search itself does nothing off Windows); the Mac has SDL3's dialogs and the signal handlers (K13 phase 3).
-  add_library(kamata_host_live STATIC live/window.cpp live/wheel_devices.cpp live/wine_detect.cpp live/device_support.cpp live/checking_sink.cpp live/screen_pictures.cpp live/mode_band_pictures.cpp live/sound_device.cpp live/user_data.cpp live/portable_launch.cpp live/rr2_setup_launch.cpp live/crash_dump.cpp live/console_common.cpp live/dll_search.cpp live/failure_report.cpp live/problem_dialog.cpp live/relaunch.cpp live/live_run.cpp live/deterministic_run.cpp live/picture_file.cpp live/shot_range_sink.cpp live/flow_shot_pacer.cpp live/menu_shot_rig.cpp live/menus_shot.cpp live/results_shot.cpp live/turntable_shot.cpp live/menu_scene_painter.cpp live/pause_shot.cpp live/launch_splash.cpp live/cinematic_stage.cpp live/overlay_pictures.cpp live/net_link.cpp live/router_port.cpp)
+  add_library(kamata_host_live STATIC live/window.cpp live/wheel_devices.cpp live/wine_detect.cpp live/device_support.cpp live/checking_sink.cpp live/screen_pictures.cpp live/mode_band_pictures.cpp live/sound_device.cpp live/user_data.cpp live/portable_launch.cpp live/rr2_setup_launch.cpp live/crash_dump.cpp live/console_common.cpp live/dll_search.cpp live/failure_report.cpp live/problem_dialog.cpp live/relaunch.cpp live/live_run.cpp live/deterministic_run.cpp live/picture_file.cpp live/shot_range_sink.cpp live/flow_shot_pacer.cpp live/menu_shot_rig.cpp live/menus_shot.cpp live/results_shot.cpp live/turntable_shot.cpp live/menu_scene_painter.cpp live/pause_shot.cpp live/launch_splash.cpp live/cinematic_stage.cpp live/overlay_pictures.cpp live/net_link.cpp live/router_port.cpp live/firewall_state.cpp)
   if(KAMATA_PLATFORM_WINDOWS)
     target_sources(kamata_host_live PRIVATE live/launch_dialogs.cpp live/dlss_launch.cpp live/progress_window.cpp live/console.cpp live/update_launch.cpp)
   else()
@@ -216,7 +216,7 @@ if(KAMATA_BUILD_HOST)
     target_link_libraries(kamata_host_live PRIVATE kamata_host_dlss_addon kamata_host_update_check kamata_host_update_install kamata_host_update_fetch kamata_host_https_get kamata_host_files)
   endif()
   if(WIN32)
-    target_link_libraries(kamata_host_live PRIVATE shell32 ole32 uuid comctl32 gdi32 dbghelp ws2_32)   # the launch's dialogs and the known folders (host/live/launch_dialogs.h, user_data.h); the crash dump (host/live/crash_dump.h)
+    target_link_libraries(kamata_host_live PRIVATE shell32 ole32 oleaut32 uuid comctl32 gdi32 dbghelp ws2_32)   # the launch's dialogs and the known folders (host/live/launch_dialogs.h, user_data.h); the crash dump (host/live/crash_dump.h)
   endif()
   kamata_warnings(kamata_host_live)
   kamata_sanitize(kamata_host_live)

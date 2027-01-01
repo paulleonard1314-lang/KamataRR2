@@ -1,6 +1,7 @@
 #include "assets/mod_course.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -10,6 +11,7 @@
 #include <optional>
 #include <map>
 #include <set>
+#include <string_view>
 
 namespace kamata::assets {
 namespace {
@@ -667,6 +669,38 @@ geometry::Untile untileOf(const ModCourse& course, const ModCourseRange& range) 
 }
 
 const ModCourse* activeModCourse() { return g_course ? &*g_course : nullptr; }
+
+std::optional<ModSun> modCourseSun(const std::string& folder) {
+  struct Row {
+    std::string_view folder;
+    float azimuth, elevation;   // degrees: from +z towards +x, and over the horizon
+    std::array<float, 3> colour;
+  };
+  // The middle of the sun's glow in each sky's own picture. light.txt's sun is near it, not on it: it is held 17 degrees up for the shadows. advanced and plateau paint no glow: there it is light.txt's,
+  // which is RR2's own place for the sun.
+  // Left out: the nights (brightestnite, city, edgeoftheearth, shootinghoops, town) and the closed skies (mountain, theextremeoval, wonderhill).
+  static constexpr std::array<Row, 11> kSuns = {{
+      {"advanced", 161.6f, 51.7f, {255, 255, 255}},
+      {"expert", 143.0f, 29.0f, {190, 190, 180}},   // behind thin clouds
+      {"heavenandhell", -9.0f, 10.5f, {255, 180, 80}},
+      {"helterskelter", 140.0f, 21.0f, {255, 255, 255}},
+      {"lakesidegate", 162.8f, 17.5f, {255, 234, 192}},
+      {"mythicalcoast", -148.6f, 17.5f, {255, 215, 150}},
+      {"novice", 96.0f, 9.0f, {255, 195, 120}},
+      {"outofblue", 16.0f, 20.0f, {255, 255, 255}},
+      {"overpasscity", 161.6f, 51.7f, {255, 243, 214}},
+      {"phantomile", -121.0f, 25.5f, {255, 255, 255}},
+      {"plateau", -47.8f, 37.7f, {255, 255, 255}},
+  }};
+  const std::string_view name = folder.ends_with("_r") ? std::string_view(folder).substr(0, folder.size() - 2) : std::string_view(folder);
+  for (const Row& row : kSuns) {
+    if (row.folder != name) continue;
+    constexpr float kRadians = 3.14159265f / 180.0f;
+    const float flat = std::cos(row.elevation * kRadians);
+    return ModSun{{flat * std::sin(row.azimuth * kRadians), -std::sin(row.elevation * kRadians), flat * std::cos(row.azimuth * kRadians)}, row.colour};
+  }
+  return std::nullopt;
+}
 
 std::vector<std::uint8_t> modCoursePackFor(const ModCourse& course, std::uint32_t group) {
   std::vector<std::uint8_t> pack = course.pack;

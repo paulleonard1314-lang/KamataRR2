@@ -27,6 +27,8 @@ namespace kamata::assets {
 
 // The model numbers the mod cars are drawn as: past every model of the game's tables (the car table names models up to 20).
 inline constexpr std::int32_t kFirstModCarModel = 40;
+inline constexpr std::size_t kMostModCars = 192;   // the packs taken from mods/cars.txt: a car's model number is kept in a byte
+static_assert(kFirstModCarModel + kMostModCars <= 256);
 inline constexpr std::uint16_t kModTextureBase = 0xF000;   // the texture keys of a pack's pictures: this plus the picture's number
 inline constexpr std::uint16_t kModGlassKey = 0xFFFF;      // the palette field of a glass range's key (kind 3): the glass's own texture, hidden in the underbody's first call apart from the picture's other users
 
@@ -68,6 +70,8 @@ struct ModCarPack {
   std::string engineName;
   // `engine_code = AS-60V12`: the engine's code in the game's style (KA-18FT), which the colour, gearbox and engine pages show in place of the base car's engine.
   std::string engineCode;
+  // The information line's text for its engine, made of its names when the cars are read ("RC410's STANDARD class 4.0 liter V6 TURBO engine.", as the game words its own); empty: the base car's.
+  std::string engineText;
   // `exhaust = x y z, x y z, ...`: the exhaust tips (metres, the body's frame: y down, +z forward, origin at the rear axle), which the exhaust flames come from (moved into the car's frame by its centre offset, load/disc_game.cpp) in place of
   // the class's spots (RR2 project; empty: the class's)
   std::vector<std::array<float, 3>> exhausts;
@@ -183,10 +187,16 @@ std::int32_t modRoadRumble();
 
 // The information line's text ids of the mod cars' descriptions: this plus the car's index (ui/menu/kit/info_line.cpp expands them from `modCarText`).
 inline constexpr std::uint32_t kModCarTextFirst = 0x7000;
-// The description of the text id `id` (kModCarTextFirst + k), or null: not a mod car's, or the car has none.
+// And of their engines: this plus the car's index.
+inline constexpr std::uint32_t kModEngineTextFirst = kModCarTextFirst + 0x200;
+static_assert(kMostModCars <= kModEngineTextFirst - kModCarTextFirst);
+// The description of the text id `id` (kModCarTextFirst + k) or its engine's (kModEngineTextFirst + k), or null: not a mod car's, or the car has none.
 const std::string* modCarText(std::uint32_t id);
 
 core::Outcome<ModCarPack> readModCarPack(const std::filesystem::path& file);
+// A body's painted pictures as its maker drew them before any print (`clean.kmb` beside car.kmc of one of the body's packs), by their place among the pack's painted pictures; empty without the file.
+// KMB1, the count, and for each: the place, the width, the height, the texels, and the paint mask, a byte a texel padded to 4 bytes.
+std::map<std::size_t, ModCarPicture> readCleanBody(const std::filesystem::path& file);
 
 // Reads `mods/cars.txt` under `modsFolder` (the folder beside the exe: one pack folder a line, the order of the menus) and `mods/test_car.txt` (a pack that draws the first
 // player's car whatever the menu chose: the M1 hook). A missing file is no mod; a pack that cannot be read is reported on stderr and left out.
@@ -215,6 +225,9 @@ inline constexpr std::string_view kOpenedByDuel = "duel";
 // The mod families' own progression (mods/progress.txt beside the cars, written when it changes), as the game's cars': 0 locked, 1 available (it can be raced in the Grand Prix to win it), 2 won.
 // Unsaid: the RR2 class 1 families' Standard rows won (but the `opened_by` ones), the rest locked. A car's paints share it: what one has, all have.
 std::int32_t modRowState(std::int32_t row);
+// Each career has a progression of its own, with the World Tours it won (rr2_tours.cpp's `useModCareer` changes both): mods/careers/<id>/progress.txt. Career 0 is every save from before that: mods/progress.txt.
+std::filesystem::path modCareerFolder(const std::filesystem::path& modsFolder, std::uint32_t career);
+void loadModProgress(const std::filesystem::path& folder);   // the progression in that folder from now on, none where it has no file; written there when it changes
 // A Grand Prix class won with the mod row `row`: the row won (if it was not), its next class (Standard to Extra, Extra to Oval) available, and the Standard of what the car opens
 // available: the cars whose `opened_by` names it, and the family of the next RR2 class in the same place (when that one has no `opened_by`). Saved. Returns the row to show as the new car, or -1.
 std::int32_t claimModWin(std::int32_t row);

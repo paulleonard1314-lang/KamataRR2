@@ -1,6 +1,7 @@
 #include "ui/menu/screens/options_menu/options_menu.h"
 
 #include "assets/speed_unit.h"
+#include "ui/menu/kit/ext/difficulty_option.h"
 #include "ui/menu/kit/ext/draw_primitives.h"
 #include "ui/menu/kit/ext/resource_load.h"
 #include "ui/menu/kit/ext/u1b_primitives.h"
@@ -48,8 +49,9 @@ constexpr std::uint32_t kCarouselItem = 5;
 
 int asInt(std::uint32_t v) { return static_cast<std::int32_t>(v); }
 
-std::uint32_t exitItem() { return static_cast<std::uint32_t>(options::itemCount()) - 1; }
+std::uint32_t exitItem(const career::Record& record) { return static_cast<std::uint32_t>(options::itemCount(record)) - 1; }
 bool isSpeedUnit(std::uint32_t item) { return assets::speedUnitOffered() && item == static_cast<std::uint32_t>(options::kItemSpeedUnit); }
+bool isDifficulty(const career::Record& record, std::uint32_t item) { return options::difficultyOffered(record) && item == static_cast<std::uint32_t>(options::kItemDifficulty); }
 
 // The opening's drawing (state 1 and the entry tick): the loading line with its spinner, the dim, the title and the seven labels.
 void drawOpening(MenuKit& kit) {
@@ -62,14 +64,16 @@ void drawOpening(MenuKit& kit) {
   kit.fill(kDim, kDimRect, 0, 0, 0x280, 0x1C0, 0x40000000u, 0xFFFFFF, 1);
   kit.text(kTitleText, 0, 0xE, 0xF, kit::ext::u1b::bufferText(frame, options::kHeaderText), kit.colour(kTitleColour, 0xF3));
   int y = options::kFirstRowY;
-  for (int i = 0; i < options::itemCount(); ++i) {
-    const std::uint32_t label = options::itemLabel(frame, i);
+  for (int i = 0; i < options::itemCount(kit.record()); ++i) {
+    const std::uint32_t label = options::itemLabel(kit, i);
+    const std::size_t first = frame.calls.size();
     if (options::labelColour(kit.pads(), i) != 0xFB) {
       kit.text(kLabelDimText, 2, 0x30, y, label, kit.colour(kLabelDimColour, 0xF7));
     } else {
       kit.text(kLabelText, 2, 0x30, y, label, kit.colour(kLabelColour, 0xFB));
     }
-    y += options::rowStep();
+    if (isDifficulty(kit.record(), static_cast<std::uint32_t>(i))) options::keepLeft(kit, first);
+    y += options::rowStep(kit.record());
   }
 }
 
@@ -127,14 +131,14 @@ void stepList(MenuKit& kit) {
   std::uint32_t& counter = kit.word(word::kCounter);
   hintSet(kit, kListHint, kHintSet);
   options::slidingList(kit, asInt(selection), kList);
-  const std::uint32_t exit = exitItem();
-  kit.word(word::kTextId) = isSpeedUnit(selection) ? assets::kSpeedUnitText : selection == exit ? kTextExit : selection + 1;
+  const std::uint32_t exit = exitItem(kit.record());
+  kit.word(word::kTextId) = isSpeedUnit(selection) ? assets::kSpeedUnitText : isDifficulty(kit.record(), selection) ? options::kDifficultyText : selection == exit ? kTextExit : selection + 1;
   kit.word(word::kSelH) = 0;
   if (kit.word(word::kReturnFlag) == 1 && selection == exit) kit.word(word::kTextId) = kTextExitToMainMenu;
 
   bool chosen = false;
   if (subMode == kSubList) {
-    if (kit.listNav(kListNav, options::itemCount(), 0, 0, 0)) counter = 0;
+    if (kit.listNav(kListNav, options::itemCount(kit.record()), 0, 0, 0)) counter = 0;
     chosen = subMode == kSubList && kit.listConfirm(kListConfirm, 0) != 0;
   }
   // The second pad's decision also chooses its own controller item (the pad record's pressed word of port 1 against port 0's decision).
@@ -142,6 +146,8 @@ void stepList(MenuKit& kit) {
 
   if (chosen && isSpeedUnit(selection)) {
     assets::switchSpeedUnit();
+  } else if (chosen && isDifficulty(kit.record(), selection)) {
+    options::switchDifficulty(kit.record());
   } else if (chosen && selection == exit) {
     subMode = kSubLeave;
   } else if (chosen) {

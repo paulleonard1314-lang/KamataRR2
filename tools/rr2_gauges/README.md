@@ -9,7 +9,7 @@ writes `rr2_gauges/<body>.krg` (`fiera_0`, `fiera_1`, ..., `hijack`, ...). It re
 - `gauges.py`: the gauges. A unit is a pixel of the PSP's picture. The places of the digits, the gears, the lamp and the needles, and the needles' angles, are those of RR2's table (`0x1f527c` of its `BOOT.BIN`, 0xF4 bytes a gauge).
 - `secret.py`: those of the secret cars, one each (`hijack`, `wild_gang`, `crinale`, `angelus_kid`, `crinale_kid`, `pac_man`, `yamasa_raggio`; the Angelus is RR5's own).
 - `draw.py`: shapes to smooth pictures.
-- `make.py`: the file: `KRG1`, the numbers of `Rr2Gauge` (`src/assets/hud/rr2_gauge.h`), then the pictures (face by day, face with the lights on, the small pieces, and the bars by day and with the lights on of a gauge that has them), each its width, its height and its runs of pixels.
+- `make.py`: the file: `KRG1`, the numbers of `Rr2Gauge` (`src/assets/hud/rr2_gauge.h`), then the pictures (face by day, face with the lights on, the small pieces, and the bars by day and with the lights on of a gauge that has them), each its width, its height and its runs of pixels. Any gauge may end with `WARN` and one picture more: from the red line on it blinks in place of the lamp, over the whole scale of a gauge with bars, or over the face and under the digits, the gear and the needle of one with a needle (a game from before it does not read it and lights the lamp).
 
 What differs from RR2 on purpose:
 

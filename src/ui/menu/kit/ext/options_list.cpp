@@ -1,6 +1,9 @@
 #include "ui/menu/kit/ext/options_list.h"
 
+#include <vector>
+
 #include "assets/speed_unit.h"
+#include "ui/menu/kit/ext/difficulty_option.h"
 #include "ui/menu/kit/ext/draw_primitives.h"
 #include "ui/menu/kit/ext/u1b_primitives.h"
 #include "ui/menu/kit/text_ref.h"
@@ -30,15 +33,22 @@ int toInt(float value) { return static_cast<int>(value); }   // `0x2D2C40`: the 
 
 }  // namespace
 
-int itemCount() { return kItemCount + (assets::speedUnitOffered() ? 1 : 0); }
+int itemCount(const career::Record& record) { return kItemCount + (assets::speedUnitOffered() ? 1 : 0) + (difficultyOffered(record) ? 1 : 0); }
 
-int rowStep() { return (kItemCount - 1) * kRowStep / (itemCount() - 1); }
+int rowStep(const career::Record& record) { return (kItemCount - 1) * kRowStep / (itemCount(record) - 1); }
 
-std::uint32_t itemLabel(view::MenuCallFrame& frame, int item, bool buffered) {
-  const bool extra = assets::speedUnitOffered();
-  if (extra && item == kItemSpeedUnit) return runtimeText(frame, assets::speedInKmh() ? "SPEED IN KM/H" : "SPEED IN MPH");
-  const std::uint32_t label = kLabelTable + static_cast<std::uint32_t>(extra && item > kItemSpeedUnit ? item - 1 : item) * kLabelStride;
+std::uint32_t itemLabel(MenuKit& kit, int item, bool buffered) {
+  view::MenuCallFrame& frame = kit.context().frame;
+  const int extra = itemCount(kit.record()) - kItemCount;
+  if (extra > 1 && item == kItemDifficulty) return runtimeText(frame, difficultyLabel(kit.record()));
+  if (extra > 0 && item == kItemSpeedUnit) return runtimeText(frame, assets::speedInKmh() ? "SPEED IN KM/H" : "SPEED IN MPH");
+  const std::uint32_t label = kLabelTable + static_cast<std::uint32_t>(item > kItemSpeedUnit ? item - extra : item) * kLabelStride;
   return buffered ? kit::ext::u1b::bufferText(frame, label) : exeText(label);
+}
+
+void keepLeft(MenuKit& kit, std::size_t first) {
+  std::vector<view::MenuCall>& calls = kit.context().frame.calls;
+  for (std::size_t i = first; i < calls.size(); ++i) calls[i].anchor = view::MenuAnchor::Left;
 }
 
 int labelColour(const MenuPads& pads, int item) {
@@ -63,19 +73,22 @@ void slidingList(MenuKit& kit, int item, Site callSite) {
   const int counter = asInt(counterWord);
   view::MenuCallFrame& frame = kit.context().frame;
 
-  const int step = rowStep();
+  const int step = rowStep(kit.record());
+  const bool onDifficulty = item == kItemDifficulty && item + 1 < itemCount(kit.record());
   const int slide = toInt(kit.gauge(kSlideGauge, counter - kSlideStart, 0x1E, item * -step));
   kit.text(kHeaderDraw, 0, 0xE, 0xF, kit::ext::u1b::bufferText(frame, options::kHeaderText), kit.colour(kHeaderColour, kColourLine));
   int y = kFirstRowY;
-  for (int i = 0; i < itemCount(); ++i) {
-    const std::uint32_t label = itemLabel(frame, i, true);
+  for (int i = 0; i < itemCount(kit.record()); ++i) {
+    const std::uint32_t label = itemLabel(kit, i, true);
     const int colourId = labelColour(kit.pads(), i);
+    const std::size_t first = frame.calls.size();
     if (item == i) {
       kit.textFaded(kItemSelected, 2, 0x30, item * step + slide + kFirstRowY, label, colourId, 0);
     } else if (counter != kSlideOut) {
       const int alpha = toInt(kit.gauge(kItemGauge, counter - kSlideStart, 0x1E, 0x7F));
       kit.textFaded(kItemFaded, 2, 0x30, y, label, colourId, alpha);
     }
+    if (i == kItemDifficulty && i + 1 < itemCount(kit.record())) keepLeft(kit, first);
     y += step;
   }
 
@@ -101,19 +114,23 @@ void slidingList(MenuKit& kit, int item, Site callSite) {
   // The rule after the item's label, and its two arrows.
   kit.colourSave(kRuleSave, 0, kColourLine);
   kit.colourFade(kRuleFade, kColourLine, toInt(127.0f - kit.gauge(kRuleFadeGauge, counter - kSlideStart, 0x1E, 0x7F)));
-  const int ruleStart = kit.textWidth(kRuleTextWidth, 2, itemLabel(frame, item)) + 0x3C;
+  const int ruleStart = kit.textWidth(kRuleTextWidth, 2, itemLabel(kit, item)) + 0x3C;
   const int ruleLength = toInt(kit.gauge(kRuleLengthGauge, counter - kSlideStart, 0x1E, 0x264 - ruleStart));
   const int yC = rowTop + 0x2C;
   {
     const std::uint32_t c0 = kit.colour(kRuleColour0, kColourLine);
     const std::uint32_t c1 = kit.colour(kRuleColour1, kColourLine);
+    const std::size_t first = frame.calls.size();
     gradientLine(kit, kRule, ruleStart, yC, ruleStart + ruleLength, yC, c0, c1, 0xFFFFFF);
+    if (onDifficulty) keepLeft(kit, first);
   }
   kit.colourRestore(kRuleRestore, 0, kColourLine);
   const int arrowAlpha = toInt(kit.gauge(kArrowGauge, counter, 0x1E, 0x7F));
   const std::uint32_t arrowColour = kArrowTint + asWord(arrowAlpha) * 0x1000000u;
   kit.sprite(kArrowLeft, 0x34, 0, yA, 0xFFFFFF, 1, arrowColour);
+  const std::size_t arrow = frame.calls.size();
   kit.sprite(kArrowRight, 0x35, ruleStart + ruleLength - 1, yA, 0xFFFFFF, 1, arrowColour);
+  if (onDifficulty) keepLeft(kit, arrow);
   kit.directPacket(callSite, kPacketWriter, {0x14, 0, 0, 0});
 }
 

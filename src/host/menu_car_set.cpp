@@ -5,6 +5,7 @@
 #include "assets/mod_engine_model.h"
 
 #include <algorithm>
+#include <map>
 #include <string>
 #include <utility>
 
@@ -41,6 +42,60 @@ assets::RenderTexture onePixel() {
   texture.width = texture.height = 1;
   texture.levels.push_back({0u});
   return texture;
+}
+
+// RR2 project: `texture` shared from here on (`render::PlacedPicture`), and what a later set holds of it: its size and that, no texels.
+assets::RenderTexture sharedShell(assets::RenderTexture& texture) {
+  if (texture.shared == nullptr) texture.shared = std::make_shared<render::PlacedPicture>();
+  assets::RenderTexture shell;
+  shell.width = texture.width;
+  shell.height = texture.height;
+  shell.shared = texture.shared;
+  return shell;
+}
+bool isPlaced(const assets::RenderTexture& texture) {
+  const auto* const placed = static_cast<const render::PlacedPicture*>(texture.shared.get());
+  return placed != nullptr && placed->ready;
+}
+bool isPlaced(const assets::RenderMenuModel& model) {
+  return std::all_of(model.textures.all().begin(), model.textures.all().end(), [](const auto& entry) { return isPlaced(entry.second); });
+}
+
+// Each car of `assets` as a later set takes it.
+std::vector<std::shared_ptr<const assets::ReadyCar>> readyCars(assets::RenderAssets& assets) {
+  std::vector<assets::RenderTexture> shells;
+  for (assets::RenderTexture& texture : assets.carTextures) shells.push_back(sharedShell(texture));
+  std::vector<std::shared_ptr<const assets::ReadyCar>> out;
+  for (const assets::RenderCar& car : assets.cars) {
+    auto ready = std::make_shared<assets::ReadyCar>();
+    ready->car = car;
+    std::map<std::uint32_t, std::uint32_t> own;   // the set's picture number -> the car's
+    for (auto& level : ready->car.levels) {
+      for (assets::RenderCarState& state : level) {
+        for (auto& [key, index] : state.textures) {
+          const auto [at, fresh] = own.try_emplace(index, static_cast<std::uint32_t>(ready->pictures.size()));
+          if (fresh) ready->pictures.push_back(shells[index]);
+          index = at->second;
+        }
+      }
+    }
+    out.push_back(std::move(ready));
+  }
+  return out;
+}
+
+std::shared_ptr<const assets::RenderMenuModel> readyModel(assets::RenderMenuModel& model) {
+  auto ready = std::make_shared<assets::RenderMenuModel>();
+  ready->parts = model.parts;
+  ready->base = model.base;
+  assets::RenderTextures shared;
+  for (const auto& [key, texture] : model.textures.all()) {
+    assets::RenderTexture own = texture;
+    ready->textures.add(key, sharedShell(own));
+    shared.add(key, std::move(own));
+  }
+  model.textures = std::move(shared);
+  return ready;
 }
 
 // A light's direction as the car draw takes it (towards the light): the block's vector normalised by `0x25A818` (`0x2CA2E0`), then times -1 and normalised again by `0x2CA8E8` (the same fix-up the course's light file gets, draw-select.md 4).
@@ -224,6 +279,12 @@ core::Status MenuCarSet::addCars(assets::GameFiles& game, const assets::Executab
     request.ownColours = plan_.colours;
     if (styled || assets::isModCarModel(request.model)) request.number = static_cast<std::uint32_t>(std::max(plan_.style.number, 0));
     request.livery = assets::team::liveryOf(plan_.livery);
+    request.dropHidden = true;
+    if (before_ != nullptr && menuSameLook(before_->plan, plan_)) {   // RR2 project: the same car in the same look, already on the GPU
+      const auto at = std::find(before_->plan.rows.begin(), before_->plan.rows.end(), row);
+      if (at != before_->plan.rows.end()) request.ready = before_->cars[static_cast<std::size_t>(at - before_->plan.rows.begin())];
+      if (request.ready && !std::all_of(request.ready->pictures.begin(), request.ready->pictures.end(), [](const assets::RenderTexture& t) { return isPlaced(t); })) request.ready = nullptr;
+    }
     requests.push_back(request);
   }
   if (!reader.status().ok()) return core::failed("the car table: " + reader.status().error);
@@ -238,6 +299,17 @@ core::Status MenuCarSet::addCars(assets::GameFiles& game, const assets::Executab
 
 core::Status MenuCarSet::addEngines(assets::GameFiles& game, unsigned threads, assets::RenderAssets& assets) {
   for (const std::uint32_t engine : plan_.engines) {   // the engines of the colour and gearbox pages: the viewer files `0x2694D0` case 4 loads
+    if (before_ != nullptr) {   // RR2 project: an engine already on the GPU
+      const auto at = std::find(before_->plan.engines.begin(), before_->plan.engines.end(), engine);
+      if (at != before_->plan.engines.end()) {
+        const assets::RenderMenuModel& held = *before_->engines[static_cast<std::size_t>(at - before_->plan.engines.begin())];
+        if (isPlaced(held)) {
+          assets.menuModels.push_back(held);
+          engines_.push_back(engine);
+          continue;
+        }
+      }
+    }
     if (engine >= assets::kFirstModMenuEngine) {   // RR2 project: a mod car's own engine, drawn as the game's are
       auto own = assets::modMenuEngine(engine);
       if (!own.ok()) return core::failed(own.error);
@@ -296,10 +368,11 @@ core::Status MenuCarSet::addAwards(assets::GameFiles& game, unsigned threads, as
 }
 
 core::Outcome<std::unique_ptr<MenuCarSet>> MenuCarSet::make(assets::GameFiles& game, const assets::ExecutableImage& image, const std::vector<std::uint32_t>& colours, const MenuCarPlan& plan, const render::Settings& settings,
-                                                             unsigned threads, const TextureCompressionLoad& compression) {
+                                                             unsigned threads, const TextureCompressionLoad& compression, const std::shared_ptr<const ReadyModels>& before) {
   using Result = core::Outcome<std::unique_ptr<MenuCarSet>>;
   std::unique_ptr<MenuCarSet> set(new MenuCarSet());
   set->plan_ = plan;
+  set->before_ = before;
   auto floor = readMenuFloorArt(game, image, colours);
   if (!floor.ok()) return Result::failure(floor.error);
   set->floor_ = std::move(floor.value);
@@ -317,12 +390,26 @@ core::Outcome<std::unique_ptr<MenuCarSet>> MenuCarSet::make(assets::GameFiles& g
   if (const core::Status engines = set->addEngines(game, threads, assets); !engines.ok()) return Result::failure(engines.error);
   if (const core::Status turntable = set->addTurntable(game, threads, assets); !turntable.ok()) return Result::failure(turntable.error);
   if (const core::Status awards = set->addAwards(game, threads, assets); !awards.ok()) return Result::failure(awards.error);
+  auto ready = std::make_shared<ReadyModels>();   // RR2 project: before the scene is made, which then shares these pictures
+  ready->plan = plan;
+  ready->cars = readyCars(assets);
+  for (std::size_t i = 0; i < set->engines_.size(); ++i) ready->engines.push_back(readyModel(assets.menuModels[i]));
+  set->ready_ = std::move(ready);
+  set->before_ = nullptr;
   auto frames = FrameBuilder::make(assets, assets::HudArt{}, settings, render::MipRule::Lifted, true);
   if (!frames.ok()) return Result::failure(frames.error);
   set->frames_ = std::move(frames.value);
   set->frames_->prepareTextureFiltering();   // the player's choice (`settings.textureFiltering`): the cars and models read through the anisotropic sampler over full mip chains, the floor and the platform as the game has them; before the scene is staged or uploaded
   set->frames_->compressTextures(compression);   // last: after the mip levels filtering adds (`settings.textureCompression`; the cars' textures a race finds in the store too)
   return Result::success(std::move(set));
+}
+
+std::uint64_t MenuCarSet::pictureBytes() const {
+  std::uint64_t bytes = 0;
+  for (const render::SceneTexture& texture : frames_->scene().textures) {
+    for (const render::SceneTextureLevel& level : texture.levels) bytes += std::uint64_t{level.width} * level.height * (texture.storage == render::TextureStorage::Bc7 ? 2 : 4);
+  }
+  return bytes;
 }
 
 }  // namespace kamata::host

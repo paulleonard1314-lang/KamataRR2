@@ -98,7 +98,7 @@ constexpr void walk_slot(Io& io, Record& r) {
   field_at(io,0x024, r.race_count);
   field_at(io,0x026, r.gp_wins);
   field_at(io,0x02C, r.extreme);
-  field_at(io,0x02D, r.reserved.after_extreme);
+  field_at(io,0x02D, r.difficulty_changed);
   field_at(io,0x02E, r.gp_perfect);
   field_at(io,0x034, r.reserved.after_gp_perfect);
   field_at(io,0x036, r.challenge_wins);
@@ -149,7 +149,7 @@ constexpr void walk_slot(Io& io, Record& r) {
   field_at(io,0x2299, r.volume_2);
   field_at(io,0x229A, r.volume_0);
   field_at(io,0x229B, r.volume_1);
-  field_at(io,0x229C, r.reserved.after_sound_bytes);
+  field_at(io,0x229C, r.mod_career);
   field_at(io,0x22A0, r.event_log);
   field_at(io,0x2318, r.event_log_count);
   field_at(io,0x231C, r.list_unlock_level);

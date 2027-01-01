@@ -63,7 +63,7 @@ def base(psp, pack, course, work):
     for f in ("course.pack", "intro.txt", "tunnels.txt"):
         shutil.copyfile(os.path.join(first, f), os.path.join(second, f))
     step("visible", *disc, ours, second, out)
-    step("moving", *disc, ours, out)
+    step("moving", *disc, ours, out, "--flashes-around-foot")     # course_fixes.py puts them right; to go when the patches are made anew
     step("light", *disc, ours, out)
     step("lamps", *disc, ours, out)
     shutil.rmtree(first)

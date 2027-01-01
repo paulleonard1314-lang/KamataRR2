@@ -5,6 +5,7 @@
 // the angles and the turns, the velocity in the surface's frame) are read by nothing and are not kept (behaviour/scratch-census.md).
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 
 #include "sim/boundary_contact.h"
 #include "sim/car_body_record.h"
@@ -14,12 +15,16 @@
 
 namespace kamata::sim {
 
+// `deepest` (RR2 project, the mod courses): a wheel point further behind a side than this is not in contact. On a bank a car that lies across it can have a wheel point measured against the plane of
+// another stretch's side, a hundred metres off; pushed out by that much it left the course for good, and the race stopped. A car at full speed goes less than two metres into a wall in a tick.
+inline constexpr float kModCourseDeepest = 4.0f;   // metres [choice]
+
 // `segmentFrame()` is 0x20B4F8 on the frame record: it reads the record's position, segment and key, writes the depths and the normals, and says
 // whether it found the segment. The original loops for ever when the point is in none: the stage stops there, and what it stored before is kept
 // (simstate.md 7.4), and the stage returns false (7.3.1 f). The callee's adapter stores the frame record before it and reads it again after it; the car is not
 // given to the callee, which writes neither (the condition is written at the adapter).
 template <class Table, class SegmentFrame>
-bool stepBoundaryContact(Car& car, const CarBody& body, SegmentFrameRecord& frame, float damping, Table table, SegmentFrame&& segmentFrame) {
+bool stepBoundaryContact(Car& car, const CarBody& body, SegmentFrameRecord& frame, float damping, Table table, SegmentFrame&& segmentFrame, float deepest = std::numeric_limits<float>::infinity()) {
   car.againstEdge = 0;
   const float backwardExtent = body.footprint[2].z;  // the car's backward extent, the z of the third corner of its footprint (fields-car.md: +0x78)
   if (!contactsTested(backwardExtent, car.roomLeft)) return true;
@@ -32,6 +37,7 @@ bool stepBoundaryContact(Car& car, const CarBody& body, SegmentFrameRecord& fram
     if (side == ContactSide::None) continue;
     const bool forward = side == ContactSide::Forward;
     const core::Vec4& normal = forward ? frame.normalForward : frame.normalBackward;
+    if ((forward ? frame.depthForward : frame.depthBackward) < -deepest) continue;
     car.againstEdge = 1;
     car.carPosition = pushOut(normal, forward ? frame.depthForward : frame.depthBackward, car.carPosition);
     car.velocity = settleVelocity(normal, car.velocity, damping, table);

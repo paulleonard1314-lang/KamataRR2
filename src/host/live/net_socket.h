@@ -11,6 +11,8 @@
 #include <ws2tcpip.h>
 #else
 #include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <net/if.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <sys/select.h>
@@ -19,8 +21,10 @@
 #include <unistd.h>
 #endif
 
+#include <array>
 #include <cstdint>
 #include <cstring>
+#include <vector>
 
 #include "online/address.h"
 
@@ -79,6 +83,34 @@ inline std::uint32_t ownIp() {
   const bool found = ::connect(s, reinterpret_cast<const sockaddr*>(&out), sizeof out) == 0 && ::getsockname(s, reinterpret_cast<sockaddr*>(&self), &size) == 0;
   closeSocket(s);
   return found ? ntohl(self.sin_addr.s_addr) : 0;
+}
+
+// The broadcast address of each network the PC is on.
+inline std::vector<std::uint32_t> homeBroadcasts() {
+  std::vector<std::uint32_t> all;
+#ifdef _WIN32
+  const Socket s = ::socket(AF_INET, SOCK_DGRAM, 0);
+  if (s == kNone) return all;
+  std::array<INTERFACE_INFO, 32> found{};
+  DWORD bytes = 0;
+  if (::WSAIoctl(s, SIO_GET_INTERFACE_LIST, nullptr, 0, found.data(), static_cast<DWORD>(sizeof found), &bytes, nullptr, nullptr) == 0)
+    for (std::size_t i = 0; i < bytes / sizeof found[0]; ++i)
+      if ((found[i].iiFlags & IFF_UP) != 0 && (found[i].iiFlags & IFF_LOOPBACK) == 0 && (found[i].iiFlags & IFF_BROADCAST) != 0)
+        all.push_back(ntohl(found[i].iiAddress.AddressIn.sin_addr.s_addr) | ~ntohl(found[i].iiNetmask.AddressIn.sin_addr.s_addr));
+  closeSocket(s);
+#else
+  ifaddrs* found = nullptr;
+  if (::getifaddrs(&found) != 0) return all;
+  for (const ifaddrs* at = found; at != nullptr; at = at->ifa_next) {
+    if (at->ifa_addr == nullptr || at->ifa_netmask == nullptr || at->ifa_addr->sa_family != AF_INET || (at->ifa_flags & IFF_UP) == 0 || (at->ifa_flags & IFF_LOOPBACK) != 0 || (at->ifa_flags & IFF_BROADCAST) == 0) continue;
+    sockaddr_in own{}, mask{};
+    std::memcpy(&own, at->ifa_addr, sizeof own);
+    std::memcpy(&mask, at->ifa_netmask, sizeof mask);
+    all.push_back(ntohl(own.sin_addr.s_addr) | ~ntohl(mask.sin_addr.s_addr));
+  }
+  ::freeifaddrs(found);
+#endif
+  return all;
 }
 
 }  // namespace kamata::host::live::net

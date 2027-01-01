@@ -92,7 +92,11 @@ ClassClearPlan clearClass(Record& record, int grand_prix_class, const RoundPlace
   recordClassWin(record, grand_prix_class, places, retried);
   plan.new_car = claimNewCar(record, grand_prix_class);
   plan.progress_class = grand_prix_class == record.gp_progress;
-  if (!plan.progress_class) return plan;
+  if (!plan.progress_class) {
+    plan.opens_maximum = grand_prix_class == 4 && record.difficulty == 2 && record.gp_progress >= 5 && record.gp_milestones == 1;
+    if (plan.opens_maximum) record.gp_milestones = 2;
+    return plan;
+  }
   if (grand_prix_class == 0) {
     plan.opens = ClassOpens::FirstClass;
   } else {

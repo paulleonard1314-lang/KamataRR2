@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <utility>
 
+#include "assets/rr2_tours.h"
 #include "career/rules/options.h"
 #include "core/race_mode.h"
 #include "host/menu_live_pads.h"
@@ -197,6 +198,7 @@ flow::ScreenStatus MenuFlowScreen::step(const flow::ScreenInput& input, flow::Sc
     if (online::room().state() == online::RoomState::Connected) showOnlineCard(record_, parts_.tables.exe().carRows, livePads_, parts_.races != nullptr && parts_.races->lookBackCar());
     const ui::menu::MenuResult result = ui::menu::stepMenu(*state_, pads, menu);
     if (held) putLoadedRecord(*held);
+    assets::useModCareer(record_.mod_career);   // RR2 project: a new entry or a loaded career brings its own mod cars and World Tours
     if (parts_.demos != nullptr) parts_.demos->useSoundSteps(soundStepsOf(record_));   // (the game's volume bytes are global: the demos that follow play at what the page and the loaded career left)
     parts_.tables.bindPool(nullptr);
     services_.bind(nullptr);

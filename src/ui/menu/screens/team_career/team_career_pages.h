@@ -52,9 +52,11 @@ struct PaintChoice {
 void drawPaintShop(MenuKit& kit, const std::string& title, const std::vector<PaintChoice>& choices, std::int32_t row, const Corner& corner = std::nullopt);
 
 void drawReport(MenuKit& kit);      // the money of the race just settled
+void drawContracts(MenuKit& kit);   // the sponsors' contracts it ended, and those with one race left
 void drawStandings(MenuKit& kit);   // the season's points
 void drawRivals(MenuKit& kit);      // the rivals, the hottest rivalry first
 void drawTeams(MenuKit& kit);       // and the teams', with a second car
+void drawRules(MenuKit& kit);       // how the season's races count
 void drawLoading(MenuKit& kit);
 
 }  // namespace kamata::ui::menu::career_pages

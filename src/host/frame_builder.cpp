@@ -37,6 +37,13 @@ void FrameBuilder::releaseTexels() {
       std::vector<std::uint8_t>().swap(level.blocks);
       std::vector<std::uint8_t>().swap(level.alpha);
     }
+    if (texture.shared != nullptr && !texture.shared->ready && texture.shared->colour != nullptr) {   // RR2 project: the scenes after this one name it
+      render::PlacedPicture& placed = *texture.shared;
+      placed.held.levels = texture.levels;
+      placed.held.crop = texture.crop;
+      placed.held.storage = texture.storage;
+      placed.ready = true;
+    }
   }
 }
 
@@ -57,6 +64,16 @@ void FrameBuilder::setRenderSize(std::uint32_t width, std::uint32_t height) {
   settings_.renderHeight = height;
   history_ = {};
   secondHistory_ = {};
+}
+
+void FrameBuilder::continueFrom(const FrameBuilder& before) {
+  settings_.renderWidth = before.settings_.renderWidth;
+  settings_.renderHeight = before.settings_.renderHeight;
+  settings_.fill = before.settings_.fill;
+  history_ = before.history_;
+  secondHistory_ = before.secondHistory_;
+  lastViews_ = before.lastViews_;
+  frameIndex_ = before.frameIndex_;
 }
 
 void FrameBuilder::setScreenFill(const render::ScreenFill& fill) {

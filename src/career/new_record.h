@@ -19,6 +19,11 @@ inline constexpr std::size_t kDifficultyCount = 3;
 inline constexpr std::int8_t kHardLevel = 2, kExtremeLevel = 3;
 [[nodiscard]] inline std::int8_t levelOf(const Record& record) { return record.extreme != 0 ? kExtremeLevel : record.difficulty; }
 
+// The difficulty the OPTIONS offer after `level`, round and round: EXTREME only when it is open.
+[[nodiscard]] std::int8_t nextLevel(std::int8_t level, bool extremeOpen);
+// The career goes on on another difficulty: nothing it has won or recorded changes, and it is marked (`difficulty_changed`).
+void changeLevel(Record& record, std::int8_t level);
+
 struct RecordDefaults {
   std::array<Record, kDifficultyCount> templates{};  // [difficulty]: every field a new entry starts with, names and difficulty aside
   // U1a (additive): which bytes of the slot the game's initialiser writes (1) and which it leaves as the record already held them (0: the options, the pad configuration; the game sets those at start-up). Empty

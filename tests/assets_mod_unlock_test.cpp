@@ -89,13 +89,14 @@ void aTourGivesItsCar() {
   const fs::path mods = modsFolder();
   std::ofstream(mods / "cars.txt") << "near_0_s class = 1 opened_by = fiaro opened_by_tour = Drift Time\nnear_0_r class = 1 opened_by = fiaro opened_by_tour = Drift Time\n"
                                       "far_0_r class = 2 opened_by = near_0 opened_by_tour = Opus 1 only_here\neo_0_s class = 2 opened_by = eo opened_by_tour = Nowhere\n";
-  std::ofstream(mods / "rr2_tours.txt") << "game short 0 0 0 -\ntour 0 1 Drift Time\ntext A series.\nrace short 3 1 11\ntour 3 1 Opus 1\nrace short 3 1 3\n";
+  std::ofstream(mods / "rr2_tours.txt") << "game short 0 0 0 -\ntour 0 1 Drift Time\ntext A series.\nrace short 3 1 11\ntour 3 1 Opus 1\ntext The first. There are no prizes. Race!\nrace short 3 1 3\n";
   const auto start = [&] { assets::configureModCars(mods), assets::configureRr2Tours(mods); };
   start();
   CHECK(assets::modFamilies().size() == 4 && assets::modFamilies()[2].openedBy == "near_0" && assets::modFamilies()[2].openedByTour == "Opus 1" && assets::modCarOfRow(rowOf(2))->onlyHere);
   CHECK(assets::claimGameWin(kFiaro) == -1 && assets::modRowState(rowOf(0)) == 0);
   CHECK(assets::claimGameWin(kEo) == rowOf(3));   // its tour is not here: as if it named none
   CHECK(assets::rr2TourText(assets::kRr2TourTextFirst)->starts_with("A series. Win this tour to get the near_0"));
+  CHECK(assets::rr2TourText(assets::kRr2TourTextFirst + 1)->starts_with("The first. Race! Win this tour to get the far_0"));
   assets::chooseRr2Tour(0);
   CHECK(assets::winActiveRr2Tour() == rowOf(0));
   CHECK(assets::modRowState(rowOf(0)) == 2 && assets::modRowState(rowOf(1)) == 2 && assets::modRowState(rowOf(0, 1)) == 0);
@@ -112,6 +113,90 @@ void aTourGivesItsCar() {
   fs::remove_all(mods, ignored);
 }
 
+// Each career has its own cars and World Tours: the ones from before that keep what is in the mods folder, a new entry starts with none, and loading either brings its own back.
+void eachCareerHasItsOwn() {
+  const fs::path mods = modsFolder();
+  std::ofstream(mods / "cars.txt") << "near_0_s class = 1 opened_by = eo opened_by_tour = Drift Time\nfar_0_r class = 1 opened_by = eo opened_by_tour = Opus 1\nold_x class = 1\n";
+  std::ofstream(mods / "rr2_tours.txt") << "game short 0 0 0 -\ntour 0 1 Drift Time\ntext A series.\nrace short 3 1 11\ntour 0 1 Opus 1\ntext The first.\nrace short 3 1 11\n";
+  std::ofstream(mods / "rr2_tours_won.txt") << "Drift Time\n";
+  std::ofstream(mods / "progress.txt") << "far_0_r 0 1\n";
+  std::ofstream(mods / "hard_wins.txt") << "tour 2 Drift Time\n";
+  const auto start = [&] { assets::configureModCars(mods), assets::configureRr2Tours(mods); };
+  const auto is = [](std::int32_t near, std::int32_t far, bool first, bool second) {
+    return assets::modRowState(rowOf(0)) == near && assets::modRowState(rowOf(1)) == far && assets::modRowState(rowOf(2)) == 2 && assets::rr2TourWon(0) == first && assets::rr2TourWon(1) == second;
+  };
+  start();
+  CHECK(is(2, 1, true, false) && assets::rr2TourText(assets::kRr2TourTextFirst)->ends_with("Won on HARD."));
+  assets::useModCareer(0), assets::useModCareer(0x01020304);   // an old save, and one with something else in those bytes
+  CHECK(is(2, 1, true, false));
+
+  assets::setChosenModRow(rowOf(0));
+  const std::uint32_t career = assets::newModCareer();
+  CHECK(career != 0 && career != assets::newModCareer());
+  assets::useModCareer(career);
+  CHECK(is(0, 0, false, false) && assets::rr2TourOpen(0) && !assets::rr2TourOpen(1) && assets::chosenModRow() == -1);
+  CHECK(!assets::rr2TourText(assets::kRr2TourTextFirst)->ends_with("Won on HARD."));
+  CHECK(!fs::exists(mods / "careers"));   // nothing won, nothing written
+  assets::chooseRr2Tour(0);
+  CHECK(assets::winActiveRr2Tour() == rowOf(0) && is(2, 0, true, false));
+  assets::chooseRr2Tour(1);
+  CHECK(assets::winActiveRr2Tour() == rowOf(1) && is(2, 2, true, true));
+
+  assets::useModCareer(0);
+  CHECK(is(2, 1, true, false));
+  start();   // from the files, as at the next run
+  CHECK(is(2, 1, true, false));
+  assets::useModCareer(career);
+  CHECK(is(2, 2, true, true));
+  std::error_code ignored;
+  fs::remove_all(mods, ignored);
+  assets::configureModCars(mods), assets::configureRr2Tours(mods);
+  CHECK(assets::newModCareer() == 0);   // no mod
+}
+
+// The information line's text for a car's engine, in the game's words.
+void anEngineHasItsText() {
+  const fs::path mods = modsFolder();
+  const auto car = [&](const char* folder, const char* facts) {
+    writePack(mods, folder);
+    std::ofstream(mods / "cars" / folder / "car.txt") << facts;
+  };
+  car("one_0_s", "name = ONE S\nbase_row = 0\nengine = V6 4.0 TURBO\n");
+  car("one_0_r", "name = ONE R\nbase_row = 0\nengine = V6 4.0 TURBO\n");
+  car("one_1_s", "name = ONE S+\nbase_row = 1\nengine = I4 2.0 TURBO EVO\n");
+  car("one_1_r", "name = ONE R+\nbase_row = 1\nengine = FLAT6 3.6 AIR COOLED\n");
+  car("kid_x", "name = KID\nbase_row = 1\nengine = FLAT 2 0.6\n");
+  car("pac_x", "name = PAC\nbase_row = 1\nengine = V8 FRUIT INJECTION\n");
+  std::ofstream(mods / "cars.txt") << "one_0_s one_1_s class = 1\none_0_r one_1_r class = 1\nkid_x class = 4 opened_by = duel\npac_x class = 4 opened_by = duel\nnear_0_s class = 1\n";
+  assets::configureModCars(mods);
+  const auto textOf = [](std::int32_t family, std::int32_t column) { return assets::modCarText(assets::kModEngineTextFirst + static_cast<std::uint32_t>(assets::modPackOfRow(rowOf(family, column)))); };
+  CHECK(*textOf(0, 0) == "ONE's STANDARD class 4.0 liter V6 TURBO engine.");
+  CHECK(*textOf(0, 1) == "ONE's EXTRA class 2.0 liter inline 4 cylinder TURBO EVO engine.");
+  CHECK(*textOf(1, 1) == "ONE's EXTRA class 3.6 liter flat 6 AIR COOLED engine.");
+  CHECK(*textOf(2, 0) == "KID's 0.6 liter flat 2 engine.");
+  CHECK(*textOf(3, 0) == "PAC's V8 FRUIT INJECTION engine.");
+  CHECK(textOf(4, 0) == nullptr);   // names no engine: the game's text
+  std::error_code ignored;
+  fs::remove_all(mods, ignored);
+}
+
+// Every car of a long list is read (80 were once the most, and the list grew past them); one past the most is left out.
+void aLongListIsReadWhole() {
+  const fs::path mods = modsFolder();
+  std::ofstream list(mods / "cars.txt");
+  for (std::size_t k = 0; k <= assets::kMostModCars; ++k) {
+    const std::string name = "car" + std::to_string(k);
+    writePack(mods, name);
+    list << name << " class = 1\n";
+  }
+  list.close();
+  assets::configureModCars(mods);
+  CHECK(assets::modCars().size() == assets::kMostModCars && assets::modFamilies().size() == assets::kMostModCars);
+  CHECK(assets::modCars().back().name == "car" + std::to_string(assets::kMostModCars - 1));
+  std::error_code ignored;
+  fs::remove_all(mods, ignored);
+}
+
 }  // namespace
 
 int main() {
@@ -124,6 +209,9 @@ int main() {
   theClassRuleStaysForTheRest();
   aDuelGivesItsCar(mods);
   aTourGivesItsCar();
+  eachCareerHasItsOwn();
+  anEngineHasItsText();
+  aLongListIsReadWhole();
   std::error_code ignored;
   fs::remove_all(mods, ignored);
   if (g_failures != 0) return 1;

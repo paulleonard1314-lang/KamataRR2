@@ -31,10 +31,18 @@ int asInt(std::uint32_t v) { return static_cast<std::int32_t>(v); }
 std::uint32_t asWord(int v) { return static_cast<std::uint32_t>(v); }
 
 std::uint32_t textOf(MenuKit& kit, const std::string& words) { return runtimeText(kit.context().frame, words); }
+template <typename Bytes>
+std::string wordsOf(const Bytes& name) { return std::string(name.begin(), std::find(name.begin(), name.end(), 0)); }
+std::string playersTeam(MenuKit& kit) { return wordsOf(kit.record().name_long); }
+// A driver's name: the player's is the profile's driver name.
 std::string nameOf(std::int32_t entrant, MenuKit& kit) {
   if (entrant != 0) return rules::entrantName(entrant);
-  const auto& name = kit.record().name_long;
-  return std::string(name.begin(), std::find(name.begin(), name.end(), 0));
+  const std::string own = wordsOf(kit.record().name_short);
+  return own.empty() ? playersTeam(kit) : own;
+}
+std::string teamOf(std::int32_t entrant, MenuKit& kit) {
+  const std::string team = rules::entrantTeam(entrant);   // empty for the player's
+  return team.empty() ? playersTeam(kit) : team;
 }
 
 }  // namespace
@@ -127,7 +135,7 @@ void drawPaintShop(MenuKit& kit, const std::string& title, const std::vector<Pai
   constexpr std::size_t kFewChoices = 6;
   const bool tight = choices.size() > kFewChoices;   // the online room's
   const bool full = choices.size() > kFewChoices + 1;
-  const int kFirstY = tight ? 0x64 : 0x7C, kRowHeight = full ? 0x1A : tight ? 0x1D : 0x24, kValueDown = tight ? 0x0C : 0x0F;
+  const int kFirstY = full ? 0x60 : tight ? 0x64 : 0x7C, kRowHeight = full ? 0x1C : tight ? 0x1D : 0x24, kValueDown = full ? 0x10 : tight ? 0x0C : 0x0F;
   constexpr int kLabelX = 0x2E, kEnds = 0x0C;
   constexpr int kSwatchX = 0x94, kSwatchWidth = 0x34, kSwatchHeight = 0x0C;
   constexpr int kCorner = 0x5F, kBar = 0x52, kBarEnd = 0x56, kShade = 0x53, kShadeEnd = 0x57, kGrow = 0x12;   // the factory's cursor
@@ -189,7 +197,7 @@ void drawReport(MenuKit& kit) {
   const int t = asInt(kit.word(word::kCounter));
   header(kit, "RACE REPORT");
   write(kit, kLabelFont, kLeft, kHeadY, "ROUND " + std::to_string(r.round + 1) + "  " + course.name, kText, levelAt(kit, t));
-  writeRight(kit, kLabelFont, kRight, kHeadY, (r.finished ? "PLACE " + std::to_string(r.place + 1) : std::string("NOT FINISHED")) + "   +" + std::to_string(r.points) + " PTS", kChosen, levelAt(kit, t));
+  writeRight(kit, kLabelFont, kRight, kHeadY, (r.finished ? "PLACE " + std::to_string(r.classPlace + 1) + (rules::oneMake() ? "" : std::string(" IN ") + rules::className(r.extra)) : std::string("NOT FINISHED")) + "   +" + std::to_string(r.points) + " PTS", kChosen, levelAt(kit, t));
   rule(kit, kLeft, kRight, kRuleY);
   // The small contracts share a line.
   std::size_t small = 0, smallOver = 0;
@@ -205,8 +213,8 @@ void drawReport(MenuKit& kit) {
     writeRight(kit, kLineFont, kRight, y, rules::moneyText(money), kText, level);
     y += kLineHeight;
   };
-  line("PRIZE MONEY", r.finished ? (r.extra ? "EXTRA place " : "STANDARD place ") + std::to_string(r.classPlace + 1) : "", r.purse, kText);
-  line("TARGET", "place " + std::to_string(r.target) + (r.onTarget ? " met" : " missed"), r.targetMoney, r.onTarget ? kSpecial : kText);
+  line("PRIZE MONEY", r.finished ? rules::ordinal(r.classPlace + 1) + " in " + (rules::oneMake() ? "the race" : rules::className(r.extra)) : "", r.purse, kText);
+  line("TARGET", rules::ordinal(r.target) + (rules::oneMake() ? "" : " overall") + (r.onTarget ? ", met" : r.finished ? ", you were " + rules::ordinal(r.place + 1) : ", missed"), r.targetMoney, r.onTarget ? kSpecial : kText);
   if (r.rival >= 0) line(std::string("RIVAL ") + rules::rival(static_cast<std::size_t>(r.rival)).name, r.rivalBeaten ? "beaten" : "ahead of you", r.rivalMoney, r.rivalBeaten ? kSpecial : kText);
   for (const rules::SponsorReport& paid : r.sponsors) {
     if (rules::sponsors()[static_cast<std::size_t>(paid.sponsor)].small) continue;
@@ -226,22 +234,49 @@ void drawReport(MenuKit& kit) {
   runner::classBackdrop(kit, -1, 0);
 }
 
-void drawStandings(MenuKit& kit) {
-  constexpr int kNumberRight = 0x34, kNameX = 0x44, kTeamX = 0x110, kRivalX = 0x1B0, kGainedRight = 0x210, kTallLine = 0x1A, kFewLines = 9, kLastY = 0x152;
-  const std::vector<rules::Standing> table = rules::standings();
-  const int lines = static_cast<int>(table.size()), kFirstY = lines > kFewLines ? 0x64 : 0x68, kLineHeight = lines > kFewLines ? std::min((kLastY - kFirstY) / lines, kTallLine) : kTallLine;
+void drawContracts(MenuKit& kit) {
+  constexpr int kNoteX = 0x130, kHeadY = 0x62, kRuleY = 0x78, kFirstY = 0x84, kLineHeight = 0x18;
   const int t = asInt(kit.word(word::kCounter));
-  header(kit, rules::team().season.extra ? "EXTRA CLASS" : "STANDARD CLASS");
+  header(kit, "SPONSORS");
+  write(kit, kLabelFont, kLeft, kHeadY, "CONTRACTS", kText, levelAt(kit, t));
+  rule(kit, kLeft, kRight, kRuleY);
+  int y = kFirstY, at = 2;
+  for (const rules::SponsorReport& line : rules::endingContracts()) {
+    const int level = levelAt(kit, t - at++ * 2 * kStagger);
+    const std::string note = !line.ended ? "one race left" : line.demand ? "contract over" : "contract lost";
+    write(kit, kLineFont, kLeft, y, rules::sponsors()[static_cast<std::size_t>(line.sponsor)].name, kText, level);
+    write(kit, kLineFont, kNoteX, y, note, line.ended ? kChosen : kSpecial, level);
+    y += kLineHeight;
+  }
+  rule(kit, kLeft, kRight, y);
+  runner::classBackdrop(kit, -1, 0);
+}
+
+void drawStandings(MenuKit& kit) {
+  constexpr int kNumberRight = 0x34, kNameX = 0x44, kTeamX = 0xF8, kRivalX = 0x1B8, kGainedRight = 0x210, kTallLine = 0x1A, kFewLines = 9, kLastY = 0x152, kMostLines = 12, kArrowX = 0x0E, kArrowSize = 6, kUp = 0, kDown = 1;
+  const std::vector<rules::Standing> table = rules::standings();
+  // A table longer than the page (a race of one make has one class) opens with the player's line in it, and the up and down buttons move it: the state's column word counts the steps.
+  const int all = static_cast<int>(table.size()), lines = std::min(all, kMostLines), last = all - lines;
+  const int own = static_cast<int>(std::find_if(table.begin(), table.end(), [](const rules::Standing& line) { return line.entrant == 0; }) - table.begin());
+  const int opened = std::clamp(own - lines + 3, 0, last);
+  std::uint32_t& moved = kit.word(word::kSelH);
+  const int first = std::clamp(opened + asInt(moved), 0, last);
+  moved = asWord(first - opened);
+  const int kFirstY = lines > kFewLines ? 0x64 : 0x68, kLineHeight = lines > kFewLines ? std::min((kLastY - kFirstY) / lines, kTallLine) : kTallLine;
+  const int t = asInt(kit.word(word::kCounter));
+  header(kit, rules::oneMake() ? std::string("ONE MAKE") : std::string(rules::className(rules::team().season.extra)) + " CLASS");
+  if (first > 0) arrow(kit, kSite, kArrowX, kFirstY + 2, kArrowSize, kUp, kit.colour(kSite, kText));
+  if (first < last) arrow(kit, kSite, kArrowX, kFirstY + (lines - 1) * kLineHeight + 2, kArrowSize, kDown, kit.colour(kSite, kText));
   const std::int32_t rival = rules::raceRival() + 1;   // 0: none
   const std::int32_t mate = rules::mateSlot() + 1;   // 0: none
   int y = kFirstY;
-  for (std::size_t i = 0; i < table.size(); ++i, y += kLineHeight) {
+  for (std::size_t i = static_cast<std::size_t>(first); i < static_cast<std::size_t>(first + lines); ++i, y += kLineHeight) {
     const rules::Standing& line = table[i];
-    const int level = levelAt(kit, t - static_cast<int>(i) * 3), colour = line.entrant == 0 || line.entrant == mate ? kChosen : kText;
+    const int level = levelAt(kit, t - (static_cast<int>(i) - first) * 3), colour = line.entrant == 0 || line.entrant == mate ? kChosen : kText;
     writeRight(kit, kLineFont, kNumberRight, y, std::to_string(i + 1), colour, level);
     write(kit, kLineFont, kNameX, y, nameOf(line.entrant, kit), colour, level);
-    if (line.entrant == rival) write(kit, kHintFont, kRivalX, y + 1, "RIVAL", kSpecial, level);
-    if (line.entrant != 0) write(kit, kLineFont, kTeamX, y, line.entrant == mate ? nameOf(0, kit) : rules::entrantTeam(line.entrant), colour, level);
+    if (rival > 0 && line.entrant == rival) write(kit, kHintFont, kRivalX, y + 1, "RIVAL", kSpecial, level);
+    write(kit, kLineFont, kTeamX, y, teamOf(line.entrant, kit), colour, level);
     if (const std::int32_t gained = rules::report().gained[static_cast<std::size_t>(line.entrant)]; gained > 0) writeRight(kit, kLineFont, kGainedRight, y, "+" + std::to_string(gained), kSpecial, level);
     writeRight(kit, kLineFont, kRight, y, std::to_string(line.points), colour, level);
   }
@@ -249,7 +284,7 @@ void drawStandings(MenuKit& kit) {
 }
 
 void drawRivals(MenuKit& kit) {
-  constexpr int kNameX = 0x2C, kTeamX = 0xD8, kBarX = 0x178, kBarWidth = 0x78, kBarHeight = 7, kFirstY = 0x66, kLineHeight = 0x15, kMostRivalry = 100;
+  constexpr int kNameX = 0x2C, kTeamX = 0xC4, kBarX = 0x178, kBarWidth = 0x78, kBarHeight = 7, kFirstY = 0x66, kLineHeight = 0x15, kMostRivalry = 100;
   constexpr std::size_t kMostLines = 11;   // the hottest ones
   const rules::Rivalries& rivalry = rules::team().rivalry;
   std::vector<std::size_t> order(rivalry.size());
@@ -263,7 +298,8 @@ void drawRivals(MenuKit& kit) {
     const rules::RivalryLevel level = rules::rivalryLevel(rivalry[k]);
     const int light = levelAt(kit, t - at++ * 3), colour = level >= rules::RivalryLevel::Rival ? kChosen : kText;
     write(kit, kLineFont, kNameX, y, rules::rival(k).name, colour, light);
-    write(kit, kLineFont, kTeamX, y, rules::rival(k).team, colour, light);
+    const auto entrant = static_cast<std::int32_t>(k) + 1;
+    write(kit, kLineFont, kTeamX, y, entrant - 1 == rules::mateSlot() ? std::string(rules::rival(k).team) : rules::entrantTeam(entrant), colour, light);
     writeRight(kit, kLineFont, kRight, y, rules::rivalryName(level), colour, light);
     // the bar grows with the page
     const int full = rivalry[k] * kBarWidth / kMostRivalry, grown = full * light / kFull;
@@ -275,7 +311,7 @@ void drawRivals(MenuKit& kit) {
 }
 
 void drawTeams(MenuKit& kit) {
-  constexpr int kNumberRight = 0x34, kNameX = 0x44, kDown = 0x11, kGainedRight = 0x210, kFirstY = 0x68, kTallLine = 0x24, kLowLine = 0x15, kFewLines = 7, kNamesX = 0xE0;
+  constexpr int kNumberRight = 0x34, kNameX = 0x44, kDown = 0x11, kGainedRight = 0x210, kFirstY = 0x68, kTallLine = 0x24, kLowLine = 0x15, kFewLines = 7, kNamesX = 0x108;
   const std::vector<rules::TeamStanding> table = rules::teamStandings();
   const bool low = static_cast<int>(table.size()) > kFewLines;   // the drivers beside their team, not under it
   const int kLineHeight = low ? kLowLine : kTallLine, font = low ? kLineFont : kLabelFont;
@@ -286,11 +322,55 @@ void drawTeams(MenuKit& kit) {
     const std::int32_t a = table[i].entrants[0], b = table[i].entrants[1];
     const int level = levelAt(kit, t - static_cast<int>(i) * 3), colour = a == 0 ? kChosen : kText;
     writeRight(kit, font, kNumberRight, y, std::to_string(i + 1), colour, level);
-    write(kit, font, kNameX, y, a == 0 ? nameOf(0, kit) : rules::entrantTeam(a), colour, level);
-    write(kit, kHintFont, low ? kNamesX : kNameX + 8, low ? y + 1 : y + kDown, (a == 0 ? "You" : nameOf(a, kit)) + " / " + nameOf(b, kit), colour, level);
+    write(kit, font, kNameX, y, teamOf(a, kit), colour, level);
+    write(kit, kHintFont, low ? kNamesX : kNameX + 8, low ? y + 1 : y + kDown, nameOf(a, kit) + " / " + nameOf(b, kit), colour, level);
     const std::int32_t gained = rules::report().gained[static_cast<std::size_t>(a)] + rules::report().gained[static_cast<std::size_t>(b)];
     if (gained > 0) writeRight(kit, kLineFont, kGainedRight, y, "+" + std::to_string(gained), kSpecial, level);
     writeRight(kit, font, kRight, y, std::to_string(table[i].points), colour, level);
+  }
+  runner::classBackdrop(kit, -1, 0);
+}
+
+void drawRules(MenuKit& kit) {
+  constexpr int kTextX = 0xA8, kFirstY = 0x68, kLineHeight = 0x11, kGap = 7;
+  const rules::Season& season = rules::team().season;
+  const std::string cars = std::to_string(rules::fieldCars());
+  std::vector<Detail> lines;
+  const std::string paid = rules::fieldCars() > rules::kSmallField ? "The first " + std::to_string(rules::kLargePoints.size()) : "The first " + std::to_string(rules::kPoints.size());
+  if (rules::oneMake()) {
+    lines = {{"THE CARS", "All " + cars + " drivers race the same car, the " + rules::championshipAt(static_cast<std::size_t>(season.championship)).loanName + "."},
+             {"POINTS", paid + " to finish score points."},
+             {"MONEY", "Prize money and your sponsors' objectives go by your place in the race."}};
+  } else {
+    const int extras = rules::fieldExtras() + (season.extra ? 1 : 0);
+    const std::string own = rules::className(season.extra);
+    lines = {{"TWO CLASSES", std::to_string(extras) + " EXTRA cars and " + std::to_string(rules::fieldCars() - extras) + " STANDARD cars race together. The EXTRA cars are faster and start in front."},
+             {"YOUR RACE", "You race your own class: finish ahead of the other " + own + " cars to win."},
+             {"POINTS", paid + " of each class score. Points, prize money and sponsors go by your place in your class."}};
+  }
+  lines.push_back({"TARGET", std::string("Each race asks for a place that suits your car") + (rules::oneMake() ? "" : ", counted among all the cars") + ". It pays extra."});
+  if (!rules::oneMake()) lines.push_back({"ON THE ROAD", "The yellow row beside the track shows your place in your class. Drivers of the other class are grey."});
+  header(kit, "HOW IT WORKS");
+  const int t = asInt(kit.word(word::kCounter));
+  int y = kFirstY, at = 0;
+  for (const Detail& line : lines) {
+    const int level = levelAt(kit, t - at++ * 2 * kStagger);
+    write(kit, kLineFont, kLeft, y, line.label, kSpecial, level);
+    std::string row;
+    for (std::size_t from = 0; from < line.value.size();) {   // as many words as fit
+      const std::size_t space = std::min(line.value.find(' ', from), line.value.size());
+      const std::string next = line.value.substr(from, space - from), longer = row.empty() ? next : row + " " + next;
+      if (!row.empty() && widthOf(kit, kLineFont, longer) > kRight - kTextX) {
+        write(kit, kLineFont, kTextX, y, row, kText, level);
+        y += kLineHeight;
+        row = next;
+      } else {
+        row = longer;
+      }
+      from = space + 1;
+    }
+    write(kit, kLineFont, kTextX, y, row, kText, level);
+    y += kLineHeight + kGap;
   }
   runner::classBackdrop(kit, -1, 0);
 }

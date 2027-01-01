@@ -49,6 +49,7 @@ enum State : std::uint32_t {
   kReport = 130,
   kReportStandings = 131,
   kReportTeams = 132,
+  kReportContracts = 142,
   kTeamsPage = 133,
   kRivalsPage = 134,
   kWorkshop = 135,
@@ -57,6 +58,9 @@ enum State : std::uint32_t {
   kSponsorKinds = 138,
   kEngines = 139,
   kEngineCard = 140,   // OK buys the engine and puts it in
+  kUpgradeCard = 141,  // OK makes the car an EXTRA one
+  kRulesPage = 143,    // how the season's races count, from the standings
+  kRulesFirst = 144,   // the same once a championship is entered: OK goes on to its first race
 };
 // The sub-mode word, as the garage's lists use it.
 enum Sub : std::uint32_t { kFadingIn = 0, kOpen = 1, kLeaving = 2, kCancelling = 3 };
@@ -78,6 +82,8 @@ struct Local {
   std::uint32_t menuRow = 0;     // the row the team's menu comes back to
   std::uint32_t series = 0;      // the list of championships: 0 the titles, 1 + k the open events of kind k
   std::uint32_t engine = 0;      // the card's place in the list of engines, from 0, the first after the car's own
+  std::uint32_t forDriver = 0;   // the garage is open for the driver's car
+  std::int32_t ownRow = -1;      // the player's car meanwhile, which the car select writes over
   std::uint32_t refused = 0;     // the information line shows a refusal until the cursor moves
 };
 
@@ -144,6 +150,12 @@ Answer stepList(MenuKit& kit, Local& local, const std::vector<Row>& rows, std::u
   return stepPage(kit, local, rows[row % rows.size()].open, true);
 }
 
+// The car the car select begins at: a mod car stands in the record as the car of the game it is made from.
+void pointCarSelect(MenuKit& kit, std::int32_t row) {
+  assets::setChosenModRow(row);
+  kit.record().selected_car = static_cast<std::int16_t>(assets::isModCarRow(row) ? assets::modBaseRowOfRow(row) : row);
+}
+
 // ---- The team's menu ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 std::string count(std::size_t n, const std::string& what) { return std::to_string(n) + " " + what + (n == 1 ? "" : "s"); }
 
@@ -169,14 +181,15 @@ std::vector<Row> menuRows() {
     const assets::Rr2Tour& tour = rules::championshipAt(static_cast<std::size_t>(team.season.championship)).tour;
     race = "round " + std::to_string(team.season.round + 1) + " of " + std::to_string(tour.races.size()) + " / " + tour.name;
   }
+  const std::size_t ending = rules::lastRaceContracts();
   std::vector<Row> rows = {{season ? "NEXT RACE" : "RACE", race, season || canRace},
           {"CAR DEALER", "buy a new car.", true},
-          {"GARAGE", team.cars.empty() ? "no cars yet." : "choose your car / " + count(team.cars.size(), "car") + ".", !team.cars.empty()},
+          {"GARAGE", team.cars.empty() ? "no cars yet." : "choose your car / " + count(rules::carCount(), "car") + ".", !team.cars.empty()},
           {"PAINT SHOP", team.cars.empty() ? "no cars yet." : "the team's paint on every car.", !team.cars.empty()},
-          {"TUNING", team.cars.empty() ? "no cars yet." : "parts and engines for the car you race.", !team.cars.empty()},
+          {"TUNING", team.cars.empty() ? "no cars yet." : "parts, engines and the EXTRA upgrade.", !team.cars.empty()},
           {"DRIVERS", team.driver < 0 ? "hire a driver for a second car." : std::string(rules::drivers()[static_cast<std::size_t>(team.driver)].name) + " drives for your team.", true},
-          {"SPONSORS", std::to_string(rules::signedOf(false)) + " of " + std::to_string(rules::kSponsorSlots) + " signed / " + std::to_string(rules::signedOf(true)) + " small contracts.", true},
-          {"STANDINGS", season ? "see the points and your rivals." : "see your rivals.", true}};
+          {"SPONSORS", std::to_string(rules::signedOf(false)) + " of " + std::to_string(rules::kSponsorSlots) + " signed / " + std::to_string(rules::signedOf(true)) + " small" + (ending > 0 ? " / " + std::to_string(ending) + " in the last race." : " contracts."), true},
+          {"STANDINGS", season ? "see the points, your rivals and how it works." : "see your rivals.", true}};
   if (season) rows.push_back({"LEAVE CHAMPIONSHIP", rules::refundsEntry() ? "the entry is paid back." : "the entry is lost.", true});
   rows.push_back({"EXIT", "return to the race modes.", true});
   return rows;
@@ -186,11 +199,10 @@ void setMenuTexts() {
   const rules::Team& team = rules::team();
   const std::string record = "Fame " + std::to_string(team.fame) + ". " + count(static_cast<std::size_t>(team.races), "race") + ", " + count(static_cast<std::size_t>(team.wins), "win") + ", " + count(team.titles.size(), "title") + ".";
   rules::setText(kMenuTexts + kRace, team.season.championship >= 0 ? "Head out to the next round of your championship. " + record : "Pick a championship for your team. " + record);
-  rules::setText(kMenuTexts + kDealer, team.fame < rules::kExtraFame ? "Browse the cars on sale. EXTRA cars are for teams of fame " + std::to_string(rules::kExtraFame) + " or more."
-                                                                     : "Browse the cars on sale. A new car joins your garage as soon as you pay for it.");
+  rules::setText(kMenuTexts + kDealer, std::string("Browse the cars on sale. A new car joins your garage as soon as you pay for it, and can become an EXTRA car later in TUNING."));
   rules::setText(kMenuTexts + kGarage, "View the cars your team owns and pick the one to drive.");
   rules::setText(kMenuTexts + kPaintRow, "Choose the paint scheme and the colors your team races in. Your sponsors' stickers go on by themselves.");
-  rules::setText(kMenuTexts + kTuningRow, "Mend the weak point of the car you last raced or picked in the garage, or give it the engine of another car.");
+  rules::setText(kMenuTexts + kTuningRow, "Mend the weak point of the car you last raced or picked in the garage, give it the engine of another car, or make it an EXTRA car" + (team.fame < rules::kExtraFame ? " from fame " + std::to_string(rules::kExtraFame) + " on." : std::string(".")));
   rules::setText(kMenuTexts + kDriverRow, "A hired driver races a second car in your team's colors. You get half of the prize money and pay a wage for each race.");
   rules::setText(kMenuTexts + kSponsorRow, "Sponsors pay for every race and put their stickers on your cars. The main ones have an objective and a demand of their own.");
   rules::setText(kMenuTexts + kStandingsRow, "Check the points of your championship, and which drivers have a score to settle with you.");
@@ -205,10 +217,12 @@ void enterRunner(MenuKit& kit) {
   kit.enterScreen(kSite, kRunnerScreen, kTeamCareerGroup, 1);
 }
 
-void openShowroomPage(MenuKit& kit, bool dealer) {
-  std::vector<std::int32_t> rows = dealer ? rules::dealerRows() : rules::garageRows();
-  if (dealer) std::erase_if(rows, [](std::int32_t row) { return rules::owns(row); });
-  rules::openShowroom(std::move(rows), dealer);
+// The driver's car has a row of its own above the drivers, once the team has somebody to drive it.
+bool choosesDriverCar() { return (rules::team().driver >= 0 || rules::team().season.driver >= 0) && !rules::team().cars.empty(); }
+
+void openShowroomPage(MenuKit& kit, bool dealer, const std::vector<std::int32_t>* rows = nullptr, std::int32_t at = -1) {
+  // The garage opens on the car the team last raced or picked, the driver's on the one the driver has.
+  rules::openShowroom(rows != nullptr ? *rows : dealer ? rules::saleRows() : rules::garageRows(), dealer, rows != nullptr, dealer ? -1 : rows != nullptr ? at : rules::ownCar());
   SelectCarArgs args;
   enterSelectCar(kit, static_cast<std::size_t>(findScreenByName("select_car")), args);
   openPage(kit, kShowroom);
@@ -229,11 +243,11 @@ void stepTeamMenu(MenuKit& kit, Local& local) {
       else openPage(kit, kSeries, local.series);
       break;
     case kDealer:
-    case kGarage: openShowroomPage(kit, row == kDealer); break;
+    case kGarage: local.forDriver = 0, openShowroomPage(kit, row == kDealer); break;
     case kLeaveRow: openPage(kit, kLeaveCard); break;
     case kPaintRow: openPage(kit, kPaintShop); break;
     case kTuningRow: openPage(kit, kWorkshop); break;
-    case kDriverRow: openPage(kit, kDrivers, rules::team().driver < 0 ? 0 : asWord(rules::team().driver)); break;
+    case kDriverRow: openPage(kit, kDrivers); break;
     case kSponsorRow: openPage(kit, kSponsorKinds); break;
     case kStandingsRow: openPage(kit, rules::team().season.championship >= 0 ? kStandingsPage : kRivalsPage); break;
     default:
@@ -329,12 +343,20 @@ void stepPaintShop(MenuKit& kit, Local& local) {
 // ---- The workshop ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 void stepWorkshop(MenuKit& kit, Local& local) {
   constexpr std::uint32_t kEngineRow = static_cast<std::uint32_t>(rules::kTuningParts);
-  const std::int32_t row = rules::ownCar();
+  constexpr std::uint32_t kClassRow = kEngineRow + 1;   // a car of one version has none: OK stands there
+  std::int32_t row = rules::ownCar();
+  const bool twoVersions = rules::otherVersion(row) >= 0, upgradable = rules::upgradeOf(row) >= 0;
+  const bool switched = twoVersions && !upgradable && kit.word(word::kSubMode) == kOpen && kit.word(word::kSelV) == kClassRow && ((kit.pads().pad[0].repeat & (kPadLeft | kPadRight)) != 0 || kit.pads().pad[0].decision != 0);
+  if (switched) {
+    rules::setRaceCar(rules::otherVersion(row));
+    row = rules::ownCar();
+  }
   std::vector<career_pages::PaintChoice> choices;
   for (std::size_t part = 0; part < rules::kTuningParts; ++part)
     choices.push_back({.label = rules::tuningPart(part).name, .value = "", .level = rules::tuningLevels(row)[part], .levels = rules::kTuningLevels});
   const std::int32_t engine = rules::fittedEngine(row);
   choices.push_back({.label = "ENGINE SWAP", .value = engine < 0 ? "OWN ENGINE" : engine_words::carName(kit, engine), .turns = false});
+  if (twoVersions) choices.push_back({.label = "CLASS", .value = upgradable ? "EXTRA UPGRADE" : rules::isExtra(row) ? "EXTRA" : "STANDARD", .turns = !upgradable});
   choices.push_back({"OK", ""});
   hintSet(kit, kSite, kHintList);
   ++kit.word(word::kTimer20);
@@ -343,7 +365,8 @@ void stepWorkshop(MenuKit& kit, Local& local) {
     local.refused = 0;
   }
   const std::uint32_t chosen = kit.word(word::kSelV);
-  const bool leaving = chosen >= kEngineRow;   // the last two rows lead out of the page
+  const bool onClass = twoVersions && chosen == kClassRow;
+  const bool leaving = chosen >= kEngineRow;   // the last rows lead out of the page
   const bool fitted = !leaving && kit.word(word::kSubMode) == kOpen && kit.pads().pad[0].decision != 0 && rules::tune(row, chosen);
   std::string line = chosen == kEngineRow ? "Put another car's engine in, with its gearbox, its driven wheels and its sound." : "Leave the workshop.";
   if (!leaving) {
@@ -352,9 +375,10 @@ void stepWorkshop(MenuKit& kit, Local& local) {
     if (rules::weakPoint(row) == chosen) line += " This car's weak point: the gain is twice as big.";
     line += price == 0 ? " Fully tuned." : (local.refused != 0 ? " Your team cannot pay " : " The next level costs ") + rules::moneyText(price) + ".";
   }
+  if (onClass) line = upgradable ? "Make this car an EXTRA car for " + rules::moneyText(rules::upgradePrice(row)) + ". You keep the STANDARD version too." : "Left and right change the version you race. Each one has its own parts and engine.";
   kit.word(word::kTextId) = rules::setText(kPageTexts + 10 + chosen, line);
   career_pages::drawPaintShop(kit, "TUNING", choices, row);
-  if (fitted) {   // the page stays, for the next level
+  if (fitted || switched) {   // the page stays, for the next level
     cue(kit, kPageCue);
     ++kit.word(word::kCounter);
     return;
@@ -362,7 +386,31 @@ void stepWorkshop(MenuKit& kit, Local& local) {
   const Answer answer = stepPage(kit, local, leaving, true);
   if (answer == Answer::None) return;
   if (answer == Answer::Chosen && chosen == kEngineRow) openPage(kit, kEngines, 0);
+  else if (answer == Answer::Chosen && onClass && upgradable) local.refused = 0, openPage(kit, kUpgradeCard);
   else openTeamMenu(kit, local);
+}
+
+void openTurntable(MenuKit& kit, Local& local, std::int32_t row);
+
+// The EXTRA version of the car: what it costs and what goes with it. The turntable shows the car as it does a new one.
+void stepUpgradeCard(MenuKit& kit, Local& local) {
+  const std::int32_t car = rules::ownCar(), extra = rules::upgradeOf(car);
+  if (extra < 0) return openPage(kit, kWorkshop);
+  const std::int32_t asked = rules::fameToBuy(extra), fame = rules::team().fame;
+  const std::string price = rules::moneyText(rules::upgradePrice(car));
+  hintSet(kit, kSite, kHintOkCancel);
+  kit.word(word::kTextId) = rules::setText(kPageTexts + 1, local.refused == 0 ? "Make this car an EXTRA car? You can still race the STANDARD version whenever you like."
+                                                           : fame < asked ? "Your team is not known enough yet. It needs fame " + std::to_string(asked) + ", and has " + std::to_string(fame) + "."
+                                                                          : "This upgrade costs " + price + ". Your team has only " + rules::moneyText(rules::team().money) + ".");
+  const Answer answer = stepPage(kit, local, rules::canUpgrade(car), true);
+  std::vector<Detail> lines = {{"price :", price}, {"fame :", std::to_string(asked) + (fame < asked ? " / you have " + std::to_string(fame) : "")}};
+  lines.push_back({"STANDARD version :", "stays yours"});
+  if (rules::tuningLevels(car) != rules::TuningLevels{}) lines.push_back({"tuning parts :", "in both versions"});
+  if (rules::fittedEngine(car) >= 0) lines.push_back({"swapped engine :", "stays in the STANDARD"});
+  career_pages::drawCard(kit, "EXTRA UPGRADE", engine_words::carName(kit, car), lines, false);
+  if (answer == Answer::None) return;
+  if (answer == Answer::Chosen && rules::upgrade(car)) openTurntable(kit, local, extra);
+  else openPage(kit, kWorkshop, asWord(static_cast<int>(rules::kTuningParts)) + 1);
 }
 
 // ---- The engine swap -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -456,7 +504,7 @@ void stepChampionships(MenuKit& kit, Local& local) {
     const bool known = rules::team().fame >= c.fame;
     const std::string win = " / win " + rules::moneyText(rules::purseOf(all[i])) + (c.tour.races.size() > 1 ? " a race" : "");
     std::string hint = !known ? "needs fame " + std::to_string(c.fame) : "entry " + (c.fee == 0 ? std::string("free") : rules::moneyText(c.fee)) + win;
-    if (known && c.loan >= 0) hint = "car lent : " + c.loanName + win;
+    if (known && c.loan >= 0) hint = "all in the " + c.loanName + win;
     if (rules::titleWon(all[i])) hint += " / won";
     rows.push_back({c.tour.name, hint, rules::canEnter(all[i])});
     rules::setText(kChampionshipTexts + i, c.tour.text + (c.bonus > 0 ? " The champion receives " + rules::moneyText(c.bonus) + "." : ""));
@@ -489,12 +537,13 @@ void stepChampionshipCard(MenuKit& kit, Local& local) {
     const assets::RaceRoad course = assets::roadOf(race);
     lines.push_back({"race " + std::to_string(lines.size() + 1) + ", " + kTimes[static_cast<std::size_t>(std::clamp(course.timeOfDay, 0, 2))] + " :", course.name + " / " + count(static_cast<std::size_t>(race.laps), "lap")});
   }
-  if (chosen.loan >= 0) lines.push_back({"car lent :", chosen.loanName});
+  if (chosen.loan >= 0) lines.push_back({"every car :", chosen.loanName + ", lent"});
+  else if (rules::fieldCars() > rules::kSmallField) lines.push_back({"grid :", std::to_string(rules::fieldCars() / 2) + " EXTRA, " + std::to_string(rules::fieldCars() / 2) + " STANDARD"});
   lines.push_back({"entry :", chosen.fee == 0 ? "free" : rules::moneyText(chosen.fee)});
   lines.push_back({"winner :", rules::moneyText(rules::purseOf(championship)) + (chosen.tour.races.size() > 1 ? " a race" : "")});
   career_pages::drawCard(kit, "CHAMPIONSHIP", chosen.tour.name, lines, false);
   if (answer == Answer::None) return;
-  if (answer == Answer::Chosen && rules::enter(championship)) enterRunner(kit);
+  if (answer == Answer::Chosen && rules::enter(championship)) openPage(kit, kRulesFirst);
   else local.refused = 0, openPage(kit, kChampionships, local.championship);
 }
 
@@ -589,11 +638,45 @@ void stepSponsorCard(MenuKit& kit, Local& local) {
   openPage(kit, kSponsors, local.sponsor);
 }
 
+// ---- The driver's car ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+std::int32_t chosenRow(MenuKit& kit);
+
+// What the information line says of it: how the car is raced, and in a championship which one the driver has there when it is another.
+std::string driverCarText(MenuKit& kit) {
+  const std::int32_t car = rules::driverCar(), raced = rules::mateCar();
+  if (raced >= 0 && rules::championshipAt(static_cast<std::size_t>(rules::team().season.championship)).loan >= 0) return "This championship lends your driver a car too. Yours is raced again after it.";
+  if (car < 0) return "Choose the car your driver races. Until then it is any other car of your garage.";
+  const std::string name = engine_words::carName(kit, car);
+  if (raced >= 0 && raced != car && raced != rules::otherVersion(car)) return "The " + name + " has no version for this class. Your driver has the " + engine_words::carName(kit, raced) + " in this championship.";
+  return "Your driver races it in the class you race in, with its own parts and engine. You may race the same car.";
+}
+
+// The garage again, for the driver. The car select begins at the car the record names and leaves its choice there, so the player's own is put aside.
+void openDriverGarage(MenuKit& kit, Local& local) {
+  const std::vector<std::int32_t> rows = rules::driverRows();
+  if (rows.empty()) {
+    cue(kit, kRefusedCue);
+    return openPage(kit, kDrivers);
+  }
+  local.forDriver = 1;
+  local.ownRow = chosenRow(kit);
+  std::int32_t at = rules::driverCar();
+  if (std::find(rows.begin(), rows.end(), at) == rows.end()) at = rules::otherVersion(at);
+  if (std::find(rows.begin(), rows.end(), at) != rows.end()) pointCarSelect(kit, at);
+  openShowroomPage(kit, false, &rows, at);
+}
+
 // ---- The drivers ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 void stepDrivers(MenuKit& kit, Local& local) {
   const auto all = rules::drivers();
   const rules::Team& team = rules::team();
   std::vector<Row> rows;
+  const std::uint32_t first = choosesDriverCar() ? 1 : 0;   // the row of the first driver
+  if (first != 0) {
+    const std::int32_t car = rules::driverCar();
+    rows.push_back({"DRIVER'S CAR", car < 0 ? "choose one of your cars." : engine_words::carName(kit, car), true});
+    rules::setText(kDriverTexts, driverCarText(kit));
+  }
   for (std::size_t i = 0; i < all.size(); ++i) {
     const rules::Driver& d = all[i];
     const bool hired = team.driver == static_cast<std::int32_t>(i);
@@ -601,16 +684,18 @@ void stepDrivers(MenuKit& kit, Local& local) {
     if (team.fame < d.fame) hint = "needs fame " + std::to_string(d.fame);
     if (hired) hint = "on your team / wage " + rules::moneyText(d.wage) + " a race";
     rows.push_back({d.name, hint, hired || rules::canHire(i)});
-    rules::setText(kDriverTexts + i, d.text);
+    rules::setText(kDriverTexts + first + i, d.text);
   }
-  const rules::Driver& chosen = all[kit.word(word::kSelV) % all.size()];
+  const std::uint32_t at = kit.word(word::kSelV);
+  const rules::Driver& chosen = all[(at < first ? 0 : at - first) % all.size()];
   const std::string refusal = team.fame < chosen.fame ? "This driver wants a better known team. It needs fame " + std::to_string(chosen.fame) + "."
                                                       : "Your team cannot pay the signing fee of " + rules::moneyText(chosen.signing) + ".";
   const Answer answer = stepList(kit, local, rows, rules::kTextFirst + kDriverTexts, refusal);
   career_pages::drawList(kit, "SELECT DRIVER", rows, false);
   if (answer == Answer::Cancelled) openTeamMenu(kit, local);
   if (answer != Answer::Chosen) return;
-  local.driver = kit.word(word::kSelV);
+  if (kit.word(word::kSelV) < first) return openDriverGarage(kit, local);
+  local.driver = kit.word(word::kSelV) - first;
   openPage(kit, kDriverCard);
 }
 
@@ -632,7 +717,8 @@ void stepDriverCard(MenuKit& kit, Local& local) {
   if (answer == Answer::None) return;
   if (answer == Answer::Chosen && hired) rules::dismiss();
   else if (answer == Answer::Chosen) rules::hire(driver);
-  openPage(kit, kDrivers, local.driver);
+  const bool asksCar = answer == Answer::Chosen && !hired && rules::driverCar() < 0;   // the next thing to do for a new driver
+  openPage(kit, kDrivers, asksCar ? 0 : local.driver + (choosesDriverCar() ? 1 : 0));
 }
 
 // ---- Founding, the standings, the report ---------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -649,15 +735,14 @@ void stepFound(MenuKit& kit, Local& local) {
   openTeamMenu(kit, local);
 }
 
-void openTurntable(MenuKit& kit, Local& local, std::int32_t row);
-
 void stepStandings(MenuKit& kit, Local& local, bool afterRace, bool teams = false) {
   hintSet(kit, kSite, kHintOk);
   const bool over = afterRace && rules::report().last;
-  const std::string place = "Your team is in place " + std::to_string(rules::report().standing + 1) + " of the championship.";
+  const std::string place = "Your team is in place " + std::to_string(rules::report().standing + 1) + " of the championship" + (rules::oneMake() ? "." : std::string(", among the ") + rules::className(rules::team().season.extra) + " cars.");
   kit.word(word::kTextId) = rules::setText(kPageTexts + 3, over ? (rules::report().standing == 0 ? "Your team is the champion!" : "The championship is over. Your team finished in place " + std::to_string(rules::report().standing + 1) + ".")
-                                                                : afterRace ? place : "The points of the championship so far.");
+                                                                : afterRace ? place : rules::oneMake() ? std::string("The points of the championship so far.") : std::string("Only the ") + rules::className(rules::team().season.extra) + " cars are in your table. The other class has its own points.");
   if (teams) kit.word(word::kTextId) = rules::setText(kPageTexts + 6, over ? "The final table of the teams. The points of both cars count." : "The table of the teams. The points of both cars count.");
+  if (const std::uint16_t pad = kit.pads().pad[0].repeat; !teams && kit.word(word::kSubMode) == kOpen && (pad & (kPadUp | kPadDown)) != 0) kit.word(word::kSelH) += (pad & kPadDown) != 0 ? 1u : asWord(-1);   // a long table moves (`drawStandings`)
   const Answer answer = stepPage(kit, local, true, !afterRace);
   if (teams) career_pages::drawTeams(kit);
   else career_pages::drawStandings(kit);
@@ -682,7 +767,19 @@ void stepRivals(MenuKit& kit, Local& local) {
                                                                        : "Contact on the track and close finishes make rivals. Quiet races calm them down.");
   const Answer answer = stepPage(kit, local, true, true);
   career_pages::drawRivals(kit);
-  if (answer != Answer::None) openTeamMenu(kit, local);
+  if (answer == Answer::Chosen && rules::team().season.championship >= 0) openPage(kit, kRulesPage);
+  else if (answer != Answer::None) openTeamMenu(kit, local);
+}
+
+// How the championship's races count: once it is entered, and after the standings.
+void stepRules(MenuKit& kit, Local& local, bool first) {
+  hintSet(kit, kSite, kHintOk);
+  kit.word(word::kTextId) = rules::setText(kPageTexts + 10, first ? "You can read this again under STANDINGS in your team's menu." : "How the races of your championship count.");
+  const Answer answer = stepPage(kit, local, true, !first);
+  career_pages::drawRules(kit);
+  if (answer == Answer::None) return;
+  if (first) enterRunner(kit);
+  else openTeamMenu(kit, local);
 }
 
 void stepReport(MenuKit& kit, Local& local) {
@@ -693,7 +790,20 @@ void stepReport(MenuKit& kit, Local& local) {
   if (r.newRival >= 0) kit.word(word::kTextId) = rules::setText(kPageTexts + 9, std::string(rules::rival(static_cast<std::size_t>(r.newRival)).name) + (rules::rivalryLevel(rules::team().rivalry[static_cast<std::size_t>(r.newRival)]) == rules::RivalryLevel::Nemesis ? " will not forget this. You have a nemesis." : " has had enough of you. You have a new rival."));
   if (rules::report().driverLeft) kit.word(word::kTextId) = rules::setText(kPageTexts + 7, "Your team could not pay its driver, who leaves after this championship.");
   career_pages::drawReport(kit);
-  if (answer == Answer::Chosen) openPage(kit, kReportStandings);
+  if (answer == Answer::Chosen) openPage(kit, rules::endingContracts().empty() ? kReportStandings : kReportContracts);
+}
+
+// The sponsors about to leave and those gone, on a page of their own: the report has a line for each race's money alone.
+void stepReportContracts(MenuKit& kit, Local& local) {
+  hintSet(kit, kSite, kHintOk);
+  const std::vector<rules::SponsorReport> lines = rules::endingContracts();
+  const bool over = std::any_of(lines.begin(), lines.end(), [](const rules::SponsorReport& line) { return line.ended; });
+  kit.word(word::kTextId) = rules::setText(kPageTexts + 4, over ? "You have room for a sponsor again. Choose SPONSORS in your team's menu to sign the same one or another." : "The next race is the last one of this contract. You can sign again once it is over.");
+  const Answer answer = stepPage(kit, local, true, false);
+  career_pages::drawContracts(kit);
+  if (answer != Answer::Chosen) return;
+  if (over) local.menuRow = kSponsorRow;   // where the team's menu opens
+  openPage(kit, kReportStandings);
 }
 
 // ---- The dealer and the garage ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -722,6 +832,15 @@ void stepShowroom(MenuKit& kit, Local& local) {
   rules::closeShowroom();
   const std::int32_t row = chosenRow(kit);
   kit.record().new_car_notice = 0;   // the car select's own word for a race it does not lead to
+  if (local.forDriver != 0) {
+    local.forDriver = 0;
+    if (state == kShowroomChosen) rules::setDriverCar(row);
+    pointCarSelect(kit, local.ownRow);
+    kit.word(word::kPrelude) = kPreludeProfileAndHelp;
+    runner::restoreMenuMusic(kit, kSite, kSite);
+    openPage(kit, kDrivers);
+    return;
+  }
   if (state == kShowroomChosen && dealer && rules::buy(row)) {
     openTurntable(kit, local, row);
     return;
@@ -786,12 +905,15 @@ MenuResult stepTeamCareer(MenuKit& kit, std::size_t row) {
     case kWorkshop: stepWorkshop(kit, local); break;
     case kEngines: stepEngines(kit, local); break;
     case kEngineCard: stepEngineCard(kit, local); break;
+    case kUpgradeCard: stepUpgradeCard(kit, local); break;
     case kSponsorKinds: stepSponsorKinds(kit, local); break;
     case kSponsors: stepSponsors(kit, local); break;
     case kDrivers: stepDrivers(kit, local); break;
     case kDriverCard: stepDriverCard(kit, local); break;
     case kTeamsPage: stepStandings(kit, local, false, true); break;
     case kRivalsPage: stepRivals(kit, local); break;
+    case kRulesPage: stepRules(kit, local, false); break;
+    case kRulesFirst: stepRules(kit, local, true); break;
     case kReportTeams: stepStandings(kit, local, true, true); break;
     case kSponsorCard: stepSponsorCard(kit, local); break;
     case kStandingsPage: stepStandings(kit, local, false); break;
@@ -799,6 +921,7 @@ MenuResult stepTeamCareer(MenuKit& kit, std::size_t row) {
     case kTurntable: stepTurntable(kit, local); break;
     case kReport: stepReport(kit, local); break;
     case kReportStandings: stepStandings(kit, local, true); break;
+    case kReportContracts: stepReportContracts(kit, local); break;
     default: stepTeamMenu(kit, local); break;
   }
   const std::uint32_t state = kit.word(word::kState);

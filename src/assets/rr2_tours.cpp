@@ -5,6 +5,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <random>
 #include <sstream>
 #include <string_view>
 
@@ -26,7 +27,9 @@ std::map<std::string, std::int32_t> g_hardWins;   // the tours won on HARD (2) o
 std::int32_t g_hardGrandPrix = 0;                 // the same of STANDARD's Grand Prix; 0: not won there
 std::vector<std::string> g_tourTexts;             // the descriptions, with the difficulty each is won on
 std::filesystem::path g_hardFile;
-std::filesystem::path g_wonFile, g_coursesFolder;
+std::filesystem::path g_modsFolder, g_wonFile, g_coursesFolder;
+std::uint32_t g_modCareer = 0;
+constexpr std::uint32_t kModCareerMark = 0x52, kModCareerShift = 24;   // the highest byte of our numbers: a save of the game's may hold anything there
 bool g_allOpen = false;
 const Rr2Tour* g_career = nullptr;
 std::int32_t g_active = -1, g_free = -1;
@@ -110,11 +113,34 @@ std::int32_t hardWinOf(const std::string& tour) {
 }
 void makeTourTexts() {
   g_tourTexts.clear();
-  for (const Rr2Tour& tour : g_tours) {
-    const std::int32_t level = hardWinOf(tour.name);
+  for (std::size_t t = 0; t < g_tours.size(); ++t) {
+    const Rr2Tour& tour = g_tours[t];
+    const std::int32_t level = g_won[t] ? hardWinOf(tour.name) : 0;   // (another career's win is not told in this one)
     const std::string car = tourCarName(tour.name);
-    g_tourTexts.push_back(tour.text + (car.empty() ? "" : " Win this tour to get the " + car + ".") + (level < kCountingLevel ? "" : level == kCountingLevel ? " Won on HARD." : " Won on EXTREME."));
+    std::string text = tour.text;
+    constexpr std::string_view kNoPrize = "There are no prizes. ";   // RR2's words for its MAX tours: not so of one that gives a car here
+    if (const std::size_t at = text.find(kNoPrize); !car.empty() && at != std::string::npos) text.erase(at, kNoPrize.size());
+    g_tourTexts.push_back(text + (car.empty() ? "" : " Win this tour to get the " + car + ".") + (level < kCountingLevel ? "" : level == kCountingLevel ? " Won on HARD." : " Won on EXTREME."));
   }
+}
+
+// The tours won in the career in place, and the cars they give.
+void readWonTours() {
+  g_won.assign(g_tours.size(), false);
+  g_wonFile = modCareerFolder(g_modsFolder, g_modCareer) / "rr2_tours_won.txt";
+  std::ifstream won(g_wonFile);
+  std::string text;
+  while (std::getline(won, text)) {
+    text = trimmed(text);
+    for (std::size_t t = 0; t < g_tours.size(); ++t)
+      if (g_tours[t].name == text) g_won[t] = true;
+  }
+  for (std::size_t t = 0; t < g_tours.size(); ++t) {
+    if (!g_won[t]) continue;
+    if (!g_tours[t].duel.empty()) claimDuelWin(g_tours[t].duel);
+    claimTourWin(g_tours[t].name);
+  }
+  makeTourTexts();
 }
 
 struct Reader {
@@ -192,6 +218,8 @@ struct Reader {
 }  // namespace
 
 void configureRr2Tours(const std::filesystem::path& modsFolder) {
+  g_modsFolder = modsFolder;
+  g_modCareer = 0;
   g_tours.clear();
   g_courses.clear();
   g_won.clear();
@@ -217,25 +245,31 @@ void configureRr2Tours(const std::filesystem::path& modsFolder) {
   std::vector<std::string> names;
   for (const Rr2Tour& tour : g_tours) names.push_back(tour.name);
   setOpeningTours(names);
-  g_won.assign(g_tours.size(), false);
-  g_wonFile = modsFolder / "rr2_tours_won.txt";
-  std::ifstream won(g_wonFile);
-  while (std::getline(won, text)) {
-    text = trimmed(text);
-    for (std::size_t t = 0; t < g_tours.size(); ++t)
-      if (g_tours[t].name == text) g_won[t] = true;
-  }
-  for (std::size_t t = 0; t < g_tours.size(); ++t) {
-    if (!g_won[t]) continue;
-    if (!g_tours[t].duel.empty()) claimDuelWin(g_tours[t].duel);
-    claimTourWin(g_tours[t].name);
-  }
+  readWonTours();
   for (std::size_t c = 0; c < g_courses.size(); ++c) {
     static constexpr std::array<const char*, 3> kTime = {"by day", "in the evening", "at night"};
     g_courseTexts.push_back(rr2CourseTitle(c) + ", a course of Ridge Racers 2, " + kTime[static_cast<std::size_t>(g_courses[c].timeOfDay)] + (rr2CourseReversed(c) ? " and in reverse." : "."));
   }
-  makeTourTexts();
   std::printf("mods: %zu RR2 tours on %zu courses\n", g_tours.size(), g_courses.size());
+}
+
+void useModCareer(std::uint32_t career) {
+  if (career >> kModCareerShift != kModCareerMark) career = 0;
+  if (career == g_modCareer || g_modsFolder.empty()) return;
+  g_modCareer = career;
+  loadModProgress(modCareerFolder(g_modsFolder, career));
+  if (!g_tours.empty()) readWonTours();
+  g_active = -1;
+}
+
+std::uint32_t newModCareer() {
+  if (g_modsFolder.empty() || (g_tours.empty() && modFamilies().empty())) return 0;
+  std::random_device random;
+  std::error_code none;
+  std::uint32_t career = 0;
+  do career = kModCareerMark << kModCareerShift | (random() & ((1u << kModCareerShift) - 1));
+  while (std::filesystem::exists(modCareerFolder(g_modsFolder, career), none));
+  return career;
 }
 
 const std::vector<Rr2Tour>& rr2Tours() { return g_tours; }
@@ -323,6 +357,8 @@ std::vector<std::size_t> rr2CourseListOrder() {
 std::int32_t winActiveRr2Tour(std::int32_t level) {
   if (g_career != nullptr || g_active < 0) return -1;   // the career keeps its own titles
   g_won[static_cast<std::size_t>(g_active)] = true;
+  std::error_code ignored;
+  std::filesystem::create_directories(g_wonFile.parent_path(), ignored);
   std::ofstream out(g_wonFile);
   out << "; RR2 mod: the World Tours won, a name a line\n";
   for (std::size_t t = 0; t < g_tours.size(); ++t)
@@ -349,7 +385,7 @@ bool extremeOpen() {
 }
 
 const std::string* extremeText(std::uint32_t id) {
-  static const std::string news = "You won all of STANDARD on HARD! A new difficulty is open: EXTREME, with 22 cars in every Grand Prix and World Tour. Start a NEW ENTRY to race it.";
+  static const std::string news = "You won all of STANDARD on HARD! A new difficulty is open: EXTREME, with 22 cars in every Grand Prix and World Tour. Choose it in the OPTIONS, or start a NEW ENTRY.";
   static const std::string choice = "For those who won all of STANDARD on HARD. 22 cars race in every Grand Prix and World Tour, and they push harder beside you.";
   return id == kExtremeNewsText ? &news : id == kExtremeChoiceText ? &choice : nullptr;
 }

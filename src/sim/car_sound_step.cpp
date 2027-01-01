@@ -110,15 +110,15 @@ void stepCarSoundTick(SimState& state, const SimData& data, const CarSoundInput&
   const std::int32_t nodes = data.course.count();
 
   // The listeners: the first is the camera's (the pose its store left); whether the second view is on is the byte 0x1E373D0, which is also the byte that keeps the effects off.
-  // OURS: in an online race the first listener is the player at this PC and there is no second view (heard_player.h); the second player's record has no listener before the countdown, when the first's is the flyover's.
+  // OURS: in an online race the first listener is the player at this PC and there is no second view (heard_player.h); a further player's record has no listener before the countdown, when the first's is the flyover's.
   const std::int32_t heard = input.heardPlayer;
   const bool online = heard >= 0;
-  const std::size_t first = heard == 1 && state.playerSeconds[1].listenerSet != 0 ? 1 : 0;
+  const std::size_t first = heard > 0 && static_cast<std::size_t>(heard) < state.playerSeconds.size() && state.playerSeconds[static_cast<std::size_t>(heard)].listenerSet != 0 ? static_cast<std::size_t>(heard) : 0;
   const bool secondViewOn = !online && state.playerSeconds[1].listenerSet != 0;
   std::array<EffectListener, 2> listeners{effectListenerOf(sound.listeners[0], state.playerSeconds[first]), effectListenerOf(sound.listeners[1], state.playerSeconds[1])};
   if (online) {
     listeners[1].active = false;
-    if (listeners[0].noted < 2) listeners[0].noted = static_cast<decltype(listeners[0].noted)>(soundSlotOfCar(static_cast<std::int32_t>(listeners[0].noted), heard));
+    if (listeners[0].noted < kEngineCars) listeners[0].noted = static_cast<decltype(listeners[0].noted)>(soundSlotOfCar(static_cast<std::int32_t>(listeners[0].noted), heard));
   }
   listeners[0].position = input.listener.position;
   listeners[0].velocity = input.listener.velocity;
@@ -180,7 +180,7 @@ void stepCarSoundTick(SimState& state, const SimData& data, const CarSoundInput&
     const auto car = static_cast<std::size_t>(carOfSoundSlot(static_cast<std::int32_t>(i), heard));
     storeEffectCar(cars[i], car < state.playerSounds.size() ? &state.playerSounds[car] : nullptr, sound.carRecords[car]);
   }
-  if (online && listeners[0].noted == kOtherPlayerSlot) listeners[0].noted = static_cast<decltype(listeners[0].noted)>(1 - heard);
+  if (online && listeners[0].noted < kEngineCars) listeners[0].noted = static_cast<decltype(listeners[0].noted)>(carOfSoundSlot(static_cast<std::int32_t>(listeners[0].noted), heard));
   storeEffectListener(listeners[0], sound.listeners[0], state.playerSeconds[first]);
   if (!online) storeEffectListener(listeners[1], sound.listeners[1], state.playerSeconds[1]);
 }

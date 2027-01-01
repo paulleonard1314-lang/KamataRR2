@@ -1,5 +1,5 @@
 #pragma once
-// The pad step of a tick over the state (docs/behaviour/pads.md 4): for each of the two players, the pad record made from the host's sample, the pad word the
+// The pad step of a tick over the state (docs/behaviour/pads.md 4): for each player, the pad record made from the host's sample, the pad word the
 // car is driven by (0x20FFA8's head, with the player's setup and the tables of ranges), the live pad word and the throttle flags, and the vibration's envelope
 // (0x20F5C8). It runs before the race's handler in the original and so before `stepRaceBeforeTree`. The kernels are in pad_driver.h and pad_controls.h.
 #include <array>
@@ -41,7 +41,7 @@ class DataTables {
 
 inline void stepPadDriver(SimState& state, const PadData& data, const PadSetups& setups, const PadSamples& samples) {
   const pad_driver_detail::DataTables tables(data);
-  for (std::uint32_t player = 0; player < kPadCount; ++player) {
+  for (std::uint32_t player = 0; player < static_cast<std::uint32_t>(kMaxPlayers); ++player) {
     Pad& pad = state.pads[player];
     if (!samples[player].present) {
       clearPad(pad);

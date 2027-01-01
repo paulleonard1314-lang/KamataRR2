@@ -65,7 +65,9 @@ sim::PadSetups defaultPadSetups(Vibration vibration) {
   setup.steerUpper = 75;
   setup.throttleUpper = setup.brakeUpper = 144;
   setup.wheelUpperRow = setup.wheelLowerRow = 1;
-  return {setup, setup};
+  sim::PadSetups setups;
+  setups.fill(setup);
+  return setups;
 }
 
 }  // namespace kamata::host

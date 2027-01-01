@@ -94,6 +94,17 @@ int main() {
     const career::ClassClearPlan again = career::clearClass(o, 1, {0, 0, 0, 0}, false);
     CHECK(!again.progress_class && again.opens == career::ClassOpens::Nothing && o.gp_progress == 3 && o.gp_wins[1] == 1);
   }
+  {   // RR2 project: the last class won again on HARD opens MAXIMUM for a career that had won it on a lower difficulty, once
+    career::Record r{};
+    r.gp_progress = 5;
+    r.gp_milestones = 1;
+    r.difficulty = 1;
+    CHECK(!career::clearClass(r, 4, {}, false).opens_maximum && r.gp_milestones == 1);
+    r.difficulty = 2;
+    CHECK(!career::clearClass(r, 3, {}, false).opens_maximum && r.gp_milestones == 1);
+    CHECK(career::clearClass(r, 4, {}, false).opens_maximum && r.gp_milestones == 2 && r.gp_progress == 5);
+    CHECK(!career::clearClass(r, 4, {}, false).opens_maximum && r.gp_milestones == 2);
+  }
   if (g_failures == 0) std::printf("gp class clear: ok\n");
   return g_failures == 0 ? 0 : 1;
 }

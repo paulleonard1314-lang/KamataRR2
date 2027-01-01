@@ -62,6 +62,11 @@ struct Rr2Tour {
 
 // Reads mods/rr2_tours.txt and the tours won so far, after `configureModCars`: the cars of the tours won before they were installed are given now. A tour that names a course that is not installed is left out, and said so.
 void configureRr2Tours(const std::filesystem::path& modsFolder);
+// The mod cars and World Tours won are each career's own. `useModCareer` puts those of the career whose record says `career` (`career::Record::mod_career`) in place: mods/careers/<id>, or for 0, and for a number that is not one of
+// ours, the mods folder itself, where every career kept them before. Nothing happens when they are in place already. `newModCareer` is the number for a new entry, whose cars are all locked again; 0 without mod cars or tours.
+// The wins that open EXTREME stay everyone's (mods/hard_wins.txt): it is a difficulty to start another career on.
+void useModCareer(std::uint32_t career);
+std::uint32_t newModCareer();
 const std::vector<Rr2Tour>& rr2Tours();   // empty: no file, or `rr2_tours = off`
 const std::vector<Rr2TourCourse>& rr2TourCourses();
 // What the menus write of a race's course, whichever game it is of.
@@ -101,7 +106,7 @@ std::string rr2CourseTitle(std::size_t course);
 // The courses in the order the course list shows them: the forward ones, then the reversed ones.
 std::vector<std::size_t> rr2CourseListOrder();
 
-// Its last race was passed, in a career of the difficulty `level` (career::levelOf): kept in mods/rr2_tours_won.txt and, from HARD on, in mods/hard_wins.txt. Returns the menu row of the mod car it gives, by its duel or by
+// Its last race was passed, in a career of the difficulty `level` (career::levelOf): kept in the career's rr2_tours_won.txt (`useModCareer`) and, from HARD on, in mods/hard_wins.txt. Returns the menu row of the mod car it gives, by its duel or by
 // `opened_by_tour` (mods/cars.txt), or -1: none, or the player has the car.
 std::int32_t winActiveRr2Tour(std::int32_t level = 0);
 

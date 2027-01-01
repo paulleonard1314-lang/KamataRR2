@@ -4,6 +4,7 @@
 
 #include "assets/hud/hud_files.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdio>
@@ -27,6 +28,16 @@ namespace {
 
 // The race is the first of the run (the renderer sees a new scene by this count).
 constexpr std::uint32_t kFirstSceneCut = 1;
+
+// RR2 project: a race whose drivers are known has the HUD's list of those near the player's.
+NearList nearListOf(const load::RaceSelection& selection) {
+  const auto mate = std::find_if(selection.drivers.begin(), selection.drivers.end(), [](const assets::HudDriver& driver) { return driver.mate; });
+  NearList list{!selection.drivers.empty(), mate == selection.drivers.end() ? -1 : static_cast<std::int32_t>(mate - selection.drivers.begin())};
+  list.classed = !selection.className.empty();
+  for (std::size_t k = 0; k < std::min(selection.drivers.size(), list.otherClass.size()); ++k) list.otherClass[k] = selection.drivers[k].otherClass;
+  return list;
+}
+
 // What the race's HUD takes from the start: its kind and the players' cars (one source for both).
 struct RaceHud {
   std::int32_t kind = 0;                                   // the two-player race's, which the game forces (`0x251710`), else the first player's car's (`assets::hudKindOfCar`: each car has its own tachometer, pointer and red zone)
@@ -41,7 +52,7 @@ core::Outcome<RaceHud> raceHud(const RaceStart& start) {
     hud.kind = assets::kTwoPlayerHudKind;
     return Result::success(hud);
   }
-  const HudCar& own = hud.cars[start.selection.onlinePlayer == 1 ? 1 : 0];
+  const HudCar& own = hud.cars[online ? static_cast<std::size_t>(start.selection.onlinePlayer) : 0];
   const auto kind = assets::hudKindOfCar(own.carClass, own.variant);
   if (!kind.ok()) return Result::failure("the HUD's kind: " + kind.error);
   hud.kind = kind.value;
@@ -134,6 +145,7 @@ core::Outcome<PreparedRace> prepareFrom(RaceSource source, const RaceOptions& op
   carryGraphicsChoices(options, settings);
   const core::Nanoseconds sceneBegin = clock.now();
   loaded.value.hudArt.signTexts.rival = hudTeamName(loaded.value.hudArt, teamName);
+  if (player) loaded.value.hudArt.drivers = race.source.start().selection.drivers, loaded.value.hudArt.className = race.source.start().selection.className;
   auto frames = FrameBuilder::make(loaded.value.assets, std::move(loaded.value.hudArt), settings, render::MipRule::Lifted);
   if (!frames.ok()) return Result::failure(frames.error);
   race.frames = std::move(frames.value);
@@ -163,7 +175,7 @@ core::Outcome<PreparedRace> prepareFrom(RaceSource source, const RaceOptions& op
   const RaceStart& start = race.source.start();
   sim::RaceConfig config = start.config;
   config.libraryRandom = libraryRandomAtStart(start, race.source.fromReplay(), player, loaded.value.data->sound);
-  const SessionSetup setup{config, start.seed, race.source.setups(), appearance.value, kFirstSceneCut, hud.value.kind, hud.value.cars, options.view, race.source.cameraCycle(), start.extraChaseCamera, start.lookBackCar, start.selection.onlinePlayer};
+  const SessionSetup setup{config, start.seed, race.source.setups(), appearance.value, kFirstSceneCut, hud.value.kind, hud.value.cars, options.view, race.source.cameraCycle(), start.extraChaseCamera, start.lookBackCar, start.selection.onlinePlayer, nearListOf(start.selection)};
   auto session = RaceSession::start(setup, std::move(loaded.value.data), std::move(loaded.value.view));
   if (!session.ok()) return Result::failure(session.error);
   race.session = std::move(session.value);
@@ -221,18 +233,18 @@ core::Outcome<PreparedRace> prepareDemoRace(const RaceOptions& options, const st
   return prepareFrom(RaceSource::designed(start, demoPadSetups()), options, disc, clock, nullptr, nullptr, isPreview(plan) ? RaceKind::Preview : RaceKind::Demo, progress);
 }
 
-sim::PadSetups playerPadSetups(Vibration vibration, const core::LivePadSetups* live) {
-  if (live == nullptr) return defaultPadSetups(vibration);
+sim::PadSetups playerPadSetups(Vibration vibration, std::span<const std::uint8_t> live) {
+  if (live.empty()) return defaultPadSetups(vibration);
   // The menus' controller pages edited the game's own set-up: the pads play with it. The vibration is the run's switch, not the set-up's (ours: the menus' set-up starts with the switch off and the keyboard's pad
   // cannot reach the vibration page, D2011).
-  sim::PadSetups setups = *sim::padSetupsFromRecords(*live);
+  sim::PadSetups setups = sim::padSetupsFromPlayers(live).value();
   for (sim::PadSetup& setup : setups) setup.vibrationOff = vibration == Vibration::On ? 0 : 1;
   return setups;
 }
 
 std::string hudTeamName(const assets::HudArt& art, const std::string& teamName) { return teamName.empty() ? art.signTexts.rival : teamName; }
 
-core::Outcome<PreparedRace> prepareRaceOf(const RaceStart& start, Vibration vibration, const RaceOptions& options, const std::string& disc, const core::Clock& clock, const core::LivePadSetups* live,
+core::Outcome<PreparedRace> prepareRaceOf(const RaceStart& start, Vibration vibration, const RaceOptions& options, const std::string& disc, const core::Clock& clock, std::span<const std::uint8_t> live,
                                           const std::string& teamName) {
   if (disc.empty()) return core::Outcome<PreparedRace>::failure("no disc: give --disc <CHD or folder> or set KAMATA_DISC_CHD or KAMATA_DISC_FOLDER");
   return prepareFrom(RaceSource::designed(start, playerPadSetups(vibration, live)), options, disc, clock, nullptr, nullptr, RaceKind::Player, {}, teamName);

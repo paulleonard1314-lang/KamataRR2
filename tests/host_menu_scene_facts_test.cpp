@@ -7,6 +7,7 @@
 #include <cstring>
 #include <memory>
 #include <set>
+#include <utility>
 #include <vector>
 
 #include "check.h"
@@ -526,6 +527,77 @@ int main() {
   CHECK(history({1, 2, 3}, {}, 4) == Engines({1, 2, 3}));
   CHECK(history({1, 2, 3}, {}, 0).empty());                                  // a cap of 0 keeps only what is asked
   CHECK(history({1, 2, 3}, {2}, 0) == Engines({2}));
+
+  {   // RR2 project: a long list (`CarListFocus`) is held from the cursor's rows outwards: a first set, then more each time, until all of it is held; what is held stays.
+    constexpr std::uint32_t kFirstMod = 100;
+    const auto engineOf = [](std::uint32_t row) { return row % 3 == 0 ? kFirstMod + row / 3 : 0u; };   // every third row brings a mod engine
+    const auto noRoomLimit = std::size_t{1000};
+    host::MenuCarPlan tick;
+    for (std::uint32_t row = 0; row < 90; ++row) tick.rows.push_back(row * 2);   // the list's places are not the rows' numbers
+    tick.engines = {1, 4};
+    for (const std::uint32_t row : tick.rows) if (engineOf(row) != 0) tick.engines.push_back(engineOf(row));
+    tick.focus = host::MenuCarPlan::Focus{30, 27, 36};
+    const auto window = [&](const host::MenuCarPlan* have, std::size_t room) { return host::menuListWindow(tick, have, room, kFirstMod, engineOf); };
+    const auto fromTo = [](std::uint32_t a, std::uint32_t b) { return std::make_pair(a, b); };
+    const auto places = [](const host::MenuCarPlan& plan) { return std::make_pair(plan.rows.front() / 2, plan.rows.back() / 2); };
+
+    const host::MenuCarPlan first = window(nullptr, noRoomLimit);
+    CHECK(!first.focus && first.rows.size() == host::kMenuFirstRows && std::is_sorted(first.rows.begin(), first.rows.end()));
+    CHECK(places(first) == fromTo(24, 38));   // three places on each side of the nine drawn
+    CHECK(host::menuHoldsDrawn(first, tick, kFirstMod, engineOf));
+    CHECK(std::is_sorted(first.engines.begin(), first.engines.end()) && first.engines.size() == 2 + 5 && first.engines[0] == 1 && first.engines[1] == 4);   // the game's, all; the mod's, of its rows
+    host::MenuCarPlan held = first;
+    std::size_t steps = 0;
+    for (; steps < 20; ++steps) {
+      const host::MenuCarPlan more = window(&held, noRoomLimit);
+      if (more == held) break;
+      CHECK(more.rows.size() == std::min(tick.rows.size(), held.rows.size() + host::kMenuMoreRows));
+      CHECK(std::includes(more.rows.begin(), more.rows.end(), held.rows.begin(), held.rows.end()));
+      held = more;
+    }
+    CHECK(steps == 4 && held.rows == tick.rows && held.engines == tick.engines);
+
+    // With room for some of the rows only: no more than those, and they stay until the cursor has gone half way out of them.
+    host::MenuCarPlan some = window(&first, 21);
+    CHECK(some.rows.size() == 21 && window(&some, 21) == some);
+    tick.focus = host::MenuCarPlan::Focus{33, 30, 39};
+    CHECK(window(&some, 21) == some);
+    tick.focus = host::MenuCarPlan::Focus{39, 36, 45};
+    CHECK(!host::menuHoldsDrawn(some, tick, kFirstMod, engineOf));
+    const host::MenuCarPlan moved = window(&some, 21);
+    CHECK(moved.rows.size() <= 21 && host::menuHoldsDrawn(moved, tick, kFirstMod, engineOf));
+    CHECK(window(&some, 0).rows.size() >= 9);   // never less than what is drawn
+
+    // Another look holds none of the list's cars; nor does a page's set.
+    host::MenuCarPlan painted = held;
+    painted.colours[0][0] ^= 1;
+    CHECK(!host::menuSameLook(painted, tick) && !host::menuHoldsDrawn(painted, tick, kFirstMod, engineOf) && window(&painted, noRoomLimit).rows.size() == host::kMenuFirstRows);
+    host::MenuCarPlan page = held;
+    page.singleCar = true;
+    CHECK(!host::menuHoldsDrawn(page, tick, kFirstMod, engineOf));
+
+    // The ends of the list, and a list shorter than a first set.
+    tick.focus = host::MenuCarPlan::Focus{0, 0, 3};
+    CHECK(places(window(nullptr, noRoomLimit)) == fromTo(0, 14));
+    tick.focus = host::MenuCarPlan::Focus{89, 87, 90};
+    CHECK(places(window(nullptr, noRoomLimit)) == fromTo(75, 89));
+    host::MenuCarPlan brief = tick;
+    brief.rows.resize(8);
+    brief.focus = host::MenuCarPlan::Focus{3, 0, 8};
+    CHECK(host::menuListWindow(brief, nullptr, noRoomLimit, kFirstMod, engineOf).rows == brief.rows);
+
+    // The view's slots: a place of the list keeps its slot whatever is held, and each slot names the set's car.
+    tick.focus = host::MenuCarPlan::Focus{30, 27, 36};
+    std::vector<host::MenuCarShape> shapes(first.rows.size());
+    for (std::size_t i = 0; i < shapes.size(); ++i) shapes[i].model = static_cast<std::uint8_t>(i);
+    const host::MenuViewSlots slots = host::menuViewSlots(tick, first.rows, shapes);
+    CHECK(slots.rows.size() == view::kMaxCars && slots.cars.size() == view::kMaxCars && slots.shapes.size() == view::kMaxCars);
+    for (std::uint32_t place = 27; place < 36; ++place) {
+      const std::size_t slot = place % view::kMaxCars;
+      CHECK(slots.rows[slot] == place * 2 && slots.cars[slot] == place - 24 && slots.shapes[slot].model == place - 24);
+    }
+    CHECK(slots.rows[39 % view::kMaxCars] == host::kNoMenuRow);   // about the cursor, but not held
+  }
 
   if (g_failures != 0) {
     std::printf("%d failures\n", g_failures);

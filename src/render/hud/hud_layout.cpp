@@ -2,6 +2,7 @@
 #include "core/race_mode.h"
 #include "render/hud/hud_countdown.h"
 #include "render/hud/hud_layout_parts.h"
+#include "render/hud/hud_near_drivers.h"
 #include "render/hud/hud_two_player.h"
 
 #include <array>
@@ -245,15 +246,15 @@ void timeRows(DrawList& out, const view::HudFacts& hud) {
 }
 
 // The duel's course-map markers (`0x2538F0` in race mode 1, after the player's): one rival with the colour table's word 0xD1 + the opponent, or in Battle Royal the four computer cars' with the words
-// 0xD1 + 3, 0, 2 and 1 in that order (the game's own small table `{3, 0, 2, 1}`).
+// 0xD1 + 3, 0, 2 and 1 in that order (the game's own small table `{3, 0, 2, 1}`); the further players of an online race take the four words again.
 void rivalMarkers(DrawList& out, const view::HudFacts& hud) {
   constexpr std::int32_t kFirstRivalWord = 0xD1;
-  constexpr std::array<std::int32_t, view::kMaxRivals> kBattleRoyalWords = {3, 0, 2, 1};
+  constexpr std::array<std::int32_t, view::kBattleRoyalRivals> kBattleRoyalWords = {3, 0, 2, 1};
   if (hud.rivals == 1) {
     out.push_back(draw::Map{0, table(static_cast<std::uint32_t>(kFirstRivalWord + hud.opponent)), view::kRivalMarker});
     return;
   }
-  for (std::int32_t k = 0; k < hud.rivals && k < view::kMaxRivals; ++k) out.push_back(draw::Map{0, table(static_cast<std::uint32_t>(kFirstRivalWord + kBattleRoyalWords[static_cast<std::size_t>(k)])), view::kRivalMarker + k});
+  for (std::int32_t k = 0; k < hud.rivals && k < view::kMaxRivals; ++k) out.push_back(draw::Map{0, table(static_cast<std::uint32_t>(kFirstRivalWord + kBattleRoyalWords[static_cast<std::size_t>(k % view::kBattleRoyalRivals)])), view::kRivalMarker + k});
 }
 
 }  // namespace
@@ -316,6 +317,7 @@ core::Outcome<HudLayout> layoutHudAnchored(const view::HudFacts& hud, std::int32
     sprite(out, kCountdownMark, 0x78, 0xB8, 0, 0, kTextColour);
     out.push_back(draw::Rows{0, 0xA8});
   }
+  layoutNearDrivers(out, hud, art);
   out.anchor(Anchor::Right);
   for (std::int32_t row = 0; row < hud.lapRowCount; ++row) out.push_back(draw::Line{0x1D0, 0x61 + 0x14 * row});
   out.push_back(draw::Upload{draw::Upload::Source::Race});

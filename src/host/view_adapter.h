@@ -17,6 +17,7 @@
 #include "sim/draw_data.h"
 #include "sim/camera_state.h"
 #include "sim/draw_select.h"
+#include "host/near_cars.h"
 #include "sim/events.h"
 #include "sim/lamp_table.h"
 #include "sim/scenery.h"
@@ -77,6 +78,7 @@ struct ViewAdapterSetup {
   ViewChoices choices;
   const sim::DrawData* draw;
   std::int32_t onlinePlayer = -1;   // OURS, an online race (host/online_race.h): the player at this PC, whose view fills the picture; -1 in every other race (here a default is right: it is no race input that can be forgotten)
+  NearList nearList;   // RR2 project: the HUD's list of the drivers near the player's; off by itself (near_cars.h)
 };
 
 class ViewAdapter {
@@ -106,7 +108,7 @@ class ViewAdapter {
   };
 
   // OURS, an online race: the view and the HUD of the player at this PC over the whole picture, in place of the two halves.
-  core::Status showOnlinePlayer(const sim::SimState& state, const sim::ViewRun& view, view::ViewFacts& facts);
+  void showOnlinePlayers(const sim::SimState& state, view::HudFacts& hud) const;
 
   void appendModMovers(std::uint32_t ticks, const sim::Car& car, view::SceneryFacts& out);
   core::Status sceneryFacts(const sim::SceneryPool& pool, view::SceneryFacts& out);
@@ -132,6 +134,7 @@ class ViewAdapter {
   view::HudFacts secondHud_;   // the second player's record in the two-player race (K6 M2); it starts as a copy of the first's when the second view comes on
   bool secondHudStarted_ = false;
   view::HudFacts hud_;   // the HUD's record: what the driver's calls set and the next tick keeps
+  NearCars nearCars_;
   bool started_ = false;
 };
 

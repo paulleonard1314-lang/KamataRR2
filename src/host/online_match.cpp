@@ -1,6 +1,7 @@
 #include "host/online_match.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <future>
 #include <string>
@@ -9,6 +10,7 @@
 #include "assets/mod_car.h"
 #include "assets/mod_course.h"
 #include "assets/rr2_tours.h"
+#include "assets/team_career.h"
 #include "core/hash.h"
 #include "host/file_bytes.h"
 #include "host/kamata_version.h"
@@ -24,6 +26,7 @@ constexpr std::int32_t kReversedFrom = 7;         // the game's courses, then th
 constexpr std::int32_t kNormal = 1;               // the difficulty option of every online race
 constexpr std::int32_t kMostRivalLevels = 3;      // the VS menu's three groups of computer cars
 constexpr std::int32_t kMostLaps = 99;
+constexpr float kLongGridGap = 14.0f;             // metres between the cars of a grid longer than the game's, as the team career's
 constexpr std::int32_t kNumbers = 100, kShade = 255;
 
 std::uint64_t hashText(std::string_view text, std::uint64_t seed) { return core::fnv1a64(text.data(), text.size(), seed); }
@@ -34,7 +37,7 @@ std::uint64_t hashValue(const T& value, std::uint64_t seed) {
 }
 
 std::uint32_t readGame() {
-  std::uint64_t h = hashText(KAMATA_VERSION_STRING " online 3", core::kFnvOffset);
+  std::uint64_t h = hashText(KAMATA_VERSION_STRING " online 5", core::kFnvOffset);
   h = hashValue(assets::modHandlingOn(), h);
   h = hashValue(assets::modRivals(), h);
   for (const load::RivalPace& row : load::kRivalPaces) h = hashValue(row.pace, hashText(row.course, h));
@@ -105,9 +108,11 @@ std::optional<std::uint32_t> onlineGame() {
   return game.get();
 }
 
-std::vector<std::uint8_t> encodeEntry(const load::PlayerMenu& entry) {
+std::vector<std::uint8_t> encodeEntry(const load::PlayerMenu& entry, std::int32_t row, const online::Upgrades& upgrades) {
   std::vector<std::uint8_t> out;
   eachWord(entry, [&](std::int32_t word) { put(out, word); });
+  put(out, row);
+  out.insert(out.end(), upgrades.begin(), upgrades.end());
   const auto& packs = assets::modCars();
   if (entry.modCar >= 0 && static_cast<std::size_t>(entry.modCar) < packs.size()) {
     const std::string& name = packs[static_cast<std::size_t>(entry.modCar)].name;
@@ -119,15 +124,22 @@ std::vector<std::uint8_t> encodeEntry(const load::PlayerMenu& entry) {
 std::optional<load::PlayerMenu> decodeEntry(std::span<const std::uint8_t> bytes) {
   load::PlayerMenu entry;
   bool whole = true;
-  eachWord(entry, [&](std::int32_t& word) {
+  const auto take = [&](std::int32_t& word) {
     if (bytes.size() < 4) {
       whole = false;
       return;
     }
     word = static_cast<std::int32_t>(bytes[0] | bytes[1] << 8 | bytes[2] << 16 | static_cast<std::uint32_t>(bytes[3]) << 24);
     bytes = bytes.subspan(4);
-  });
-  if (!whole) return std::nullopt;
+  };
+  eachWord(entry, take);
+  std::int32_t row = 0;
+  take(row);
+  online::Upgrades upgrades{};
+  if (!whole || bytes.size() < upgrades.size()) return std::nullopt;
+  std::copy_n(bytes.begin(), upgrades.size(), upgrades.begin());
+  bytes = bytes.subspan(upgrades.size());
+  if (online::spentPoints(upgrades) > online::kUpgradePoints) return std::nullopt;
   entry.number = std::clamp(entry.number, 0, kNumbers - 1);
   for (auto& line : entry.ownColours)
     for (std::int32_t& part : line) part = std::clamp(part, 0, kShade);
@@ -137,6 +149,12 @@ std::optional<load::PlayerMenu> decodeEntry(std::span<const std::uint8_t> bytes)
     const auto at = std::find_if(packs.begin(), packs.end(), [&](const assets::ModCarPack& pack) { return pack.name == name; });
     if (at == packs.end()) return std::nullopt;
     entry.modCar = static_cast<std::int32_t>(at - packs.begin());
+  }
+  if (online::spentPoints(upgrades) > 0) {
+    static_assert(std::tuple_size_v<online::Upgrades> == assets::team::kTuningParts);
+    assets::team::TuningLevels levels{};
+    std::copy(upgrades.begin(), upgrades.end(), levels.begin());
+    entry.tuning = assets::team::tuningOf(row, levels);
   }
   return entry;
 }
@@ -158,7 +176,7 @@ void showOnlineCard(const career::Record& record, const MenuCarRows& cars, const
   const std::int32_t row = chosenRow(record);
   card.car = assets::isModCarRow(row) ? assets::modCarOfRow(row)->displayName : std::string();   // a car of the game: the menus' own table names it (`PlayerCard::row`)
   card.row = row;
-  card.entry = encodeEntry(entry);
+  card.entry = encodeEntry(entry, row, room.race().upgrades ? card.upgrades : online::Upgrades{});
   card.entryRace = race;
   card.lookBackCar = lookBackCar;
   std::copy_n(pads.begin(), card.pads.size(), card.pads.begin());
@@ -169,11 +187,11 @@ core::Outcome<OnlineStart> onlineRaceStart() {
   using Result = core::Outcome<OnlineStart>;
   online::Room& room = online::room();
   const online::RaceCard race = room.race();
-  const std::optional<online::PlayerCard> other = room.other();
-  if (!other) return Result::failure("the other player has left");
-  std::array<online::PlayerCard, 2> cards = {room.mine(), *other};
-  const int me = room.player();
-  if (me == 1) std::swap(cards[0], cards[1]);
+  const std::vector<int> seats = online::seatsOf(race.seats);
+  const auto me = std::find(seats.begin(), seats.end(), room.seat());
+  if (me == seats.end() || seats.size() < 2) return Result::failure("this PC's player is not in the room's race");
+  const auto players = static_cast<std::int32_t>(seats.size());
+  const std::int32_t rivals = online::rivalCarsOf(race.kind, race.rivals, players);
 
   const auto place = placeOf(race);
   if (!place.ok()) return Result::failure(place.error);
@@ -184,15 +202,20 @@ core::Outcome<OnlineStart> onlineRaceStart() {
   start = raceStartOfModeAt(raceModes()[*at], place.value);
   start.seed = race.seed;
   start.extraChaseCamera = race.extraChaseCamera;
+  start.lookBackCar[0] = room.mine().lookBackCar;   // (this PC's picture only)
   start.config.trackChoice = race.music;
   start.config.difficulty = start.selection.difficulty = kNormal;
-  start.selection.onlinePlayer = me;
-  for (std::size_t player = 0; player < cards.size(); ++player) {
-    const auto entry = decodeEntry(cards[player].entry);
+  start.selection.onlinePlayer = static_cast<std::int32_t>(me - seats.begin());
+  start.selection.playerCount = start.config.onlinePlayers = players;
+  start.selection.computerCars = rivals;
+  start.selection.carCount = start.config.carCount = players + rivals;
+  if (players + rivals > sim::kGameRaceCars) start.selection.gridGap = kLongGridGap;
+  for (std::size_t player = 0; player < seats.size(); ++player) {
+    const std::optional<online::PlayerCard> card = room.card(seats[player]);
+    const auto entry = card && card->entryRace == race.race ? decodeEntry(card->entry) : std::nullopt;
     if (!entry) return Result::failure("the car of player " + std::to_string(player + 1) + " is not installed");
     start.selection.players[player] = *entry;
-    start.lookBackCar[player] = cards[player].lookBackCar;
-    std::copy(cards[player].pads.begin(), cards[player].pads.end(), made.value.pads.begin() + static_cast<std::ptrdiff_t>(player * core::kPadSetupRecordBytes));
+    made.value.pads.insert(made.value.pads.end(), card->pads.begin(), card->pads.end());
   }
   if (const core::Status valid = load::validateSelection(start.selection); !valid.ok()) return Result::failure(valid.error);
   return made;

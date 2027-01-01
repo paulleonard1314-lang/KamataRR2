@@ -29,6 +29,7 @@
 namespace kamata::render {
 
 class HudSheets;   // render/hud_pass/hud_pass.h
+struct HdrFrame;   // render/post/hdr_pass.h
 
 // Where a recorder says, with the reason, that its vendor resolve failed during the run and it went on with the own TAA (any recorder, any thread; the host sets it once, before the recorders draw; none: silent).
 using AntiAliasingFallbackSink = void (*)(const std::string& note);
@@ -90,13 +91,13 @@ class FrameRecorder {
   // Puts a scene made away from the frames (`StagedScene`, on any thread) in place of the one the recorder was made with (the attract's next demo has another course and cars): its copies are submitted and the
   // next frame draws it, with no wait for the GPU; the HUD's pass, the sized part, the slots and the clock are kept (the HUD's sheets too: a race whose HUD pictures differ also calls `useHudSheets`), and the
   // history is dropped. Submit thread. Throws rhi::Error for a device failure.
-  void replaceScene(StagedScene& staged);
+  void replaceScene(StagedScene& staged, bool sameView = false);   // `sameView` (RR2 project): the new scene shows what the old one does, and its frames go on from the old one's: no cut
   // The pictures a split frame (`recordViews`) will have, told by a host that knows them before the first (a two-player race: its two halves): the views' passes and targets are made now (waiting for the GPU once) and
   // their vendor contexts warmed, so that the first split frame does neither. A recorder that is not told keeps making them at its first split frame. At most `view::kMaxViews`; a rectangle of another size than the
   // frame's views will have is made again then. With no rectangle it only warms the whole picture's vendor context (a recorder made with its scene, not given one by `replaceScene`). Submit thread; throws rhi::Error for a device failure.
   void prepareViews(std::span<const PictureRect> rects);
   // Puts a scene of nothing in place of the one drawn (docs/status/k8/memory.md P6, P3, P4: a scene no picture shows until the next `replaceScene`), with no wait for the GPU: the old scene's resources go to the
-  // retire queue as at a swap. **Nothing may be drawn with the recorder until the next `replaceScene`**: a stream that names a mesh or a material fails its check (`Executor::check`). Submit thread. Throws
+  // retire queue as at a swap, and so are the HUD's layer pictures (the next record makes them again). **Nothing may be drawn with the recorder until the next `replaceScene`**: a stream that names a mesh or a material fails its check (`Executor::check`). Submit thread. Throws
   // rhi::Error for a device failure.
   void dropScene();   // (the executor's own scene of nothing, made at the first drop and kept: `Executor::dropScene`)
   // The pass that skins the opening cinematic's character on the GPU, for the scene in place (`Executor::setCharacterSkin`; null: none). A scene put in place after it has none.
@@ -138,6 +139,10 @@ class FrameRecorder {
   // Draws `stream` (built for this size) into `output` and gives `output` the usage `finalUse`. Returns the fence value the GPU reaches after the frame (a part of a pool last drawn by another recorder drops the history first: `FrameTargetPool`). Fails, with the history as it was before the frame,
   // for a stream or an output the passes refuse; the list begun for it is submitted as far as it was recorded (the executor has already used the slot's buffers), so no list is left open.
   core::Outcome<std::uint64_t> record(const CommandStream& stream, rhi::Texture& output, std::uint32_t finalUse);
+
+  // HDR (RR2 project; `Hdr`): how the pictures are composed from the next one on. `Display`: a picture whose output is `display`'s is composed for the HDR display (`display` is the caller's and outlives its use here); any
+  // other output, and `Off`, is composed as the game does. A recorder that is not told composes as the game does. The passes are made at the first picture that needs them.
+  void setHdr(Hdr hdr, HdrFrame* display = nullptr);
 
   // How many command lists a one-view picture's scene pass is recorded in at most (K10 deck pacing, `planSceneParts`): each part is submitted as soon as it is recorded, so the GPU starts on the first draws while the CPU records
   // the rest; the picture is the same whatever the number (the same draws in the same order). A picture with few draws takes fewer parts, down to one list (today's path), and 0 or 1 asks for the one list always. Default

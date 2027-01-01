@@ -232,6 +232,7 @@ def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for name in ("boot", "dat", "course", "folder"):
         a.add_argument(name)
+    a.add_argument("--flashes-around-foot", action="store_true", help="as it was before the flashes were put right: what the patches of tools/rr2_disc/courses.py were made from")
     a = a.parse_args()
     archive = rr2.Archive(a.boot, a.dat)
     files = archive.files(f"Course{a.course}")
@@ -299,13 +300,15 @@ def main():
             turn = turn @ np.diag([size[0], size[1], size[2]]) if size else turn
             lines.append("still %s 0 %d %d 0 -1 %s %s" % (stretch(words), max(1, round(each * TICKS / 1000)), phase, frame(place, turn), " ".join(map(str, shown))))
         elif kind == FLASHES:   # so many at a time over a wall of the stands; Kamata's come one by one, now and then
+            # The place is the middle of the wall's foot, not of the wall: the height runs up from there.
             turn, _, rest = numbers_after(words, floats, 8)
             block = props.block(part, crossed=True, lamp=True)
             if block is None:
                 continue
             wide, high = rest[2], rest[3]
+            up = 0 if a.flashes_around_foot else 0.5 if turn[1, 1] * high > 0 else -0.5   # RR2's own y is up
             for _ in range(12):
-                local = np.array([chance.uniform(-0.5, 0.5) * wide, chance.uniform(-0.5, 0.5) * high, 0]) * TO_WORLD
+                local = np.array([chance.uniform(-0.5, 0.5) * wide, (chance.uniform(-0.5, 0.5) + up) * high, 0]) * TO_WORLD
                 lines.append("flash %d %.3f %.3f %.3f %s" % (block, *(np.array(place) * TO_WORLD + turn @ local), stretch(words)))
         elif kind == TURNING:
             turn, _, rest = numbers_after(words, floats, 8)

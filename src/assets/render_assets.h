@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -26,12 +27,18 @@
 
 namespace kamata::assets {
 
+// RR2 project: a picture the menus' car sets share on the GPU, made once and named by every later set that holds its car (`render::PlacedPicture`, which this is the base of: nothing here knows the renderer).
+struct SharedPicture {
+  virtual ~SharedPicture() = default;
+};
+
 // A texture with all its mip levels: levels[i] is (width >> i) x (height >> i) texels (at least one), row after row, a word per texel with red in the low byte and
 // alpha 0 to 255 (the game's 0x80 is opaque and becomes 255). (A course's textures are not: they stay indexed, `RenderAssets::courseTextures`, and the renderer expands only the rectangle
 // their draws sample, `assets::expandTextureRect`; docs/status/k8/memory.md P1.)
 struct RenderTexture {
   std::uint32_t width = 0, height = 0;
   std::vector<std::vector<std::uint32_t>> levels;
+  std::shared_ptr<SharedPicture> shared;   // RR2 project: null for a picture of one scene alone; one that is on the GPU already has no texels here
 };
 
 // Textures found by key.
@@ -75,10 +82,23 @@ struct RenderCar {
   std::array<std::vector<RenderCarState>, geometry::kCarLodLevels> levels;
 };
 
+// RR2 project: a car a menus' set has made, as a later set takes it (`RaceCarRequest::ready`): its textures number `pictures`, which are `RenderTexture::shared` and hold no texels.
+struct ReadyCar {
+  RenderCar car;
+  std::vector<RenderTexture> pictures;
+};
+
 // The three points of each of the two tables the car draw projects to find which side of a wheel faces the camera, in the wheel's own frame (docs/formats/CAR_PAINT.md 6):
 // table 0 is the wheels 0 and 2's, table 1 the wheels 1 and 3's.
 struct WheelFacingPoints {
   std::array<std::array<std::array<float, 3>, 3>, 2> points{};
+};
+
+// The sky point projected by the race camera and the glare tint in byte units (COURSE_MODEL.md 12).
+struct RenderSun {
+  std::array<float, 3> position{};
+  std::array<float, 3> colour{};
+  bool enabled = false;
 };
 
 struct RenderCourse {
@@ -86,6 +106,7 @@ struct RenderCourse {
   geometry::CourseProps props;
   std::vector<PropPlacement> propPlacements;   // where the props stand, in the game's draw order (the course group's list in the executable)
   geometry::TextureKey redrawTexture;          // the picture the window glass's redraw batches are drawn with (`geometry::readRedrawTexture`; it is in `RenderAssets::courseTextures`)
+  RenderSun sun;
 };
 
 // The pictures the reflection map of every car is made of (docs/formats/ENV_MAP.md 2), expanded to colour with one level: the sky (mode 2's base), and the strips of modes 1, 2 and 3.

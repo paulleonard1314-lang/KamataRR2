@@ -3,6 +3,7 @@
     python install.py <RR2: ISO, CSO or PSP_GAME folder> <game folder> <the unpacked Ridge Racer V disc> <the setup's folder: patch, networks>
 
 What is made is noted in mods/rr2_setup.json as it is made, so a setup that was stopped goes on where it was. mods/rr2_ready.txt is written last: the game asks for the disc while it is not there.
+A game that an older setup has made ready gets only what is new, which needs no disc: `Setup.needs_disc` says so.
 The pictures drawn by the networks may differ by a texel from one PC to another; everything else is checked against its SHA-256. `Setup.run` calls `said(done, whole, words)`, which returns false to stop."""
 import json
 import os
@@ -13,12 +14,13 @@ from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 if sys.stdout is None:                # a program with no console
     sys.stdout = sys.stderr = open(os.devnull, "w")
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, "..", "rr2_cars"), os.path.join(HERE, "..", "rr2_tracks")]
+sys.path[:0] = [HERE, os.path.join(HERE, "..", "rr2_cars"), os.path.join(HERE, "..", "rr2_tracks"), os.path.join(HERE, "..", "team_career")]
 import steady  # noqa: E402, F401  before numpy
 import courses  # noqa: E402
 import discs  # noqa: E402
 
-VERSION = "1"
+VERSION = "1"          # of the notes: another one makes everything again
+RELEASE = 4            # of what the setup makes in all: rr2_setup/version.txt and rr2_ready.txt hold it, and the game runs the setup again where the second is the smaller
 READY, NOTES = "rr2_ready.txt", "rr2_setup.json"
 DAY_SKIES, NIGHT_SKIES, BALLOONS = ("overpasscity", "lakesidegate", "mythicalcoast", "theextremeoval"), ("edgeoftheearth",), ("brightestnite", "shootinghoops")
 FREE_SPACE = 5 << 30
@@ -178,8 +180,40 @@ class Setup:
             json.dump({"version": VERSION, "done": sorted(self.done)}, f)
         os.replace(self.notes_path + ".new", self.notes_path)
 
+    def needs_disc(self):
+        """Whether anything is still to be made out of the disc: a game that an older version's setup finished has it all."""
+        made = ["extras"] + ["pictures " + c for c in courses.COURSES] + ["car " + c for c in self.cars()]
+        return not (self.done.issuperset(made) and os.path.exists(os.path.join(self.mods, READY)))
+
+    def cars(self):
+        import secret_cars
+        families = sorted(n[:-4] for n in os.listdir(self.patches) if n.endswith(".r2p") and n not in ("extras.r2p", "musicas.r2p"))
+        return [f"{f}_{paint}" for f in families for paint in ("x" if f + "_x" in secret_cars.SECRET else "srz")]
+
     def run(self):
         os.makedirs(self.mods, exist_ok=True)
+        if self.needs_disc():
+            self.from_disc()
+        self.ours()
+        with open(os.path.join(self.mods, READY), "w", encoding="utf-8") as f:
+            f.write(f"; the setup has put Ridge Racer 2's cars, courses and sounds here (tools/rr2_disc). Without this file the game asks for the disc again.\nversion = {RELEASE}\n")
+        shutil.rmtree(self.work, ignore_errors=True)
+        self.tell(1, "Done")
+
+    def ours(self):
+        """What is made of what is there: the WILD GANG with a lid, its body without prints, the marks of the team career, and what was put right in the courses."""
+        import closed_cars
+        import course_fixes
+        import game_marks
+        self.tell(0.99, "Making the WILD GANG and the sponsors' marks")
+        made = os.path.join(self.mods, "cars")
+        closed_cars.apply(os.path.join(made, closed_cars.BASE, "car.kmc"), os.path.join(self.patches, closed_cars.PATCH), self.mods)
+        game_marks.make(made, os.path.join(self.mods, "stickers"))
+        course_fixes.apply(os.path.join(self.mods, "courses"), os.path.join(self.patches, course_fixes.PATCH))
+
+    def from_disc(self):
+        if not self.given:
+            raise ValueError("The setup needs the Ridge Racer 2 disc image.")
         os.makedirs(self.work, exist_ok=True)
         if shutil.disk_usage(self.game).free < FREE_SPACE:
             raise ValueError("The setup needs 5 GB of free space.")
@@ -192,10 +226,6 @@ class Setup:
                 f.write(discs.rr5_entry(self.disc, number))
         self.together(psp, *rr5)
         self.pictures(psp)
-        with open(os.path.join(self.mods, READY), "w", encoding="utf-8") as f:
-            f.write(f"; the setup has put Ridge Racer 2's cars, courses and sounds here (tools/rr2_disc). Without this file the game asks for the disc again.\nversion = {VERSION}\n")
-        shutil.rmtree(self.work, ignore_errors=True)
-        self.tell(1, "Done")
 
     def tell(self, part, words):
         if self.said(part, words) is False:
@@ -234,7 +264,6 @@ class Setup:
         import kmc
         import pictures
         import rr2
-        import secret_cars
         import sharpen
         archive = rr2.Archive(os.path.join(psp, "SYSDIR", "BOOT.BIN"), os.path.join(psp, "USRDIR", "Data", "RRP.DAT"))
         opened, cache = {}, os.path.join(self.work, "drawn")
@@ -246,11 +275,10 @@ class Setup:
         large, quick = (os.path.join(self.networks, n) for n in ("x4plus.onnx", "general-x4v3.onnx"))
         for_courses, for_cars = sharpen.Sharpener(large, quick, cache, session=once), pictures.Sharpener(large, cache, once)
         order = sorted(courses.COURSES, key=lambda c: (not c.startswith("overpasscity"), c))     # its clouds are the other skies'
-        families = sorted(n[:-4] for n in os.listdir(self.patches) if n.endswith(".r2p") and n not in ("extras.r2p", "musicas.r2p"))
-        jobs = [("course", c) for c in order] + [("car", f"{f}_{paint}") for f in families for paint in ("x" if f + "_x" in secret_cars.SECRET else "srz")]
+        jobs = [("course", c) for c in order] + [("car", c) for c in self.cars()]
         held = (None, None)
         for k, (kind, name) in enumerate(jobs):
-            self.tell(0.3 + 0.7 * k / len(jobs), f"Drawing the {kind}s' pictures: {k + 1} of {len(jobs)}")
+            self.tell(0.3 + 0.69 * k / len(jobs), f"Drawing the {kind}s' pictures: {k + 1} of {len(jobs)}")
             if f"{'pictures' if kind == 'course' else 'car'} {name}" in self.done:
                 continue
             if kind == "course":
@@ -270,7 +298,7 @@ class Setup:
 
 def check(own):
     """Everything the setup runs can be imported, and the networks draw."""
-    import bodies, cars, engines, extras, pictures, secret_cars, sharpen  # noqa: E401, F401
+    import bodies, cars, closed_cars, course_fixes, engines, extras, game_marks, pictures, secret_cars, sharpen  # noqa: E401, F401
     import numpy as np
     for name in ("convert", "glass", "visible", "moving", "light", "lamps", "panes", "night_sky", "balloon", "day_sky", "card", "rocks", "tours"):
         try:

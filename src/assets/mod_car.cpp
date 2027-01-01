@@ -117,6 +117,37 @@ void addBrakeGlow(ModCarPack& pack) {
 
 }  // namespace
 
+std::map<std::size_t, ModCarPicture> readCleanBody(const std::filesystem::path& file) {
+  std::ifstream in(file, std::ios::binary);
+  if (!in) return {};
+  const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  const auto damaged = [&] {
+    std::fprintf(stderr, "%s is damaged: the car's own prints are cleared instead\n", file.string().c_str());
+    return std::map<std::size_t, ModCarPicture>{};
+  };
+  if (bytes.size() < 8 || std::memcmp(bytes.data(), "KMB1", 4) != 0) return damaged();
+  Reader r(bytes);
+  (void)r.get<std::uint32_t>();
+  const std::uint32_t pictures = r.get<std::uint32_t>();
+  std::map<std::size_t, ModCarPicture> out;
+  for (std::uint32_t i = 0; i < pictures; ++i) {
+    if (!r.left(12)) return damaged();
+    const std::uint32_t place = r.get<std::uint32_t>();
+    ModCarPicture p;
+    p.width = r.get<std::uint32_t>();
+    p.height = r.get<std::uint32_t>();
+    const std::size_t n = std::size_t{p.width} * p.height;
+    if (p.width == 0 || p.height == 0 || p.width > 4096 || p.height > 4096 || !r.left(n * 4 + (n + 3) / 4 * 4)) return damaged();
+    p.rgba.resize(n);
+    for (auto& texel : p.rgba) texel = r.get<std::uint32_t>();
+    p.paintMask.resize((n + 3) / 4 * 4);
+    for (auto& paint : p.paintMask) paint = r.get<std::uint8_t>();
+    p.paintMask.resize(n);
+    out.insert_or_assign(place, std::move(p));
+  }
+  return out;
+}
+
 core::Outcome<ModCarPack> readModCarPack(const std::filesystem::path& file) {
   using Result = core::Outcome<ModCarPack>;
   std::ifstream in(file, std::ios::binary);
@@ -268,6 +299,32 @@ std::string unpaintedTitle(const std::string& name) {
   return n > 2 && name[n - 2] == ' ' && std::string_view("SRZ").find(name[n - 1]) != std::string_view::npos ? name.substr(0, n - 2) : name;
 }
 
+// "V6 4.0 TURBO" is "4.0 liter V6 TURBO", "I4 1.0" "1.0 liter inline 4 cylinder" and "FLAT 2 0.6" "0.6 liter flat 2".
+std::string engineWords(const std::string& name) {
+  std::istringstream words(name);
+  std::string layout, size, rest, word;
+  words >> layout;
+  const bool digits = layout.size() > 1 && layout.find_first_not_of("0123456789", 1) == std::string::npos;
+  if (digits && (layout[0] == 'I' || layout[0] == 'L')) layout = "inline " + layout.substr(1) + " cylinder";
+  else if (layout == "FLAT" && words >> word) layout = "flat " + word;
+  else if (layout.starts_with("FLAT")) layout = "flat " + layout.substr(4);
+  while (words >> word) {
+    if (size.empty() && word.find('.') != std::string::npos && word.find_first_not_of("0123456789.") == std::string::npos) size = word + " liter ";
+    else rest += " " + word;
+  }
+  return size + layout + rest;
+}
+
+// Each car's text for its engine, in the game's words. A duel's car is of no class.
+void wordEngines() {
+  for (ModCarPack& car : g_cars) {
+    if (car.engineName.empty()) continue;
+    std::string name = car.displayName;
+    if (name.ends_with('+')) name.pop_back();   // ("FIERA R+", an EXTRA car's)
+    car.engineText = unpaintedTitle(name) + "'s " + (car.duelOnly ? "" : car.baseRow % 3 == 0 ? "STANDARD class " : "EXTRA class ") + engineWords(car.engineName) + " engine.";
+  }
+}
+
 // Which families are one car, and one name and one power for its paints (the powers' mean): the paint is a choice of looks.
 void groupPaints() {
   g_models.clear();
@@ -309,6 +366,8 @@ void checkOpeners() {
 
 void saveProgress() {
   if (g_progressFile.empty()) return;
+  std::error_code ignored;   // (a folder that cannot be made: the file is not written, as ever)
+  std::filesystem::create_directories(g_progressFile.parent_path(), ignored);
   std::ofstream out(g_progressFile);
   out << "; RR2 mod: the families' progression (standard pack, column 0 Standard / 1 Extra / 2 Oval, state 0 locked / 1 available / 2 won)\n";
   for (std::size_t f = 0; f < g_families.size(); ++f)
@@ -515,8 +574,8 @@ void readSongs(const std::filesystem::path& folder) {
 std::int32_t loadPack(const std::filesystem::path& modsFolder, const std::string& name) {
   for (std::size_t k = 0; k < g_cars.size(); ++k)
     if (g_cars[k].name == name) return static_cast<std::int32_t>(k);
-  if (g_cars.size() >= 80) {   // the car select list holds 64: the game's six and these
-    std::fprintf(stderr, "kamata: mod car %s: only 80 mod cars are taken\n", name.c_str());
+  if (g_cars.size() >= kMostModCars) {
+    std::fprintf(stderr, "kamata: mod car %s: only %zu mod cars are taken\n", name.c_str(), kMostModCars);
     return -1;
   }
   auto pack = readModCarPack(modsFolder / "cars" / name / "car.kmc");
@@ -625,6 +684,10 @@ void configureModCars(const std::filesystem::path& modsFolder) {
       for (std::size_t c = 0; c < 3; ++c) family.packs[c] = loadPack(modsFolder, names[std::min(c, names.size() - 1)]);
       if (family.packs[0] < 0) continue;
       for (std::size_t c = 1; c < 3; ++c) if (family.packs[c] < 0) family.packs[c] = family.packs[0];
+      for (std::size_t c = 1; c < 3; ++c) {   // an EXTRA car whose own row is a STANDARD one's would be a STANDARD rival on the grid: its place in the list says what it is
+        ModCarPack& pack = g_cars[static_cast<std::size_t>(family.packs[c])];
+        if (family.packs[c] != family.packs[0] && pack.baseRow >= 0 && pack.baseRow % 3 == 0) ++pack.baseRow;
+      }
       if (family.openedBy == kOpenedByDuel)
         for (const std::int32_t pack : family.packs) g_cars[static_cast<std::size_t>(pack)].duelOnly = true;
       if (onlyHere)
@@ -633,6 +696,7 @@ void configureModCars(const std::filesystem::path& modsFolder) {
     }
   }
   groupPaints();
+  wordEngines();
   checkOpeners();
   loadProgress(modsFolder / "progress.txt");
   if (std::ifstream test{modsFolder / "test_car.txt"}) {
@@ -709,6 +773,17 @@ void saveModPaints() {
   if (!g_paintsChanged) return;
   g_paintsChanged = false;
   saveProgress();
+}
+
+std::filesystem::path modCareerFolder(const std::filesystem::path& modsFolder, std::uint32_t career) {
+  if (career == 0) return modsFolder;
+  char id[9];
+  std::snprintf(id, sizeof id, "%08x", static_cast<unsigned>(career));
+  return modsFolder / "careers" / id;
+}
+void loadModProgress(const std::filesystem::path& folder) {
+  loadProgress(folder / "progress.txt");
+  g_chosenRow = -1;   // the car another career chose
 }
 
 std::int32_t modRowState(std::int32_t row) {
@@ -849,6 +924,10 @@ core::Mat4 modLowered(core::Mat4 pose, float lower) {
 
 const std::string* modCarText(std::uint32_t id) {
   if (id < kModCarTextFirst) return nullptr;
+  if (id >= kModEngineTextFirst) {
+    const ModCarPack* engine = modCar(static_cast<std::int32_t>(id - kModEngineTextFirst));
+    return engine != nullptr && !engine->engineText.empty() ? &engine->engineText : nullptr;
+  }
   const ModCarPack* pack = modCar(static_cast<std::int32_t>(id - kModCarTextFirst));
   return pack != nullptr && !pack->description.empty() ? &pack->description : nullptr;
 }

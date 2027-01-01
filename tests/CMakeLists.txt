@@ -74,6 +74,7 @@ kamata_add_test(assets_course_assets_unit kamata_assets_course_assets_tests SOUR
 # The loader: the executable's image (an ELF file made here, with its refusals) and the tables read from it, each word at its own address (src/load, docs/formats/EXECUTABLE.md).
 kamata_add_test(load_unit kamata_load_tests SOURCES load_test.cpp LIBS kamata_core kamata_assets kamata_load)
 kamata_add_test(load_only_here_unit kamata_load_only_here_tests SOURCES load_only_here_test.cpp LIBS kamata_core kamata_assets kamata_load)
+kamata_add_test(load_rival_class_unit kamata_load_rival_class_tests SOURCES load_rival_class_test.cpp LIBS kamata_core kamata_assets kamata_load)
 # The course loader over a pack and an executable made here: the direction choice, the ring, group 2's shift and the refusals (src/load/course_load.h).
 kamata_add_test(load_course_unit kamata_load_course_tests SOURCES load_course_test.cpp LIBS kamata_core kamata_assets kamata_load)
 # The loader over the user's disc: every course group in both directions, and the tables of the modes the recordings do not run (KAMATA_DISC_FOLDER or
@@ -241,6 +242,8 @@ kamata_add_test(assets_free_race_unit kamata_assets_free_race_tests SOURCES asse
 # RR2 project: the start grid with the cars closer together
 kamata_add_test(load_close_grid_unit kamata_load_close_grid_tests SOURCES load_close_grid_test.cpp LIBS kamata_core kamata_assets kamata_load)
 kamata_add_test(sim_close_rival_unit kamata_sim_close_rival_tests SOURCES sim_close_rival_test.cpp LIBS kamata_core)
+# RR2 project: how the computer cars of the team career fight
+kamata_add_test(sim_race_roles_unit kamata_sim_race_roles_tests SOURCES sim_race_roles_test.cpp LIBS kamata_core)
 # RR2 project: the computer cars' pace on the RR2 courses
 kamata_add_test(load_rival_pace_unit kamata_load_rival_pace_tests SOURCES load_rival_pace_test.cpp LIBS kamata_core kamata_assets kamata_load)
 # RR2 project: a mod car's own handling (car.txt `handling`): the line's read and what it does to a specification.
@@ -250,6 +253,8 @@ kamata_add_test(assets_car_number_unit kamata_assets_car_number_tests SOURCES as
 kamata_add_test(assets_mod_brake_glow_unit kamata_assets_mod_brake_glow_tests SOURCES assets_mod_brake_glow_test.cpp LIBS kamata_core kamata_assets)
 kamata_add_test(assets_car_wheel_type_disc kamata_assets_car_wheel_type_disc_tests SOURCES assets_car_wheel_type_disc_test.cpp LIBS kamata_core kamata_assets)   # issue #29: the wheel type's bundle
 set_tests_properties(assets_car_wheel_type_disc PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300 LABELS disc)
+kamata_add_test(assets_course_sun_disc kamata_assets_course_sun_disc_tests SOURCES assets_course_sun_disc_test.cpp LIBS kamata_core kamata_assets)
+set_tests_properties(assets_course_sun_disc PROPERTIES SKIP_RETURN_CODE 77 LABELS disc)
 kamata_add_test(assets_turntable_path_unit kamata_assets_turntable_path_tests SOURCES assets_turntable_path_test.cpp LIBS kamata_core kamata_assets)
 kamata_add_test(assets_turntable_path_disc kamata_assets_turntable_path_disc_tests SOURCES assets_turntable_path_disc_test.cpp LIBS kamata_core kamata_assets)
 set_tests_properties(assets_turntable_path_disc PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120 LABELS disc)
@@ -1039,5 +1044,7 @@ if(TARGET kamata_menu_trace)   # playtest 4: the status report's turntable as fa
 endif()
 # RR2 project: a mod course's lamps (lamps.txt, assets/mod_course.h): the file's lines.
 kamata_add_test(mod_lamps_unit kamata_mod_lamps_tests SOURCES mod_lamps_test.cpp LIBS kamata_core kamata_sim kamata_assets)
+# RR2 project: the sun of a mod course's own sky (assets/mod_course.h).
+kamata_add_test(mod_sun_unit kamata_mod_sun_tests SOURCES mod_sun_test.cpp LIBS kamata_core kamata_sim kamata_assets)
 # RR2 project: the sound of a mod course's moving objects (sounds.txt, sim/mod_scenery_sound.h).
 kamata_add_test(mod_scenery_sound_unit kamata_mod_scenery_sound_tests SOURCES mod_scenery_sound_test.cpp LIBS kamata_core kamata_sim)

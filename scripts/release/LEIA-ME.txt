@@ -17,11 +17,15 @@ Primeira vez
    placa de vídeo recente, várias horas sem ela. Você pode fechar e continuar em outra abertura. Até terminar, o jogo fica só com o Ridge Racer V.
 4. O jogo começa. Nas próximas vezes ele abre direto.
 
+Quem já tem uma versão anterior desta
+1. Extraia a versão nova e copie tudo o que está dentro da pasta dela por cima da sua pasta antiga, substituindo os arquivos. O disco extraído, as configurações, a carreira e os replays ficam; o mods\options.txt volta aos valores iniciais.
+2. Abra o kamata.exe. A preparação do Ridge Racer 2 abre por alguns segundos e faz o que é novo a partir do que já estava pronto. Ela não pede o disco, a não ser que a primeira preparação não tenha terminado.
+
 Bom saber
 - Select no controle ou F1 no teclado abre as configurações em qualquer tela. A página Buttons troca os botões.
 - As opções dos carros e pistas novos ficam em mods\options.txt.
 - Suas músicas: copie arquivos MP3, OGG, FLAC ou WAV para mods\custom_music e abra o jogo de novo. Elas aparecem na escolha de música antes da corrida e na página de som da pausa.
-- Online: os dois jogadores precisam desta mesma versão, com a preparação terminada. Um vê o endereço de internet do outro, então só passe o código da sala para quem você conhece.
+- Online: até oito jogadores por sala, e todos precisam desta mesma versão, com a preparação terminada. O PC de quem abre a sala e o de cada convidado veem o endereço de internet um do outro, então só passe o código para quem você conhece.
 - Se algo der errado, veja primeiro o kamata.log.
 
 Licença
