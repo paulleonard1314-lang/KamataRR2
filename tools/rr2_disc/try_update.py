@@ -7,6 +7,7 @@ import sys
 
 import install
 import closed_cars
+import course_fixes
 import courses
 import game_marks
 import kmc
@@ -43,6 +44,12 @@ def main(program, work):
     with open(os.path.join(marks, "MARK.klg"), "wb") as f:
         f.write(b"KLG1 a mark")
     closed_cars.make(os.path.join(cars, closed_cars.BASE, "car.kmc"), ours, marks, os.path.join(own, "patch", closed_cars.PATCH))
+    installed, changed = os.path.join(game, "mods", "courses"), os.path.join(work, "changed")
+    for folder, kind in ((installed, b"before"), (changed, b"after")):
+        os.makedirs(os.path.join(folder, "mountain"))
+        with open(os.path.join(folder, "mountain", "anim.txt"), "wb") as f:
+            f.write(b"a list " * 50 + kind)
+    course_fixes.make(installed, changed, os.path.join(own, "patch", course_fixes.PATCH))
     with open(os.path.join(game, "mods", install.NOTES), "w") as f:
         json.dump({"version": install.VERSION, "done": ["extras"] + ["pictures " + c for c in courses.COURSES]}, f)
     ready = os.path.join(game, "mods", install.READY)
@@ -52,6 +59,7 @@ def main(program, work):
     with open(ready) as f:
         assert f"version = {install.RELEASE}\n" in f.read()
     made = [(os.path.join(ours, "wild_gang_0_s", n), os.path.join(cars, "wild_gang_0_s", n)) for n in ("car.kmc", closed_cars.CLEAN)]
+    made.append((os.path.join(changed, "mountain", "anim.txt"), os.path.join(installed, "mountain", "anim.txt")))
     for a, b in (*made, (os.path.join(marks, "MARK.klg"), os.path.join(game, "mods", "stickers", "MARK.klg"))):
         with open(a, "rb") as f, open(b, "rb") as g:
             assert f.read() == g.read(), b

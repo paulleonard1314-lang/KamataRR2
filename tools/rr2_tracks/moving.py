@@ -232,6 +232,7 @@ def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for name in ("boot", "dat", "course", "folder"):
         a.add_argument(name)
+    a.add_argument("--flashes-around-foot", action="store_true", help="as it was before the flashes were put right: what the patches of tools/rr2_disc/courses.py were made from")
     a = a.parse_args()
     archive = rr2.Archive(a.boot, a.dat)
     files = archive.files(f"Course{a.course}")
@@ -305,7 +306,7 @@ def main():
             if block is None:
                 continue
             wide, high = rest[2], rest[3]
-            up = 0.5 if turn[1, 1] * high > 0 else -0.5   # RR2's own y is up
+            up = 0 if a.flashes_around_foot else 0.5 if turn[1, 1] * high > 0 else -0.5   # RR2's own y is up
             for _ in range(12):
                 local = np.array([chance.uniform(-0.5, 0.5) * wide, (chance.uniform(-0.5, 0.5) + up) * high, 0]) * TO_WORLD
                 lines.append("flash %d %.3f %.3f %.3f %s" % (block, *(np.array(place) * TO_WORLD + turn @ local), stretch(words)))

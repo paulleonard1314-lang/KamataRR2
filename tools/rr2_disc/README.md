@@ -24,6 +24,7 @@ Python 3 with numpy and Pillow; the cars' last step also needs what `tools/rr2_c
 - `bodies.py`: those cars through the steps of `tools/rr2_cars`, as the mod has them. Shape, measures and corners are checked against their SHA-256; the pictures a network draws are not.
 - `courses.py`: the 38 courses, by the steps of `tools/rr2_tracks` and a small patch each: the scene, the road, the lists, the background picture.
 - `closed_cars.py`: the WILD GANG with its engine under a lid (ours, begun from the secret one), its body without prints (`clean.kmb`) and the marks traced from the games' art, all out of the secret car's finished pack and a patch, `own.r2b`.
+- `course_fixes.py`: what was put right in the courses after `courses.py`'s patches were made, in `courses.r2b`: the game that is set up already gets it too.
 - `model.py`: RR2's models and pictures. `discs.py`: the files of an ISO, a CSO or a PSP_GAME folder, and of the unpacked Ridge Racer V disc.
 - `steady.py`: the same numbers on every processor and system, bit by bit, without which no patch would fit. The workflow compares `steady.txt` with what Windows gives.
 
@@ -40,4 +41,4 @@ The game (`src/host/live/rr2_setup_launch.cpp`) runs `rr2_setup\rr2_setup.exe <g
 
     kamata.exe and what comes with it
     mods/          our own files: cars.txt, cars/<car>/car.txt, engine_models, stickers, rr2_gauges (tools/rr2_gauges), number_plates.txt, options.txt, music.txt, logos/TEAM_CAREER.kma, logos/FREE_RACE.kma (tools/team_career/mode_icons.py)
-    rr2_setup/     the workflow's folder, and patch/ (*.r2p, *.r2c, own.r2b, own_textures.txt)
+    rr2_setup/     the workflow's folder, and patch/ (*.r2p, *.r2c, own.r2b, courses.r2b, own_textures.txt)
