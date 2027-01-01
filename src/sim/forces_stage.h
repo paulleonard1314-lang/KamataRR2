@@ -20,6 +20,7 @@
 #include "sim/car_resistance.h"
 #include "sim/landing_state.h"
 #include "sim/slipstream.h"
+#include "sim/steep_start.h"
 #include "sim/world.h"
 
 namespace kamata::sim {
@@ -145,15 +146,16 @@ inline void turning(Car& car, const CarBody& body, const BodyForcesConstants& co
 
 }  // namespace forces_detail
 
-// The step: the pad byte a landing sets, if it sets one.
+// The step: the pad byte a landing sets, if it sets one. `steepRoads` (RR2 project): a mod course, whose banks hold a car that stopped on them (steep_start.h).
 template <class Table, class SurfaceNumber, class Others>
 std::optional<PadRequest> stepBodyForces(Car& car, const CarBody& body, bool withoutPull, const BodyForcesConstants& constants, const World& world, Table table,
-                                         SurfaceNumber&& surfaceNumber, Others& others) {
+                                         SurfaceNumber&& surfaceNumber, Others& others, bool steepRoads = false) {
   const std::int32_t wheelsDown = static_cast<std::int32_t>(car.wheelCounts.wheelsDown);
   forces_detail::carryVelocityAcross(car);
   core::Vec4 accel = forces_detail::gatheredFrom(car, body, wheelsDown, withoutPull);
   car.slipstream = forces_detail::slipstreamOf(car, body, constants, world, table, others);
   accel = forces_detail::withResistance(car, body, constants, world, wheelsDown, car.slipstream, surfaceNumber, accel);
+  if (steepRoads && wheelsDown != 0) accel.z = steepStart(accel.z, -core::transform(car.carMatrix, core::Vec4{0.0f, 0.0f, 1.0f, 0.0f}).y, car.localVelocity.z, car.load);
   car.localAcceleration = accel;
   car.acceleration = core::transform(car.carMatrix, accel);
   const std::optional<PadRequest> pad = forces_detail::landing(car, body, constants, wheelsDown);

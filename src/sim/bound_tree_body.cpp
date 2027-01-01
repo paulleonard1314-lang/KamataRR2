@@ -1,5 +1,6 @@
 // The car's body step and what it calls, the wheels on the ground, and the contact with the course's edge (docs/behaviour/simstate.md 8.9, 9.6).
 #include <cstddef>
+#include <limits>
 #include <optional>
 
 #include "sim/attitude_stage.h"
@@ -84,7 +85,7 @@ void BoundTree::edgeContact(std::uint32_t car) {
   const FrameWorld world{course_.count(), data_.constants.frameQuadScale};
   const bool done = stepBoundaryContact(c, bodyAt(car), frame, data_.constants.edgeDamping, table(), [&] {
     return stepSegmentFrame(frame, search, world, course_, [&] { return segmentSearch(search); }, table());
-  });
+  }, data_.course.crossesItself ? kModCourseDeepest : std::numeric_limits<float>::infinity());
   if (!done) fail("edgeContact", "the point is in no segment");
 }
 

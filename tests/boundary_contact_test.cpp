@@ -7,6 +7,7 @@
 
 #include "check.h"
 #include "sim/boundary_contact.h"
+#include "sim/boundary_stage.h"
 
 using namespace kamata::sim;
 using kamata::core::Vec4;
@@ -60,6 +61,29 @@ void testSettledAlongTheNormal() {
   }
 }
 
+// The mod courses' limit: a wheel point a hundred metres behind a side is measured against another stretch's, and does not move the car.
+void testDeepest() {
+  const auto contact = [](float depth, auto... deepest) {
+    Car car{};
+    CarBody body{};
+    SegmentFrameRecord frame{};
+    car.carPosition = {5.0f, 0.0f, 0.0f, 1.0f};
+    stepBoundaryContact(car, body, frame, 0.5f, [](std::int32_t) { return 0.0f; }, [&] {
+      frame.depthForward = depth;
+      frame.depthBackward = 1.0f;
+      frame.normalForward = {-1.0f, 0.0f, 0.0f, 1.0f};
+      return true;
+    }, deepest...);
+    return car;
+  };
+  Car car = contact(-126.0f, kModCourseDeepest);
+  CHECK(car.againstEdge == 0 && car.carPosition.x == 5.0f);
+  car = contact(-0.5f, kModCourseDeepest);   // a wall the car has just met
+  CHECK(car.againstEdge == 1 && car.carPosition.x == 7.0f);   // four wheel points, half a metre each
+  car = contact(-126.0f);   // the game's own courses have no limit
+  CHECK(car.againstEdge == 1 && car.carPosition.x == 509.0f);
+}
+
 }  // namespace
 
 int main() {
@@ -67,6 +91,7 @@ int main() {
   testSide();
   testResponse();
   testSettledAlongTheNormal();
+  testDeepest();
   std::printf(g_failures ? "%d check(s) failed\n" : "boundary contact tests passed\n", g_failures);
   return g_failures ? 1 : 0;
 }

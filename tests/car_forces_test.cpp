@@ -12,6 +12,7 @@
 #include "sim/car_resistance.h"
 #include "sim/landing_state.h"
 #include "sim/slipstream.h"
+#include "sim/steep_start.h"
 
 using namespace kamata::sim;
 using kamata::core::Vec4;
@@ -147,11 +148,26 @@ void testTurningStep() {
   CHECK(s.rate.x == 1.0f && s.rate.y == 1.0f && s.rate.z == 1.0f);
 }
 
+void testSteepStart() {
+  // at a standstill with the nose up a bank the car is pulled, by the throttle's share
+  CHECK(steepStart(-3.0f, 0.5f, 0.0f, 1.0f) == kSteepStartPull);
+  CHECK(steepStart(-3.0f, 0.5f, 0.0f, 0.5f) == kSteepStartPull * 0.5f);
+  // the help fades out with the speed, either way
+  CHECK(steepStart(-3.0f, 0.5f, 5.0f, 1.0f) == kSteepStartPull * 0.5f);
+  CHECK(steepStart(-3.0f, 0.5f, -5.0f, 1.0f) == kSteepStartPull * 0.5f);
+  CHECK(steepStart(-3.0f, 0.5f, 10.0f, 1.0f) == -3.0f && steepStart(-3.0f, 0.5f, -60.0f, 1.0f) == -3.0f);
+  // a stronger pull is kept; no throttle, a gentle slope or the nose down the bank: nothing changes
+  CHECK(steepStart(6.0f, 0.5f, 0.0f, 1.0f) == 6.0f);
+  CHECK(steepStart(-3.0f, 0.5f, 0.0f, 0.0f) == -3.0f);
+  CHECK(steepStart(-3.0f, 0.2f, 0.0f, 1.0f) == -3.0f && steepStart(-3.0f, -0.5f, 0.0f, 1.0f) == -3.0f);
+}
+
 }  // namespace
 
 int main() {
   testSlipstream();
   testResistance();
+  testSteepStart();
   testLanding();
   testTorque();
   testBodyForces();
